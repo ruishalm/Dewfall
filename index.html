@@ -24,11 +24,36 @@
       display: flex;
       flex-direction: column;
     }
-    #gameCanvas {
+    #viewport {
       display: block;
       width: 100%;
       height: 100%;
       background: #17130F;
+    }
+    .minimap-card {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: rgba(23, 19, 15, 0.85);
+      border: 1px solid rgba(231, 224, 216, 0.2);
+      border-radius: 8px;
+      padding: 8px;
+      pointer-events: auto;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      backdrop-filter: blur(4px);
+    }
+    .minimap-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+      text-align: center;
+      color: #E7E0D8;
+    }
+    #minimapCanvas {
+      display: block;
+      border-radius: 4px;
     }
     #hudRoot {
       position: absolute;
@@ -39,9 +64,36 @@
 </head>
 <body>
   <main id="app">
-    <canvas id="gameCanvas" aria-label="Mapa do Vale Seco"></canvas>
+    <canvas id="viewport" aria-label="Vale Seco 3D"></canvas>
+    <div class="minimap-card" id="minimapCard"><div class="minimap-title">Vale Seco</div><canvas id="minimapCanvas" width="120" height="120"></canvas></div>
     <div id="hudRoot"></div>
   </main>
+  <script>
+    window.__WORLD_CFG__ = { gridW: 256, gridH: 256, vox: 2 };
+    window.__BAKE_WORKER_URL__ = '/worker/bake-worker.js';
+  </script>
+  <script src="/assets/voxels/props-data.js"></script>
+  <script src="/engine/00-math-noise.js"></script>
+  <script src="/engine/00-world-config.js"></script>
+  <script src="/engine/00b-events.js"></script>
+  <script src="/engine/00c-world-grid.js"></script>
+  <script src="/engine/01-voxel-audio.js"></script>
+  <script src="/engine/02-slice-baker.js"></script>
+  <script src="/engine/02b-void.js"></script>
+  <script src="/engine/02c-tile-worker.js"></script>
+  <script src="/engine/02d-prop-models.js"></script>
+  <script src="/engine/02e-sun-shade.js"></script>
+  <script src="/engine/03-terrain-sculptor.js"></script>
+  <script src="/engine/03b-props.js"></script>
+  <script src="/engine/03c-shelter.js"></script>
+  <script src="/engine/04-renderer.js"></script>
+  <script src="/engine/05-humanoid.js"></script>
+  <script src="/engine/06-fluids-weather.js"></script>
+  <script src="/engine/06b-sky-weather.js"></script>
+  <script src="/engine/07-physics-movement.js"></script>
+  <script src="/engine/08-destruction-carry.js"></script>
+  <script src="/engine/09-minimap-loop.js"></script>
+  <script src="/engine/99-dewfall-bridge.js"></script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
