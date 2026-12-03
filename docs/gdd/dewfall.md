@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-03 · **Versão:** v2.0 (evolução de `oasis.md`) · **Autoria:** Rafael
+**Data:** 2026-12-03 · **Versão:** v2.1 (evolução de `oasis.md`) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -104,34 +104,65 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 
 ## 7. Sistemas de Jogo Complementares
 
-### 7.1 Sucessão Vegetal & Fauna Termômetro (**Proposta**)
+### 7.1 Sucessão Vegetal & Fauna Termômetro (**Decidido na ordem ecológica · constantes em Proposta**)
 - **Estágios do solo:** `Rocha/Areia seca` → `Úmida` → `Fértil / Cinza hidratada` → `Musgo/Gramado`.
 - **Estados da planta:** `Semente` → `Broto` → `Verde` → `Seca/Inflamável` → `Queimada/Cinza` (ou `Madura`, gerando sementes ao redor).
-- **Fauna por estado real do bioma (sem spawn manual):**
-  - Poça + capim → besouros, sapos, aves (dispersam sementes trazidas de fora).
-  - Flores → abelhas/polinizadores (aceleram maturação e frutos).
-  - Gramado + sombra → coelhos/cabras (resíduo orgânico natural → adubo).
-  - Lago fundo + árvores maduras → peixes na água e vagalumes à noite.
+- **Fauna por estado real do bioma (sem spawn manual — ordem sucessória fechada):**
+  1. **Poça + capim** → besouros, sapos, aves *(dispersam sementes trazidas de fora).*
+  2. **Gramado + sombra** → coelhos / cabras *(pastam e deixam resíduo orgânico natural → adubo que enriquece o solo).*
+  3. **Solo fértil + flores / arbustos** → abelhas / polinizadores *(aceleram maturação, frutos e novas sementes).*
+  4. **Lago fundo + árvores maduras** → peixes na água e vagalumes à noite.
 
 ### 7.2 Equipamento Climático nos 5 Slots (**Proposta**)
 Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com composição voxel ao vivo (`composeEquippedModel`) ganham funções ecológicas práticas:
 - **Headgear / Back** (chapéu de palha, capa de linho/couro, filtro de pano): reduzem perda de hidratação/lentidão em tempestade de areia e calor extremo.
 - **Tools (`rhand` / `lhand`)**: enxada/pá cavam valetas mais rápido; machado corta/limpa madeira seca; picareta abre fendas em rocha; balde/odre transporta água e apaga chamas pontuais.
 
-### 7.3 Vilarejo Autônomo & Caravanas *(Pós-Vertical Slice)* (**Proposta**)
-- **Moradores autônomos:** chegam quando há excedente de água potável, abrigo e comida; realizam rotinas próprias (cuidar de hortas, juntar lenha, carregar água, aquecer na fogueira) sem microgerenciamento.
-- **Caravanas visitantes:** atravessam a borda do vale periodicamente, negociam na **Banca** do jogador (sementes raras, ferramentas, sucata/receitas) e ocasionalmente pedem moradia permanente se o vilarejo estiver acolhedor.
+### 7.3 Caravanas estilo *RimWorld*, Escambo Assimétrico, Sistema de Estadia & Refugiados *(Pós-Vertical Slice)* (**Decidido**)
+- **Caravanas especializadas com animais de carga:** chegam pela borda do mapa em comboio (líder + batedores + mulas/cabras carregadas) em perfis distintos (*Herboristas*, *Artesãos/Sucateiros*, *Peregrinos*), caminham até a **Banca / Fogueira**, descansam deixando animais beberem água e reagem ao conforto climático do vale (sombra, água limpa, abrigo em tempestade).
+- **Escambo de Balança Assimétrica & Eixo Duplo (`Boa Vontade` × `Malícia`):**
+  - Troca inspirada no *RimWorld* por equilíbrio de valor nas duas bandejas (escambo puro no **Primitivo**; moeda/sucata nos demais modos), mas **permitindo desequilíbrio intencional**:
+    - **Balança neutra:** *Boa Vontade* balanceada.
+    - **Positiva pro comerciante + jogador sinaliza que percebeu (generosidade consciente):** alto ganho de *Boa Vontade*.
+    - **Positiva pro comerciante achando que passou a perna no jogador:** eleva **Malícia** contra o jogador.
+    - **Negativa pro comerciante (jogador tenta enganar / levar vantagem):** derruba *Boa Vontade* e pode elevar **Malícia** e desconfiança.
+  - **Arquitetura futura de reputação:** acompanhar dois eixos independentes — **`Boa Vontade (-100..+100)`** × **`Malícia (0..100)`** — diferenciando se viajantes/rotas veem o jogador como generoso, ingênuo ou ardiloso.
+- **Sistema Progressivo de Estadia (6 estágios orgânicos):**
+  1. Viajante **ganha afinidade** com o vale ao visitar/negociar.
+  2. Pede **abrigo por 1 dia** (*Convidado*).
+  3. Retorna depois pedindo para **passar férias** no oásis.
+  4. Torna-se **convidado com tarefas simples voluntárias** (ex.: regar plantas, vigiar fogo) sem microgerenciamento direto.
+  5. Pede **abrigo por algum problema** na origem ou para **experimentar uma nova vida** no vale.
+  6. **Moradia permanente:** o jogador pode **propor que fique** *ou* o próprio visitante **pede para ficar / comprar terra** (trazendo recursos, ferramentas, sementes ou ofício novo pra vila), assumindo rotina autônoma por traços simples (*Jardineiro*, *Vigia do Fogo*, *Oleiro*).
+- **Refugiados Climáticos:** viajantes exaustos fugindo de secas extremas, tempestades ou incêndios chegam à borda **apenas pedindo ajuda, água e abrigo imediato**, sem bens de troca, gerando laços fortes e histórias/futuros moradores quando acolhidos.
+- **Menu de Interação (Em aberto / Propostas para explorar):** fugir do diálogo genérico de texto puro explorando interfaces táteis — *(a)* **Oferendas/Gestos Físicos no Mundo** (colocar itens direto numa bandeja/fogueira), *(b)* **Fichas/Pedrinhas Táteis + Atitudes** (ex.: *Generoso*, *Desconfiado*, *Percebi o valor*), ou *(c)* **Turnos de Fogueira com Leitura de Expressão** integrados à balança e à detecção de malícia.
+
+### 7.4 Música Procedural Matemática (Irracionais & Dízimas Não-Periódicas) (**Decidido**)
+- Trilha 100% gerada em **Web Audio API pura** (zero MP3, poucos KB, nunca repete exatamente igual), usando dízimas não-periódicas e sequências aperiódicas acopladas ao momento do dia e ao estado ecológico:
+  - **Razão Áurea ($\phi = 1.6180339...$ · sequência Sturmian/Beatty $\lfloor n\phi \rfloor$):** auto-similar e orgânica para o **Amanhecer / Orvalho (*Dewfall*)**.
+  - **$\pi = 3.1415926...$ (algoritmo *spigot* / `BigInt` sob demanda, sem tabela fixa):** **Dia vivo no oásis** em escala pentatônica maior / lídia.
+  - **$e = 2.7182818...$ e $\sqrt{2} = 1.4142135...$:** **Noite / Fogueira**, arpejos lentos e espaçados em modo dórico.
+  - **Sequência de Thue-Morse (`0,1,1,0,1,0,0,1...`):** modulação rítmica de **Vento / Seca / Tensão de Fogo** sem padrões repetitivos curtos.
+  - **Polirritmia de Primos (`7`, `11`, `13`, `19` tempos):** camadas independentes (vento, gotas/kalimba, flauta de barro, sinos) cujo ciclo completo leva dezenas de milhares de tempos para realinhar.
+- **Controle harmônico:** cada dígito seleciona **passos relativos na escala travada do clima** (`-2..+2`) + pausas, enquanto camadas entram gradualmente conforme o `% verde` sobe (deserto árido minimalista → oásis florido completo).
 
 ---
 
 ## 8. Arquitetura Técnica (Engine 3Dish + Regras Puras)
+
+### Contrato Engine (`3Dish`) vs. Jogo (`Dewfall`) para Dia/Noite & Clima (**Decidido**)
+Para reutilizar atmosfera em qualquer jogo da engine sem misturar regras do Dewfall dentro do renderizador:
+- **Na Engine (`3Dish` / `PixelArtSkill`) — palco visual e reação física agnóstica:**
+  - Expõe controles contínuos (`setTimeOfDay(0..24)`, `setWeather({ rain, dewMist, sandstorm })`) para gradiente do céu (alvorecer/dia/crepúsculo/noite), *tint* ambiente, reforço automático de `firesByZ` à noite, chuva inclinada pelo `WindField` + *ripples* no `WaveBuffer` + resfriamento no `tempGrid`, poeira em `sandstorm` e névoa suave em `dewMist`.
+- **No Jogo (`Dewfall` / `sim/`) — regras ecológicas e decisão do clima:**
+  - Calcula o estado do vale (`% verde`, sombra, horário contínuo) e **comanda** `setTimeOfDay` / `setWeather`, além de aplicar evaporação solar ao meio-dia, condensação do orvalho matinal na sombra, recarga de cisternas, conversão `cinza + água → adubo` e descanso opcional em fogueiras.
 
 ### Separação Estrita de Camadas (**Decidido**)
 1. **Camada de Regras Puras (`sim/` — JS puro sem DOM/Canvas):**
    - Estado em arrays tipados (`Float32Array` / `Uint8Array`) + RNG determinístico com seed (`Mulberry32` / hash), permitindo testes unitários rápidos em Node.js sem abrir browser.
    - Simula difusão hídrica, evaporação solar/eólica, secura, propagação de fogo advectada pelo vento, cinza/adubo, sucessão vegetal, microclima e condição de colapso/vestígios.
 2. **Camada de Integração 3Dish (`game/` — Canvas 2D / Áudio / UI):**
-   - Traduz o estado do grid puro para alterações de altura, material, vegetação, partículas de fumaça/brasas, som de chuva/vento/fogo e render *slice-by-slice*.
+   - Traduz o estado do grid puro para alterações de altura, material, vegetação, partículas de fumaça/brasas, áudio procedural (`Web Audio API`) e render *slice-by-slice*.
    - **Nota futura:** estrutura baseada em TypedArrays já prepara o terreno para eventual offload da simulação pesada e geração de terreno em **Web Worker** (`SharedArrayBuffer`) ou **WebAssembly**, mantendo exatamente o mesmo contrato visual HTML5 Canvas 2D.
 
 ### Decomposição em Módulos
@@ -140,13 +171,14 @@ Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com 
 | --- | --- | --- | --- | --- | --- |
 | 1 | Grid Hídrico, Secagem & Vento | Sim Pura | M | — | Valetas, umidade, evaporação por sol/vento, efeito quebra-vento |
 | 2 | Fogo Advectado, Aceiros & Cinzas | Sim Pura | M | 1 | Umidade crítica → combustível seco → ignição/frente de fogo no vento → cinza/adubo |
-| 3 | Clima Local & Ciclo Solar/Orvalho | Sim Pura | M | 1 | Dia/noite contínuo, orvalho matinal em sombra, tempestade de areia, chuva |
+| 3 | Clima Local & Ciclo Solar/Orvalho | Sim + Engine | M | 1 | Contrato `setTimeOfDay`/`setWeather`, orvalho na sombra, tempestade, chuva |
 | 4 | Sucessão Vegetal & Cultivo Primitivo | Sim + 3Dish | M | 1, 2, 3 | Semente → broto → adulto/seco; escavação de valeta + plantio |
 | 5 | Colapso Híbrido & Serialização de Vestígios | Sim + 3Dish | P | 1, 2, 3, 4 | Detecção de fontes vitais totais + salvamento/reconstrução de ruínas |
 | 6 | Presets de Dificuldade (`Suave` / `Clássico` / `Severo`) | Sim + Dados | P | 1–5 | Parâmetros climáticos, vitalidade no Severo e catálogo por modo |
-| 7 | Fauna Termômetro | Sim + 3Dish | M | 1, 4 | Spawn/despawn orgânico por bioma; dispersão de sementes e adubo |
-| 8 | Equipamentos Climáticos (5 slots) | 3Dish | P | 3, 6 | Integração `player.equips` com vento, calor e balde/enxada |
-| 9 | NPCs Autônomos & Caravanas *(Pós-VS)* | Sim + 3Dish | G | 4, 7 | Pathing em terreno voxel, rotinas de vila, Banca e troca |
+| 7 | Fauna Termômetro | Sim + 3Dish | M | 1, 4 | Sucessão: capim/aves → herbívoros/adubo → abelhas/flores → peixes/vagalumes |
+| 8 | Música Procedural Matemática | Áudio (Web Audio) | P | 3 | $\phi$, $\pi$ (*spigot*), $e$, $\sqrt{2}$, Thue-Morse e polirritmia de primos ligadas ao bioma |
+| 9 | Equipamentos Climáticos (5 slots) | 3Dish | P | 3, 6 | Integração `player.equips` com vento, calor e balde/enxada |
+| 10 | Sistema de Estadia, Refugiados & Balança/Malícia *(Pós-VS)* | Sim + 3Dish | G | 4, 7 | Estadia 6 estágios, compra de terra, refugiados, escambo assimétrico (`Boa Vontade` × `Malícia`) |
 
 ---
 
@@ -174,3 +206,4 @@ Provar no mapa **`1080×1080`** que a interação física entre **água, vento, 
 - [ ] **Calibragem numérica inicial:** taxa exata de evaporação por unidade de vento, tempo até capim virar combustível seco e raio de umidade de cada célula de canal.
 - [ ] **Vínculo com a engine 3Dish (`PixelArtSkill`):** definir se o repo `Dewfall` consumirá os módulos `src/engine/` por cópia versionada, subtree/submodule git ou bundle buildado.
 - [ ] **Esquema de serialização dos Vestígios:** definir quais camadas vão no snapshot de ruínas entre gerações (delta de altura `hmap`, materiais `cabana_queimada`/`cinza`/`tocos` e quanto de areia assoreada volta por cima na nova era).
+- [ ] **Menu de Interação Diferentão (Social / Escambo):** prototipar e escolher a mecânica principal de interação (oferendas físicas na bandeja/fogueira, fichas táteis com atitude consciente vs. blefe ou leitura de expressão ligada ao eixo `Boa Vontade` × `Malícia`).
