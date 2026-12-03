@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-03 · **Versão:** v2.4 (evolução de `oasis.md`) · **Autoria:** Rafael
+**Data:** 2026-12-03 · **Versão:** v2.5 (evolução de `oasis.md`) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -10,7 +10,7 @@
 
 **Nome oficial:** **Dewfall** (**Decidido**)
 
-**Dewfall** é um jogo lento e contemplativo de ecologia emergente e reconstrução em voxel 3D: o jogador começa sozinho em uma bacia seca e pedregosa de `1080×1080` unidades com um único olho d'água mínimo brotando da rocha. Ao cavar canais de irrigação, conter a evaporação com sombra e quebra-ventos, transformar cinzas e resíduos em adubo e respeitar o ciclo de calor, vento e fogo, o vale muda seu próprio microclima — até cair o primeiro **orvalho ao amanhecer**, brotar vida silvestre e, aos poucos, surgirem caravanas e um vilarejo orgânico sem microgerenciamento.
+**Dewfall** é um jogo lento e contemplativo de ecologia emergente e reconstrução em voxel 3D: o jogador começa sozinho em uma bacia seca e pedregosa de `1080×1080` unidades com um **Poço** de pedra e um fiozinho mínimo d'água conectado ao subterrâneo (**Lençol Freático `HP do Aquífero 0–100`**). Ao cavar canais de irrigação, conter a evaporação com sombra e quebra-ventos, transformar cinzas e resíduos em adubo e respeitar o ciclo de calor, vento e fogo, o vale muda seu próprio microclima — até brotar o **Olho d'Água** na encosta, cair o primeiro **orvalho ao amanhecer**, brotar vida silvestre e, aos poucos, surgirem caravanas e um vilarejo orgânico com moradores que executam rega e tarefas autônomas sem microgerenciamento.
 
 ### Pilares
 - **Transformação física visível (Decidido):** cada passo ecológico (água, umidade, adubo, cinzas, capim seco, fogo, sombra, flora, fauna) modifica o mapa voxel real; nada é apenas contador abstrato.
@@ -47,7 +47,7 @@
 ### Escala & Topografia Inicial (**Decidido**)
 - **Dimensão:** `1080×1080` unidades de mundo no 1º Vertical Slice, mantendo paridade direta com os *spatial grids*, *wave buffers* e chunking da engine **3Dish**.
 - **Grid parametrizável do núcleo (`sim/`) (**Decidido**):** o núcleo de simulação pura utiliza dimensão de grid parametrizável — grids compactos de teste (`64×64` ou `80×80` células) no laboratório interativo rápido para calibragem visual veloz de água, vento, secagem, fogo, aceiros, cinza e colapso, escalando perfeitamente para `1080×1080` no mundo voxel `3Dish` com física idêntica.
-- **Topografia inicial (`Vale Seco`):** bacia cercada por paredões naturais de rocha (fronteira orgânica natural), fundo de areia seca/cascalho pedregoso e um **único olho d'água** nascendo em fenda na rocha.
+- **Topografia inicial (`Vale Seco`):** bacia cercada por paredões naturais de rocha (fronteira orgânica natural), fundo de areia seca/cascalho pedregoso, um **Poço** de pedra inicial e um fiozinho `~1 HP` de umidade conectado diretamente ao subterrâneo **Lençol Freático (`HP do Aquífero 0–100`)**.
 
 ---
 
@@ -63,12 +63,33 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 
 ---
 
-## 5. Mecânica Termohídrica Central: Água, Vento, Secagem & Fogo (**Decidido**)
+## 5. Mecânica Termohídrica Central: Água, Vento, Secagem, Flora & Pré-visualização (**Decidido**)
 
 **Status da implementação:** modelo arquitetural **Decidido**; constantes numéricas marcadas como **Proposta** para calibragem no Vertical Slice.
 
-### 5.1 Fluxo Unificado Solo–Vento–Fogo
-1. **Irrigar (`Valetas`):** jogador escava canais no terreno partindo do olho d'água inicial (ou cisternas), desviando o escoamento para bolsões baixos.
+### 5.1 Poço Inicial + Fiozinho d'Água (~1 HP) → Despertar do Olho d'Água (Decidido)
+- O vale começa com um **Poço** de pedra e um fiozinho mínimo de umidade ao redor (`~1 HP`), ligado diretamente ao subterrâneo **Lençol Freático (`HP do Aquífero 0–100`)**.
+- Encher o balde próximo ao poço é **automático por proximidade** (anti-click-grind) e consome pouca carga.
+- Quando o aquífero e a vegetação atingem saúde suficiente (`aquiferHp >= 70` e cobertura verde `>= 6%`), o **Olho d'Água** principal brota na encosta rochosa.
+- **Atenção ecológica:** Cavar canais partindo da nascente causa **drenagem contínua no HP do olho d'água** — exigindo arborização (sombra + quebra-vento + recarga) para sustentar a vazão e evitar esgotamento.
+
+### 5.2 Chuva + Relevo + Bacias de Infiltração (*Swales*) & Absorção do Solo (Decidido)
+- Solo exposto e inclinado escorre água rápido e sofre alta evaporação.
+- Valetas e meias-luas (*swales*) cavadas no relevo retêm chuva e orvalho para infiltrar diretamente no aquífero.
+- Raízes e solo fértil atuam como esponja natural, reduzindo drasticamente a evaporação superficial.
+
+### 5.3 Flora Distinta (Grama × Arbusto × Árvore) & Quebra-Vento Vivo (Decidido)
+- **Três camadas reais:** 
+  1. **Grama:** cobertura de solo, retenção de umidade e pastagem.
+  2. **Arbusto:** quebra-vento baixo e colheita rápida de frutos/fibras.
+  3. **Árvore:** quebra-vento forte a sotavento, sombra profunda e recarga máxima do aquífero. Ao ser cortada, cai fisicamente com tronco tombando + toco remanescente.
+- *Nota:* A antiga cerca artificial de feno foi totalmente removida em favor do quebra-vento vivo de arbustos e árvores.
+
+### 5.4 Miniaturas 3D (Ghost Preview) antes de posicionar (Decidido)
+- Pré-visualização translúcida 3D do modelo e da área de proteção de vento/água sobre o terreno antes de confirmar a construção ou plantio.
+
+### 5.5 Fluxo Unificado Solo–Vento–Fogo
+1. **Irrigar (`Valetas`):** jogador escava canais no terreno partindo do poço/olho d'água (ou cisternas), desviando o escoamento para bolsões baixos.
 2. **Umedecer (`Difusão`):** células com água irradiam umidade no grid ao redor (`areia seca → areia úmida`), reduzindo a inflamabilidade local a zero.
 3. **Secagem pelo Vento & Sol:** integrado ao `WindField` da engine, o vento seco + sol forte evaporam a umidade exposta. Se o capim ficar sem água nem sombra por tempo demais, seca e vira **palha/capim seco** (combustível `fuel > 0`).
 4. **Propagação de Fogo no Vento:** faíscas (fogueira desprotegida sem anel de pedra, tempestade seca ou incêndio próximo) acendem capim seco e estruturas de palha. A probabilidade e a velocidade de propagação para células vizinhas são moduladas pelo **produto escalar com o vetor de vento local (`dot(dir, windVec)`)** — chamas correm a favor do vento.
@@ -89,7 +110,7 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 ### Regra Híbrida por Dificuldade
 - **Modo Suave (Medieval):** sem game over; foco contemplativo.
 - **Modo Clássico (Primitivo) — Colapso Ecológico:**
-  - Avalia **todas as fontes vitais do vale**: no início o vale depende do olho d'água único; porém, quando o ecossistema estabiliza (microclima úmido com orvalho/chuva recorrente em `45%+`), ele **não depende mais exclusivamente do olho d'água**.
+  - Avalia **todas as fontes vitais do vale**: no início o vale depende do **Poço / Aquífero** e do posterior **Olho d'Água**; porém, quando o ecossistema estabiliza (microclima úmido com orvalho/chuva recorrente em `45%+`), ele **não depende mais exclusivamente da nascente**.
   - O colapso acontece apenas quando se perdem simultaneamente todas as fontes hídricas ativas/autossustentáveis (secas ou assoreadas) **e** toda a cobertura vegetal/banco de sementes vivas do vale.
 - **Modo Severo (Pós-Apocalíptico) — Híbrido (Ecológico + Viajante):**
   - Mantém o **Colapso Ecológico** acima **+** barra enxuta de **Vitalidade / Hidratação** do personagem: calor intenso e tempestades de areia drenam o fôlego; sombra, contato com água, cantil e descanso no abrigo recuperam.
@@ -132,7 +153,7 @@ Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com 
   1. Viajante **ganha afinidade** com o vale ao visitar/negociar.
   2. Pede **abrigo por 1 dia** (*Convidado*).
   3. Retorna depois pedindo para **passar férias** no oásis.
-  4. Torna-se **convidado com tarefas simples voluntárias** (ex.: regar plantas, vigiar fogo) sem microgerenciamento direto.
+  4. Torna-se **convidado com tarefas simples voluntárias** (ex.: **Rega como tarefa base dos moradores** — regar mudas e bacias de infiltração próximas ao poço/canais é uma das tarefas autônomas base dos primeiros habitantes que chegam ao vale, eliminando microgerenciamento manual no mid-game) sem microgerenciamento direto.
   5. Pede **abrigo por algum problema** na origem ou para **experimentar uma nova vida** no vale.
   6. **Moradia permanente:** o jogador pode **propor que fique** *ou* o próprio visitante **pede para ficar / comprar terra** (trazendo recursos, ferramentas, sementes ou ofício novo pra vila), assumindo rotina autônoma por traços simples (*Jardineiro*, *Vigia do Fogo*, *Oleiro*).
 - **Refugiados Climáticos:** viajantes exaustos fugindo de secas extremas, tempestades ou incêndios chegam à borda pedindo ajuda, água e abrigo imediato — **podendo inclusive oferecer na esteira pertences humildes/simbólicos** (um graveto, uma roupa velha ou um punhado de semente de mato) —, cabendo ao jogador **🫶 Acolher** com generosidade para criar laços fortes, histórias e futuros moradores.
