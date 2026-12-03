@@ -15,9 +15,48 @@
   let minimapDirty = false;
   let lastWorldSize = 64;
   let onHarvestPropCallback = null;
+  const hoverPreview = {
+    active: false,
+    gx: 0,
+    gy: 0,
+    tool: 'dig',
+    valid: true,
+    windAngle: 1.1
+  };
 
   function setOnHarvestProp(fn) {
     onHarvestPropCallback = typeof fn === 'function' ? fn : null;
+  }
+
+  function setHoverPreview(info) {
+    if (!info || info.gx === undefined || info.gy === undefined) {
+      hoverPreview.active = false;
+      return;
+    }
+    const maxCell = Math.max(0, lastWorldSize - 1);
+    hoverPreview.active = true;
+    hoverPreview.gx = clampInt(Math.floor(info.gx), 0, maxCell);
+    hoverPreview.gy = clampInt(Math.floor(info.gy), 0, maxCell);
+    if (typeof info.tool === 'string' && info.tool.length > 0) {
+      hoverPreview.tool = info.tool;
+    }
+    hoverPreview.valid = info.valid !== false;
+    if (Number.isFinite(info.windAngle)) {
+      hoverPreview.windAngle = info.windAngle;
+    }
+  }
+
+  function clearHoverPreview() {
+    hoverPreview.active = false;
+  }
+
+  function getPlayerSimCell(simSize = 64) {
+    const size = Number.isFinite(simSize) && simSize > 0 ? Math.floor(simSize) : lastWorldSize;
+    const g = worldToGrid(player.x, player.y);
+    return {
+      gx: clampInt(Math.floor(g.mx / CELL_SUB), 0, size - 1),
+      gy: clampInt(Math.floor(g.my / CELL_SUB), 0, size - 1)
+    };
   }
 
   function clampInt(v, min, max) {
@@ -96,6 +135,8 @@
     const simVeg = simWorld.veg[i];
     const simDryFuel = simWorld.dryFuel[i];
     const simMat = simWorld.mat[i];
+    const st = simWorld.struct ? simWorld.struct[i] : 0;
+    const fl = simWorld.flora ? simWorld.flora[i] : 0;
 
     const rockCliff = isSteepRock(simMat, simH);
     const wetCell = isSimWater(simMat, simW);
@@ -113,7 +154,15 @@
         const mIdx = rowOff + mx;
         const microNoise = fbm2dFast(mx * 0.14, my * 0.14);
 
-        if (rockCliff) {
+        if (st === 7) {
+          const h = clampInt(Math.round(5.2 + simH * 4.8), -2, TERRAIN_Z_MAX - 1);
+          hmap[mIdx] = h;
+          matMap[mIdx] = MAT_STONE;
+          cliffMask[mIdx] = 0;
+          coverMap[mIdx] = 1;
+          noGrassMask[mIdx] = 1;
+          waterDepth[mIdx] = 0;
+        } else if (rockCliff) {
           const h = clampInt(Math.round(14 + simH * 5.2 + microNoise * 2.5), Z_MIN, TERRAIN_Z_MAX - 1);
           hmap[mIdx] = h;
           matMap[mIdx] = MAT_STONE;
@@ -150,10 +199,14 @@
             matMap[mIdx] = MAT_STONE;
             coverMap[mIdx] = 1;
             noGrassMask[mIdx] = 1;
-          } else if (simVeg > 0.14) {
+          } else if (fl === 4) {
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 1;
+            noGrassMask[mIdx] = 1;
+          } else if (fl === 3 || fl === 2 || fl === 1 || simVeg > 0.14) {
             matMap[mIdx] = MAT_GRASS;
             noGrassMask[mIdx] = 0;
-            coverMap[mIdx] = simVeg > 0.65 ? 5 : (simVeg > 0.38 ? 3 : 2);
+            coverMap[mIdx] = (fl === 1 && simVeg > 0.65) ? 5 : (fl === 1 && simVeg > 0.35 ? 3 : 2);
           } else if (simMat === 3) {
             matMap[mIdx] = MAT_PATH;
             noGrassMask[mIdx] = 0;
@@ -251,12 +304,29 @@
     removeManagedProp(i);
 
     const st = simWorld.struct[i];
+    const fl = simWorld.flora ? simWorld.flora[i] : 0;
     const v = simWorld.veg[i];
     const m = simWorld.mat[i];
     const w = simWorld.water[i];
     if (isSimWater(m, w)) return;
 
-    if (st === 4) {
+    if (st === 7) {
+      const specs = [
+        { modelKey: 'stone_lantern', scale: 0.55, isFire: false, harvestKind: null }
+      ];
+      for (let b = 0; b < 4; b++) {
+        const ang = b * Math.PI * 0.5;
+        specs.push({
+          modelKey: 'boulder_large',
+          scale: 0.26,
+          angle: ang,
+          ox: Math.cos(ang) * 3.2,
+          oy: Math.sin(ang) * 3.2,
+          harvestKind: null
+        });
+      }
+      spawnManaged(i, gx, gy, specs);
+    } else if (st === 4) {
       spawnManaged(i, gx, gy, [
         { modelKey: 'cozy_cabin', scale: 0.42, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
@@ -291,12 +361,28 @@
       ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
-      if (v > 0.80 && h % 5 === 0) {
-        spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.55, harvestKind: 'tree', hp: 2 }]);
-      } else if (v > 0.52 && h % 3 === 0) {
-        spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.72, harvestKind: 'bush', hp: 1 }]);
-      } else if (v > 0.30 && h % 4 === 0) {
-        spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
+      if (simWorld.flora) {
+        if (fl === 3) {
+          const scale = v >= 0.78 ? 0.58 : (v >= 0.45 ? 0.42 : 0.26);
+          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale, harvestKind: 'tree', hp: 2 }]);
+        } else if (fl === 2) {
+          const scale = v >= 0.65 ? 0.75 : 0.48;
+          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale, harvestKind: 'bush', hp: 1 }]);
+        } else if (fl === 4) {
+          spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.58, harvestKind: 'stump', hp: 1 }]);
+        } else if (fl === 1) {
+          if (v > 0.65 && h % 3 === 0) {
+            spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
+          }
+        }
+      } else {
+        if (v > 0.80 && h % 5 === 0) {
+          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.55, harvestKind: 'tree', hp: 2 }]);
+        } else if (v > 0.52 && h % 3 === 0) {
+          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.72, harvestKind: 'bush', hp: 1 }]);
+        } else if (v > 0.30 && h % 4 === 0) {
+          spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
+        }
       }
     }
   }
@@ -309,6 +395,7 @@
     const vegVal = Math.min(7, Math.round(simWorld.veg[i] * 5));
     const fuelVal = Math.min(3, Math.round(simWorld.dryFuel[i] * 3));
     const fireVal = simWorld.fire[i] > 0.05 ? 1 : 0;
+    const floraVal = simWorld.flora ? (simWorld.flora[i] & 7) : 0;
     return (
       matVal |
       (structVal << 3) |
@@ -316,7 +403,8 @@
       (waterVal << 13) |
       (vegVal << 17) |
       (fuelVal << 20) |
-      (fireVal << 22)
+      (fireVal << 22) |
+      (floraVal << 23)
     ) >>> 0;
   }
 
@@ -326,15 +414,17 @@
     const w = simWorld.water[i];
     const wet = isSimWater(m, w) ? 1 : 0;
     const v = simWorld.veg[i];
-    const vegTier = st === 0 ? (v > 0.80 ? 3 : (v > 0.52 ? 2 : (v > 0.30 ? 1 : 0))) : 0;
+    const floraVal = simWorld.flora ? (simWorld.flora[i] & 7) : 0;
+    const vegTier = st === 0 ? Math.min(7, Math.round(v * 5)) : 0;
     const rockFlag = m === 0 ? 1 : 0;
     const hVal = clampInt(Math.round(simWorld.hmap[i] * 4), -8, 32) + 8;
     return (
       st |
-      (vegTier << 4) |
-      (wet << 6) |
-      (rockFlag << 7) |
-      (hVal << 8)
+      (floraVal << 4) |
+      (vegTier << 7) |
+      (wet << 10) |
+      (rockFlag << 11) |
+      (hVal << 12)
     ) >>> 0;
   }
 
@@ -477,8 +567,10 @@
 
     player.avatar = 'human';
     player.scale = 0.78;
-    const spawnGx = clampInt(simWorld.springX, 3, size - 4);
-    const spawnGy = clampInt(simWorld.springY + 5, 3, size - 6);
+    const anchorX = simWorld.wellX !== undefined ? simWorld.wellX : simWorld.springX;
+    const anchorY = simWorld.wellY !== undefined ? simWorld.wellY : simWorld.springY;
+    const spawnGx = clampInt(anchorX - 2, 3, size - 4);
+    const spawnGy = clampInt(anchorY + 3, 3, size - 4);
     const safeCell = findGroundedSpawnCell(simWorld, spawnGx, spawnGy);
     const spawnW = simCellToWorld(safeCell.gx, safeCell.gy);
     setPlayerSpawn(spawnW.wx, spawnW.wy, 'Vale Seco');
@@ -594,12 +686,19 @@
     if (!simWorld) return;
     const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0.016;
 
-    if (simWorld.springActive !== false) {
+    if (simWorld.springAwakened) {
       springRippleAccum += stepDt;
       if (springRippleAccum >= 0.35) {
         springRippleAccum %= 0.35;
         const sp = simCellToWorld(simWorld.springX, simWorld.springY);
         injectWaterRipple(sp.wx, sp.wy, 0.7, 2);
+      }
+    } else if (simWorld.aquiferHp >= 3 && simWorld.wellX !== undefined && simWorld.wellY !== undefined) {
+      springRippleAccum += stepDt;
+      if (springRippleAccum >= 0.5) {
+        springRippleAccum %= 0.5;
+        const wp = simCellToWorld(simWorld.wellX + 1, simWorld.wellY);
+        injectWaterRipple(wp.wx, wp.wy, 0.35, 1);
       }
     }
 
@@ -720,8 +819,10 @@
     targetTurn = Math.PI * 0.25;
     if (simWorld) {
       const size = simWorld.size;
-      const spawnGx = clampInt(simWorld.springX, 3, size - 4);
-      const spawnGy = clampInt(simWorld.springY + 5, 3, size - 6);
+      const anchorX = simWorld.wellX !== undefined ? simWorld.wellX : simWorld.springX;
+      const anchorY = simWorld.wellY !== undefined ? simWorld.wellY : simWorld.springY;
+      const spawnGx = clampInt(anchorX - 2, 3, size - 4);
+      const spawnGy = clampInt(anchorY + 3, 3, size - 4);
       const safeCell = findGroundedSpawnCell(simWorld, spawnGx, spawnGy);
       const spawnW = simCellToWorld(safeCell.gx, safeCell.gy);
       setPlayerSpawn(spawnW.wx, spawnW.wy, 'Vale Seco');
@@ -759,7 +860,9 @@
         for (let k = 0; k < entry.items.length; k++) {
           const tree = entry.items[k];
           if (tree && tree.modelKey === 'pine_tree' && !tree.destroyed) {
-            const fallLen = Math.hypot(dx, dy) || 1;
+            const rawLen = Math.hypot(dx, dy);
+            const fdx = rawLen > 0.001 ? dx / rawLen : -Math.sin(player.selfAngle || 0);
+            const fdy = rawLen > 0.001 ? dy / rawLen : Math.cos(player.selfAngle || 0);
             fallingBodies.push({
               model: tree.model,
               wx: tree.wx,
@@ -768,14 +871,26 @@
               zCut: 8,
               selfAngle: tree.selfAngle,
               scale: tree.scale,
-              dx: dx / fallLen,
-              dy: dy / fallLen,
+              dx: fdx,
+              dy: fdy,
               phi: 0.08,
-              omega: 0.45,
+              omega: 0.55,
               colors: ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37'],
               drops: 3,
               dropKey: 'wood_log'
             });
+            if (typeof sfxChop === 'function') sfxChop();
+            if (particles.length < 220) {
+              spawnParticles(
+                tree.wx,
+                tree.wy,
+                (tree.wz || player.z) + 6,
+                10,
+                ['#6B4226', '#8C5A37', '#D97706', '#2D6A4F'],
+                34,
+                { grav: 120, vz: 26, life: 0.55 }
+              );
+            }
             break;
           }
         }
@@ -828,6 +943,154 @@
     };
   }
 
+  function projectCellDiamond(cx, cy) {
+    const x0 = (cx * CELL_SUB - HALF_GRID) * VOX;
+    const x1 = ((cx + 1) * CELL_SUB - HALF_GRID) * VOX;
+    const y0 = (cy * CELL_SUB - HALF_GRID) * VOX;
+    const y1 = ((cy + 1) * CELL_SUB - HALF_GRID) * VOX;
+    const cWx = (x0 + x1) * 0.5;
+    const cWy = (y0 + y1) * 0.5;
+    const gz = getHeightAt(cWx, cWy);
+    const surfZ = gz !== null ? gz : 6;
+    const z = surfZ + 0.25;
+    return {
+      centerP: project(cWx, cWy, surfZ),
+      corners: [
+        project(x0, y0, z),
+        project(x1, y0, z),
+        project(x1, y1, z),
+        project(x0, y1, z)
+      ]
+    };
+  }
+
+  function strokeFillDiamond(corners, fillStyle, strokeStyle, lineWidth) {
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x * pixelScale, corners[0].y * pixelScale);
+    for (let k = 1; k < 4; k++) {
+      ctx.lineTo(corners[k].x * pixelScale, corners[k].y * pixelScale);
+    }
+    ctx.closePath();
+    if (fillStyle) {
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    }
+    if (strokeStyle) {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth || 2;
+      ctx.stroke();
+    }
+  }
+
+  const GHOST_MODEL_SPECS = {
+    hut: { key: 'cozy_cabin', scale: 0.42 },
+    campfire: { key: 'campfire', scale: 0.90 },
+    tree: { key: 'pine_tree', scale: 0.52 },
+    seed: { key: 'bush_berry', scale: 0.68 }
+  };
+
+  window.__STUDIO_OVERLAY__ = function () {
+    if (!hoverPreview.active || typeof ctx === 'undefined' || !ctx) return;
+
+    const { gx, gy, tool, valid, windAngle } = hoverPreview;
+    ctx.save();
+    try {
+      // 1. Downwind shelter corridor for tree (5 cells) or seed/bush (2 cells)
+      if (tool === 'tree' || tool === 'seed') {
+        const reach = tool === 'tree' ? 5 : 2;
+        const wxDir = Math.cos(windAngle);
+        const wyDir = Math.sin(windAngle);
+        const seen = new Set([`${gx},${gy}`]);
+        for (let step = 1; step <= reach; step++) {
+          const tx = Math.round(gx + wxDir * step);
+          const ty = Math.round(gy + wyDir * step);
+          if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
+          const cellId = `${tx},${ty}`;
+          if (seen.has(cellId)) continue;
+          seen.add(cellId);
+          const d = projectCellDiamond(tx, ty);
+          const fade = 1 - (step - 1) / (reach + 1.5);
+          strokeFillDiamond(
+            d.corners,
+            `rgba(16, 185, 129, ${(0.24 * fade).toFixed(3)})`,
+            `rgba(52, 211, 153, ${(0.55 * fade).toFixed(3)})`,
+            1.5
+          );
+        }
+      }
+
+      // 2. 3x3 irrigation footprint for water tool
+      if (tool === 'water') {
+        const wFill = valid ? 'rgba(56, 189, 248, 0.16)' : 'rgba(248, 113, 113, 0.16)';
+        const wStroke = valid ? '#38BDF8' : '#F87171';
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            if (ox === 0 && oy === 0) continue;
+            const nx = gx + ox;
+            const ny = gy + oy;
+            if (nx < 0 || ny < 0 || nx >= lastWorldSize || ny >= lastWorldSize) continue;
+            const d = projectCellDiamond(nx, ny);
+            strokeFillDiamond(d.corners, wFill, wStroke, 1.5);
+          }
+        }
+      }
+
+      // 3. Primary hovered tile diamond (gx, gy)
+      const mainTile = projectCellDiamond(gx, gy);
+      const primaryStroke = tool === 'water'
+        ? (valid ? '#38BDF8' : '#F87171')
+        : (valid ? '#4ADE80' : '#F87171');
+      const primaryFill = tool === 'water'
+        ? (valid ? 'rgba(56, 189, 248, 0.24)' : 'rgba(248, 113, 113, 0.24)')
+        : (valid ? 'rgba(74, 222, 128, 0.22)' : 'rgba(248, 113, 113, 0.24)');
+      strokeFillDiamond(mainTile.corners, primaryFill, primaryStroke, 2.2);
+
+      // 4. Ghost voxel miniature preview
+      const ghostSpec = GHOST_MODEL_SPECS[tool];
+      if (ghostSpec && typeof getPropImpostor === 'function') {
+        const model = ghostSpec.key === 'pine_tree'
+          ? ((typeof pineTreeVariants !== 'undefined' && pineTreeVariants && pineTreeVariants[0]) || propModels.pine_tree)
+          : (typeof propModels !== 'undefined' ? propModels[ghostSpec.key] : null);
+        if (model) {
+          const imp = getPropImpostor(
+            model,
+            0,
+            ghostSpec.scale,
+            Math.ceil(model.count * ghostSpec.scale),
+            model.count - 1,
+            true
+          );
+          if (imp && imp.canvas) {
+            const centerP = mainTile.centerP;
+            ctx.globalAlpha = 0.62;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(
+              imp.canvas,
+              (centerP.x - imp.ax) * pixelScale,
+              (centerP.y - imp.ay) * pixelScale,
+              imp.W * pixelScale,
+              imp.H * pixelScale
+            );
+            ctx.globalAlpha = 1.0;
+
+            if (!valid) {
+              const bx = centerP.x * pixelScale;
+              const by = centerP.y * pixelScale;
+              ctx.strokeStyle = '#EF4444';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.ellipse(bx, by, 8 * pixelScale, 4.5 * pixelScale, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+    } finally {
+      ctx.globalAlpha = 1.0;
+      ctx.restore();
+    }
+  };
+
   window.__DEWFALL_3D__ = {
     ready: true,
     syncFullWorld,
@@ -841,6 +1104,9 @@
     setTouchKey,
     triggerJump,
     getDebugSnapshot,
-    setOnHarvestProp
+    setOnHarvestProp,
+    setHoverPreview,
+    clearHoverPreview,
+    getPlayerSimCell
   };
 })();

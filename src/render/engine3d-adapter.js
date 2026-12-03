@@ -7,9 +7,9 @@
  * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
  * @param {HTMLCanvasElement} canvas
  * @param {() => object|null} getWorld
- * @param {{ onCellTap?: (gx: number, gy: number) => void, onHarvestProp?: (info: object) => void }} [options]
+ * @param {{ onCellTap?: (gx: number, gy: number) => void, onCellHover?: (gx: number, gy: number) => void, onHarvestProp?: (info: object) => void }} [options]
  */
-export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onHarvestProp } = {}) {
+export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp } = {}) {
   let panMode = false;
   let fullSynced = false;
   const pointers = new Map();
@@ -44,11 +44,27 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onHarvestPr
 
   function onPointerMove(e) {
     const entry = pointers.get(e.pointerId);
-    if (!entry) return;
-    const dist = Math.hypot(e.clientX - entry.x, e.clientY - entry.y);
-    if (dist > entry.maxDist) {
-      entry.maxDist = dist;
+    if (entry) {
+      const dist = Math.hypot(e.clientX - entry.x, e.clientY - entry.y);
+      if (dist > entry.maxDist) {
+        entry.maxDist = dist;
+      }
+      return;
     }
+
+    if (pointers.size === 0 && e.pointerType !== 'touch') {
+      const bridge = getBridge();
+      const world = typeof getWorld === 'function' ? getWorld() : null;
+      if (!bridge || !world) return;
+      const hit = bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size);
+      if (hit) {
+        onCellHover?.(hit.gx, hit.gy);
+      }
+    }
+  }
+
+  function onPointerLeave() {
+    getBridge()?.clearHoverPreview?.();
   }
 
   function onPointerUp(e) {
@@ -80,6 +96,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onHarvestPr
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerCancel);
+    canvas.addEventListener('pointerleave', onPointerLeave);
   }
 
   function syncFull(world) {
@@ -132,13 +149,28 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onHarvestPr
     return getBridge()?.getDebugSnapshot() ?? null;
   }
 
+  function setHoverPreview(info) {
+    getBridge()?.setHoverPreview?.(info);
+  }
+
+  function clearHoverPreview() {
+    getBridge()?.clearHoverPreview?.();
+  }
+
+  function getPlayerSimCell() {
+    const world = typeof getWorld === 'function' ? getWorld() : null;
+    return getBridge()?.getPlayerSimCell?.(world?.size ?? 64) ?? null;
+  }
+
   function destroy() {
     if (canvas) {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
     }
+    getBridge()?.clearHoverPreview?.();
     getBridge()?.setOnHarvestProp?.(null);
     pointers.clear();
   }
@@ -152,6 +184,9 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onHarvestPr
     resetCamera,
     setTouchKey,
     triggerJump,
+    setHoverPreview,
+    clearHoverPreview,
+    getPlayerSimCell,
     getDebugSnapshot,
     destroy
   };
