@@ -187,6 +187,18 @@ html, body, #app {
   border-color: rgba(74, 222, 128, 0.3);
 }
 
+.pill-aquifer {
+  color: #7DD3FC;
+  border-color: rgba(125, 211, 252, 0.3);
+}
+
+.pill-aquifer.awakened {
+  color: #38BDF8;
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.18);
+  font-weight: 600;
+}
+
 /* Resources Chip Container */
 .hud-resources {
   display: flex;

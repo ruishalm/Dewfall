@@ -4,9 +4,18 @@
  */
 
 import './ui/styles.css';
-import { createWorld, MAT, STRUCT, recomputeCoverFields, recomputeStats } from './sim/world.js';
+import { createWorld, FLORA, MAT, STRUCT, recomputeCoverFields, recomputeStats } from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
-import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse, harvestNaturalProp } from './sim/step.js';
+import {
+  applyTool,
+  awakenSpring,
+  harvestNaturalProp,
+  igniteCell,
+  restUntilDawn,
+  stepWorld,
+  triggerCollapse,
+  tryAutoRefillAt
+} from './sim/step.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
@@ -21,6 +30,7 @@ const ACTION_SFX = {
   water: 'water',
   refill: 'water',
   seed: 'seed',
+  tree: 'seed',
   harvest: 'build',
   windbreak: 'build',
   campfire: 'build',
@@ -75,6 +85,14 @@ function buildHudSnapshot(w) {
     fireCount: w.stats?.activeFires ?? 0,
     hutCount: w.stats?.hutCount ?? 0,
     collapsed: w.collapsed,
+    aquiferHp: w.aquiferHp ?? 30,
+    aquiferMax: w.aquiferMax ?? 100,
+    aquiferRegenRate: w.aquiferRegenRate ?? 0,
+    aquiferDrainRate: w.aquiferDrainRate ?? 0,
+    springAwakened: Boolean(w.springAwakened),
+    springActive: Boolean(w.springActive),
+    treeCount: w.stats?.treeCount ?? 0,
+    bushCount: w.stats?.bushCount ?? 0,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -87,6 +105,77 @@ function buildHudSnapshot(w) {
 
 let hud = null;
 let renderer = null;
+let lastHoverCell = null;
+
+function canApplyToolPreview(w, tool, gx, gy) {
+  if (!w || w.collapsed) return false;
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  if (x < 0 || x >= w.size || y < 0 || y >= w.size) return false;
+
+  const idx = y * w.size + x;
+  const st = w.struct[idx];
+  const fl = w.flora ? w.flora[idx] : 0;
+  const m = w.mat[idx];
+  const wat = w.water[idx];
+  const moist = w.moisture[idx];
+  const canPlant =
+    w.seeds > 0 &&
+    m !== MAT.ROCK &&
+    st !== STRUCT.WELL &&
+    st !== STRUCT.HUT &&
+    wat < 0.25 &&
+    w.fire[idx] <= 0.01 &&
+    moist >= 0.15;
+
+  switch (tool) {
+    case 'dig':
+    case 'fill':
+      return !(m === MAT.ROCK && w.hmap[idx] > 2.2) && st !== STRUCT.WELL;
+    case 'water':
+      return (
+        st === STRUCT.WELL ||
+        Math.hypot(x - (w.wellX ?? -99), y - (w.wellY ?? -99)) <= 1.5 ||
+        wat > 0.15 ||
+        (w.bucketWater > 0 && !(m === MAT.ROCK && w.hmap[idx] > 2.2))
+      );
+    case 'seed':
+      return canPlant || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
+    case 'tree':
+      return canPlant;
+    case 'harvest':
+      return (
+        (fl === FLORA.TREE && w.veg[idx] >= 0.55) ||
+        fl === FLORA.STUMP ||
+        (fl === FLORA.BUSH && w.veg[idx] >= 0.40) ||
+        (fl === FLORA.GRASS && w.veg[idx] >= 0.35) ||
+        st === STRUCT.RUIN_HUT ||
+        st === STRUCT.RUIN_FIRE ||
+        st === STRUCT.WINDBREAK ||
+        m === MAT.ROCK
+      );
+    case 'campfire':
+      return w.wood >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
+    case 'hut':
+      return w.wood >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+    default:
+      return true;
+  }
+}
+
+function refreshHoverPreview() {
+  if (uiState.panMode) {
+    renderer?.clearHoverPreview();
+  } else if (lastHoverCell) {
+    renderer?.setHoverPreview({
+      gx: lastHoverCell.gx,
+      gy: lastHoverCell.gy,
+      tool: uiState.activeTool,
+      valid: canApplyToolPreview(world, uiState.activeTool, lastHoverCell.gx, lastHoverCell.gy),
+      windAngle: world.windAngle
+    });
+  }
+}
 
 function syncHud() {
   if (!hud) return;
@@ -143,12 +232,14 @@ const handlers = {
     uiState.activeTool = tool;
     uiState.panMode = false;
     renderer?.setPanMode(false);
+    refreshHoverPreview();
     syncHud();
   },
 
   onTogglePan(nextPan) {
     uiState.panMode = typeof nextPan === 'boolean' ? nextPan : !uiState.panMode;
     renderer?.setPanMode(uiState.panMode);
+    refreshHoverPreview();
     syncHud();
   },
 
@@ -208,6 +299,13 @@ const handlers = {
   onSimulateCollapse() {
     triggerCollapse(world, 'A seca venceu e o tempo reclama seus vestígios.');
     audio.playSfx('collapse');
+    syncHud();
+    store.saveCheckpoint(world);
+  },
+
+  onAwakenSpring() {
+    awakenSpring(world);
+    renderer?.syncStep(world, 0);
     syncHud();
     store.saveCheckpoint(world);
   },
@@ -281,6 +379,16 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       hud.showToast(res.message);
     }
   },
+  onCellHover(gx, gy) {
+    lastHoverCell = { gx, gy };
+    renderer?.setHoverPreview({
+      gx,
+      gy,
+      tool: uiState.activeTool,
+      valid: !uiState.panMode && canApplyToolPreview(world, uiState.activeTool, gx, gy),
+      windAngle: world.windAngle
+    });
+  },
   onHarvestProp(info) {
     const res = harvestNaturalProp(world, info);
     if (res.ok) {
@@ -298,6 +406,7 @@ syncHud();
 
 let lastTime = performance.now();
 let wasCollapsed = Boolean(world.collapsed);
+let refillCheckAccum = 0;
 
 function frame(now) {
   const realDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -320,6 +429,32 @@ function frame(now) {
       store.saveCheckpoint(world);
     } else if (!world.collapsed && wasCollapsed) {
       wasCollapsed = false;
+    }
+
+    if (world.lastEvent === 'spring_awakened') {
+      world.lastEvent = null;
+      audio.playSfx('dew');
+      hud.showToast("🌊 O lençol freático transbordou! Um Olho d'Água brotou no vale!");
+      store.saveCheckpoint(world);
+    }
+
+    refillCheckAccum += realDt;
+    if (refillCheckAccum >= 0.25) {
+      refillCheckAccum = 0;
+      const pCell = renderer?.getPlayerSimCell?.();
+      if (pCell) {
+        const wasEmpty = world.bucketWater <= 0;
+        const refill = tryAutoRefillAt(world, pCell.gx, pCell.gy);
+        if (refill.refilled) {
+          if (uiState.audioEnabled) {
+            audio.playSfx('water');
+          }
+          if (wasEmpty) {
+            hud.showToast('💧 Balde reabastecido no poço!');
+          }
+          syncHud();
+        }
+      }
     }
 
     audio.update(world, realDt);
@@ -395,6 +530,7 @@ window.__DEWFALL__ = {
     renderer?.syncStep(world, 0);
     syncHud();
   },
+  awakenSpring: handlers.onAwakenSpring,
   restartWithRemains: handlers.onRestartRemains,
   resetNew: handlers.onResetNew,
   renderer
