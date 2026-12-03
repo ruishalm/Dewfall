@@ -23,6 +23,9 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-green" id="pillGreen">🌿 0%</span>
         </div>
         <div class="hud-actions">
+          <button class="btn-icon" id="btnRotL" title="Girar Câmera 45° Esquerda" aria-label="Girar Câmera Esquerda">⟲</button>
+          <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
+          <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
           <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
@@ -71,6 +74,19 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Center Toast -->
     <div class="hud-center-toast" id="hudToast"></div>
 
+    <!-- Mobile Touch D-Pad + Jump Overlay -->
+    <div class="touch-pad" id="touchPad">
+      <div class="touch-dpad">
+        <div></div>
+        <button class="touch-key" data-key="KeyW" aria-label="Andar Norte">▲</button>
+        <div></div>
+        <button class="touch-key" data-key="KeyA" aria-label="Andar Oeste">◀</button>
+        <button class="touch-key" data-key="KeyS" aria-label="Andar Sul">▼</button>
+        <button class="touch-key" data-key="KeyD" aria-label="Andar Leste">▶</button>
+      </div>
+      <button class="touch-jump" id="btnTouchJump" aria-label="Pular">PULAR</button>
+    </div>
+
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
       <div class="tool-bar" id="toolBar">
@@ -102,9 +118,9 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">🛖</span>
           <span class="tool-label">Cabana</span>
         </button>
-        <button class="tool-btn" id="btnPan" title="Mover Câmera">
-          <span class="tool-icon">✋</span>
-          <span class="tool-label">Mover</span>
+        <button class="tool-btn" id="btnPan" title="Girar / Olhar Câmera">
+          <span class="tool-icon">👁️</span>
+          <span class="tool-label">Girar</span>
         </button>
         <button class="tool-btn" id="btnDawn" title="Amanhecer">
           <span class="tool-icon">🌙</span>
@@ -140,6 +156,9 @@ export function createHud(rootEl, handlers = {}) {
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
     btnAudio: rootEl.querySelector('#btnAudio'),
+    btnRotL: rootEl.querySelector('#btnRotL'),
+    btnRotR: rootEl.querySelector('#btnRotR'),
+    btnCenterCam: rootEl.querySelector('#btnCenterCam'),
     btnDebug: rootEl.querySelector('#btnDebug'),
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
@@ -195,13 +214,58 @@ export function createHud(rootEl, handlers = {}) {
     if (handlers.onRestDawn) handlers.onRestDawn();
   });
 
-  // 4. Audio Mute / Unmute Button
+  // 4. Audio Mute / Unmute Button & Camera Rotation Buttons
   let audioMuted = false;
   refs.btnAudio.addEventListener('click', () => {
     audioMuted = !audioMuted;
     refs.btnAudio.textContent = audioMuted ? '🔇' : '🔊';
     if (handlers.onToggleAudio) handlers.onToggleAudio(audioMuted);
   });
+
+  if (refs.btnRotL) {
+    refs.btnRotL.addEventListener('click', () => {
+      if (handlers.onRotateLeft) handlers.onRotateLeft();
+    });
+  }
+  if (refs.btnRotR) {
+    refs.btnRotR.addEventListener('click', () => {
+      if (handlers.onRotateRight) handlers.onRotateRight();
+    });
+  }
+  if (refs.btnCenterCam) {
+    refs.btnCenterCam.addEventListener('click', () => {
+      if (handlers.onResetView) handlers.onResetView();
+    });
+  }
+
+  // Touch Pad D-Pad & Jump wire
+  const touchPadEl = rootEl.querySelector('#touchPad');
+  if (touchPadEl) {
+    touchPadEl.querySelectorAll('.touch-key[data-key]').forEach(keyBtn => {
+      const key = keyBtn.getAttribute('data-key');
+      keyBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (handlers.onTouchKey) handlers.onTouchKey(key, true);
+      });
+      keyBtn.addEventListener('pointerup', (e) => {
+        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
+      });
+      keyBtn.addEventListener('pointercancel', (e) => {
+        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
+      });
+      keyBtn.addEventListener('pointerleave', (e) => {
+        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
+      });
+    });
+
+    const btnTouchJump = touchPadEl.querySelector('#btnTouchJump');
+    if (btnTouchJump) {
+      btnTouchJump.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (handlers.onTouchJump) handlers.onTouchJump();
+      });
+    }
+  }
 
   // 5. Debug Drawer Toggle Button
   refs.btnDebug.addEventListener('click', () => {
