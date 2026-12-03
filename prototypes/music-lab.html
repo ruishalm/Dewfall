@@ -385,6 +385,154 @@
       color: var(--text-dim);
     }
 
+    .preset-save-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-top: 2px;
+    }
+
+    #presetNameInput {
+      flex: 1 1 150px;
+      min-width: 130px;
+      background: var(--bg-inset);
+      color: var(--text-main);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.81rem;
+      outline: none;
+    }
+
+    #presetNameInput:focus {
+      border-color: var(--active-accent);
+    }
+
+    #presetNameInput::placeholder {
+      color: var(--text-dim);
+    }
+
+    .btn-compact {
+      padding: 7px 11px;
+      font-size: 0.77rem;
+      border-radius: var(--radius-sm);
+      white-space: nowrap;
+    }
+
+    .btn-save-preset {
+      border-color: rgba(232, 168, 73, 0.36);
+      background: rgba(232, 168, 73, 0.12);
+      color: var(--accent-sun);
+    }
+
+    .btn-save-preset:hover {
+      background: rgba(232, 168, 73, 0.22);
+      border-color: var(--accent-sun);
+    }
+
+    .preset-status-msg {
+      flex-basis: 100%;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--accent-dew);
+      min-height: 1.05em;
+    }
+
+    .preset-status-msg:empty {
+      display: none;
+    }
+
+    .preset-status-msg.is-error {
+      color: var(--accent-ember);
+    }
+
+    .saved-presets-section {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(235, 198, 147, 0.1);
+    }
+
+    .saved-presets-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .saved-presets-empty {
+      font-size: 0.76rem;
+      color: var(--text-dim);
+      font-style: italic;
+    }
+
+    .saved-preset-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 7px 5px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 244, 224, 0.04);
+      border: 1px solid var(--border-soft);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .saved-preset-chip:hover {
+      background: rgba(255, 244, 224, 0.09);
+      border-color: var(--border-strong);
+    }
+
+    .saved-preset-chip.active {
+      border-color: var(--active-accent);
+      background: rgba(232, 168, 73, 0.12);
+      box-shadow: 0 0 0 1px rgba(232, 168, 73, 0.35);
+    }
+
+    .saved-preset-load {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      text-align: left;
+    }
+
+    .saved-preset-name {
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .saved-preset-meta {
+      font-size: 0.69rem;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    .saved-preset-del {
+      background: rgba(255, 244, 224, 0.05);
+      color: var(--text-muted);
+      border: 1px solid rgba(235, 198, 147, 0.14);
+      border-radius: 5px;
+      width: 20px;
+      height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      line-height: 1;
+    }
+
+    .saved-preset-del:hover {
+      background: rgba(224, 109, 68, 0.22);
+      border-color: var(--accent-ember);
+      color: #ffd5c7;
+    }
+
     .scope-wrap {
       background: rgba(18, 13, 10, 0.62);
       border: 1px solid var(--border-soft);
@@ -886,6 +1034,20 @@
               <span class="preset-meta">Vento do Deserto + Tambor em Primos/TM + Sino esparso</span>
             </button>
           </div>
+
+          <div class="preset-save-bar">
+            <input id="presetNameInput" type="text" placeholder="Nome do arranjo..." maxlength="60" autocomplete="off" />
+            <button id="btnSavePreset" class="btn-secondary btn-compact btn-save-preset" type="button">💾 Salvar</button>
+            <button id="btnExportPresets" class="btn-secondary btn-compact" type="button">⬇ Exportar JSON</button>
+            <button id="btnImportPresets" class="btn-secondary btn-compact" type="button">⬆ Importar JSON</button>
+            <input id="importPresetsInput" type="file" accept=".json" hidden />
+            <span id="presetStatusMsg" class="preset-status-msg" role="status" aria-live="polite"></span>
+          </div>
+
+          <div class="saved-presets-section">
+            <span class="section-title">Meus Arranjos Salvos</span>
+            <div class="saved-presets-list" id="savedPresetsList"></div>
+          </div>
         </div>
 
         <div class="scope-wrap">
@@ -1217,6 +1379,21 @@
         const num = Number(val);
         if (!Number.isFinite(num)) return fallback;
         return Math.min(100, Math.max(5, Math.round(num)));
+      }
+
+      function clampInt(val, min, max, fallback) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return fallback;
+        return Math.min(max, Math.max(min, Math.round(num)));
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
       }
 
       function pitchPercentToLabel(pct) {
@@ -1956,7 +2133,7 @@
 
       function createModuleInstance(cfg = {}) {
         const id = `mod_${nextModuleUid++}`;
-        const inst = cfg.instrument || 'flauta';
+        const inst = INSTRUMENTS[cfg.instrument] ? cfg.instrument : 'flauta';
         const fallbackPitch = cfg.register === 'grave' ? 28 : cfg.register === 'agudo' ? 78 : 58;
         const fallbackDur = cfg.durationTendency === 'curto' ? 24 : cfg.durationTendency === 'longo' ? 80 : 48;
         const fallbackInt = cfg.intensity !== undefined ? Math.round(cfg.intensity * 100) : 62;
@@ -2289,6 +2466,13 @@
       const globalFormulaSelect = document.getElementById('globalFormulaSelect');
       const globalScaleSelect = document.getElementById('globalScaleSelect');
       const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
+      const presetNameInput = document.getElementById('presetNameInput');
+      const btnSavePreset = document.getElementById('btnSavePreset');
+      const btnExportPresets = document.getElementById('btnExportPresets');
+      const btnImportPresets = document.getElementById('btnImportPresets');
+      const importPresetsInput = document.getElementById('importPresetsInput');
+      const presetStatusMsg = document.getElementById('presetStatusMsg');
+      const savedPresetsList = document.getElementById('savedPresetsList');
       const chordTextEl = document.getElementById('chordText');
       const maestroTextEl = document.getElementById('maestroText');
       const maestroStepBadgeEl = document.getElementById('maestroStepBadge');
@@ -2344,6 +2528,15 @@
 
       const INSTRUMENT_OPTIONS = Object.values(INSTRUMENTS).map((i) => [i.id, i.name]);
 
+      const STORAGE_KEY = 'dewfall_music_lab_presets_v1';
+      const VALID_GLOBAL_FORMULAS = new Set(Object.keys(GLOBAL_FORMULA_INFO));
+      const VALID_SCALES = new Set(Object.keys(SCALES));
+      const VALID_INSTRUMENTS = new Set(Object.keys(INSTRUMENTS));
+      const VALID_TIMBRE_FORMULAS = new Set(TIMBRE_FORMULAS.map(([k]) => k));
+      const VALID_PITCH_FORMULAS = new Set(PITCH_FORMULAS.map(([k]) => k));
+      const VALID_DURATION_FORMULAS = new Set(DURATION_FORMULAS.map(([k]) => k));
+      const VALID_DYNAMICS_FORMULAS = new Set(DYNAMICS_FORMULAS.map(([k]) => k));
+
       function updateMaestroHeaderDOM() {
         const scaleName = SCALES[state.globalScale].name;
         const fInfo = GLOBAL_FORMULA_INFO[state.globalFormula];
@@ -2360,6 +2553,11 @@
 
         for (const btn of presetBtns) {
           btn.classList.toggle('active', btn.dataset.preset === state.activePreset);
+        }
+        if (savedPresetsList) {
+          for (const chip of savedPresetsList.querySelectorAll('.saved-preset-chip')) {
+            chip.classList.toggle('active', chip.dataset.presetId === state.activePreset);
+          }
         }
       }
 
@@ -2409,7 +2607,7 @@
               <div class="module-top">
                 <div class="module-ident">
                   <span class="module-dot"></span>
-                  <span class="module-title">${mod.name}</span>
+                  <span class="module-title">${escapeHtml(mod.name)}</span>
                 </div>
                 <div class="module-actions">
                   <button class="chip-btn ${mod.enabled ? 'on' : ''}" data-action="toggle-mute" type="button">${mod.enabled ? 'Ativo' : 'Mudo'}</button>
@@ -2573,28 +2771,341 @@
       // 6. MAESTRO ACTIONS & PRESETS
       // =========================================================================
 
-      function loadPreset(presetId) {
-        const preset = PRESETS[presetId];
-        if (!preset) throw new Error(`Preset desconhecido: ${presetId}`);
+      let customPresets = [];
+      let statusTimerId = null;
 
-        state.activePreset = preset.id;
-        state.bpm = preset.bpm;
-        state.globalFormula = preset.globalFormula;
-        state.globalScale = preset.globalScale;
+      function setPresetStatus(msg, isError = false) {
+        if (!presetStatusMsg) return;
+        presetStatusMsg.textContent = msg || '';
+        presetStatusMsg.classList.toggle('is-error', Boolean(isError));
+        if (statusTimerId !== null) {
+          clearTimeout(statusTimerId);
+          statusTimerId = null;
+        }
+        if (msg) {
+          statusTimerId = window.setTimeout(() => {
+            if (presetStatusMsg) {
+              presetStatusMsg.textContent = '';
+              presetStatusMsg.classList.remove('is-error');
+            }
+            statusTimerId = null;
+          }, 4200);
+        }
+      }
+
+      function sanitizeModuleConfig(raw = {}) {
+        const instrument = VALID_INSTRUMENTS.has(raw.instrument) ? raw.instrument : 'flauta';
+        const fallbackName = INSTRUMENTS[instrument].name;
+        const rawName = typeof raw.name === 'string' ? raw.name.trim() : '';
+        return {
+          name: (rawName || fallbackName).slice(0, 60),
+          enabled: raw.enabled !== undefined ? Boolean(raw.enabled) : true,
+          solo: Boolean(raw.solo),
+          instrument,
+          timbreFormula: VALID_TIMBRE_FORMULAS.has(raw.timbreFormula) ? raw.timbreFormula : 'pi',
+          pitchPercent: clampPercent(raw.pitchPercent, 58),
+          pitchFormula: VALID_PITCH_FORMULAS.has(raw.pitchFormula) ? raw.pitchFormula : 'pi',
+          durationPercent: clampPercent(raw.durationPercent, 48),
+          durationFormula: VALID_DURATION_FORMULAS.has(raw.durationFormula) ? raw.durationFormula : 'beatty',
+          intensityPercent: clampPercent(raw.intensityPercent, 62),
+          dynamicsFormula: VALID_DYNAMICS_FORMULAS.has(raw.dynamicsFormula) ? raw.dynamicsFormula : 'sine'
+        };
+      }
+
+      function generateCustomPresetId() {
+        return `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+
+      function sanitizeSavedPreset(raw = {}, idx = 0) {
+        const rawName = typeof raw.name === 'string' ? raw.name.trim() : '';
+        const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+        const id = rawId && !PRESETS[rawId] ? rawId : generateCustomPresetId();
+        const savedAt = typeof raw.savedAt === 'string' && raw.savedAt.trim()
+          ? raw.savedAt.trim()
+          : new Date().toISOString();
+        return {
+          id,
+          name: (rawName || `Arranjo Importado #${idx + 1}`).slice(0, 60),
+          savedAt,
+          bpm: clampInt(raw.bpm, 45, 130, 74),
+          volume: clampInt(raw.volume, 0, 100, 75),
+          globalFormula: VALID_GLOBAL_FORMULAS.has(raw.globalFormula) ? raw.globalFormula : 'phi',
+          globalScale: VALID_SCALES.has(raw.globalScale) ? raw.globalScale : 'lydian',
+          modules: Array.isArray(raw.modules)
+            ? raw.modules.filter((m) => m && typeof m === 'object').map((m) => sanitizeModuleConfig(m))
+            : []
+        };
+      }
+
+      function clonePreset(preset) {
+        return {
+          ...preset,
+          modules: preset.modules.map((m) => ({ ...m }))
+        };
+      }
+
+      function serializeCurrentArrangement() {
+        const activeCustom = customPresets.find((p) => p.id === state.activePreset);
+        const currentName = activeCustom
+          ? activeCustom.name
+          : (state.activePreset && PRESETS[state.activePreset] ? PRESETS[state.activePreset].name : 'Arranjo Atual');
+        return {
+          name: currentName,
+          bpm: clampInt(state.bpm, 45, 130, 74),
+          volume: clampInt(state.volume, 0, 100, 75),
+          globalFormula: VALID_GLOBAL_FORMULAS.has(state.globalFormula) ? state.globalFormula : 'phi',
+          globalScale: VALID_SCALES.has(state.globalScale) ? state.globalScale : 'lydian',
+          modules: state.modules.map((m) => sanitizeModuleConfig(m))
+        };
+      }
+
+      function readSavedPresetsFromStorage() {
+        try {
+          if (typeof localStorage === 'undefined' || !localStorage) return [];
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          return parsed
+            .filter((item) => item && typeof item === 'object')
+            .map((item, idx) => sanitizeSavedPreset(item, idx));
+        } catch (_err) {
+          return [];
+        }
+      }
+
+      function writeSavedPresetsToStorage(presets) {
+        try {
+          if (typeof localStorage === 'undefined' || !localStorage) return false;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
+          return true;
+        } catch (_err) {
+          return false;
+        }
+      }
+
+      function renderSavedPresets() {
+        if (!savedPresetsList) return;
+        if (customPresets.length === 0) {
+          savedPresetsList.innerHTML = '<span class="saved-presets-empty">Nenhum arranjo salvo ainda — ajuste os módulos e clique em Salvar.</span>';
+          return;
+        }
+        savedPresetsList.innerHTML = customPresets.map((preset) => {
+          const isActive = state.activePreset === preset.id;
+          const scaleLabel = (SCALES[preset.globalScale] || SCALES.lydian).name;
+          return `
+            <div class="saved-preset-chip${isActive ? ' active' : ''}" data-preset-id="${escapeHtml(preset.id)}">
+              <button class="saved-preset-load" data-action="load-custom" type="button" title="Carregar ${escapeHtml(preset.name)}">
+                <span class="saved-preset-name">${escapeHtml(preset.name)}</span>
+                <span class="saved-preset-meta">${preset.bpm} BPM · ${scaleLabel} · ${preset.modules.length}m</span>
+              </button>
+              <button class="saved-preset-del" data-action="delete-custom" type="button" title="Remover arranjo" aria-label="Remover ${escapeHtml(preset.name)}">✕</button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function applyArrangement(preset, activeId, syncVolume = false) {
+        state.activePreset = activeId;
+        state.bpm = clampInt(preset.bpm, 45, 130, 74);
+        if (syncVolume && preset.volume !== undefined) {
+          state.volume = clampInt(preset.volume, 0, 100, 75);
+        }
+        state.globalFormula = VALID_GLOBAL_FORMULAS.has(preset.globalFormula) ? preset.globalFormula : 'phi';
+        state.globalScale = VALID_SCALES.has(preset.globalScale) ? preset.globalScale : 'lydian';
         state.maestroStep = 0;
         state.chordRootDeg = 0;
         maestroBeatAccum = 0;
         maestroGen = createGenerator(state.globalFormula);
         updateMaestroHarmony(false);
 
-        state.modules = preset.modules.map((m) => createModuleInstance(m));
+        state.modules = (preset.modules || []).map((m) => createModuleInstance(sanitizeModuleConfig(m)));
         if (audio.initialized) {
           audio.syncTempo(state.bpm);
+          if (syncVolume) audio.setVolume(state.volume / 100);
         }
         updateMaestroHeaderDOM();
         renderModules();
+        renderSavedPresets();
+      }
+
+      function loadPreset(presetId) {
+        const preset = PRESETS[presetId];
+        if (!preset) throw new Error(`Preset desconhecido: ${presetId}`);
+        applyArrangement(preset, preset.id, false);
         return getPublicState();
       }
+
+      function nextAutoPresetName() {
+        let num = customPresets.length + 1;
+        while (customPresets.some((p) => p.name.trim().toLowerCase() === `meu arranjo #${num}`)) {
+          num += 1;
+        }
+        return `Meu Arranjo #${num}`;
+      }
+
+      function saveCustomPreset(name) {
+        const trimmed = typeof name === 'string' ? name.trim() : '';
+        const finalName = (trimmed || nextAutoPresetName()).slice(0, 60);
+        const keyLower = finalName.toLowerCase();
+        const existingIdx = customPresets.findIndex((p) => p.name.trim().toLowerCase() === keyLower);
+        const snapshot = serializeCurrentArrangement();
+
+        let saved;
+        if (existingIdx >= 0) {
+          saved = {
+            ...customPresets[existingIdx],
+            ...snapshot,
+            id: customPresets[existingIdx].id,
+            name: finalName,
+            savedAt: new Date().toISOString()
+          };
+          customPresets[existingIdx] = saved;
+        } else {
+          let newId = generateCustomPresetId();
+          while (customPresets.some((p) => p.id === newId) || PRESETS[newId]) {
+            newId = generateCustomPresetId();
+          }
+          saved = {
+            ...snapshot,
+            id: newId,
+            name: finalName,
+            savedAt: new Date().toISOString()
+          };
+          customPresets.push(saved);
+        }
+
+        const storedOk = writeSavedPresetsToStorage(customPresets);
+        state.activePreset = saved.id;
+        updateMaestroHeaderDOM();
+        renderSavedPresets();
+        if (presetNameInput && trimmed === '') {
+          presetNameInput.value = '';
+        }
+        setPresetStatus(
+          storedOk
+            ? `${existingIdx >= 0 ? 'Atualizado' : 'Salvo'}: "${saved.name}"`
+            : 'Salvo apenas na sessão (localStorage indisponível)',
+          !storedOk
+        );
+        return clonePreset(saved);
+      }
+
+      function listCustomPresets() {
+        return customPresets.map(clonePreset);
+      }
+
+      function loadCustomPreset(id) {
+        const preset = customPresets.find((p) => p.id === id);
+        if (!preset) return false;
+        applyArrangement(preset, preset.id, true);
+        if (presetNameInput) presetNameInput.value = preset.name;
+        setPresetStatus(`Carregado: "${preset.name}"`);
+        return true;
+      }
+
+      function deleteCustomPreset(id) {
+        const idx = customPresets.findIndex((p) => p.id === id);
+        if (idx === -1) return false;
+        const [removed] = customPresets.splice(idx, 1);
+        writeSavedPresetsToStorage(customPresets);
+        if (state.activePreset === id) {
+          state.activePreset = '';
+          updateMaestroHeaderDOM();
+        }
+        renderSavedPresets();
+        setPresetStatus(`Removido: "${removed.name}"`);
+        return true;
+      }
+
+      function exportPresetsJSON() {
+        return JSON.stringify({
+          format: 'dewfall-music-lab-v1',
+          exportedAt: new Date().toISOString(),
+          current: serializeCurrentArrangement(),
+          savedPresets: listCustomPresets()
+        }, null, 2);
+      }
+
+      function isPresetLike(obj) {
+        return Boolean(obj && typeof obj === 'object' && Array.isArray(obj.modules));
+      }
+
+      function importPresetsJSON(jsonStr) {
+        let parsed;
+        try {
+          parsed = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+        } catch (_err) {
+          throw new Error('JSON inválido.');
+        }
+
+        let incomingList = [];
+        let currentCandidate = null;
+
+        if (Array.isArray(parsed)) {
+          incomingList = parsed.filter(isPresetLike).map((item, idx) => sanitizeSavedPreset(item, idx));
+        } else if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed.savedPresets)) {
+            incomingList = parsed.savedPresets.filter(isPresetLike).map((item, idx) => sanitizeSavedPreset(item, idx));
+          } else if (isPresetLike(parsed)) {
+            incomingList = [sanitizeSavedPreset(parsed, 0)];
+          }
+          if (isPresetLike(parsed.current)) {
+            currentCandidate = sanitizeSavedPreset(parsed.current, 0);
+          }
+        }
+
+        if (incomingList.length === 0 && !currentCandidate) {
+          throw new Error('Nenhum arranjo válido encontrado no JSON.');
+        }
+
+        const mergedEntries = [];
+        for (const incoming of incomingList) {
+          const nameLower = incoming.name.trim().toLowerCase();
+          const matchIdx = customPresets.findIndex(
+            (p) => p.id === incoming.id || p.name.trim().toLowerCase() === nameLower
+          );
+          if (matchIdx >= 0) {
+            const updated = {
+              ...incoming,
+              id: customPresets[matchIdx].id
+            };
+            customPresets[matchIdx] = updated;
+            mergedEntries.push(updated);
+          } else {
+            let uniqueId = incoming.id;
+            while (customPresets.some((p) => p.id === uniqueId) || PRESETS[uniqueId]) {
+              uniqueId = generateCustomPresetId();
+            }
+            const added = { ...incoming, id: uniqueId };
+            customPresets.push(added);
+            mergedEntries.push(added);
+          }
+        }
+
+        writeSavedPresetsToStorage(customPresets);
+
+        if (mergedEntries.length > 0) {
+          loadCustomPreset(mergedEntries[0].id);
+        } else if (currentCandidate) {
+          applyArrangement(currentCandidate, '', true);
+        } else {
+          renderSavedPresets();
+        }
+
+        const importedCount = mergedEntries.length;
+        setPresetStatus(
+          importedCount > 0
+            ? `Importado(s): ${importedCount} arranjo(s)`
+            : 'Arranjo atual importado'
+        );
+        return {
+          importedCount,
+          totalSaved: customPresets.length
+        };
+      }
+
+      customPresets = readSavedPresetsFromStorage();
 
       function addModule(customConfig = null) {
         const rotation = [
@@ -2695,6 +3206,77 @@
       for (const btn of presetBtns) {
         btn.addEventListener('click', () => {
           loadPreset(btn.dataset.preset);
+        });
+      }
+
+      if (btnSavePreset) {
+        btnSavePreset.addEventListener('click', () => {
+          saveCustomPreset(presetNameInput ? presetNameInput.value : '');
+        });
+      }
+
+      if (presetNameInput) {
+        presetNameInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            saveCustomPreset(presetNameInput.value);
+          }
+        });
+      }
+
+      if (btnExportPresets) {
+        btnExportPresets.addEventListener('click', () => {
+          const json = exportPresetsJSON();
+          const blob = new Blob([json], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'dewfall-presets.json';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          setPresetStatus('Exportado: dewfall-presets.json');
+        });
+      }
+
+      if (btnImportPresets && importPresetsInput) {
+        btnImportPresets.addEventListener('click', () => {
+          importPresetsInput.value = '';
+          importPresetsInput.click();
+        });
+
+        importPresetsInput.addEventListener('change', () => {
+          const file = importPresetsInput.files && importPresetsInput.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              importPresetsJSON(String(reader.result || ''));
+            } catch (err) {
+              setPresetStatus(err && err.message ? err.message : 'Erro ao importar JSON.', true);
+            }
+          };
+          reader.onerror = () => {
+            setPresetStatus('Falha ao ler arquivo JSON.', true);
+          };
+          reader.readAsText(file, 'utf-8');
+        });
+      }
+
+      if (savedPresetsList) {
+        savedPresetsList.addEventListener('click', (e) => {
+          const delBtn = e.target.closest('[data-action="delete-custom"]');
+          const chip = e.target.closest('.saved-preset-chip');
+          if (!chip) return;
+          const id = chip.dataset.presetId;
+          if (!id) return;
+          if (delBtn) {
+            e.stopPropagation();
+            deleteCustomPreset(id);
+            return;
+          }
+          loadCustomPreset(id);
         });
       }
 
@@ -2830,11 +3412,30 @@
         },
         getState() {
           return getPublicState();
+        },
+        saveCustomPreset(name) {
+          return saveCustomPreset(name);
+        },
+        listCustomPresets() {
+          return listCustomPresets();
+        },
+        loadCustomPreset(id) {
+          return loadCustomPreset(id);
+        },
+        deleteCustomPreset(id) {
+          return deleteCustomPreset(id);
+        },
+        exportPresetsJSON() {
+          return exportPresetsJSON();
+        },
+        importPresetsJSON(jsonStr) {
+          return importPresetsJSON(jsonStr);
         }
       };
 
       // Boot with default arrangement
       loadPreset('amanhecer');
+      renderSavedPresets();
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(renderWaveform);
       }
