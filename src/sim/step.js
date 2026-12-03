@@ -678,10 +678,14 @@ function stepWaterHydraulics(world, dt, weather) {
   }
 
   if (weather === 'rain') {
-    const rainWater = 0.022 * dt;
+    const rainWater = 0.011 * dt;
+    const baseHmap = world.baseHmap;
     for (let i = 0; i < n; i++) {
-      if (mat[i] !== MAT.ROCK) {
-        water[i] = Math.min(1.4, water[i] + rainWater);
+      if (mat[i] === MAT.ROCK) continue;
+      const isSwaleOrPool = (baseHmap && hmap[i] < baseHmap[i] - 0.12) || hmap[i] <= -0.55;
+      const cap = isSwaleOrPool ? 0.60 : 0.07;
+      if (water[i] < cap) {
+        water[i] = Math.min(cap, water[i] + rainWater);
       }
     }
   }
@@ -744,6 +748,15 @@ function stepWaterHydraulics(world, dt, weather) {
   for (let i = 0; i < n; i++) {
     const nw = water[i] + _waterDelta[i];
     water[i] = nw < 0.0005 ? 0 : nw;
+  }
+
+  if (world.outflowMask) {
+    const om = world.outflowMask;
+    for (let i = 0; i < n; i++) {
+      if (om[i] === 1 && water[i] > 0) {
+        water[i] = Math.max(0, water[i] - Math.max(0.20, water[i] * 1.6) * dt);
+      }
+    }
   }
 }
 
@@ -886,16 +899,29 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
       const inSpringPool = world.springAwakened && world.springActive && dxS * dxS + dyS * dyS <= 2.25;
 
       // Surface water infiltrates into carved swales and fertile/rooted soil to recharge the aquifer
-      if (water[i] > 0.01 && !inSpringPool) {
+      if (water[i] > 0.005 && !inSpringPool) {
         const isSwale = hmap[i] < baseHmap[i] - 0.12;
         const isRootedOrFertile = fertility[i] > 0.2 || fl > 0;
-        if (isSwale || isRootedOrFertile) {
-          const infilRate = isSwale ? 0.08 : 0.04;
-          const absorbed = Math.min(water[i], infilRate * dt);
+        if (isSwale) {
+          const absorbed = Math.min(water[i], 0.008 * dt);
+          if (absorbed > 0) {
+            water[i] -= absorbed;
+            moisture[i] = Math.min(1, moisture[i] + absorbed * 1.8);
+            swaleRecharge += (absorbed / dt) * 3.2;
+          }
+        } else if (isRootedOrFertile) {
+          const absorbed = Math.min(water[i], 0.016 * dt);
           if (absorbed > 0) {
             water[i] -= absorbed;
             moisture[i] = Math.min(1, moisture[i] + absorbed * 1.4);
-            swaleRecharge += (absorbed / dt) * (isSwale ? 1.5 : 0.7);
+            swaleRecharge += (absorbed / dt) * 0.9;
+          }
+        } else {
+          // Bare sand percolates thin rainfall into surface moisture so flat desert doesn't flood
+          const absorbed = Math.min(water[i], 0.020 * dt);
+          if (absorbed > 0) {
+            water[i] -= absorbed;
+            moisture[i] = Math.min(1, moisture[i] + absorbed * 0.9);
           }
         }
       }
@@ -1145,8 +1171,9 @@ function stepAquifer(world, dt, weather, isDawnDew, swaleRecharge) {
     (weather === 'rain' ? 0.85 : 0) +
     (isDawnDew ? 0.45 : 0);
 
+  const rainDrainMul = weather === 'rain' ? 0.10 : 1.0;
   const canalDrain = world.springAwakened
-    ? Math.max(0, canalWaterCells - 8) * 0.065 * (1 - 0.45 * avgCanalShelter)
+    ? Math.max(0, canalWaterCells - 8) * 0.065 * (1 - 0.45 * avgCanalShelter) * rainDrainMul
     : 0;
 
   const aquiferMax = world.aquiferMax ?? 100;
