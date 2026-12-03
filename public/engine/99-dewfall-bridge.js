@@ -8,6 +8,7 @@
   const baseMicroH = new Int16Array(mw * mh);
   const baseMicroMat = new Uint8Array(mw * mh);
   const baseMicroCover = new Uint8Array(mw * mh);
+  const wadiMask = new Uint8Array(mw * mh);
 
   let cellSigs = null;
   let propSigs = null;
@@ -86,7 +87,7 @@
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
 
     setWorldSeed(simWorld.seed);
-    Object.assign(VOID_CFG, { border: 'island', fall: 'wall', water: 'hold', bg: 'sky' });
+    Object.assign(VOID_CFG, { border: 'island', fall: 'wall', water: 'fall', bg: 'sky' });
 
     hmap.fill(5);
     waterDepth.fill(0);
@@ -96,20 +97,23 @@
     cliffMask.fill(0);
     shadowMask.fill(0);
     voidMask.fill(0);
+    wadiMask.fill(0);
 
     const wellW = simCellToWorld(wellX, wellY);
     const springW = simCellToWorld(springX, springY);
 
-    // Layer 1: Rolling desert dunes floor
+    // Layer 1: Watershed Sloped Floor + Rolling Desert Dunes
     for (let my = 0; my < mh; my++) {
       const wy = (my - HALF_GRID + 0.5) * VOX;
       const row = my * mw;
+      const nsSlope = (1 - (wy + 220) / 440) * 3.2;
       for (let mx = 0; mx < mw; mx++) {
         const wx = (mx - HALF_GRID + 0.5) * VOX;
+        const ewBowl = Math.min(3.5, Math.abs(wx) / 68);
         hmap[row + mx] = clampInt(
-          6 + Math.round(fbm2dFast(wx * 0.012, wy * 0.012) * 3.2 + valueNoise2d(wx * 0.032, wy * 0.032) * 1.4),
+          Math.round(5.5 + nsSlope + ewBowl + fbm2dFast(wx * 0.012, wy * 0.012) * 2.6 + valueNoise2d(wx * 0.032, wy * 0.032) * 1.2),
           3,
-          14
+          16
         );
       }
     }
@@ -150,16 +154,20 @@
     pullHill(-62, 115, 58, 9.0, 1.3, 0.20, MAT_SAND, null, false);
     pullHill(92, 138, 44, 7.5, 1.3, 0.20, MAT_SAND, null, false);
 
-    // Layer 3: Winding Dry Riverbed (Wadi)
+    // Layer 3: Corner-to-Corner Varied-Depth Wadi Riverbed
     const wadiPts = [
-      [springW.wx, springW.wy + 16],
+      [springW.wx - 10, -248],
+      [springW.wx, springW.wy],
       [springW.wx + 18, (springW.wy + wellW.wy) * 0.5],
       [wellW.wx + 24, wellW.wy + 4],
-      [wellW.wx + 4, wellW.wy + 72],
-      [-18, 58],
-      [14, 150]
+      [wellW.wx + 8, wellW.wy + 72],
+      [-16, 68],
+      [16, 152],
+      [12, 248]
     ];
-    const wadiMask = new Uint8Array(mw * mh);
+    const segLens = [];
+    const cumLens = [0];
+    let totalWadiLen = 0;
     let wMinX = Infinity, wMaxX = -Infinity, wMinY = Infinity, wMaxY = -Infinity;
     for (let k = 0; k < wadiPts.length; k++) {
       const [px, py] = wadiPts[k];
@@ -167,6 +175,12 @@
       if (px > wMaxX) wMaxX = px;
       if (py < wMinY) wMinY = py;
       if (py > wMaxY) wMaxY = py;
+      if (k < wadiPts.length - 1) {
+        const slen = Math.hypot(wadiPts[k + 1][0] - px, wadiPts[k + 1][1] - py) || 1;
+        segLens.push(slen);
+        totalWadiLen += slen;
+        cumLens.push(totalWadiLen);
+      }
     }
     const wPad = 24;
     const wx0 = Math.max(0, Math.floor((wMinX - wPad) / VOX + HALF_GRID));
@@ -180,31 +194,46 @@
       for (let mx = wx0; mx <= wx1; mx++) {
         const wx = (mx - HALF_GRID + 0.5) * VOX;
         let minDSq = Infinity;
+        let bestS = 0;
+        let bestT = 0;
         for (let s = 0; s < wadiPts.length - 1; s++) {
-          const dSq = distToSegmentSq(
-            wx, wy,
-            wadiPts[s][0], wadiPts[s][1],
-            wadiPts[s + 1][0], wadiPts[s + 1][1]
-          );
-          if (dSq < minDSq) minDSq = dSq;
+          const ax = wadiPts[s][0], ay = wadiPts[s][1];
+          const vx = wadiPts[s + 1][0] - ax, vy = wadiPts[s + 1][1] - ay;
+          const lenSq = vx * vx + vy * vy || 1;
+          const t = Math.max(0, Math.min(1, ((wx - ax) * vx + (wy - ay) * vy) / lenSq));
+          const cx = ax + vx * t - wx, cy = ay + vy * t - wy;
+          const dSq = cx * cx + cy * cy;
+          if (dSq < minDSq) {
+            minDSq = dSq;
+            bestS = s;
+            bestT = t;
+          }
         }
         if (minDSq > 18 * 18) continue;
         const idx = row + mx;
         wadiMask[idx] = 1;
+        const sProgress = (cumLens[bestS] + bestT * segLens[bestS]) / Math.max(1, totalWadiLen);
+        const baseBed = 5.2 - 3.2 * sProgress;
+        const poolWave = Math.sin(sProgress * Math.PI * 7.5 + 0.4);
+        const poolDrop = poolWave > 0.35 ? Math.round((poolWave - 0.35) * 4.5) : 0;
+        const coreH = clampInt(Math.round(baseBed - poolDrop), 0, 6);
+
         const d = Math.sqrt(minDSq);
         const wobble = fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) * 2.5;
         const effD = d + wobble;
         const coreHalfW = 9.0;
         if (effD <= coreHalfW) {
-          const coreH = effD <= coreHalfW * 0.5 ? 3 : 4;
-          if (hmap[idx] > coreH) hmap[idx] = coreH;
-          if (matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
+          const bankH = effD <= coreHalfW * 0.55 ? coreH : Math.min(6, coreH + 1);
+          if (hmap[idx] > bankH) hmap[idx] = bankH;
+          matMap[idx] = MAT_SAND;
+          cliffMask[idx] = 0;
         } else if (effD <= 18) {
           const t = (effD - coreHalfW) / (18 - coreHalfW);
           const s = t * t * (3 - 2 * t);
-          const targetH = Math.round(4 * (1 - s) + hmap[idx] * s);
+          const targetH = Math.round((coreH + 1) * (1 - s) + hmap[idx] * s);
           if (targetH < hmap[idx]) hmap[idx] = targetH;
           if (hmap[idx] < 10 && matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
+          cliffMask[idx] = 0;
         }
       }
     }
@@ -298,6 +327,7 @@
         if (!voidMask[idx + 1]) maxDiff = Math.max(maxDiff, Math.abs(ch - hmap[idx + 1]));
         if (!voidMask[idx - mw]) maxDiff = Math.max(maxDiff, Math.abs(ch - hmap[idx - mw]));
         if (!voidMask[idx + mw]) maxDiff = Math.max(maxDiff, Math.abs(ch - hmap[idx + mw]));
+        if (wadiMask[idx] === 1 && ch <= 8) continue;
         if (ch >= 16 || (ch >= 11 && maxDiff >= 3)) {
           matMap[idx] = MAT_STONE;
           cliffMask[idx] = 1;
@@ -368,6 +398,11 @@
     const springX = simWorld.springX !== undefined ? simWorld.springX : Math.floor(size * 0.5);
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
 
+    if (!simWorld.outflowMask || simWorld.outflowMask.length !== size * size) {
+      simWorld.outflowMask = new Uint8Array(size * size);
+    }
+    simWorld.outflowMask.fill(0);
+
     for (let gy = 0; gy < size; gy++) {
       const baseMy = gy * CELL_SUB;
       for (let gx = 0; gx < size; gx++) {
@@ -378,6 +413,8 @@
         let nonVoidCount = 0;
         let voidCount = 0;
         let rockCliffCount = 0;
+        let wadiCount = 0;
+        let touchesVoid = false;
 
         for (let dy = 0; dy < CELL_SUB; dy++) {
           const my = baseMy + dy;
@@ -392,8 +429,16 @@
             } else {
               nonVoidCount++;
               sumH += baseMicroH[mIdx];
+              if (wadiMask[mIdx] === 1) wadiCount++;
               if (cliffMask[mIdx] === 1 || (baseMicroMat[mIdx] === MAT_STONE && baseMicroH[mIdx] >= 16)) {
                 rockCliffCount++;
+              }
+              if (
+                mx === 0 || mx === mw - 1 || my === 0 || my === mh - 1 ||
+                voidMask[mIdx - 1] === 1 || voidMask[mIdx + 1] === 1 ||
+                voidMask[mIdx - mw] === 1 || voidMask[mIdx + mw] === 1
+              ) {
+                touchesVoid = true;
               }
             }
           }
@@ -403,7 +448,10 @@
         const isTrickle = gx === wellX + 1 && gy === wellY;
         const isSpringCore = simWorld.springAwakened && Math.hypot(gx - springX, gy - springY) <= 2.1;
         const inSpringAlcove = Math.hypot(gx - springX, gy - springY) <= 2.2;
-        const isProtectedOpen = isWell || isTrickle || inSpringAlcove;
+        const avgH = nonVoidCount > 0 ? sumH / nonVoidCount : 6.0;
+        const inOutflowGorge = nonVoidCount > 0 && (touchesVoid || gy >= size - 3) && avgH <= 6.5;
+        const isWadiPass = wadiCount >= 4 && voidCount < 12;
+        const isProtectedOpen = isWell || isTrickle || inSpringAlcove || inOutflowGorge || isWadiPass;
 
         if (!isProtectedOpen && (voidCount >= 8 || rockCliffCount >= 10)) {
           simWorld.mat[i] = 0;
@@ -416,12 +464,15 @@
           simWorld.mat[i] = 1;
         }
 
+        if (inOutflowGorge) {
+          simWorld.outflowMask[i] = 1;
+        }
+
         if (isWell || isTrickle || isSpringCore) {
           continue;
         }
 
         if (nonVoidCount > 0) {
-          const avgH = sumH / nonVoidCount;
           const oldDelta = simWorld.hmap[i] - (simWorld.baseHmap ? simWorld.baseHmap[i] : simWorld.hmap[i]);
           const nextBaseH = Math.max(-1.0, Math.min(6.0, (avgH - 6) / 4.8));
           if (simWorld.baseHmap) simWorld.baseHmap[i] = nextBaseH;
