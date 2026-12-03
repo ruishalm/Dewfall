@@ -91,6 +91,7 @@ export function applyRemainsToWorld(world, remains) {
   if (!remains || typeof remains !== 'object') return;
 
   const { size, hmap, ash, veg, dryFuel, fire, struct, mat } = world;
+  const flora = world.flora;
   const n = size * size;
   const srcSize = remains.size || size;
 
@@ -101,11 +102,13 @@ export function applyRemainsToWorld(world, remains) {
       const idx = mapRemainsIndex(entry[0] | 0, srcSize, size);
       const delta = Number(entry[1]);
       if (idx < 0 || idx >= n || !Number.isFinite(delta) || delta >= 0) continue;
+      if (struct[idx] === STRUCT.WELL) continue;
       if (mat[idx] === MAT.ROCK && hmap[idx] > 2.2) continue;
       if (mat[idx] === MAT.WATER) continue;
 
       hmap[idx] = Math.max(-2.0, hmap[idx] + delta * 0.65);
       veg[idx] = 0;
+      if (flora) flora[idx] = 0;
       dryFuel[idx] = 0;
     }
   }
@@ -117,6 +120,7 @@ export function applyRemainsToWorld(world, remains) {
       const idx = mapRemainsIndex(entry[0] | 0, srcSize, size);
       const rawType = entry[1] | 0;
       if (idx < 0 || idx >= n) continue;
+      if (struct[idx] === STRUCT.WELL) continue;
       if (mat[idx] === MAT.WATER) continue;
       if (mat[idx] === MAT.ROCK && hmap[idx] > 2.2) continue;
 
@@ -126,6 +130,7 @@ export function applyRemainsToWorld(world, remains) {
 
       struct[idx] = ruinType;
       veg[idx] = 0;
+      if (flora) flora[idx] = 0;
       dryFuel[idx] = 0;
       fire[idx] = 0;
 
@@ -137,7 +142,7 @@ export function applyRemainsToWorld(world, remains) {
         const ny = cy + offsets[o][1];
         if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
         const ni = ny * size + nx;
-        if (mat[ni] === MAT.ROCK || mat[ni] === MAT.WATER) continue;
+        if (struct[ni] === STRUCT.WELL || mat[ni] === MAT.ROCK || mat[ni] === MAT.WATER) continue;
         const amt = o === 0 ? 0.45 : 0.25;
         ash[ni] = Math.min(1, Math.max(ash[ni], amt));
         mat[ni] = MAT.ASH;
@@ -152,7 +157,7 @@ export function applyRemainsToWorld(world, remains) {
       const rawAmt = Array.isArray(entry) && entry.length >= 2 ? Number(entry[1]) : 0.35;
       const idx = mapRemainsIndex(rawIdx, srcSize, size);
       if (idx < 0 || idx >= n || !Number.isFinite(rawAmt)) continue;
-      if (mat[idx] === MAT.ROCK || mat[idx] === MAT.WATER) continue;
+      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || mat[idx] === MAT.WATER) continue;
 
       ash[idx] = Math.min(1, Math.max(ash[idx], rawAmt * 0.85));
       if (ash[idx] > 0.18) {

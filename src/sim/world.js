@@ -22,10 +22,19 @@ export const STRUCT = {
   WINDBREAK: 3,
   HUT: 4,
   RUIN_HUT: 5,
-  RUIN_FIRE: 6
+  RUIN_FIRE: 6,
+  WELL: 7
 };
 
-export const TOOLS = ['dig', 'fill', 'water', 'seed', 'harvest', 'windbreak', 'campfire', 'hut'];
+export const FLORA = {
+  NONE: 0,
+  GRASS: 1,
+  BUSH: 2,
+  TREE: 3,
+  STUMP: 4
+};
+
+export const TOOLS = ['dig', 'fill', 'water', 'seed', 'tree', 'harvest', 'campfire', 'hut'];
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -55,11 +64,14 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   const fire = new Float32Array(n);
   const shade = new Float32Array(n);
   const windShelter = new Float32Array(n);
+  const flora = new Uint8Array(n);
   const struct = new Uint8Array(n);
   const mat = new Uint8Array(n);
 
+  const wellX = Math.floor(size * 0.5);
+  const wellY = Math.floor(size * 0.30);
   const springX = Math.floor(size * 0.5);
-  const springY = Math.floor(size * 0.22);
+  const springY = Math.floor(size * 0.16);
 
   // 1. Sculpt rocky outer rim around arid undulating interior valley
   for (let y = 0; y < size; y++) {
@@ -96,43 +108,98 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     }
   }
 
-  // 2. Carve natural spring pool and damp living rim
+  // 2. Place Stone Well, tiny ~1-HP damp trickle, starter flora oasis, and distant dry scrub
+  const trickleWaterX = wellX + 1;
+  const trickleWaterY = wellY;
+  const trickleDampX = wellX + 1;
+  const trickleDampY = wellY + 1;
+
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = y * size + x;
-      const r = Math.hypot(x - springX, y - springY);
-      if (r <= 2.4) {
-        hmap[idx] = -1.1;
-        water[idx] = 1.4;
-        moisture[idx] = 1.0;
+      if (mat[idx] === MAT.ROCK) continue;
+
+      const r = Math.hypot(x - wellX, y - wellY);
+      const isWell = x === wellX && y === wellY;
+      const isTrickleWater = x === trickleWaterX && y === trickleWaterY;
+      const isTrickleDamp = x === trickleDampX && y === trickleDampY;
+
+      if (isWell) {
+        hmap[idx] = 0.35;
+        mat[idx] = MAT.SAND;
+        struct[idx] = STRUCT.WELL;
+        water[idx] = 0;
+        moisture[idx] = 0.25;
+      } else if (isTrickleWater) {
+        hmap[idx] = -0.35;
+        water[idx] = 0.42;
+        moisture[idx] = 0.65;
         mat[idx] = MAT.WATER;
-      } else if (r <= 4.3 && mat[idx] !== MAT.ROCK) {
-        // Gentle rim high enough to hold the pool (H_pool = 0.30) until dug
-        hmap[idx] = Math.max(0.42, Math.min(0.75, hmap[idx]));
-        if (r <= 3.6) {
-          moisture[idx] = 0.45;
-          mat[idx] = MAT.WET_SAND;
-          if (hash2i(x, y, seed + 77) < 0.28) {
-            veg[idx] = 0.32 + hash2i(x, y, seed + 89) * 0.22;
-            fertility[idx] = 0.25;
-          }
-        } else {
-          moisture[idx] = 0.22;
-          mat[idx] = MAT.WET_SAND;
-          if (hash2i(x, y, seed + 97) < 0.30) {
-            dryFuel[idx] = 0.32 + hash2i(x, y, seed + 109) * 0.22;
-          }
+      } else if (isTrickleDamp) {
+        hmap[idx] = Math.max(0.12, Math.min(0.28, hmap[idx]));
+        moisture[idx] = 0.45;
+        mat[idx] = MAT.WET_SAND;
+      } else if (r <= 2.4) {
+        // Surrounding ring holds the tiny trickle neatly without flooding
+        hmap[idx] = Math.max(0.25, hmap[idx]);
+        moisture[idx] = Math.max(moisture[idx], 0.34);
+        mat[idx] = MAT.WET_SAND;
+      } else if (r <= 4.2) {
+        moisture[idx] = Math.max(moisture[idx], 0.24);
+        mat[idx] = MAT.WET_SAND;
+      }
+
+      // Starter damp FLORA.GRASS patches around the well rim
+      if (!isWell && !isTrickleWater && r > 1.0 && r <= 4.2 && water[idx] <= 0.1) {
+        const isAnchorGrass = (x === wellX - 1 && y === wellY) || (x === wellX - 1 && y === wellY + 1);
+        if (isAnchorGrass || hash2i(x, y, seed + 77) < 0.28) {
+          flora[idx] = FLORA.GRASS;
+          veg[idx] = 0.45;
+          moisture[idx] = Math.max(moisture[idx], 0.34);
+          fertility[idx] = Math.max(fertility[idx], 0.35);
+          mat[idx] = MAT.FERTILE;
         }
-      } else if (r <= 6.2 && mat[idx] !== MAT.ROCK) {
-        // Sparse dry scrub on the outer spring bank to demonstrate wind/drying/fire
-        if (hash2i(x, y, seed + 131) < 0.12) {
+      }
+
+      // Sparse starter dry scrub further away from the well for wind/fire dynamics
+      if (r > 4.2 && r <= 8.2 && flora[idx] === FLORA.NONE && struct[idx] === STRUCT.NONE) {
+        if (hash2i(x, y, seed + 131) < 0.14) {
           dryFuel[idx] = 0.28 + hash2i(x, y, seed + 149) * 0.22;
         }
       }
     }
   }
 
-  // Record base terrain height after natural spring carving, before era remains
+  // Deterministic starter BUSH and young TREE on the well rim
+  const bushX = wellX - 2;
+  const bushY = wellY + 1;
+  if (bushX >= 0 && bushX < size && bushY >= 0 && bushY < size) {
+    const bIdx = bushY * size + bushX;
+    if (mat[bIdx] !== MAT.ROCK && mat[bIdx] !== MAT.WATER && struct[bIdx] === STRUCT.NONE) {
+      flora[bIdx] = FLORA.BUSH;
+      veg[bIdx] = 0.60;
+      moisture[bIdx] = Math.max(moisture[bIdx], 0.36);
+      fertility[bIdx] = Math.max(fertility[bIdx], 0.38);
+      dryFuel[bIdx] = 0;
+      mat[bIdx] = MAT.FERTILE;
+    }
+  }
+
+  const treeX = wellX + 2;
+  const treeY = wellY - 1;
+  if (treeX >= 0 && treeX < size && treeY >= 0 && treeY < size) {
+    const tIdx = treeY * size + treeX;
+    if (mat[tIdx] !== MAT.ROCK && mat[tIdx] !== MAT.WATER && struct[tIdx] === STRUCT.NONE) {
+      flora[tIdx] = FLORA.TREE;
+      veg[tIdx] = 0.82;
+      moisture[tIdx] = Math.max(moisture[tIdx], 0.38);
+      fertility[tIdx] = Math.max(fertility[tIdx], 0.42);
+      dryFuel[tIdx] = 0;
+      mat[tIdx] = MAT.FERTILE;
+    }
+  }
+
+  // Record base terrain height after initial ground + well trickle carving, before era remains
   baseHmap.set(hmap);
 
   const world = {
@@ -147,15 +214,23 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     weather: 'dry',
     weatherOverride: null,
     dewPulseActive: false,
-    springActive: true,
+    springAwakened: false,
+    springActive: false,
     springFlowRate: 1.6,
+    wellX,
+    wellY,
     springX,
     springY,
-    bucketWater: 3,
-    bucketMax: 5,
+    aquiferHp: 30,
+    aquiferMax: 100,
+    aquiferRegenRate: 0,
+    aquiferDrainRate: 0,
+    bucketWater: 4,
+    bucketMax: 6,
     seeds: 14,
     wood: 10,
     stone: 8,
+    lastEvent: null,
     collapsed: false,
     collapseReason: null,
     hmap,
@@ -169,6 +244,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     fire,
     shade,
     windShelter,
+    flora,
     struct,
     mat,
     stats: {
@@ -178,7 +254,12 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       avgMoisture: 0,
       activeFires: 0,
       vegCount: 0,
-      hutCount: 0
+      hutCount: 0,
+      treeCount: 0,
+      bushCount: 0,
+      grassCount: 0,
+      swaleWaterCells: 0,
+      aquiferRatio: 0.3
     },
     worldFacts: [],
     _stepCount: 0,
@@ -203,6 +284,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
  */
 export function recomputeCoverFields(world) {
   const { size, shade, windShelter, struct, veg, mat, hmap, windAngle, timeOfDay } = world;
+  const flora = world.flora;
   shade.fill(0);
   windShelter.fill(0);
 
@@ -223,9 +305,10 @@ export function recomputeCoverFields(world) {
       const idx = y * size + x;
       const st = struct[idx];
       const v = veg[idx];
+      const fl = flora ? flora[idx] : FLORA.NONE;
       const isRock = mat[idx] === MAT.ROCK && hmap[idx] > 1.8;
 
-      // 1. Directional shade from HUT, WINDBREAK, and mature vegetation (>= 0.45)
+      // 1. Directional shade from HUT, WINDBREAK (legacy), TREE, and BUSH
       let shadeReach = 0;
       let shadeStrength = 0;
       if (st === STRUCT.HUT) {
@@ -234,7 +317,13 @@ export function recomputeCoverFields(world) {
       } else if (st === STRUCT.WINDBREAK) {
         shadeReach = 2;
         shadeStrength = 0.72;
-      } else if (v >= 0.45) {
+      } else if (fl === FLORA.TREE && v >= 0.40) {
+        shadeReach = v >= 0.75 ? 3 : 2;
+        shadeStrength = 0.55 + 0.35 * v;
+      } else if (fl === FLORA.BUSH && v >= 0.35) {
+        shadeReach = 1;
+        shadeStrength = 0.42 + 0.25 * v;
+      } else if (!flora && v >= 0.45) {
         shadeReach = v >= 0.75 ? 2 : 1;
         shadeStrength = 0.45 + 0.40 * v;
       }
@@ -267,7 +356,7 @@ export function recomputeCoverFields(world) {
         }
       }
 
-      // 2. Leeward wind shelter (3-5 cells along windAngle)
+      // 2. Leeward wind shelter (2-5 cells along windAngle)
       let shelterReach = 0;
       let shelterStrength = 0;
       if (st === STRUCT.HUT) {
@@ -279,7 +368,13 @@ export function recomputeCoverFields(world) {
       } else if (isRock) {
         shelterReach = 4;
         shelterStrength = 0.80;
-      } else if (v >= 0.60) {
+      } else if (fl === FLORA.TREE && v >= 0.40) {
+        shelterReach = v >= 0.75 ? 5 : 3;
+        shelterStrength = 0.65 + 0.27 * v;
+      } else if (fl === FLORA.BUSH && v >= 0.35) {
+        shelterReach = 2;
+        shelterStrength = 0.48 + 0.22 * v;
+      } else if (!flora && v >= 0.60) {
         shelterReach = 3;
         shelterStrength = 0.55 + 0.30 * v;
       }
@@ -290,6 +385,11 @@ export function recomputeCoverFields(world) {
         }
         const perpX = -wy;
         const perpY = wx;
+        const hasLateralCone =
+          st === STRUCT.HUT ||
+          st === STRUCT.WINDBREAK ||
+          (fl === FLORA.TREE && v >= 0.75);
+
         for (let step = 1; step <= shelterReach; step++) {
           const falloff = 1 - (step - 0.5) / (shelterReach + 0.8);
           const coreVal = shelterStrength * falloff;
@@ -303,8 +403,8 @@ export function recomputeCoverFields(world) {
             if (coreVal > windShelter[ni]) windShelter[ni] = coreVal;
           }
 
-          // Subtle lateral shelter cone behind huts and windbreaks
-          if (st === STRUCT.HUT || st === STRUCT.WINDBREAK) {
+          // Subtle lateral shelter cone behind huts, windbreaks, and mature trees
+          if (hasLateralCone) {
             for (const side of [-1, 1]) {
               const lx = Math.round(cx + perpX * side);
               const ly = Math.round(cy + perpY * side);
@@ -326,7 +426,7 @@ export function recomputeCoverFields(world) {
  * @param {object} world
  */
 export function recomputeStats(world) {
-  const { size, mat, baseHmap, water, moisture, veg, dryFuel, fire, struct, stats } = world;
+  const { size, mat, hmap, baseHmap, water, moisture, veg, dryFuel, fire, struct, flora, stats } = world;
   const n = size * size;
 
   let valleyCount = 0;
@@ -336,14 +436,31 @@ export function recomputeStats(world) {
   let moistureSum = 0;
   let activeFires = 0;
   let hutCount = 0;
+  let treeCount = 0;
+  let bushCount = 0;
+  let grassCount = 0;
+  let swaleWaterCells = 0;
 
   for (let i = 0; i < n; i++) {
     const isValley = mat[i] !== MAT.ROCK || baseHmap[i] <= 2.2;
     if (isValley) {
       valleyCount++;
       moistureSum += moisture[i];
-      if (water[i] > 0.12) waterCells++;
-      if (veg[i] >= 0.15) vegCount++;
+      if (water[i] > 0.12) {
+        waterCells++;
+        if (hmap[i] < baseHmap[i] - 0.12) {
+          swaleWaterCells++;
+        }
+      }
+      if (veg[i] >= 0.15) {
+        vegCount++;
+        if (flora) {
+          const fl = flora[i];
+          if (fl === FLORA.TREE) treeCount++;
+          else if (fl === FLORA.BUSH) bushCount++;
+          else if (fl === FLORA.GRASS) grassCount++;
+        }
+      }
       if (dryFuel[i] > 0.15) dryFuelCells++;
     }
     if (fire[i] > 0.05) activeFires++;
@@ -358,4 +475,9 @@ export function recomputeStats(world) {
   stats.activeFires = activeFires;
   stats.vegCount = vegCount;
   stats.hutCount = hutCount;
+  stats.treeCount = treeCount;
+  stats.bushCount = bushCount;
+  stats.grassCount = grassCount;
+  stats.swaleWaterCells = swaleWaterCells;
+  stats.aquiferRatio = world.aquiferMax > 0 ? world.aquiferHp / world.aquiferMax : 0;
 }

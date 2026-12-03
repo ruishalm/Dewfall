@@ -3,7 +3,7 @@
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 
-import { MAT, STRUCT, recomputeCoverFields, recomputeStats } from './world.js';
+import { MAT, STRUCT, FLORA, recomputeCoverFields, recomputeStats } from './world.js';
 import { sampleWind, hash2i } from './rng.js';
 
 const DIRS_4 = [
@@ -41,6 +41,93 @@ function updateCellMaterial(mat, water, fertility, ash, moisture, i) {
 }
 
 /**
+ * Awaken the northern rocky spring basin once the aquifer and valley greenery are ready.
+ * @param {object} world
+ */
+export function awakenSpring(world) {
+  if (!world) return;
+  const { size, springX, springY, hmap, water, moisture, veg, dryFuel, struct, fire, mat, fertility, ash } = world;
+  const flora = world.flora;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x - springX, y - springY);
+      if (r > 3.2) continue;
+      const i = y * size + x;
+      if (r <= 2.1) {
+        mat[i] = MAT.WATER;
+        hmap[i] = -1.1;
+        water[i] = 1.35;
+        moisture[i] = 1.0;
+        if (flora) flora[i] = FLORA.NONE;
+        veg[i] = 0;
+        dryFuel[i] = 0;
+        struct[i] = STRUCT.NONE;
+        fire[i] = 0;
+      } else if (mat[i] !== MAT.ROCK) {
+        hmap[i] = Math.max(0.25, Math.min(0.65, hmap[i]));
+        moisture[i] = Math.max(moisture[i], 0.55);
+        updateCellMaterial(mat, water, fertility, ash, moisture, i);
+      }
+    }
+  }
+
+  world.aquiferHp = Math.max(world.aquiferHp ?? 0, 65);
+  world.springAwakened = true;
+  world.springActive = true;
+  world.lastEvent = 'spring_awakened';
+
+  recomputeCoverFields(world);
+  recomputeStats(world);
+}
+
+/**
+ * Auto-refill the player's bucket when standing/acting near the Stone Well or surface water.
+ * @param {object} world
+ * @param {number} gx
+ * @param {number} gy
+ * @returns {{ refilled: boolean, added: number }}
+ */
+export function tryAutoRefillAt(world, gx, gy) {
+  if (!world || world.collapsed || world.bucketWater >= world.bucketMax || world.aquiferHp < 1) {
+    return { refilled: false, added: 0 };
+  }
+
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  const { size, water, wellX, wellY } = world;
+  const nearWell = Math.hypot(gx - wellX, gy - wellY) <= 2.6;
+
+  let nearWater = false;
+  let nearTrickle = false;
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      const nx = x + ox;
+      const ny = y + oy;
+      if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+      const ni = ny * size + nx;
+      if (water[ni] > 0.15) {
+        nearWater = true;
+        if (Math.hypot(nx - wellX, ny - wellY) <= 2.6) {
+          nearTrickle = true;
+        }
+      }
+    }
+  }
+
+  if (!nearWell && !nearWater) {
+    return { refilled: false, added: 0 };
+  }
+
+  const added = world.bucketMax - world.bucketWater;
+  world.bucketWater = world.bucketMax;
+  if (nearWell || nearTrickle) {
+    world.aquiferHp = Math.max(0, world.aquiferHp - 0.35 * added);
+  }
+  return { refilled: true, added };
+}
+
+/**
  * Apply a player tool at grid coordinates (gx, gy).
  * @param {object} world
  * @param {string} tool
@@ -62,21 +149,32 @@ export function applyTool(world, tool, gx, gy) {
 
   const idx = y * size + x;
   const { hmap, water, moisture, fertility, ash, veg, dryFuel, fire, struct, mat } = world;
+  const flora = world.flora;
 
   switch (tool) {
     case 'dig': {
+      if (struct[idx] === STRUCT.WELL) {
+        return { ok: false, action: 'blocked', message: 'Não é possível escavar o poço de pedra.' };
+      }
       if (mat[idx] === MAT.ROCK && hmap[idx] > 2.2) {
         return { ok: false, action: 'blocked', message: 'Rocha firme demais para cavar.' };
       }
-      const salvagedWood = veg[idx] >= 0.50 ? 1 : 0;
+      const prevFlora = flora ? flora[idx] : FLORA.NONE;
+      const isStump = prevFlora === FLORA.STUMP;
+      const salvagedWood = (isStump || veg[idx] >= 0.50) ? 1 : 0;
       if (salvagedWood > 0) {
         world.wood += salvagedWood;
       }
       hmap[idx] = Math.max(-2.0, hmap[idx] - 0.65);
       veg[idx] = 0;
+      if (flora) flora[idx] = FLORA.NONE;
       dryFuel[idx] = 0;
       fire[idx] = 0;
-      const hadCoverStruct = struct[idx] === STRUCT.WINDBREAK || struct[idx] === STRUCT.HUT;
+      const hadCoverStruct =
+        struct[idx] === STRUCT.WINDBREAK ||
+        struct[idx] === STRUCT.HUT ||
+        prevFlora === FLORA.TREE ||
+        prevFlora === FLORA.BUSH;
       if (struct[idx] !== STRUCT.HUT) {
         struct[idx] = STRUCT.NONE;
       }
@@ -105,6 +203,9 @@ export function applyTool(world, tool, gx, gy) {
     }
 
     case 'fill': {
+      if (struct[idx] === STRUCT.WELL) {
+        return { ok: false, action: 'blocked', message: 'Não é possível aterrar o poço de pedra.' };
+      }
       if (struct[idx] === STRUCT.CAMPFIRE && world.stone > 0) {
         world.stone -= 1;
         struct[idx] = STRUCT.CAMPFIRE_RINGED;
@@ -127,34 +228,52 @@ export function applyTool(world, tool, gx, gy) {
     }
 
     case 'water': {
-      if (water[idx] > 0.15) {
+      const distWell = Math.hypot(x - world.wellX, y - world.wellY);
+      const isWellTap = struct[idx] === STRUCT.WELL || distWell <= 1.5;
+      const isWellTrickle = water[idx] > 0.15 && distWell <= 2.6;
+
+      if (isWellTap || water[idx] > 0.15) {
+        if ((isWellTap || isWellTrickle) && world.aquiferHp < 1) {
+          return {
+            ok: false,
+            action: 'empty_aquifer',
+            message: 'Poço sem pressão no aquífero! Aguarde recarga ou chuva.'
+          };
+        }
+        const added = Math.max(0, world.bucketMax - world.bucketWater);
         world.bucketWater = world.bucketMax;
-        return { ok: true, action: 'refill', message: 'Balde enchido na água!' };
+        if (isWellTap || isWellTrickle) {
+          world.aquiferHp = Math.max(0, world.aquiferHp - 0.35 * added);
+          recomputeStats(world);
+        }
+        return {
+          ok: true,
+          action: 'refill',
+          message: isWellTap ? 'Balde enchido no poço!' : 'Balde enchido na água!'
+        };
       }
       if (world.bucketWater <= 0) {
-        return { ok: false, action: 'empty_bucket', message: 'Balde vazio! Encha em uma poça ou canal.' };
+        return { ok: false, action: 'empty_bucket', message: 'Balde vazio! Encha no poço ou em uma poça.' };
       }
       world.bucketWater -= 1;
 
-      const targets = [[x, y]];
-      for (let d = 0; d < 4; d++) {
-        targets.push([x + DIRS_4[d][0], y + DIRS_4[d][1]]);
-      }
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const tx = x + ox;
+          const ty = y + oy;
+          if (tx < 0 || tx >= size || ty < 0 || ty >= size) continue;
+          const ti = ty * size + tx;
+          if (mat[ti] === MAT.ROCK && hmap[ti] > 2.2) continue;
 
-      for (let t = 0; t < targets.length; t++) {
-        const tx = targets[t][0];
-        const ty = targets[t][1];
-        if (tx < 0 || tx >= size || ty < 0 || ty >= size) continue;
-        const ti = ty * size + tx;
-        if (mat[ti] === MAT.ROCK && hmap[ti] > 2.2) continue;
-
-        fire[ti] = 0;
-        if (ash[ti] > 0.08) {
-          fertility[ti] = Math.min(1, fertility[ti] + ash[ti] * 0.9 + 0.35);
-          ash[ti] = 0;
+          const strength = (Math.abs(ox) + Math.abs(oy) <= 1) ? 1.0 : 0.55;
+          fire[ti] = 0;
+          if (ash[ti] > 0.08) {
+            fertility[ti] = Math.min(1, fertility[ti] + (ash[ti] * 0.9 + 0.35) * strength);
+            ash[ti] = strength >= 1.0 ? 0 : Math.max(0, ash[ti] * (1 - strength));
+          }
+          moisture[ti] = Math.min(1, moisture[ti] + 0.85 * strength);
+          updateCellMaterial(mat, water, fertility, ash, moisture, ti);
         }
-        moisture[ti] = Math.min(1, moisture[ti] + 0.85);
-        updateCellMaterial(mat, water, fertility, ash, moisture, ti);
       }
 
       recomputeStats(world);
@@ -162,16 +281,17 @@ export function applyTool(world, tool, gx, gy) {
     }
 
     case 'seed': {
-      if (veg[idx] >= 0.85) {
-        veg[idx] = 0.35;
+      const fl = flora ? flora[idx] : FLORA.NONE;
+      if ((fl === FLORA.BUSH || !flora) && veg[idx] >= 0.85) {
+        veg[idx] = 0.20;
         world.seeds += 2;
         world.wood += 1;
         recomputeCoverFields(world);
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Colheita realizada! +2 sementes, +1 madeira.' };
       }
-      if (world.seeds <= 0) {
-        return { ok: false, action: 'no_seeds', message: 'Sem sementes disponíveis.' };
+      if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT) {
+        return { ok: false, action: 'blocked', message: 'Não é possível plantar sobre estruturas.' };
       }
       if (mat[idx] === MAT.ROCK) {
         return { ok: false, action: 'blocked', message: 'Não é possível plantar em rocha.' };
@@ -185,13 +305,46 @@ export function applyTool(world, tool, gx, gy) {
       if (moisture[idx] < 0.15) {
         return { ok: false, action: 'dry_soil', message: 'Solo seco demais! Irrigue antes de plantar.' };
       }
+      if (world.seeds <= 0) {
+        return { ok: false, action: 'no_seeds', message: 'Sem sementes disponíveis.' };
+      }
 
       world.seeds -= 1;
-      veg[idx] = Math.max(veg[idx], 0.28);
-      dryFuel[idx] = Math.max(0, dryFuel[idx] - 0.3);
+      if (flora) flora[idx] = FLORA.BUSH;
+      veg[idx] = Math.max(veg[idx], 0.34);
+      dryFuel[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
-      return { ok: true, action: 'seed', message: 'Semente plantada!' };
+      return { ok: true, action: 'seed', message: 'Arbusto plantado! (Quebra-vento baixo)' };
+    }
+
+    case 'tree': {
+      if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT) {
+        return { ok: false, action: 'blocked', message: 'Não é possível plantar sobre estruturas.' };
+      }
+      if (mat[idx] === MAT.ROCK) {
+        return { ok: false, action: 'blocked', message: 'Não é possível plantar em rocha.' };
+      }
+      if (water[idx] >= 0.25) {
+        return { ok: false, action: 'flooded', message: 'Solo alagado demais para plantar.' };
+      }
+      if (fire[idx] > 0.01) {
+        return { ok: false, action: 'burning', message: 'Apague o fogo antes de plantar.' };
+      }
+      if (moisture[idx] < 0.15) {
+        return { ok: false, action: 'dry_soil', message: 'Solo seco demais! Irrigue antes de plantar.' };
+      }
+      if (world.seeds <= 0) {
+        return { ok: false, action: 'no_seeds', message: 'Sem sementes disponíveis.' };
+      }
+
+      world.seeds -= 1;
+      if (flora) flora[idx] = FLORA.TREE;
+      veg[idx] = Math.max(veg[idx], 0.28);
+      dryFuel[idx] = 0;
+      recomputeCoverFields(world);
+      recomputeStats(world);
+      return { ok: true, action: 'tree', message: 'Muda de árvore plantada! (Quebra-vento vivo)' };
     }
 
     case 'harvest': {
@@ -210,15 +363,26 @@ export function applyTool(world, tool, gx, gy) {
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Ruína desmontada! +2 🪨 +1 🪵' };
       }
-      if (veg[idx] >= 0.78) {
-        veg[idx] = 0.22;
+
+      const fl = flora ? flora[idx] : FLORA.NONE;
+      if (fl === FLORA.TREE && veg[idx] >= 0.55) {
+        flora[idx] = FLORA.STUMP;
+        veg[idx] = 0.15;
         world.wood += 3;
         world.seeds += 2;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Árvore cortada! +3 🪵 +2 🌱' };
+        return { ok: true, action: 'harvest', message: 'Árvore derrubada! +3 🪵 +2 🌱' };
       }
-      if (veg[idx] >= 0.45) {
+      if (fl === FLORA.STUMP) {
+        flora[idx] = FLORA.NONE;
+        veg[idx] = 0;
+        world.wood += 1;
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Toco removido! +1 🪵' };
+      }
+      if (fl === FLORA.BUSH && veg[idx] >= 0.40) {
         veg[idx] = 0.20;
         world.wood += 1;
         world.seeds += 2;
@@ -226,14 +390,42 @@ export function applyTool(world, tool, gx, gy) {
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Arbusto colhido! +1 🪵 +2 🌱' };
       }
-      if (veg[idx] >= 0.22) {
-        veg[idx] = 0.10;
-        world.wood += 1;
+      if (fl === FLORA.GRASS && veg[idx] >= 0.35) {
+        veg[idx] = 0.12;
         world.seeds += 1;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Ramos colhidos! +1 🪵 +1 🌱' };
+        return { ok: true, action: 'harvest', message: 'Sementes de capim colhidas! +1 🌱' };
       }
+
+      // Legacy veg fallback when flora tag is NONE or absent
+      if (fl === FLORA.NONE) {
+        if (veg[idx] >= 0.78) {
+          veg[idx] = 0.22;
+          world.wood += 3;
+          world.seeds += 2;
+          recomputeCoverFields(world);
+          recomputeStats(world);
+          return { ok: true, action: 'harvest', message: 'Árvore cortada! +3 🪵 +2 🌱' };
+        }
+        if (veg[idx] >= 0.45) {
+          veg[idx] = 0.20;
+          world.wood += 1;
+          world.seeds += 2;
+          recomputeCoverFields(world);
+          recomputeStats(world);
+          return { ok: true, action: 'harvest', message: 'Arbusto colhido! +1 🪵 +2 🌱' };
+        }
+        if (veg[idx] >= 0.22) {
+          veg[idx] = 0.10;
+          world.wood += 1;
+          world.seeds += 1;
+          recomputeCoverFields(world);
+          recomputeStats(world);
+          return { ok: true, action: 'harvest', message: 'Ramos colhidos! +1 🪵 +1 🌱' };
+        }
+      }
+
       if (mat[idx] === MAT.ROCK) {
         world.stone += 1;
         recomputeStats(world);
@@ -250,7 +442,7 @@ export function applyTool(world, tool, gx, gy) {
       if (world.wood < 1) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1).' };
       }
-      if (mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
+      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
         return { ok: false, action: 'blocked', message: 'Terreno impróprio para quebra-vento.' };
       }
       world.wood -= 1;
@@ -265,7 +457,7 @@ export function applyTool(world, tool, gx, gy) {
       if (world.wood < 2) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 2).' };
       }
-      if (mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
+      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
         return { ok: false, action: 'blocked', message: 'Terreno impróprio para fogueira.' };
       }
       world.wood -= 2;
@@ -278,12 +470,13 @@ export function applyTool(world, tool, gx, gy) {
       if (world.wood < 3) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 3).' };
       }
-      if (mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
+      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
         return { ok: false, action: 'blocked', message: 'Terreno impróprio para cabana.' };
       }
       world.wood -= 3;
       struct[idx] = STRUCT.HUT;
       veg[idx] = 0;
+      if (flora) flora[idx] = FLORA.NONE;
       dryFuel[idx] = 0;
       fire[idx] = 0;
       recomputeCoverFields(world);
@@ -348,20 +541,30 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
   if (!world || world.collapsed) {
     return { ok: false, action: 'collapsed', message: '' };
   }
-  const { size, veg, struct } = world;
+  const { size, veg, struct, flora } = world;
   const x = Math.max(0, Math.min(size - 1, Math.floor(gx)));
   const y = Math.max(0, Math.min(size - 1, Math.floor(gy)));
   const idx = y * size + x;
 
   if (kind === 'tree') {
-    veg[idx] = Math.min(veg[idx], 0.22);
+    if (flora) flora[idx] = FLORA.STUMP;
+    veg[idx] = 0.15;
     world.wood += 3;
     world.seeds += 2;
     recomputeCoverFields(world);
     recomputeStats(world);
     return { ok: true, action: 'harvest', message: 'Árvore derrubada! +3 🪵 +2 🌱' };
   }
+  if (kind === 'stump') {
+    if (flora) flora[idx] = FLORA.NONE;
+    veg[idx] = 0;
+    world.wood += 1;
+    recomputeCoverFields(world);
+    recomputeStats(world);
+    return { ok: true, action: 'harvest', message: 'Toco removido! +1 🪵' };
+  }
   if (kind === 'bush') {
+    if (flora) flora[idx] = FLORA.BUSH;
     veg[idx] = Math.min(veg[idx], 0.20);
     world.wood += 1;
     world.seeds += 2;
@@ -439,13 +642,25 @@ function updateWorldFacts(world) {
 }
 
 function stepWaterHydraulics(world, dt, weather) {
-  const { size, springX, springY, hmap, water, mat, _waterDelta } = world;
+  const { size, springX, springY, wellX, wellY, hmap, water, mat, _waterDelta } = world;
   const n = size * size;
 
-  if (world.springActive) {
+  if (!world.springAwakened && world.aquiferHp >= 3 && wellX !== undefined && wellY !== undefined) {
+    const tx = wellX + 1;
+    const ty = wellY;
+    if (tx >= 0 && tx < size && ty >= 0 && ty < size) {
+      const ti = ty * size + tx;
+      if (mat[ti] !== MAT.ROCK && water[ti] < 0.42) {
+        water[ti] = Math.min(0.42, water[ti] + 0.25 * dt);
+      }
+    }
+  }
+
+  if (world.springAwakened && world.springActive) {
     const sIdx = springY * size + springX;
     if (hmap[sIdx] <= 0.25 && mat[sIdx] !== MAT.ROCK) {
-      const inflow = world.springFlowRate * dt * 0.25;
+      const pressure = Math.min(1.0, (world.aquiferHp ?? 0) / 35);
+      const inflow = world.springFlowRate * pressure * dt * 0.25;
       for (let oy = -1; oy <= 1; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
           const nx = springX + ox;
@@ -463,9 +678,9 @@ function stepWaterHydraulics(world, dt, weather) {
   }
 
   if (weather === 'rain') {
-    const rainWater = 0.03 * dt;
+    const rainWater = 0.022 * dt;
     for (let i = 0; i < n; i++) {
-      if (mat[i] !== MAT.ROCK && hmap[i] < 0.0) {
+      if (mat[i] !== MAT.ROCK) {
         water[i] = Math.min(1.4, water[i] + rainWater);
       }
     }
@@ -479,7 +694,7 @@ function stepWaterHydraulics(world, dt, weather) {
     for (let x = 0; x < size; x++) {
       const i = row + x;
       const w = water[i];
-      if (w <= 0.005) continue;
+      if (w <= 0.002) continue;
 
       const totalH = hmap[i] + w;
       let d0 = 0, d1 = 0, d2 = 0, d3 = 0;
@@ -602,9 +817,10 @@ function stepMoistureDiffusion(world, dt) {
 function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
   const {
     size, seed, springX, springY,
-    hmap, water, moisture, fertility, ash, veg, dryFuel, fire,
+    hmap, baseHmap, water, moisture, fertility, ash, veg, dryFuel, fire,
     shade, windShelter, struct, mat
   } = world;
+  const flora = world.flora;
 
   const windStride = 4;
   const gw = Math.ceil(size / windStride) + 1;
@@ -629,6 +845,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
 
   let coverDirty = false;
   let needFirePass = false;
+  let swaleRecharge = 0;
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
@@ -640,8 +857,17 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         needFirePass = true;
       }
 
+      const fl = flora ? flora[i] : FLORA.NONE;
       const localWindSpeed = windGrid[wyCell + (x >> 2)];
       const shelterMul = (1 - 0.65 * shade[i]) * (1 - 0.60 * windShelter[i]);
+
+      // Organic sponge reduces evaporation up to 45% on rooted/fertile soil
+      const hasRoots = fl > 0 && veg[i] > 0.05;
+      const spongeBonus = Math.min(
+        0.45,
+        (hasRoots ? 0.28 + 0.17 * veg[i] : 0) + (fertility[i] > 0.25 ? 0.18 * fertility[i] : 0)
+      );
+      const spongeMul = 1 - spongeBonus;
 
       if (weather === 'rain') {
         fire[i] = Math.max(0, fire[i] - 2.5 * dt);
@@ -655,13 +881,28 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         moisture[i] = Math.min(1, moisture[i] + 0.01 * dt);
       }
 
-      const evapRate = (0.004 + 0.015 * sunFactor + 0.014 * localWindSpeed) * shelterMul * sandstormMul;
-      if (water[i] > 0) {
-        const dxS = x - springX;
-        const dyS = y - springY;
-        if (!(world.springActive && dxS * dxS + dyS * dyS <= 2.25)) {
-          water[i] = Math.max(0, water[i] - evapRate * 0.25 * dt);
+      const dxS = x - springX;
+      const dyS = y - springY;
+      const inSpringPool = world.springAwakened && world.springActive && dxS * dxS + dyS * dyS <= 2.25;
+
+      // Surface water infiltrates into carved swales and fertile/rooted soil to recharge the aquifer
+      if (water[i] > 0.01 && !inSpringPool) {
+        const isSwale = hmap[i] < baseHmap[i] - 0.12;
+        const isRootedOrFertile = fertility[i] > 0.2 || fl > 0;
+        if (isSwale || isRootedOrFertile) {
+          const infilRate = isSwale ? 0.08 : 0.04;
+          const absorbed = Math.min(water[i], infilRate * dt);
+          if (absorbed > 0) {
+            water[i] -= absorbed;
+            moisture[i] = Math.min(1, moisture[i] + absorbed * 1.4);
+            swaleRecharge += (absorbed / dt) * (isSwale ? 1.5 : 0.7);
+          }
         }
+      }
+
+      const evapRate = (0.004 + 0.015 * sunFactor + 0.014 * localWindSpeed) * shelterMul * spongeMul * sandstormMul;
+      if (water[i] > 0 && !inSpringPool) {
+        water[i] = Math.max(0, water[i] - evapRate * 0.25 * dt);
       }
       if (water[i] <= 0.08) {
         let mLoss = evapRate * dt;
@@ -671,23 +912,53 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         moisture[i] = Math.max(0, moisture[i] - mLoss);
       }
 
-      if (veg[i] > 0.01) {
+      if (fl === FLORA.STUMP) {
+        if (moisture[i] >= 0.35 && fire[i] <= 0.01) {
+          veg[i] = Math.min(0.28, veg[i] + 0.015 * dt);
+          if (veg[i] >= 0.28) {
+            flora[i] = FLORA.TREE;
+            coverDirty = true;
+          }
+        }
+      } else if (veg[i] > 0.01) {
         if (moisture[i] < 0.08 && veg[i] > 0.05) {
           const dryRate = 0.045 * (0.4 + 0.6 * sunFactor + 0.5 * localWindSpeed) * shelterMul * dt;
           const lost = Math.min(veg[i], dryRate);
           veg[i] -= lost;
           dryFuel[i] = Math.min(1, dryFuel[i] + lost * 0.95);
-          if (veg[i] < 0.02) veg[i] = 0;
-        } else if (moisture[i] >= 0.20 && fire[i] <= 0.01) {
-          const prevV = veg[i];
-          const growth = 0.035 * (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * moisture[i]) * dt;
-          veg[i] = Math.min(1, prevV + growth);
-          fertility[i] = Math.max(0, fertility[i] - growth * 0.08);
-          if ((prevV < 0.45 && veg[i] >= 0.45) || (prevV < 0.60 && veg[i] >= 0.60)) {
+          if (veg[i] < 0.02) {
+            veg[i] = 0;
+            if (flora) flora[i] = FLORA.NONE;
             coverDirty = true;
           }
+        } else if (fire[i] <= 0.01) {
+          const growRate = (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * moisture[i]);
+          let baseSpeed = 0;
+          if (fl === FLORA.TREE && moisture[i] >= 0.18) {
+            baseSpeed = 0.0055;
+          } else if (fl === FLORA.BUSH && moisture[i] >= 0.15) {
+            baseSpeed = 0.009;
+          } else if (fl === FLORA.GRASS && moisture[i] >= 0.14) {
+            baseSpeed = 0.012;
+          } else if (!flora && moisture[i] >= 0.20) {
+            baseSpeed = 0.012;
+          }
 
-          if (veg[i] >= 0.90) {
+          if (baseSpeed > 0) {
+            const prevV = veg[i];
+            const growth = baseSpeed * growRate * dt;
+            veg[i] = Math.min(1, prevV + growth);
+            fertility[i] = Math.max(0, fertility[i] - growth * 0.08);
+            if (
+              (prevV < 0.35 && veg[i] >= 0.35) ||
+              (prevV < 0.40 && veg[i] >= 0.40) ||
+              (prevV < 0.75 && veg[i] >= 0.75)
+            ) {
+              coverDirty = true;
+            }
+          }
+
+          if (veg[i] >= 0.90 && moisture[i] >= 0.20) {
             const h = hash2i(x, y, timeBucket + seed);
             if (h < 0.08 * dt) {
               const d = DIRS_4[((h * 1000) | 0) & 3];
@@ -699,11 +970,13 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
                   mat[ni] !== MAT.ROCK &&
                   water[ni] < 0.2 &&
                   veg[ni] < 0.02 &&
+                  (!flora || flora[ni] === FLORA.NONE) &&
                   moisture[ni] >= 0.22 &&
                   fire[ni] <= 0.01 &&
                   struct[ni] === STRUCT.NONE
                 ) {
                   veg[ni] = 0.15;
+                  if (flora) flora[ni] = FLORA.GRASS;
                 }
               }
             } else if (h > 1 - 0.02 * dt && world.seeds < 50) {
@@ -715,7 +988,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
     }
   }
 
-  return { coverDirty, needFirePass };
+  return { coverDirty, needFirePass, swaleRecharge };
 }
 
 function stepFireAndAsh(world, dt) {
@@ -814,7 +1087,11 @@ function stepFireAndAsh(world, dt) {
           const scorch = Math.min(veg[i], 0.3 * dt);
           veg[i] -= scorch;
           dryFuel[i] = Math.min(1, dryFuel[i] + scorch * 0.4);
-          if (veg[i] < 0.02) veg[i] = 0;
+          if (veg[i] < 0.02) {
+            veg[i] = 0;
+            if (world.flora) world.flora[i] = FLORA.NONE;
+            coverDirty = true;
+          }
         }
       }
 
@@ -834,6 +1111,61 @@ function stepFireAndAsh(world, dt) {
   }
 
   return coverDirty;
+}
+
+function stepAquifer(world, dt, weather, isDawnDew, swaleRecharge) {
+  const { size, springX, springY, water, shade, windShelter, stats } = world;
+  const treeCount = stats.treeCount || 0;
+  const bushCount = stats.bushCount || 0;
+  const grassCount = stats.grassCount || 0;
+
+  let canalWaterCells = 0;
+  let canalShelterSum = 0;
+
+  if (world.springAwakened) {
+    for (let y = 0; y < size; y++) {
+      const row = y * size;
+      for (let x = 0; x < size; x++) {
+        const i = row + x;
+        if (water[i] > 0.12 && Math.hypot(x - springX, y - springY) > 2.2) {
+          canalWaterCells++;
+          canalShelterSum += Math.min(1, Math.max(windShelter[i], shade[i]));
+        }
+      }
+    }
+  }
+
+  const avgCanalShelter = canalWaterCells > 0 ? canalShelterSum / canalWaterCells : 0;
+  const regen =
+    0.18 +
+    treeCount * 0.045 +
+    bushCount * 0.015 +
+    grassCount * 0.002 +
+    swaleRecharge * 2.2 +
+    (weather === 'rain' ? 0.85 : 0) +
+    (isDawnDew ? 0.45 : 0);
+
+  const canalDrain = world.springAwakened
+    ? Math.max(0, canalWaterCells - 8) * 0.065 * (1 - 0.45 * avgCanalShelter)
+    : 0;
+
+  const aquiferMax = world.aquiferMax ?? 100;
+  world.aquiferHp = Math.max(0, Math.min(aquiferMax, (world.aquiferHp ?? 30) + (regen - canalDrain) * dt));
+  world.aquiferRegenRate = regen;
+  world.aquiferDrainRate = canalDrain;
+  stats.aquiferRatio = aquiferMax > 0 ? world.aquiferHp / aquiferMax : 0;
+
+  if (!world.springAwakened && world.aquiferHp >= 70 && stats.greenRatio >= 0.06) {
+    awakenSpring(world);
+  }
+
+  if (world.springAwakened) {
+    if (world.aquiferHp <= 2) {
+      world.springActive = false;
+    } else if (!world.springActive && world.aquiferHp >= 12) {
+      world.springActive = true;
+    }
+  }
 }
 
 function stepCore(world, dt, batchRest = false) {
@@ -886,21 +1218,22 @@ function stepCore(world, dt, batchRest = false) {
   if (coverDirty || (!batchRest && world._stepCount % 10 === 0)) {
     recomputeCoverFields(world);
   }
-  if (!batchRest || world._stepCount % 10 === 0) {
-    recomputeStats(world);
-    if (!batchRest) {
-      updateWorldFacts(world);
-    }
+  recomputeStats(world);
+  stepAquifer(world, dt, weather, isDawnDew, evapResult.swaleRecharge);
+  if (!batchRest) {
+    updateWorldFacts(world);
   }
 
-  if (world.day >= 2 && world.stats.vegCount === 0 && world.seeds <= 0) {
-    let totalWater = 0;
-    for (let i = 0; i < n; i++) {
-      totalWater += water[i];
-    }
-    if (totalWater < 0.5) {
-      triggerCollapse(world, 'Sem água, brotos ou sementes, o vale voltou ao pó.');
-    }
+  if (
+    world.day >= 2 &&
+    world.stats.vegCount === 0 &&
+    world.seeds <= 0 &&
+    !world.springActive &&
+    world.aquiferHp < 3 &&
+    world.stats.waterRatio < 0.002 &&
+    weather !== 'rain'
+  ) {
+    triggerCollapse(world, 'Sem água, brotos ou sementes, o vale voltou ao pó.');
   }
 }
 
