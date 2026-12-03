@@ -1,0 +1,375 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Dewfall (play-dewfall)
+// ===============================================================
+//
+// Collection: users/{uid}/saves/{saveId}
+// Document ID: saveId (1..128 chars, e.g., slot id or checkpoint id)
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - generation: int (required, 1..100000) - valley generation number
+//   - day: int (required, 1..1000000) - current simulation day
+//   - size: int (required, 16..2048) - grid dimension (e.g., 64 or 1080)
+//   - updatedAt: timestamp | string (required, string 1..64 chars) - last update time
+//   - ownerUid: string (optional, must equal uid, immutable)
+//   - createdAt: timestamp | string (optional, string 1..64 chars, immutable)
+//   - savedAt: timestamp | int (>0) | string (optional, string 1..64 chars)
+//   - version: int (optional, 1..100)
+//   - slot: string (optional, 1..40 chars)
+//   - name: string (optional, 0..80 chars)
+//   - mode: string (optional, in ['soft', 'classic', 'severe', 'suave', 'classico', 'severo'])
+//   - seed: number (optional)
+//   - timeOfDay: number (optional, 0..24)
+//   - simTime: number (optional, >= 0)
+//   - windAngle: number (optional, -1000..1000)
+//   - windStrength: number (optional, 0..20)
+//   - weather: string (optional, 1..32 chars)
+//   - weatherOverride: string | null (optional, string 1..32 chars)
+//   - dewPulseActive: bool (optional)
+//   - springActive: bool (optional)
+//   - springFlowRate: number (optional, 0..100)
+//   - springX: number (optional, 0..2048)
+//   - springY: number (optional, 0..2048)
+//   - bucketWater: number (optional, 0..1000)
+//   - bucketMax: number (optional, 1..1000)
+//   - seeds: number (optional, 0..1000000)
+//   - wood: number (optional, 0..1000000)
+//   - stone: number (optional, 0..1000000)
+//   - collapsed: bool (optional)
+//   - collapseReason: string | null (optional, string 0..160 chars)
+//   - stats: map (optional, strict ecological stats keys)
+//   - worldFacts: list (optional, <= 100 items)
+//   - payload: string (<= 500000 chars) | map (<= 24 keys) (optional, compressed state)
+//   - hmap, baseHmap, water, moisture, fertility, ash, veg,
+//     dryFuel, fire, shade, windShelter, struct, mat: list (optional, <= 4096 items each)
+//
+// Collection: remains/{remainId}
+// Document ID: remainId (auto-ID or deterministic ID, 1..128 chars)
+// Access: Public read (no PII), authenticated owner create, immutable (no update), owner delete
+// Fields:
+//   - ownerUid: string (required, must equal request.auth.uid)
+//   - generation: int (required, 1..100000)
+//   - size: int (required, 16..2048)
+//   - seed: number (required)
+//   - trenches: list (required, <= 2400 items)
+//   - structs: list (required, <= 2400 items)
+//   - ashCells: list (required, <= 3000 items)
+//   - version: int (optional, 1..100)
+//   - valleyName: string (optional, 1..60 chars, non-PII)
+//   - collapseReason: string | null (optional, string 0..160 chars)
+//   - createdAt: timestamp | string (optional, string 1..64 chars)
+//
+// Collection: musicPresets/{presetId}
+// Document ID: presetId (1..128 chars)
+// Access: Public read (no PII), authenticated owner create, owner update/delete
+// Fields:
+//   - ownerUid: string (required, must equal request.auth.uid, immutable)
+//   - name: string (required, 1..60 chars)
+//   - bpm: int (required, 45..130)
+//   - globalFormula: string (required, in ['pi', 'phi', 'e', 'sqrt2', 'thue', 'static'])
+//   - globalScale: string (required, in ['lydian', 'dorian', 'maj_pent', 'min_pent'])
+//   - modules: list (required, <= 12 validated module maps)
+//   - id: string (optional, 1..80 chars)
+//   - volume: int (optional, 0..100)
+//   - savedAt: timestamp | string (optional, string 1..64 chars)
+//   - createdAt: timestamp | string (optional, string 1..64 chars, immutable)
+//   - updatedAt: timestamp | string (optional, string 1..64 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidDocId(docId) {
+      return docId is string && docId.size() >= 1 && docId.size() <= 128;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidTimestampOrBoundedString(val) {
+      return (val is timestamp) ||
+             (val is string && val.size() >= 1 && val.size() <= 64);
+    }
+
+    function isValidOptionalBoundedString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             (data[field] is number &&
+              data[field] >= minVal &&
+              data[field] <= maxVal);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalGridList(data, field) {
+      return !(field in data) ||
+             (data[field] is list && data[field].size() <= 4096);
+    }
+
+    function isImmutableIfPresent(field) {
+      return !(field in resource.data) ||
+             (field in request.resource.data && request.resource.data[field] == resource.data[field]);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidSaveStats(stats) {
+      return stats is map &&
+        stats.keys().hasOnly([
+          'greenRatio', 'waterRatio', 'dryFuelRatio',
+          'avgMoisture', 'activeFires', 'vegCount', 'hutCount'
+        ]) &&
+        isValidOptionalNumberRange(stats, 'greenRatio', 0, 1) &&
+        isValidOptionalNumberRange(stats, 'waterRatio', 0, 1) &&
+        isValidOptionalNumberRange(stats, 'dryFuelRatio', 0, 1) &&
+        isValidOptionalNumberRange(stats, 'avgMoisture', 0, 10) &&
+        isValidOptionalNumberRange(stats, 'activeFires', 0, 4194304) &&
+        isValidOptionalNumberRange(stats, 'vegCount', 0, 4194304) &&
+        isValidOptionalNumberRange(stats, 'hutCount', 0, 100000);
+    }
+
+    function isValidSave(data, uid) {
+      return hasRequiredFields(['generation', 'day', 'size', 'updatedAt']) &&
+        hasOnlyAllowedFields([
+          'ownerUid', 'version', 'slot', 'name', 'mode',
+          'generation', 'day', 'size', 'seed', 'savedAt', 'createdAt', 'updatedAt',
+          'timeOfDay', 'simTime', 'windAngle', 'windStrength',
+          'weather', 'weatherOverride', 'dewPulseActive',
+          'springActive', 'springFlowRate', 'springX', 'springY',
+          'bucketWater', 'bucketMax', 'seeds', 'wood', 'stone',
+          'collapsed', 'collapseReason', 'stats', 'worldFacts', 'payload',
+          'hmap', 'baseHmap', 'water', 'moisture', 'fertility', 'ash',
+          'veg', 'dryFuel', 'fire', 'shade', 'windShelter', 'struct', 'mat'
+        ]) &&
+        data.keys().size() <= 46 &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid == uid)) &&
+        data.generation is int && data.generation >= 1 && data.generation <= 100000 &&
+        data.day is int && data.day >= 1 && data.day <= 1000000 &&
+        data.size is int && data.size >= 16 && data.size <= 2048 &&
+        isValidTimestampOrBoundedString(data.updatedAt) &&
+        (!('createdAt' in data) || isValidTimestampOrBoundedString(data.createdAt)) &&
+        (!('savedAt' in data) || (data.savedAt is int && data.savedAt > 0) || isValidTimestampOrBoundedString(data.savedAt)) &&
+        (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 100)) &&
+        isValidOptionalBoundedString(data, 'slot', 1, 40) &&
+        isValidOptionalBoundedString(data, 'name', 0, 80) &&
+        (!('mode' in data) || (data.mode is string && data.mode in ['soft', 'classic', 'severe', 'suave', 'classico', 'severo'])) &&
+        (!('seed' in data) || data.seed is number) &&
+        isValidOptionalNumberRange(data, 'timeOfDay', 0, 24) &&
+        isValidOptionalNumberRange(data, 'simTime', 0, 1000000000) &&
+        isValidOptionalNumberRange(data, 'windAngle', -1000, 1000) &&
+        isValidOptionalNumberRange(data, 'windStrength', 0, 20) &&
+        isValidOptionalBoundedString(data, 'weather', 1, 32) &&
+        isValidOptionalNullableString(data, 'weatherOverride', 32) &&
+        isValidOptionalBool(data, 'dewPulseActive') &&
+        isValidOptionalBool(data, 'springActive') &&
+        isValidOptionalNumberRange(data, 'springFlowRate', 0, 100) &&
+        isValidOptionalNumberRange(data, 'springX', 0, 2048) &&
+        isValidOptionalNumberRange(data, 'springY', 0, 2048) &&
+        isValidOptionalNumberRange(data, 'bucketWater', 0, 1000) &&
+        isValidOptionalNumberRange(data, 'bucketMax', 1, 1000) &&
+        isValidOptionalNumberRange(data, 'seeds', 0, 1000000) &&
+        isValidOptionalNumberRange(data, 'wood', 0, 1000000) &&
+        isValidOptionalNumberRange(data, 'stone', 0, 1000000) &&
+        isValidOptionalBool(data, 'collapsed') &&
+        isValidOptionalNullableString(data, 'collapseReason', 160) &&
+        (!('stats' in data) || isValidSaveStats(data.stats)) &&
+        (!('worldFacts' in data) || (data.worldFacts is list && data.worldFacts.size() <= 100)) &&
+        (!('payload' in data) ||
+          (data.payload is string && data.payload.size() <= 500000) ||
+          (data.payload is map && data.payload.keys().size() <= 24)) &&
+        isValidOptionalGridList(data, 'hmap') &&
+        isValidOptionalGridList(data, 'baseHmap') &&
+        isValidOptionalGridList(data, 'water') &&
+        isValidOptionalGridList(data, 'moisture') &&
+        isValidOptionalGridList(data, 'fertility') &&
+        isValidOptionalGridList(data, 'ash') &&
+        isValidOptionalGridList(data, 'veg') &&
+        isValidOptionalGridList(data, 'dryFuel') &&
+        isValidOptionalGridList(data, 'fire') &&
+        isValidOptionalGridList(data, 'shade') &&
+        isValidOptionalGridList(data, 'windShelter') &&
+        isValidOptionalGridList(data, 'struct') &&
+        isValidOptionalGridList(data, 'mat');
+    }
+
+    function areSaveImmutableFieldsUnchanged() {
+      return isImmutableIfPresent('ownerUid') &&
+             isImmutableIfPresent('createdAt');
+    }
+
+    function isValidRemain(data) {
+      return hasRequiredFields(['ownerUid', 'generation', 'size', 'seed', 'trenches', 'structs', 'ashCells']) &&
+        hasOnlyAllowedFields([
+          'ownerUid', 'version', 'generation', 'size', 'seed',
+          'trenches', 'structs', 'ashCells',
+          'valleyName', 'collapseReason', 'createdAt'
+        ]) &&
+        data.ownerUid is string &&
+        data.ownerUid == request.auth.uid &&
+        (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 100)) &&
+        data.generation is int && data.generation >= 1 && data.generation <= 100000 &&
+        data.size is int && data.size >= 16 && data.size <= 2048 &&
+        data.seed is number &&
+        data.trenches is list && data.trenches.size() <= 2400 &&
+        data.structs is list && data.structs.size() <= 2400 &&
+        data.ashCells is list && data.ashCells.size() <= 3000 &&
+        isValidOptionalBoundedString(data, 'valleyName', 1, 60) &&
+        isValidOptionalNullableString(data, 'collapseReason', 160) &&
+        (!('createdAt' in data) || isValidTimestampOrBoundedString(data.createdAt));
+    }
+
+    function isValidMusicModule(m) {
+      return m is map &&
+        m.keys().hasOnly([
+          'id', 'name', 'enabled', 'solo', 'instrument',
+          'timbreFormula', 'pitchPercent', 'pitchFormula',
+          'durationPercent', 'durationFormula',
+          'intensityPercent', 'intensity', 'dynamicsFormula'
+        ]) &&
+        m.name is string && m.name.size() >= 1 && m.name.size() <= 60 &&
+        m.instrument is string &&
+        m.instrument in ['flauta', 'kalimba', 'harpa', 'sino', 'pad', 'tambor', 'vento'] &&
+        (!('id' in m) || (m.id is string && m.id.size() >= 1 && m.id.size() <= 64)) &&
+        (!('enabled' in m) || m.enabled is bool) &&
+        (!('solo' in m) || m.solo is bool) &&
+        (!('timbreFormula' in m) || (m.timbreFormula is string && m.timbreFormula.size() >= 1 && m.timbreFormula.size() <= 24)) &&
+        (!('pitchPercent' in m) || (m.pitchPercent is int && m.pitchPercent >= 5 && m.pitchPercent <= 100)) &&
+        (!('pitchFormula' in m) || (m.pitchFormula is string && m.pitchFormula.size() >= 1 && m.pitchFormula.size() <= 24)) &&
+        (!('durationPercent' in m) || (m.durationPercent is int && m.durationPercent >= 5 && m.durationPercent <= 100)) &&
+        (!('durationFormula' in m) || (m.durationFormula is string && m.durationFormula.size() >= 1 && m.durationFormula.size() <= 24)) &&
+        (!('intensityPercent' in m) || (m.intensityPercent is int && m.intensityPercent >= 5 && m.intensityPercent <= 100)) &&
+        (!('intensity' in m) || (m.intensity is number && m.intensity >= 0 && m.intensity <= 1)) &&
+        (!('dynamicsFormula' in m) || (m.dynamicsFormula is string && m.dynamicsFormula.size() >= 1 && m.dynamicsFormula.size() <= 24));
+    }
+
+    function isValidModuleAt(modules, idx) {
+      return idx >= modules.size() || isValidMusicModule(modules[idx]);
+    }
+
+    function areValidMusicModules(modules) {
+      return modules is list &&
+        modules.size() <= 12 &&
+        isValidModuleAt(modules, 0) &&
+        isValidModuleAt(modules, 1) &&
+        isValidModuleAt(modules, 2) &&
+        isValidModuleAt(modules, 3) &&
+        isValidModuleAt(modules, 4) &&
+        isValidModuleAt(modules, 5) &&
+        isValidModuleAt(modules, 6) &&
+        isValidModuleAt(modules, 7) &&
+        isValidModuleAt(modules, 8) &&
+        isValidModuleAt(modules, 9) &&
+        isValidModuleAt(modules, 10) &&
+        isValidModuleAt(modules, 11);
+    }
+
+    function isValidMusicPreset(data) {
+      return hasRequiredFields(['ownerUid', 'name', 'bpm', 'globalFormula', 'globalScale', 'modules']) &&
+        hasOnlyAllowedFields([
+          'ownerUid', 'id', 'name', 'bpm', 'volume',
+          'globalFormula', 'globalScale', 'modules',
+          'savedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string &&
+        data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        isValidOptionalBoundedString(data, 'id', 1, 80) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.bpm is int && data.bpm >= 45 && data.bpm <= 130 &&
+        (!('volume' in data) || (data.volume is int && data.volume >= 0 && data.volume <= 100)) &&
+        data.globalFormula is string &&
+        data.globalFormula in ['pi', 'phi', 'e', 'sqrt2', 'thue', 'static'] &&
+        data.globalScale is string &&
+        data.globalScale in ['lydian', 'dorian', 'maj_pent', 'min_pent'] &&
+        areValidMusicModules(data.modules) &&
+        (!('savedAt' in data) || isValidTimestampOrBoundedString(data.savedAt)) &&
+        (!('createdAt' in data) || isValidTimestampOrBoundedString(data.createdAt)) &&
+        (!('updatedAt' in data) || isValidTimestampOrBoundedString(data.updatedAt));
+    }
+
+    function arePresetImmutableFieldsUnchanged() {
+      return request.resource.data.ownerUid == resource.data.ownerUid &&
+             isImmutableIfPresent('createdAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Private user world checkpoints & saves
+    match /users/{uid}/saves/{saveId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+                       isValidDocId(saveId) &&
+                       isValidSave(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+                       isValidDocId(saveId) &&
+                       isValidSave(request.resource.data, uid) &&
+                       areSaveImmutableFieldsUnchanged();
+      allow delete: if isOwner(uid);
+    }
+
+    // 2. Asynchronous community valley ruins (Vestigios) - public preview, immutable once shared
+    match /remains/{remainId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                       isValidDocId(remainId) &&
+                       isValidRemain(request.resource.data);
+      allow update: if false;
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // 3. Shared music-lab presets - public read, owner-only write
+    match /musicPresets/{presetId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                       isValidDocId(presetId) &&
+                       isValidMusicPreset(request.resource.data) &&
+                       request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isOwner(resource.data.ownerUid) &&
+                       isValidDocId(presetId) &&
+                       isValidMusicPreset(request.resource.data) &&
+                       arePresetImmutableFieldsUnchanged();
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // 4. Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
