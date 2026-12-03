@@ -68,6 +68,10 @@ export function applyTool(world, tool, gx, gy) {
       if (mat[idx] === MAT.ROCK && hmap[idx] > 2.2) {
         return { ok: false, action: 'blocked', message: 'Rocha firme demais para cavar.' };
       }
+      const salvagedWood = veg[idx] >= 0.50 ? 1 : 0;
+      if (salvagedWood > 0) {
+        world.wood += salvagedWood;
+      }
       hmap[idx] = Math.max(-2.0, hmap[idx] - 0.65);
       veg[idx] = 0;
       dryFuel[idx] = 0;
@@ -91,9 +95,13 @@ export function applyTool(world, tool, gx, gy) {
       }
 
       updateCellMaterial(mat, water, fertility, ash, moisture, idx);
-      if (hadCoverStruct) recomputeCoverFields(world);
+      if (hadCoverStruct || salvagedWood > 0) recomputeCoverFields(world);
       recomputeStats(world);
-      return { ok: true, action: 'dig', message: 'Valeta escavada.' };
+      return {
+        ok: true,
+        action: 'dig',
+        message: salvagedWood > 0 ? 'Valeta escavada (+1 🪵 recuperada).' : 'Valeta escavada.'
+      };
     }
 
     case 'fill': {
@@ -186,6 +194,58 @@ export function applyTool(world, tool, gx, gy) {
       return { ok: true, action: 'seed', message: 'Semente plantada!' };
     }
 
+    case 'harvest': {
+      if (struct[idx] === STRUCT.WINDBREAK || struct[idx] === STRUCT.RUIN_FIRE) {
+        struct[idx] = STRUCT.NONE;
+        world.wood += 1;
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Madeira recuperada! +1 🪵' };
+      }
+      if (struct[idx] === STRUCT.RUIN_HUT) {
+        struct[idx] = STRUCT.NONE;
+        world.stone += 2;
+        world.wood += 1;
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Ruína desmontada! +2 🪨 +1 🪵' };
+      }
+      if (veg[idx] >= 0.78) {
+        veg[idx] = 0.22;
+        world.wood += 3;
+        world.seeds += 2;
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Árvore cortada! +3 🪵 +2 🌱' };
+      }
+      if (veg[idx] >= 0.45) {
+        veg[idx] = 0.20;
+        world.wood += 1;
+        world.seeds += 2;
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Arbusto colhido! +1 🪵 +2 🌱' };
+      }
+      if (veg[idx] >= 0.22) {
+        veg[idx] = 0.10;
+        world.wood += 1;
+        world.seeds += 1;
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Ramos colhidos! +1 🪵 +1 🌱' };
+      }
+      if (mat[idx] === MAT.ROCK) {
+        world.stone += 1;
+        recomputeStats(world);
+        return { ok: true, action: 'harvest', message: 'Pedra extraída da rocha! +1 🪨' };
+      }
+      return {
+        ok: false,
+        action: 'nothing_to_harvest',
+        message: 'Mire em árvores, arbustos, ruínas ou rochas para coletar.'
+      };
+    }
+
     case 'windbreak': {
       if (world.wood < 1) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1).' };
@@ -276,6 +336,53 @@ export function igniteCell(world, gx, gy, intensity = 0.85) {
   }
 
   return false;
+}
+
+/**
+ * Grant resources when a physical 3D prop (tree, bush, ruin, boulder) is chopped/crumbled in the world.
+ * @param {object} world
+ * @param {{ kind: string, gx?: number, gy?: number }} info
+ * @returns {{ ok: boolean, action: string, message: string }}
+ */
+export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
+  if (!world || world.collapsed) {
+    return { ok: false, action: 'collapsed', message: '' };
+  }
+  const { size, veg, struct } = world;
+  const x = Math.max(0, Math.min(size - 1, Math.floor(gx)));
+  const y = Math.max(0, Math.min(size - 1, Math.floor(gy)));
+  const idx = y * size + x;
+
+  if (kind === 'tree') {
+    veg[idx] = Math.min(veg[idx], 0.22);
+    world.wood += 3;
+    world.seeds += 2;
+    recomputeCoverFields(world);
+    recomputeStats(world);
+    return { ok: true, action: 'harvest', message: 'Árvore derrubada! +3 🪵 +2 🌱' };
+  }
+  if (kind === 'bush') {
+    veg[idx] = Math.min(veg[idx], 0.20);
+    world.wood += 1;
+    world.seeds += 2;
+    recomputeCoverFields(world);
+    recomputeStats(world);
+    return { ok: true, action: 'harvest', message: 'Arbusto colhido! +1 🪵 +2 🌱' };
+  }
+  if (kind === 'ruin') {
+    struct[idx] = STRUCT.NONE;
+    world.stone += 2;
+    world.wood += 1;
+    recomputeCoverFields(world);
+    recomputeStats(world);
+    return { ok: true, action: 'harvest', message: 'Ruína quebrada! +2 🪨 +1 🪵' };
+  }
+  if (kind === 'boulder') {
+    world.stone += 2;
+    recomputeStats(world);
+    return { ok: true, action: 'harvest', message: 'Pedra coletada! +2 🪨' };
+  }
+  return { ok: false, action: 'unknown', message: '' };
 }
 
 /**

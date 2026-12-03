@@ -106,6 +106,10 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">🌱</span>
           <span class="tool-label">Muda</span>
         </button>
+        <button class="tool-btn" data-tool="harvest" title="Cortar / Colher Madeira e Pedra">
+          <span class="tool-icon">🪓</span>
+          <span class="tool-label">Cortar</span>
+        </button>
         <button class="tool-btn" data-tool="windbreak" title="Cerca">
           <span class="tool-icon">🪵</span>
           <span class="tool-label">Cerca</span>
