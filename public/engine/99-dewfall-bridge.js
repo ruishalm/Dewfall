@@ -110,7 +110,7 @@
         if (rockCliff) {
           const h = clampInt(Math.round(14 + simH * 5.2 + microNoise * 2.5), Z_MIN, TERRAIN_Z_MAX - 1);
           hmap[mIdx] = h;
-          matMap[mIdx] = h >= 36 ? MAT_PEAK : MAT_STONE;
+          matMap[mIdx] = MAT_STONE;
           cliffMask[mIdx] = 1;
           coverMap[mIdx] = 1;
           noGrassMask[mIdx] = 1;
