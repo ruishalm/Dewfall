@@ -7,7 +7,7 @@ import './ui/styles.css';
 import { createWorld, MAT, STRUCT, recomputeCoverFields, recomputeStats } from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
 import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse } from './sim/step.js';
-import { createCanvasRenderer } from './render/canvas-renderer.js';
+import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
 import { createSaveStore } from './services/save-store.js';
@@ -52,7 +52,7 @@ const uiState = {
   audioEnabled: false
 };
 
-const canvas = document.getElementById('gameCanvas');
+const canvas = document.getElementById('viewport');
 const hudRoot = document.getElementById('hudRoot');
 
 const audio = createDewfallAudio();
@@ -220,7 +220,7 @@ const handlers = {
   onResetNew() {
     store.clearSave();
     world = createWorld({ size: WORLD_SIZE, seed: Date.now() % 100000 });
-    renderer?.resetCamera();
+    renderer?.syncFull(world);
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast('Novo vale gerado!');
@@ -230,17 +230,38 @@ const handlers = {
     const remains = serializeRemains(world);
     store.saveRemains(remains);
     world = createWorld({ size: WORLD_SIZE, seed: world.seed, remains });
-    renderer?.resetCamera();
+    renderer?.syncFull(world);
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast('Era ' + world.generation + ' iniciada sobre os vestígios!');
+  },
+
+  onRotateLeft() {
+    renderer?.rotateCamera(Math.PI / 4);
+  },
+
+  onRotateRight() {
+    renderer?.rotateCamera(-Math.PI / 4);
+  },
+
+  onResetView() {
+    renderer?.resetCamera();
+    hud?.showToast('Câmera centralizada na nascente');
+  },
+
+  onTouchKey(code, pressed) {
+    renderer?.setTouchKey(code, pressed);
+  },
+
+  onTouchJump() {
+    renderer?.triggerJump();
   }
 };
 
 hud = createHud(hudRoot, handlers);
 syncAudioButton();
 
-renderer = createCanvasRenderer(canvas, () => world, {
+renderer = createEngine3dAdapter(canvas, () => world, {
   onCellTap(gx, gy) {
     if (uiState.panMode) return;
     if (uiState.audioEnabled) {
@@ -248,6 +269,8 @@ renderer = createCanvasRenderer(canvas, () => world, {
     }
     const res = applyTool(world, uiState.activeTool, gx, gy);
     if (res.ok) {
+      renderer?.triggerToolFx(gx, gy, res.action || uiState.activeTool);
+      renderer?.syncStep(world, 0);
       const sfx = ACTION_SFX[res.action];
       if (sfx) audio.playSfx(sfx);
       syncHud();
@@ -257,13 +280,10 @@ renderer = createCanvasRenderer(canvas, () => world, {
     } else if (res.message) {
       hud.showToast(res.message);
     }
-  },
-  onCellHover() {
-    // Renderer highlights hovered cell automatically
   }
 });
 
-renderer.resize();
+renderer.syncFull(world);
 syncHud();
 
 let lastTime = performance.now();
@@ -294,7 +314,7 @@ function frame(now) {
 
     audio.update(world, realDt);
     syncHud();
-    renderer.render(now);
+    renderer.syncStep(world, realDt);
   }
 
   requestAnimationFrame(frame);
@@ -337,27 +357,41 @@ window.__DEWFALL__ = {
   }),
   applyTool: (t, x, y) => {
     const res = applyTool(world, t, x, y);
+    if (res.ok) {
+      renderer?.triggerToolFx(x, y, res.action || t);
+      renderer?.syncStep(world, 0);
+    }
     syncHud();
     return res;
   },
   step: (dt) => {
     stepWorld(world, dt);
+    renderer?.syncStep(world, dt);
     syncHud();
   },
   restUntilDawn: () => {
     restUntilDawn(world);
+    renderer?.syncStep(world, 0);
     syncHud();
   },
   igniteCell: (x, y) => {
     const ok = igniteCell(world, x, y);
+    if (ok) renderer?.syncStep(world, 0);
     syncHud();
     return ok;
   },
   triggerCollapse: (r) => {
     triggerCollapse(world, r);
+    renderer?.syncStep(world, 0);
     syncHud();
   },
   restartWithRemains: handlers.onRestartRemains,
   resetNew: handlers.onResetNew,
   renderer
+};
+
+window.__DEWFALL_APP__ = {
+  getWorld: () => world,
+  renderer,
+  handlers
 };
