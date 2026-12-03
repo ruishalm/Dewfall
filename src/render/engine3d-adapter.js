@@ -7,9 +7,9 @@
  * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
  * @param {HTMLCanvasElement} canvas
  * @param {() => object|null} getWorld
- * @param {{ onCellTap?: (gx: number, gy: number) => void }} [options]
+ * @param {{ onCellTap?: (gx: number, gy: number) => void, onHarvestProp?: (info: object) => void }} [options]
  */
-export function createEngine3dAdapter(canvas, getWorld, { onCellTap } = {}) {
+export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onHarvestProp } = {}) {
   let panMode = false;
   let fullSynced = false;
   const pointers = new Map();
@@ -19,6 +19,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap } = {}) {
     const bridge = window.__DEWFALL_3D__;
     return bridge && bridge.ready ? bridge : null;
   }
+
+  getBridge()?.setOnHarvestProp?.(onHarvestProp);
 
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -83,6 +85,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap } = {}) {
   function syncFull(world) {
     const bridge = getBridge();
     if (!bridge || !world) return;
+    bridge.setOnHarvestProp?.(onHarvestProp);
     bridge.syncFullWorld(world);
     fullSynced = true;
   }
@@ -136,6 +139,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap } = {}) {
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerCancel);
     }
+    getBridge()?.setOnHarvestProp?.(null);
     pointers.clear();
   }
 

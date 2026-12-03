@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, MAT, STRUCT, TOOLS, recomputeCoverFields, recomputeStats } from '../src/sim/world.js';
-import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse } from '../src/sim/step.js';
+import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse, harvestNaturalProp } from '../src/sim/step.js';
 import { serializeRemains, applyRemainsToWorld } from '../src/sim/remains.js';
 
 test('1. Basin creation + rocky rim + spring active + deterministic RNG', () => {
@@ -156,4 +156,41 @@ test('7. serializeRemains + applyRemainsToWorld', () => {
   const nextWorld = createWorld({ size: 32, seed: 42, remains });
   assert.equal(nextWorld.generation, 2, 'Generation should increment to 2');
   assert.equal(nextWorld.struct[y * world.size + x], STRUCT.RUIN_HUT, 'HUT should convert to RUIN_HUT');
+});
+
+test('8. harvest tool and harvestNaturalProp yield wood, seeds, and stone', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  const x = 16, y = 16;
+  const idx = y * world.size + x;
+  world.veg[idx] = 0.9;
+  world.wood = 0;
+  world.seeds = 0;
+
+  assert.ok(TOOLS.includes('harvest'), 'TOOLS should expose harvest');
+  const treeRes = applyTool(world, 'harvest', x, y);
+  assert.equal(treeRes.ok, true);
+  assert.equal(world.wood, 3, 'Chopping mature tree yields +3 wood');
+  assert.equal(world.seeds, 2, 'Chopping mature tree yields +2 seeds');
+  assert.ok(world.veg[idx] < 0.3, 'Tree should be trimmed down to regrowth level');
+
+  world.veg[idx] = 0.55;
+  const bushRes = applyTool(world, 'harvest', x, y);
+  assert.equal(bushRes.ok, true);
+  assert.equal(world.wood, 4);
+  assert.equal(world.seeds, 4);
+
+  world.stone = 0;
+  const rockRes = applyTool(world, 'harvest', 1, 1);
+  assert.equal(rockRes.ok, true);
+  assert.equal(world.stone, 1, 'Mining rim rock yields +1 stone');
+
+  world.veg[idx] = 0.92;
+  const physTree = harvestNaturalProp(world, { kind: 'tree', gx: x, gy: y });
+  assert.equal(physTree.ok, true);
+  assert.equal(world.wood, 7);
+  assert.equal(world.seeds, 6);
+
+  const physBoulder = harvestNaturalProp(world, { kind: 'boulder', gx: 1, gy: 1 });
+  assert.equal(physBoulder.ok, true);
+  assert.equal(world.stone, 3);
 });

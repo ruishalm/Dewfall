@@ -13,6 +13,12 @@
   let springRippleAccum = 0;
   let lastMinimapBakeMs = 0;
   let minimapDirty = false;
+  let lastWorldSize = 64;
+  let onHarvestPropCallback = null;
+
+  function setOnHarvestProp(fn) {
+    onHarvestPropCallback = typeof fn === 'function' ? fn : null;
+  }
 
   function clampInt(v, min, max) {
     return v < min ? min : v > max ? max : v;
@@ -208,7 +214,25 @@
       });
       const item = props.length > before ? props[props.length - 1] : null;
       if (item) {
-        item.destr = null;
+        if (!spec.harvestKind) {
+          item.destr = null;
+        } else {
+          const dMeta = DESTRUCTIBLE_META[spec.modelKey] || {
+            mode: 'chop',
+            hp: 2,
+            zCut: 8,
+            drops: 2,
+            dropKey: 'wood_log',
+            bestTool: 'tool_axe',
+            colors: ['#2D6A4F', '#6B4226']
+          };
+          const hp = spec.hp || dMeta.hp || 2;
+          item.destr = { ...dMeta, maxHp: hp, hp, hitFlash: 0, chopped: false };
+          item._dewfallHarvest = { kind: spec.harvestKind, gx, gy, key };
+          if (spec.shatterOnCrumble) {
+            item.shatterOnCrumble = true;
+          }
+        }
         if (spec.isFire !== undefined) {
           item.isFire = spec.isFire;
         }
@@ -259,7 +283,7 @@
       ]);
     } else if (st === 5) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'ruin_pillar', scale: 0.65 }
+        { modelKey: 'ruin_pillar', scale: 0.65, harvestKind: 'ruin', hp: 2 }
       ]);
     } else if (st === 6) {
       spawnManaged(i, gx, gy, [
@@ -268,9 +292,9 @@
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
       if (v > 0.80 && h % 5 === 0) {
-        spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.55 }]);
+        spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.55, harvestKind: 'tree', hp: 2 }]);
       } else if (v > 0.52 && h % 3 === 0) {
-        spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.72 }]);
+        spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.72, harvestKind: 'bush', hp: 1 }]);
       } else if (v > 0.30 && h % 4 === 0) {
         spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
       }
@@ -343,7 +367,14 @@
       const scale = 0.45 + hash2i(cand.gx + 19, cand.gy + 37) * 0.30;
       const angle = hash2i(cand.gx + 71, cand.gy + 13) * Math.PI * 2;
       spawnManaged(100000 + count, cand.gx, cand.gy, [
-        { modelKey: 'boulder_large', scale, angle }
+        {
+          modelKey: 'boulder_large',
+          scale,
+          angle,
+          harvestKind: 'boulder',
+          hp: 2,
+          shatterOnCrumble: true
+        }
       ]);
       count++;
     }
@@ -388,6 +419,7 @@
   function syncFullWorld(simWorld) {
     if (!simWorld) return;
     const size = simWorld.size;
+    lastWorldSize = size;
     const n = size * size;
 
     props.length = 0;
@@ -462,6 +494,7 @@
   function syncDirty(simWorld) {
     if (!simWorld) return;
     const size = simWorld.size;
+    lastWorldSize = size;
     const n = size * size;
     if (!cellSigs || cellSigs.length !== n || !propSigs || propSigs.length !== n) {
       syncFullWorld(simWorld);
@@ -567,6 +600,16 @@
         springRippleAccum %= 0.35;
         const sp = simCellToWorld(simWorld.springX, simWorld.springY);
         injectWaterRipple(sp.wx, sp.wy, 0.7, 2);
+      }
+    }
+
+    for (let i = 0; i < props.length; i++) {
+      const item = props[i];
+      if (item._dewfallHarvest && !item._harvestReported && item.destr && item.destr.chopped) {
+        item._harvestReported = true;
+        if (onHarvestPropCallback) {
+          onHarvestPropCallback(item._dewfallHarvest);
+        }
       }
     }
 
@@ -696,12 +739,48 @@
 
     if (tool === 'dig' || tool === 'fill') {
       equipTool('tool_pickaxe', true);
-    } else if (tool === 'windbreak' || tool === 'campfire' || tool === 'ring_campfire' || tool === 'hut') {
+    } else if (
+      tool === 'harvest' ||
+      tool === 'windbreak' ||
+      tool === 'campfire' ||
+      tool === 'ring_campfire' ||
+      tool === 'hut'
+    ) {
       equipTool('tool_axe', true);
     } else {
       equipTool('tool_hoe', true);
     }
     swingTimer = 0.22;
+
+    if (tool === 'harvest') {
+      const cellKey = Math.floor(gy) * lastWorldSize + Math.floor(gx);
+      const entry = managedProps.get(cellKey);
+      if (entry && entry.items) {
+        for (let k = 0; k < entry.items.length; k++) {
+          const tree = entry.items[k];
+          if (tree && tree.modelKey === 'pine_tree' && !tree.destroyed) {
+            const fallLen = Math.hypot(dx, dy) || 1;
+            fallingBodies.push({
+              model: tree.model,
+              wx: tree.wx,
+              wy: tree.wy,
+              baseZ: tree.wz,
+              zCut: 8,
+              selfAngle: tree.selfAngle,
+              scale: tree.scale,
+              dx: dx / fallLen,
+              dy: dy / fallLen,
+              phi: 0.08,
+              omega: 0.45,
+              colors: ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37'],
+              drops: 3,
+              dropKey: 'wood_log'
+            });
+            break;
+          }
+        }
+      }
+    }
 
     const gz = getHeightAt(wx, wy);
     const pz = (gz !== null ? gz : player.z) + 2;
@@ -713,7 +792,10 @@
     } else if (tool === 'water' || tool === 'refill') {
       colors = ['#7DD3FC', '#E0F2FE', '#38BDF8'];
       injectWaterRipple(wx, wy, 0.8, 2);
-    } else if (tool === 'seed' || tool === 'harvest') {
+    } else if (tool === 'harvest') {
+      colors = ['#6B4226', '#8C5A37', '#40916C', '#74C69D'];
+      opts = { isLeaf: true, grav: 56, vz: 26, life: 0.72 };
+    } else if (tool === 'seed') {
       colors = ['#4ADE80', '#22C55E', '#FACC15'];
       opts = { isLeaf: true, grav: 48, vz: 22, life: 0.65 };
     } else if (tool === 'windbreak' || tool === 'hut') {
@@ -758,6 +840,7 @@
     swingToolAt,
     setTouchKey,
     triggerJump,
-    getDebugSnapshot
+    getDebugSnapshot,
+    setOnHarvestProp
   };
 })();

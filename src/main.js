@@ -6,7 +6,7 @@
 import './ui/styles.css';
 import { createWorld, MAT, STRUCT, recomputeCoverFields, recomputeStats } from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
-import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse } from './sim/step.js';
+import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse, harvestNaturalProp } from './sim/step.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
@@ -21,7 +21,7 @@ const ACTION_SFX = {
   water: 'water',
   refill: 'water',
   seed: 'seed',
-  harvest: 'seed',
+  harvest: 'build',
   windbreak: 'build',
   campfire: 'build',
   hut: 'build',
@@ -279,6 +279,16 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       }
     } else if (res.message) {
       hud.showToast(res.message);
+    }
+  },
+  onHarvestProp(info) {
+    const res = harvestNaturalProp(world, info);
+    if (res.ok) {
+      audio.playSfx('build');
+      syncHud();
+      if (res.message) hud.showToast(res.message);
+      renderer?.syncStep(world, 0);
+      store.saveCheckpoint(world);
     }
   }
 });
