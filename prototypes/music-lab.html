@@ -686,12 +686,95 @@
       gap: 8px;
     }
 
+    .range-readout {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
     .range-val {
       font-family: var(--font-mono);
       font-size: 0.74rem;
       color: var(--mod-accent, var(--accent-sun));
       min-width: 34px;
-      text-align: right;
+      text-align: left;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .musical-readout {
+      font-size: 0.70rem;
+      font-weight: 600;
+      color: var(--text-main);
+      background: rgba(255, 244, 224, 0.06);
+      border: 1px solid rgba(235, 198, 147, 0.16);
+      border-radius: 6px;
+      padding: 2px 7px;
+      line-height: 1.25;
+    }
+
+    .range-ticks {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.64rem;
+      color: var(--text-dim);
+      margin-top: -2px;
+    }
+
+    .module-card input[type="range"]::-webkit-slider-thumb {
+      background: var(--mod-accent, var(--active-accent));
+    }
+
+    .module-card input[type="range"]::-moz-range-thumb {
+      background: var(--mod-accent, var(--active-accent));
+    }
+
+    .reading-guide {
+      background: rgba(18, 13, 10, 0.68);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 12px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .reading-guide-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .reading-guide-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px 14px;
+    }
+
+    @media (max-width: 900px) {
+      .reading-guide-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .guide-item {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      background: rgba(255, 244, 224, 0.03);
+      border: 1px solid rgba(235, 198, 147, 0.09);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      line-height: 1.4;
+    }
+
+    .guide-item strong {
+      color: var(--accent-dew);
       font-weight: 700;
     }
 
@@ -823,6 +906,23 @@
       </div>
       <button id="addModuleBtn" class="btn-add-module" type="button">+ Adicionar Módulo</button>
     </section>
+
+    <aside class="reading-guide" aria-label="Guia de Leitura Musical dos Sliders">
+      <div class="reading-guide-head">
+        <span class="section-title">Guia de Leitura Musical (Sliders 5%–100%)</span>
+      </div>
+      <div class="reading-guide-grid">
+        <div class="guide-item">
+          <strong>Altura:</strong> 5% Sub-grave (Contrabaixo) → 55% Médio (Contralto) → 100% Super-agudo (Piccolo)
+        </div>
+        <div class="guide-item">
+          <strong>Duração:</strong> 5% ♬ Semicolcheia (Staccatissimo) → 45% ♩ Semínima (Portato) → 100% ∞ Pedal (Sustentado)
+        </div>
+        <div class="guide-item">
+          <strong>Intensidade:</strong> 5% ppp (Pianississimo) · pp · p · mp · mf · f · ff · 100% fff (Fortississimo)
+        </div>
+      </div>
+    </aside>
 
     <section class="modules-grid" id="modulesGrid" aria-label="Módulos Sonoros Simultâneos"></section>
   </div>
@@ -1113,17 +1213,73 @@
         vento:   { id: 'vento',   name: 'Vento do Deserto',  accent: '#9b8ec4' }
       };
 
-      const REGISTER_OCTAVES = {
-        grave: -1,
-        medio: 0,
-        agudo: 1
-      };
+      function clampPercent(val, fallback = 55) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return fallback;
+        return Math.min(100, Math.max(5, Math.round(num)));
+      }
 
-      const DURATION_TENDENCY_MULT = {
-        curto: 0.5,
-        moderado: 1.0,
-        longo: 2.0
-      };
+      function pitchPercentToLabel(pct) {
+        const p = clampPercent(pct, 55);
+        if (p <= 19) return 'Sub-grave · Contrabaixo (Oit. 2)';
+        if (p <= 36) return 'Grave · Baixo (Oit. 3)';
+        if (p <= 54) return 'Médio-Grave · Tenor (Oit. 3–4)';
+        if (p <= 72) return 'Médio · Contralto (Oit. 4)';
+        if (p <= 87) return 'Agudo · Soprano (Oit. 5)';
+        return 'Super-agudo · Piccolo (Oit. 6)';
+      }
+
+      function pitchPercentToOctaveOffset(pct) {
+        const p = clampPercent(pct, 55);
+        return -2 + ((p - 5) / 95) * 4;
+      }
+
+      function durationPercentToLabel(pct) {
+        const p = clampPercent(pct, 48);
+        if (p <= 16) return '♬ Semicolcheia · Staccatissimo';
+        if (p <= 32) return '♪ Colcheia · Staccato';
+        if (p <= 52) return '♩ Semínima · Portato';
+        if (p <= 72) return '𝅗𝅥 Mínima · Tenuto';
+        if (p <= 88) return '𝅝 Semibreve · Legato';
+        return '∞ Pedal · Sustentado';
+      }
+
+      function durationPercentToBadge(pct) {
+        const p = clampPercent(pct, 48);
+        if (p <= 16) return 'Semicolcheia';
+        if (p <= 32) return 'Colcheia';
+        if (p <= 52) return 'Semínima';
+        if (p <= 72) return 'Mínima';
+        if (p <= 88) return 'Semibreve';
+        return 'Pedal';
+      }
+
+      function durationPercentToMultiplier(pct) {
+        const p = clampPercent(pct, 48);
+        const norm = (p - 5) / 95;
+        return 0.18 * Math.pow(3.2 / 0.18, norm);
+      }
+
+      function stepBeatsToDurLabel(stepBeats, durationFormula) {
+        if (durationFormula === 'drone' || stepBeats >= 2.8) return 'Pedal';
+        if (stepBeats >= 1.85) return 'Semibreve';
+        if (stepBeats >= 1.15) return 'Mínima';
+        if (stepBeats >= 0.68) return 'Semínima';
+        if (stepBeats >= 0.38) return 'Colcheia';
+        return 'Semicolcheia';
+      }
+
+      function intensityPercentToLabel(pct) {
+        const p = clampPercent(pct, 62);
+        if (p <= 14) return 'ppp · Pianississimo';
+        if (p <= 27) return 'pp · Pianissimo';
+        if (p <= 40) return 'p · Piano';
+        if (p <= 54) return 'mp · Mezzopiano';
+        if (p <= 68) return 'mf · Mezzoforte';
+        if (p <= 81) return 'f · Forte';
+        if (p <= 92) return 'ff · Fortissimo';
+        return 'fff · Fortississimo';
+      }
 
       const PRESETS = {
         amanhecer: {
@@ -1136,23 +1292,23 @@
             {
               name: 'Sino de Orvalho',
               instrument: 'sino', timbreFormula: 'phi',
-              register: 'agudo', pitchFormula: 'phi',
-              durationTendency: 'moderado', durationFormula: 'beatty',
-              intensity: 0.62, dynamicsFormula: 'sine'
+              pitchPercent: 78, pitchFormula: 'phi',
+              durationPercent: 56, durationFormula: 'beatty',
+              intensityPercent: 62, dynamicsFormula: 'sine'
             },
             {
               name: 'Harpa Harmônica',
               instrument: 'harpa', timbreFormula: 'e',
-              register: 'medio', pitchFormula: 'harmony',
-              durationTendency: 'moderado', durationFormula: 'e',
-              intensity: 0.56, dynamicsFormula: 'phi'
+              pitchPercent: 58, pitchFormula: 'harmony',
+              durationPercent: 48, durationFormula: 'e',
+              intensityPercent: 56, dynamicsFormula: 'phi'
             },
             {
               name: 'Pad Quente Grave',
               instrument: 'pad', timbreFormula: 'sine',
-              register: 'grave', pitchFormula: 'harmony',
-              durationTendency: 'longo', durationFormula: 'drone',
-              intensity: 0.52, dynamicsFormula: 'sine'
+              pitchPercent: 28, pitchFormula: 'harmony',
+              durationPercent: 84, durationFormula: 'drone',
+              intensityPercent: 52, dynamicsFormula: 'sine'
             }
           ]
         },
@@ -1166,30 +1322,30 @@
             {
               name: 'Flauta de Barro',
               instrument: 'flauta', timbreFormula: 'pi',
-              register: 'medio', pitchFormula: 'pi',
-              durationTendency: 'moderado', durationFormula: 'beatty',
-              intensity: 0.72, dynamicsFormula: 'sine'
+              pitchPercent: 62, pitchFormula: 'pi',
+              durationPercent: 50, durationFormula: 'beatty',
+              intensityPercent: 72, dynamicsFormula: 'sine'
             },
             {
               name: 'Kalimba Contraponto',
               instrument: 'kalimba', timbreFormula: 'phi',
-              register: 'agudo', pitchFormula: 'phi',
-              durationTendency: 'curto', durationFormula: 'thue',
-              intensity: 0.58, dynamicsFormula: 'phi'
+              pitchPercent: 76, pitchFormula: 'phi',
+              durationPercent: 26, durationFormula: 'thue',
+              intensityPercent: 58, dynamicsFormula: 'phi'
             },
             {
               name: 'Cítara Harmonia',
               instrument: 'harpa', timbreFormula: 'sqrt2',
-              register: 'medio', pitchFormula: 'harmony',
-              durationTendency: 'moderado', durationFormula: 'pi',
-              intensity: 0.52, dynamicsFormula: 'static'
+              pitchPercent: 56, pitchFormula: 'harmony',
+              durationPercent: 46, durationFormula: 'pi',
+              intensityPercent: 52, dynamicsFormula: 'static'
             },
             {
               name: 'Pulso Leve',
               instrument: 'tambor', timbreFormula: 'thue',
-              register: 'grave', pitchFormula: 'thue',
-              durationTendency: 'curto', durationFormula: 'primes',
-              intensity: 0.45, dynamicsFormula: 'thue'
+              pitchPercent: 24, pitchFormula: 'thue',
+              durationPercent: 22, durationFormula: 'primes',
+              intensityPercent: 45, dynamicsFormula: 'thue'
             }
           ]
         },
@@ -1203,23 +1359,23 @@
             {
               name: 'Harpa Noturna',
               instrument: 'harpa', timbreFormula: 'e',
-              register: 'medio', pitchFormula: 'e',
-              durationTendency: 'moderado', durationFormula: 'e',
-              intensity: 0.65, dynamicsFormula: 'logistic'
+              pitchPercent: 58, pitchFormula: 'e',
+              durationPercent: 52, durationFormula: 'e',
+              intensityPercent: 65, dynamicsFormula: 'logistic'
             },
             {
               name: 'Flauta Grave',
               instrument: 'flauta', timbreFormula: 'pi',
-              register: 'grave', pitchFormula: 'pi',
-              durationTendency: 'longo', durationFormula: 'e',
-              intensity: 0.56, dynamicsFormula: 'sine'
+              pitchPercent: 30, pitchFormula: 'pi',
+              durationPercent: 78, durationFormula: 'e',
+              intensityPercent: 56, dynamicsFormula: 'sine'
             },
             {
               name: 'Pad Quente',
               instrument: 'pad', timbreFormula: 'sine',
-              register: 'grave', pitchFormula: 'harmony',
-              durationTendency: 'longo', durationFormula: 'drone',
-              intensity: 0.55, dynamicsFormula: 'sine'
+              pitchPercent: 25, pitchFormula: 'harmony',
+              durationPercent: 90, durationFormula: 'drone',
+              intensityPercent: 55, dynamicsFormula: 'sine'
             }
           ]
         },
@@ -1233,23 +1389,23 @@
             {
               name: 'Vento do Deserto',
               instrument: 'vento', timbreFormula: 'thue',
-              register: 'medio', pitchFormula: 'thue',
-              durationTendency: 'longo', durationFormula: 'drone',
-              intensity: 0.64, dynamicsFormula: 'sine'
+              pitchPercent: 48, pitchFormula: 'thue',
+              durationPercent: 92, durationFormula: 'drone',
+              intensityPercent: 64, dynamicsFormula: 'sine'
             },
             {
               name: 'Tambor em Primos/TM',
               instrument: 'tambor', timbreFormula: 'thue',
-              register: 'grave', pitchFormula: 'thue',
-              durationTendency: 'curto', durationFormula: 'primes',
-              intensity: 0.70, dynamicsFormula: 'thue'
+              pitchPercent: 22, pitchFormula: 'thue',
+              durationPercent: 20, durationFormula: 'primes',
+              intensityPercent: 70, dynamicsFormula: 'thue'
             },
             {
               name: 'Sino Esparso',
               instrument: 'sino', timbreFormula: 'sqrt2',
-              register: 'agudo', pitchFormula: 'sqrt2',
-              durationTendency: 'longo', durationFormula: 'primes',
-              intensity: 0.50, dynamicsFormula: 'phi'
+              pitchPercent: 82, pitchFormula: 'sqrt2',
+              durationPercent: 80, durationFormula: 'primes',
+              intensityPercent: 50, dynamicsFormula: 'phi'
             }
           ]
         }
@@ -1801,6 +1957,12 @@
       function createModuleInstance(cfg = {}) {
         const id = `mod_${nextModuleUid++}`;
         const inst = cfg.instrument || 'flauta';
+        const fallbackPitch = cfg.register === 'grave' ? 28 : cfg.register === 'agudo' ? 78 : 58;
+        const fallbackDur = cfg.durationTendency === 'curto' ? 24 : cfg.durationTendency === 'longo' ? 80 : 48;
+        const fallbackInt = cfg.intensity !== undefined ? Math.round(cfg.intensity * 100) : 62;
+        const pitchPercent = clampPercent(cfg.pitchPercent !== undefined ? cfg.pitchPercent : fallbackPitch, 58);
+        const durationPercent = clampPercent(cfg.durationPercent !== undefined ? cfg.durationPercent : fallbackDur, 48);
+        const intensityPercent = clampPercent(cfg.intensityPercent !== undefined ? cfg.intensityPercent : fallbackInt, 62);
         const mod = {
           id,
           name: cfg.name || INSTRUMENTS[inst].name,
@@ -1808,19 +1970,20 @@
           solo: Boolean(cfg.solo),
           instrument: inst,
           timbreFormula: cfg.timbreFormula || 'pi',
-          register: cfg.register || 'medio',
+          pitchPercent,
           pitchFormula: cfg.pitchFormula || 'pi',
-          durationTendency: cfg.durationTendency || 'moderado',
+          durationPercent,
           durationFormula: cfg.durationFormula || 'beatty',
-          intensity: cfg.intensity !== undefined ? cfg.intensity : 0.62,
+          intensityPercent,
+          intensity: intensityPercent / 100,
           dynamicsFormula: cfg.dynamicsFormula || 'sine',
           // Runtime state (independent generators & telemetry)
           stepCount: 0,
-          scaleIdx: 3,
+          scaleIdx: 0,
           nextTriggerInSec: 0,
           lastNote: '—',
-          lastDurLabel: 'Média',
-          lastDynLabel: 'mp',
+          lastDurLabel: durationPercentToBadge(durationPercent),
+          lastDynLabel: intensityToMarking(intensityPercent / 100),
           recentValues: [],
           gens: {}
         };
@@ -1829,12 +1992,15 @@
       }
 
       function resetModuleGenerators(mod) {
+        const intervals = SCALES[state.globalScale].intervals;
+        const fullScale = getFullScaleNotes(intervals);
+        const targetMidi = 62 + pitchPercentToOctaveOffset(mod.pitchPercent) * 12;
         mod.stepCount = 0;
-        mod.scaleIdx = 3;
+        mod.scaleIdx = getClosestScaleIndex(fullScale, targetMidi);
         mod.nextTriggerInSec = 0;
         mod.lastNote = '—';
-        mod.lastDurLabel = mod.durationFormula === 'drone' ? 'Sustentada' : 'Média';
-        mod.lastDynLabel = intensityToMarking(mod.intensity);
+        mod.lastDurLabel = mod.durationFormula === 'drone' ? 'Pedal' : durationPercentToBadge(mod.durationPercent);
+        mod.lastDynLabel = intensityToMarking(mod.intensityPercent / 100);
         mod.recentValues = [];
         mod.gens = {
           timbre: createGenerator(mod.timbreFormula),
@@ -1845,11 +2011,14 @@
       }
 
       function intensityToMarking(val01) {
-        if (val01 < 0.25) return 'pp';
-        if (val01 < 0.42) return 'p';
-        if (val01 < 0.62) return 'mp';
-        if (val01 < 0.82) return 'mf';
-        return 'f';
+        if (val01 < 0.145) return 'ppp';
+        if (val01 < 0.275) return 'pp';
+        if (val01 < 0.405) return 'p';
+        if (val01 < 0.545) return 'mp';
+        if (val01 < 0.685) return 'mf';
+        if (val01 < 0.815) return 'f';
+        if (val01 < 0.925) return 'ff';
+        return 'fff';
       }
 
       function updateMaestroHarmony(advance = false) {
@@ -1885,10 +2054,22 @@
         state.chordLabel = `${roman} · ${rootNote}`;
       }
 
-      function getCurrentScaleNotes(register) {
-        const octShift = REGISTER_OCTAVES[register] || 0;
-        const rootMidi = 62 + octShift * 12; // D3 / D4 / D5
-        return buildScaleMidi(rootMidi, SCALES[state.globalScale].intervals, 2);
+      function getFullScaleNotes(intervals) {
+        // Spans D2 (MIDI 38, -2 octaves from D4=62) through D7 (MIDI 98)
+        return buildScaleMidi(38, intervals, 5);
+      }
+
+      function getClosestScaleIndex(scaleMidi, targetMidi) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < scaleMidi.length; i++) {
+          const dist = Math.abs(scaleMidi[i] - targetMidi);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
       }
 
       function isModuleAudible(mod) {
@@ -1901,9 +2082,9 @@
         const scaleObj = SCALES[state.globalScale];
         const intervals = scaleObj.intervals;
         const scaleLen = intervals.length;
-        const scaleMidi = getCurrentScaleNotes(mod.register);
+        const fullScale = getFullScaleNotes(intervals);
         const beatSec = 60 / state.bpm;
-        const tendMult = DURATION_TENDENCY_MULT[mod.durationTendency] || 1.0;
+        const tendMult = durationPercentToMultiplier(mod.durationPercent);
 
         // 1. Evaluate Duration & Gate
         let stepBeats = tendMult;
@@ -1933,7 +2114,7 @@
           durTag = '∞';
         }
 
-        const stepSec = Math.max(0.14, stepBeats * beatSec);
+        const stepSec = Math.max(0.12, stepBeats * beatSec);
         mod.nextTriggerInSec = stepSec;
         mod.stepCount += 1;
 
@@ -1959,25 +2140,39 @@
           brightness = 0.14 + (mod.gens.timbre.next() / 9) * 0.86;
         }
 
-        // 3. Evaluate Pitch (with Global Harmonic Gravity)
+        // 3. Evaluate Pitch (5%..100% smoothly mapped across -2..+2 octaves, snapped to global scale)
+        const targetMidi = 62 + pitchPercentToOctaveOffset(mod.pitchPercent) * 12;
+        const anchorIdx = getClosestScaleIndex(fullScale, targetMidi);
+        const halfWin = Math.max(3, Math.floor(scaleLen * 0.65));
+        const minIdx = Math.max(0, anchorIdx - halfWin);
+        const maxIdx = Math.min(fullScale.length - 1, anchorIdx + halfWin);
+        const currentIdx = Math.max(minIdx, Math.min(maxIdx, mod.scaleIdx));
+
         let pitchToken = '';
-        let noteIdx = mod.scaleIdx;
+        let noteIdx = currentIdx;
         const pf = mod.pitchFormula;
-        const center = Math.floor(scaleMidi.length / 2);
 
         if (pf === 'harmony') {
           const toneDeg = state.chordTones[mod.stepCount % state.chordTones.length];
-          const octaveOffset = (mod.stepCount % 6 >= 3 && toneDeg + scaleLen < scaleMidi.length) ? scaleLen : 0;
-          noteIdx = Math.min(scaleMidi.length - 1, toneDeg + octaveOffset);
+          const candidates = [];
+          for (let i = minIdx; i <= maxIdx; i++) {
+            if (i % scaleLen === toneDeg) candidates.push(i);
+          }
+          if (candidates.length > 0) {
+            const pick = (mod.stepCount % 6 >= 3 && candidates.length > 1) ? candidates[candidates.length - 1] : candidates[0];
+            noteIdx = pick;
+          } else {
+            noteIdx = anchorIdx;
+          }
           pitchToken = romanDegreeLabel(toneDeg, scaleLen);
         } else if (pf === 'thue') {
           const bit = mod.gens.pitch.next();
           const dir = bit === 1 ? 1 : -1;
-          noteIdx = Math.max(0, Math.min(scaleMidi.length - 1, mod.scaleIdx + dir));
+          noteIdx = Math.max(minIdx, Math.min(maxIdx, currentIdx + dir));
           pitchToken = String(bit);
         } else {
           const digit = mod.gens.pitch.next();
-          let nextIdx = mod.scaleIdx + DIGIT_WALK_STEPS[digit % 10];
+          let nextIdx = currentIdx + DIGIT_WALK_STEPS[digit % 10];
           // Pull gently toward nearest active Maestro chord tone for harmonic cohesion
           if (mod.stepCount % 2 === 0) {
             const deg = ((nextIdx % scaleLen) + scaleLen) % scaleLen;
@@ -1988,27 +2183,28 @@
               nextIdx += Math.sign(closest - deg);
             }
           }
-          if (nextIdx > center + 4) nextIdx -= 1;
-          if (nextIdx < center - 4) nextIdx += 1;
-          noteIdx = Math.max(0, Math.min(scaleMidi.length - 1, nextIdx));
+          if (nextIdx > anchorIdx + halfWin - 1) nextIdx -= 1;
+          if (nextIdx < anchorIdx - halfWin + 1) nextIdx += 1;
+          noteIdx = Math.max(minIdx, Math.min(maxIdx, nextIdx));
           pitchToken = String(digit);
         }
 
         mod.scaleIdx = noteIdx;
-        const midi = scaleMidi[noteIdx];
+        const midi = fullScale[noteIdx];
         const freq = midiToFreq(midi);
 
-        // Chord freqs for warm pad anchored to global chord root + 5th + 3rd
-        const padBaseMidi = 62 + (REGISTER_OCTAVES[mod.register] || 0) * 12;
+        // Chord freqs for warm pad anchored smoothly to targetMidi while staying in D scale
         const rootSemi = intervals[state.chordRootDeg];
+        const baseOctD = 62 + Math.round((targetMidi - 62) / 12) * 12;
+        const padBaseMidi = Math.max(38, Math.min(86, baseOctD));
         const chordFreqs = state.chordTones.map((deg, idx) => {
           const baseSemi = intervals[deg] < rootSemi ? intervals[deg] + 12 : intervals[deg];
           const voicingOffset = idx === 1 ? 12 : 0; // open 10th voicing for warm blend
           return midiToFreq(padBaseMidi + baseSemi + voicingOffset);
         });
 
-        // 4. Evaluate Dynamics (0.15..1.0 * subformula)
-        let dynMod = 0.85;
+        // 4. Evaluate Dynamics (0.05..1.0 * subformula)
+        let dynMod = 1.0;
         const df = mod.dynamicsFormula;
         if (df === 'sine') {
           dynMod = 0.55 + 0.45 * mod.gens.dynamics.nextFloat();
@@ -2020,19 +2216,17 @@
         } else if (df === 'thue') {
           dynMod = mod.gens.dynamics.next() === 1 ? 1.0 : 0.56;
         } else {
-          dynMod = 0.86;
+          dynMod = 1.0;
         }
 
-        const effectiveIntensity = Math.min(1.0, Math.max(0.08, mod.intensity * dynMod));
+        const baseIntensity = mod.intensityPercent / 100;
+        mod.intensity = baseIntensity;
+        const effectiveIntensity = Math.min(1.0, Math.max(0.04, baseIntensity * dynMod));
         const activeCount = Math.max(1, state.modules.filter(isModuleAudible).length);
         const headroom = 0.24 / Math.sqrt(activeCount);
-        const audioGain = Math.max(0.015, effectiveIntensity * headroom);
+        const audioGain = Math.max(0.008, effectiveIntensity * headroom);
 
-        // Duration label
-        let durLabel = 'Média';
-        if (mod.durationFormula === 'drone' || stepBeats >= 2.2) durLabel = 'Sustentada';
-        else if (stepBeats >= 1.35) durLabel = 'Longa';
-        else if (stepBeats < 0.75) durLabel = 'Curta';
+        const durLabel = stepBeatsToDurLabel(stepBeats, mod.durationFormula);
 
         mod.lastNote = mod.instrument === 'pad' ? midiToName(padBaseMidi + rootSemi) : midiToName(midi);
         mod.lastDurLabel = durLabel;
@@ -2043,7 +2237,8 @@
         // 5. Trigger Web Audio Voice if module is audible
         const audible = isModuleAudible(mod);
         if (audible) {
-          const pan = ((noteIdx / Math.max(1, scaleMidi.length - 1)) - 0.5) * 0.65;
+          const span = Math.max(1, maxIdx - minIdx);
+          const pan = (((noteIdx - minIdx) / span) - 0.5) * 0.65;
           audio.playInstrument(mod.instrument, {
             freq,
             chordFreqs,
@@ -2246,9 +2441,14 @@
                 <div class="param-box">
                   <div class="param-title">
                     <span>2. Altura</span>
-                    <span class="param-sub">Grave ↔ Agudo</span>
+                    <span class="param-sub">5%–100%</span>
                   </div>
-                  <select data-field="register">${buildOptionsHtml([['grave', 'Grave (-1 oit.)'], ['medio', 'Médio (0)'], ['agudo', 'Agudo (+1 oit.)']], mod.register)}</select>
+                  <div class="range-readout">
+                    <span class="range-val" data-role="pitchVal">${mod.pitchPercent}%</span>
+                    <span class="musical-readout" data-role="pitchLabel">${pitchPercentToLabel(mod.pitchPercent)}</span>
+                  </div>
+                  <input type="range" min="5" max="100" step="1" value="${mod.pitchPercent}" data-field="pitchPercent" />
+                  <div class="range-ticks"><span>Sub-grave</span><span aria-hidden="true">↔</span><span>Piccolo</span></div>
                   <div class="subformula-label">Subfórmula de Altura</div>
                   <select data-field="pitchFormula">${buildOptionsHtml(PITCH_FORMULAS, mod.pitchFormula)}</select>
                 </div>
@@ -2256,9 +2456,14 @@
                 <div class="param-box">
                   <div class="param-title">
                     <span>3. Duração</span>
-                    <span class="param-sub">Curto ↔ Longo</span>
+                    <span class="param-sub">5%–100%</span>
                   </div>
-                  <select data-field="durationTendency">${buildOptionsHtml([['curto', 'Curto'], ['moderado', 'Moderado'], ['longo', 'Longo']], mod.durationTendency)}</select>
+                  <div class="range-readout">
+                    <span class="range-val" data-role="durationVal">${mod.durationPercent}%</span>
+                    <span class="musical-readout" data-role="durationLabel">${durationPercentToLabel(mod.durationPercent)}</span>
+                  </div>
+                  <input type="range" min="5" max="100" step="1" value="${mod.durationPercent}" data-field="durationPercent" />
+                  <div class="range-ticks"><span>♬ Curto</span><span aria-hidden="true">↔</span><span>∞ Longo</span></div>
                   <div class="subformula-label">Subfórmula de Duração</div>
                   <select data-field="durationFormula">${buildOptionsHtml(DURATION_FORMULAS, mod.durationFormula)}</select>
                 </div>
@@ -2266,12 +2471,14 @@
                 <div class="param-box">
                   <div class="param-title">
                     <span>4. Intensidade</span>
-                    <span class="param-sub">pp ↔ ff</span>
+                    <span class="param-sub">5%–100%</span>
                   </div>
-                  <div class="range-row">
-                    <input type="range" min="15" max="100" value="${Math.round(mod.intensity * 100)}" data-field="intensity" />
-                    <span class="range-val" data-role="intensityVal">${Math.round(mod.intensity * 100)}%</span>
+                  <div class="range-readout">
+                    <span class="range-val" data-role="intensityVal">${mod.intensityPercent}%</span>
+                    <span class="musical-readout" data-role="intensityLabel">${intensityPercentToLabel(mod.intensityPercent)}</span>
                   </div>
+                  <input type="range" min="5" max="100" step="1" value="${mod.intensityPercent}" data-field="intensityPercent" />
+                  <div class="range-ticks"><span>ppp</span><span aria-hidden="true">↔</span><span>fff</span></div>
                   <div class="subformula-label">Subfórmula de Dinâmica</div>
                   <select data-field="dynamicsFormula">${buildOptionsHtml(DYNAMICS_FORMULAS, mod.dynamicsFormula)}</select>
                 </div>
@@ -2319,13 +2526,9 @@
         } else if (field === 'timbreFormula') {
           mod.timbreFormula = val;
           mod.gens.timbre = createGenerator(val);
-        } else if (field === 'register') {
-          mod.register = val;
         } else if (field === 'pitchFormula') {
           mod.pitchFormula = val;
           mod.gens.pitch = createGenerator(val);
-        } else if (field === 'durationTendency') {
-          mod.durationTendency = val;
         } else if (field === 'durationFormula') {
           mod.durationFormula = val;
           mod.gens.duration = createGenerator(val);
@@ -2336,15 +2539,34 @@
       });
 
       modulesGrid.addEventListener('input', (e) => {
-        if (e.target.dataset.field !== 'intensity') return;
+        const field = e.target.dataset.field;
+        if (field !== 'pitchPercent' && field !== 'durationPercent' && field !== 'intensityPercent') return;
         const card = e.target.closest('[data-module-id]');
         if (!card) return;
         const mod = state.modules.find((m) => m.id === card.dataset.moduleId);
         if (!mod) return;
-        const pct = Number(e.target.value);
-        mod.intensity = pct / 100;
-        const valEl = card.querySelector('[data-role="intensityVal"]');
-        if (valEl) valEl.textContent = `${pct}%`;
+        const pct = clampPercent(e.target.value);
+
+        if (field === 'pitchPercent') {
+          mod.pitchPercent = pct;
+          const valEl = card.querySelector('[data-role="pitchVal"]');
+          const lblEl = card.querySelector('[data-role="pitchLabel"]');
+          if (valEl) valEl.textContent = `${pct}%`;
+          if (lblEl) lblEl.textContent = pitchPercentToLabel(pct);
+        } else if (field === 'durationPercent') {
+          mod.durationPercent = pct;
+          const valEl = card.querySelector('[data-role="durationVal"]');
+          const lblEl = card.querySelector('[data-role="durationLabel"]');
+          if (valEl) valEl.textContent = `${pct}%`;
+          if (lblEl) lblEl.textContent = durationPercentToLabel(pct);
+        } else if (field === 'intensityPercent') {
+          mod.intensityPercent = pct;
+          mod.intensity = pct / 100;
+          const valEl = card.querySelector('[data-role="intensityVal"]');
+          const lblEl = card.querySelector('[data-role="intensityLabel"]');
+          if (valEl) valEl.textContent = `${pct}%`;
+          if (lblEl) lblEl.textContent = intensityPercentToLabel(pct);
+        }
       });
 
       // =========================================================================
@@ -2376,13 +2598,13 @@
 
       function addModule(customConfig = null) {
         const rotation = [
-          { instrument: 'flauta', register: 'medio', pitchFormula: 'pi', durationTendency: 'moderado', durationFormula: 'beatty', timbreFormula: 'pi', dynamicsFormula: 'sine' },
-          { instrument: 'kalimba', register: 'agudo', pitchFormula: 'phi', durationTendency: 'curto', durationFormula: 'thue', timbreFormula: 'phi', dynamicsFormula: 'phi' },
-          { instrument: 'harpa', register: 'medio', pitchFormula: 'harmony', durationTendency: 'moderado', durationFormula: 'e', timbreFormula: 'e', dynamicsFormula: 'logistic' },
-          { instrument: 'sino', register: 'agudo', pitchFormula: 'sqrt2', durationTendency: 'longo', durationFormula: 'primes', timbreFormula: 'sqrt2', dynamicsFormula: 'sine' },
-          { instrument: 'pad', register: 'grave', pitchFormula: 'harmony', durationTendency: 'longo', durationFormula: 'drone', timbreFormula: 'sine', dynamicsFormula: 'sine' },
-          { instrument: 'tambor', register: 'grave', pitchFormula: 'thue', durationTendency: 'curto', durationFormula: 'primes', timbreFormula: 'thue', dynamicsFormula: 'thue' },
-          { instrument: 'vento', register: 'medio', pitchFormula: 'fib', durationTendency: 'longo', durationFormula: 'drone', timbreFormula: 'thue', dynamicsFormula: 'sine' }
+          { instrument: 'flauta', pitchPercent: 60, pitchFormula: 'pi', durationPercent: 50, durationFormula: 'beatty', timbreFormula: 'pi', intensityPercent: 64, dynamicsFormula: 'sine' },
+          { instrument: 'kalimba', pitchPercent: 78, pitchFormula: 'phi', durationPercent: 26, durationFormula: 'thue', timbreFormula: 'phi', intensityPercent: 58, dynamicsFormula: 'phi' },
+          { instrument: 'harpa', pitchPercent: 56, pitchFormula: 'harmony', durationPercent: 48, durationFormula: 'e', timbreFormula: 'e', intensityPercent: 60, dynamicsFormula: 'logistic' },
+          { instrument: 'sino', pitchPercent: 84, pitchFormula: 'sqrt2', durationPercent: 78, durationFormula: 'primes', timbreFormula: 'sqrt2', intensityPercent: 52, dynamicsFormula: 'sine' },
+          { instrument: 'pad', pitchPercent: 28, pitchFormula: 'harmony', durationPercent: 88, durationFormula: 'drone', timbreFormula: 'sine', intensityPercent: 54, dynamicsFormula: 'sine' },
+          { instrument: 'tambor', pitchPercent: 22, pitchFormula: 'thue', durationPercent: 20, durationFormula: 'primes', timbreFormula: 'thue', intensityPercent: 66, dynamicsFormula: 'thue' },
+          { instrument: 'vento', pitchPercent: 48, pitchFormula: 'fib', durationPercent: 90, durationFormula: 'drone', timbreFormula: 'thue', intensityPercent: 58, dynamicsFormula: 'sine' }
         ];
         const template = customConfig || rotation[state.modules.length % rotation.length];
         const mod = createModuleInstance(template);
@@ -2546,10 +2768,14 @@
           audible: isModuleAudible(mod),
           instrument: mod.instrument,
           timbreFormula: mod.timbreFormula,
-          register: mod.register,
+          pitchPercent: mod.pitchPercent,
+          pitchLabel: pitchPercentToLabel(mod.pitchPercent),
           pitchFormula: mod.pitchFormula,
-          durationTendency: mod.durationTendency,
+          durationPercent: mod.durationPercent,
+          durationLabel: durationPercentToLabel(mod.durationPercent),
           durationFormula: mod.durationFormula,
+          intensityPercent: mod.intensityPercent,
+          intensityLabel: intensityPercentToLabel(mod.intensityPercent),
           intensity: mod.intensity,
           dynamicsFormula: mod.dynamicsFormula,
           stepCount: mod.stepCount,
