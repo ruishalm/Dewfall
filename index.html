@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1F1914">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>Dewfall · Vale Seco (Demo)</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background-color: #17130F;
+      color: #E7E0D8;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #app {
+      position: relative;
+      width: 100vw; width: 100dvw;
+      height: 100vh; height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #17130F;
+    }
+    #hudRoot {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <canvas id="gameCanvas" aria-label="Mapa do Vale Seco"></canvas>
+    <div id="hudRoot"></div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
