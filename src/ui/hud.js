@@ -377,6 +377,7 @@ export function createHud(rootEl, handlers = {}) {
       const isCollapsed = Boolean(world.collapsed);
       if (refs.collapseOverlay) {
         refs.collapseOverlay.classList.toggle('visible', isCollapsed);
+        refs.collapseOverlay.classList.toggle('hidden', !isCollapsed);
         if (isCollapsed) {
           const summaryText = `Era ${generation} · Sobreviveu ${day} dias · Verde atingiu ${(greenRatio * 100).toFixed(0)}%`;
           if (refs.collapseSummary) {
