@@ -1,0 +1,154 @@
+/**
+ * Thin ES Module adapter connecting Dewfall's Vite/ESM simulation loop
+ * to the classic-script 3Dish micro-voxel engine via window.__DEWFALL_3D__.
+ */
+
+/**
+ * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
+ * @param {HTMLCanvasElement} canvas
+ * @param {() => object|null} getWorld
+ * @param {{ onCellTap?: (gx: number, gy: number) => void }} [options]
+ */
+export function createEngine3dAdapter(canvas, getWorld, { onCellTap } = {}) {
+  let panMode = false;
+  let fullSynced = false;
+  const pointers = new Map();
+
+  function getBridge() {
+    if (typeof window === 'undefined') return null;
+    const bridge = window.__DEWFALL_3D__;
+    return bridge && bridge.ready ? bridge : null;
+  }
+
+  function onPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const isMulti = pointers.size > 0;
+    if (isMulti) {
+      for (const entry of pointers.values()) {
+        entry.multi = true;
+      }
+    }
+
+    pointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      pointerId: e.pointerId,
+      maxDist: 0,
+      multi: isMulti
+    });
+  }
+
+  function onPointerMove(e) {
+    const entry = pointers.get(e.pointerId);
+    if (!entry) return;
+    const dist = Math.hypot(e.clientX - entry.x, e.clientY - entry.y);
+    if (dist > entry.maxDist) {
+      entry.maxDist = dist;
+    }
+  }
+
+  function onPointerUp(e) {
+    const entry = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (!entry || entry.multi || panMode) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const travel = Math.max(entry.maxDist, Math.hypot(e.clientX - entry.x, e.clientY - entry.y));
+    const duration = performance.now() - entry.time;
+    if (travel >= 8 || duration >= 350) return;
+
+    const bridge = getBridge();
+    const world = typeof getWorld === 'function' ? getWorld() : null;
+    if (!bridge || !world || typeof onCellTap !== 'function') return;
+
+    const hit = bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size);
+    if (hit) {
+      onCellTap(hit.gx, hit.gy);
+    }
+  }
+
+  function onPointerCancel(e) {
+    pointers.delete(e.pointerId);
+  }
+
+  if (canvas) {
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerCancel);
+  }
+
+  function syncFull(world) {
+    const bridge = getBridge();
+    if (!bridge || !world) return;
+    bridge.syncFullWorld(world);
+    fullSynced = true;
+  }
+
+  function syncStep(world, dt) {
+    const bridge = getBridge();
+    if (!bridge || !world) return;
+    if (!fullSynced) {
+      bridge.syncFullWorld(world);
+      fullSynced = true;
+      return;
+    }
+    bridge.syncDirty(world);
+    bridge.syncEnvironment(world);
+    bridge.stepDewfallFx(world, dt);
+  }
+
+  function triggerToolFx(gx, gy, tool) {
+    getBridge()?.swingToolAt(gx, gy, tool);
+  }
+
+  function setPanMode(flag) {
+    panMode = Boolean(flag);
+  }
+
+  function rotateCamera(deltaRad) {
+    getBridge()?.rotateCamera(deltaRad);
+  }
+
+  function resetCamera() {
+    const world = typeof getWorld === 'function' ? getWorld() : null;
+    getBridge()?.resetCamera(world);
+  }
+
+  function setTouchKey(code, pressed) {
+    getBridge()?.setTouchKey(code, pressed);
+  }
+
+  function triggerJump() {
+    getBridge()?.triggerJump();
+  }
+
+  function getDebugSnapshot() {
+    return getBridge()?.getDebugSnapshot() ?? null;
+  }
+
+  function destroy() {
+    if (canvas) {
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
+    }
+    pointers.clear();
+  }
+
+  return {
+    syncFull,
+    syncStep,
+    triggerToolFx,
+    setPanMode,
+    rotateCamera,
+    resetCamera,
+    setTouchKey,
+    triggerJump,
+    getDebugSnapshot,
+    destroy
+  };
+}
