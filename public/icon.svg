@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="12" fill="#17130F"/>
+  <!-- Golden desert sprout leaf -->
+  <path d="M32 50 C32 40 20 28 16 20 C24 20 32 26 32 34 C32 26 40 20 48 20 C44 28 32 40 32 50 Z" fill="#D9A036"/>
+  <!-- Glowing cyan dewdrop -->
+  <path d="M32 16 C32 16 26 26 26 30 C26 33.3137 28.6863 36 32 36 C35.3137 36 38 33.3137 38 30 C38 26 32 16 32 16 Z" fill="#38BDF8"/>
+  <circle cx="30" cy="28" r="1.5" fill="#E0F2FE"/>
+</svg>
