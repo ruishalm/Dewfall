@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-03 · **Versão:** v2.1 (evolução de `oasis.md`) · **Autoria:** Rafael
+**Data:** 2026-12-03 · **Versão:** v2.2 (evolução de `oasis.md`) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -134,17 +134,22 @@ Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com 
   4. Torna-se **convidado com tarefas simples voluntárias** (ex.: regar plantas, vigiar fogo) sem microgerenciamento direto.
   5. Pede **abrigo por algum problema** na origem ou para **experimentar uma nova vida** no vale.
   6. **Moradia permanente:** o jogador pode **propor que fique** *ou* o próprio visitante **pede para ficar / comprar terra** (trazendo recursos, ferramentas, sementes ou ofício novo pra vila), assumindo rotina autônoma por traços simples (*Jardineiro*, *Vigia do Fogo*, *Oleiro*).
-- **Refugiados Climáticos:** viajantes exaustos fugindo de secas extremas, tempestades ou incêndios chegam à borda **apenas pedindo ajuda, água e abrigo imediato**, sem bens de troca, gerando laços fortes e histórias/futuros moradores quando acolhidos.
-- **Menu de Interação (Em aberto / Propostas para explorar):** fugir do diálogo genérico de texto puro explorando interfaces táteis — *(a)* **Oferendas/Gestos Físicos no Mundo** (colocar itens direto numa bandeja/fogueira), *(b)* **Fichas/Pedrinhas Táteis + Atitudes** (ex.: *Generoso*, *Desconfiado*, *Percebi o valor*), ou *(c)* **Turnos de Fogueira com Leitura de Expressão** integrados à balança e à detecção de malícia.
+- **Refugiados Climáticos:** viajantes exaustos fugindo de secas extremas, tempestades ou incêndios chegam à borda pedindo ajuda, água e abrigo imediato — **podendo inclusive oferecer na esteira pertences humildes/simbólicos** (um graveto, uma roupa velha ou um punhado de semente de mato) —, cabendo ao jogador **🫶 Acolher** com generosidade para criar laços fortes, histórias e futuros moradores.
+- **Menu de Interação (Combinação 1 + 3 — Esteira Física no Chão + Gestos + Leitura de Expressão na Balança) (Decidido):**
+  - Conversas e trocas acontecem sobre uma **esteira física** estendida no chão entre jogador e visitante com uma **balança ao centro** e retratos voxel ao vivo.
+  - **3 Gestos físicos** para fechar: **✋ Empurrar a Esteira** (acordo direto), **👁️ Bater o Cajado / Apontar pra Balança** (*"Eu vi o peso real"* — sinaliza percepção consciente de desequilíbrio) e **🤝 Toque / Piscar** (gesto calado / blefe testando `Malícia`).
+  - **Leitura de Expressão em tempo real:** o visitante exibe micro-sinais visuais (olho brilhando / esfregando as mãos quando acha que está lucrando escondido; sobrancelha franzida quando sente desvantagem), alimentando o eixo duplo **`Boa Vontade (-100..+100)` × `Malícia (0..100)`**.
+  - **Mesma Esteira unificada para Estadia & Compra de Terra:** ícones físicos no canto da esteira (*Tenda 1 dia*, *Férias + Tarefa Voluntária*, *Chave da Vila / Marco de Terra*) sem abrir menus extras.
 
-### 7.4 Música Procedural Matemática (Irracionais & Dízimas Não-Periódicas) (**Decidido**)
-- Trilha 100% gerada em **Web Audio API pura** (zero MP3, poucos KB, nunca repete exatamente igual), usando dízimas não-periódicas e sequências aperiódicas acopladas ao momento do dia e ao estado ecológico:
-  - **Razão Áurea ($\phi = 1.6180339...$ · sequência Sturmian/Beatty $\lfloor n\phi \rfloor$):** auto-similar e orgânica para o **Amanhecer / Orvalho (*Dewfall*)**.
-  - **$\pi = 3.1415926...$ (algoritmo *spigot* / `BigInt` sob demanda, sem tabela fixa):** **Dia vivo no oásis** em escala pentatônica maior / lídia.
-  - **$e = 2.7182818...$ e $\sqrt{2} = 1.4142135...$:** **Noite / Fogueira**, arpejos lentos e espaçados em modo dórico.
-  - **Sequência de Thue-Morse (`0,1,1,0,1,0,0,1...`):** modulação rítmica de **Vento / Seca / Tensão de Fogo** sem padrões repetitivos curtos.
-  - **Polirritmia de Primos (`7`, `11`, `13`, `19` tempos):** camadas independentes (vento, gotas/kalimba, flauta de barro, sinos) cujo ciclo completo leva dezenas de milhares de tempos para realinhar.
-- **Controle harmônico:** cada dígito seleciona **passos relativos na escala travada do clima** (`-2..+2`) + pausas, enquanto camadas entram gradualmente conforme o `% verde` sobe (deserto árido minimalista → oásis florido completo).
+### 7.4 Arquitetura Musical Modular (Maestro Global + Módulos × 4 Parâmetros Musicais) (**Decidido**)
+- Trilha 100% gerada em **Web Audio API pura** (zero MP3, poucos KB, nunca repete exatamente igual), inspirada na decomposição clássica da música nos **4 parâmetros acústicos do som** (usando convenção musical, e não jargão de lógica de programação), validada em `prototypes/music-lab.html`:
+- **Nível Global (Maestro da Música):** uma **Fórmula Geral da Música** define a progressão harmônica/centro tonal, o modo/escala ativa (ex.: *D Lídio*, *D Dórico*, *Pentatônica*) e o andamento (BPM) para manter todos os módulos afinados juntos conforme o clima e o horário do dia.
+- **Módulos Empilháveis (Vozes Simultâneas):** múltiplos módulos tocam juntos formando **melodias, harmonias e contraponto** — e no *Dewfall* entram progressivamente conforme o vale floresce (`0%` → `15%` → `45%+`).
+- **Dentro de cada módulo, cada um dos 4 parâmetros musicais escolhe sua própria Subfórmula Matemática:**
+  1. **Timbre** *(instrumento + variação de cor/brilho espectral)*
+  2. **Altura** *(grave ↔ agudo · registro + caminho melódico ou harmônico: $\pi$, $\phi$, $e$, $\sqrt{2}$, Fibonacci mod N, Thue-Morse, Tônica/3ª/5ª)*
+  3. **Duração** *(curto ↔ longo · fraseado rítmico e pausas: Beatty/Sturmian de $\phi$, Thue-Morse, Primos `7/11/13/19`, sustentado)*
+  4. **Intensidade** *(fraco `pp` ↔ forte `ff` · respiração senoidal, acentos de $\phi$, Thue-Morse, Mapa Logístico suave)*
 
 ---
 
@@ -176,7 +181,7 @@ Para reutilizar atmosfera em qualquer jogo da engine sem misturar regras do Dewf
 | 5 | Colapso Híbrido & Serialização de Vestígios | Sim + 3Dish | P | 1, 2, 3, 4 | Detecção de fontes vitais totais + salvamento/reconstrução de ruínas |
 | 6 | Presets de Dificuldade (`Suave` / `Clássico` / `Severo`) | Sim + Dados | P | 1–5 | Parâmetros climáticos, vitalidade no Severo e catálogo por modo |
 | 7 | Fauna Termômetro | Sim + 3Dish | M | 1, 4 | Sucessão: capim/aves → herbívoros/adubo → abelhas/flores → peixes/vagalumes |
-| 8 | Música Procedural Matemática | Áudio (Web Audio) | P | 3 | $\phi$, $\pi$ (*spigot*), $e$, $\sqrt{2}$, Thue-Morse e polirritmia de primos ligadas ao bioma |
+| 8 | Música Procedural Matemática Modular | Áudio (Web Audio) | P | 3 | Maestro global (modo/escala/BPM) + módulos empilháveis (`0%` → `15%` → `45%+`) × 4 parâmetros (*Timbre*, *Altura*, *Duração*, *Intensidade*) com subfórmulas ($\pi$, $\phi$, $e$, $\sqrt{2}$, Fibonacci, Thue-Morse, Primos, Mapa Logístico) |
 | 9 | Equipamentos Climáticos (5 slots) | 3Dish | P | 3, 6 | Integração `player.equips` com vento, calor e balde/enxada |
 | 10 | Sistema de Estadia, Refugiados & Balança/Malícia *(Pós-VS)* | Sim + 3Dish | G | 4, 7 | Estadia 6 estágios, compra de terra, refugiados, escambo assimétrico (`Boa Vontade` × `Malícia`) |
 
@@ -206,4 +211,4 @@ Provar no mapa **`1080×1080`** que a interação física entre **água, vento, 
 - [ ] **Calibragem numérica inicial:** taxa exata de evaporação por unidade de vento, tempo até capim virar combustível seco e raio de umidade de cada célula de canal.
 - [ ] **Vínculo com a engine 3Dish (`PixelArtSkill`):** definir se o repo `Dewfall` consumirá os módulos `src/engine/` por cópia versionada, subtree/submodule git ou bundle buildado.
 - [ ] **Esquema de serialização dos Vestígios:** definir quais camadas vão no snapshot de ruínas entre gerações (delta de altura `hmap`, materiais `cabana_queimada`/`cinza`/`tocos` e quanto de areia assoreada volta por cima na nova era).
-- [ ] **Menu de Interação Diferentão (Social / Escambo):** prototipar e escolher a mecânica principal de interação (oferendas físicas na bandeja/fogueira, fichas táteis com atitude consciente vs. blefe ou leitura de expressão ligada ao eixo `Boa Vontade` × `Malícia`).
+- [ ] **Calibragem visual da Esteira, Balança & Micro-sinais de Malícia:** ajustar legibilidade dos micro-sinais de expressão no retrato voxel (olho brilhando, esfregar mãos, sobrancelha franzida), feedback tátil dos 3 gestos físicos (`✋`, `👁️`, `🤝`) e fluidez dos ícones de Estadia/Compra de Terra sobre a esteira sem poluir a tela.

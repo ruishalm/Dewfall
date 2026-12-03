@@ -3,18 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dewfall · Laboratório Musical Matemático</title>
+  <title>Dewfall · Laboratório Musical Matemático Modular</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317120e'/%3E%3Cpath d='M32 10C22 24 16 33 16 42a16 16 0 0 0 32 0c0-9-6-18-16-32z' fill='%235cc8b4'/%3E%3Ccircle cx='32' cy='41' r='6' fill='%23e8a849'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg-deep: #17120e;
-      --bg-sand: #211913;
-      --bg-card: #2a2018;
-      --bg-card-hover: #33271d;
+      --bg-deep: #140f0b;
+      --bg-sand: #1f1711;
+      --bg-card: #281f17;
+      --bg-card-hover: #31251b;
+      --bg-inset: #130e0a;
       --border-soft: rgba(235, 198, 147, 0.14);
       --border-strong: rgba(235, 198, 147, 0.34);
       --text-main: #f6ebd9;
-      --text-muted: #baa68c;
-      --text-dim: #87735c;
+      --text-muted: #bda98f;
+      --text-dim: #8a755e;
 
       --accent-sun: #e8a849;
       --accent-dew: #5cc8b4;
@@ -26,7 +28,7 @@
       --radius-lg: 16px;
       --radius-md: 12px;
       --radius-sm: 8px;
-      --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.36);
+      --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.38);
       --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
     }
@@ -40,22 +42,22 @@
     body {
       min-height: 100vh;
       background:
-        radial-gradient(circle at 18% 12%, rgba(232, 168, 73, 0.11), transparent 42%),
-        radial-gradient(circle at 82% 18%, rgba(92, 200, 180, 0.10), transparent 45%),
-        radial-gradient(circle at 50% 90%, rgba(118, 200, 115, 0.08), transparent 50%),
-        linear-gradient(170deg, #15100c 0%, #1d1510 55%, #120e0b 100%);
+        radial-gradient(circle at 16% 10%, rgba(232, 168, 73, 0.12), transparent 40%),
+        radial-gradient(circle at 84% 14%, rgba(92, 200, 180, 0.10), transparent 44%),
+        radial-gradient(circle at 50% 92%, rgba(118, 200, 115, 0.07), transparent 48%),
+        linear-gradient(170deg, #15100c 0%, #1d1510 55%, #110d0a 100%);
       color: var(--text-main);
       font-family: var(--font-sans);
-      line-height: 1.5;
-      padding: 24px 16px 40px;
+      line-height: 1.45;
+      padding: 20px 16px 44px;
     }
 
     .app-shell {
-      max-width: 1080px;
+      max-width: 1220px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 18px;
     }
 
     /* Header */
@@ -65,8 +67,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      padding: 20px 24px;
-      background: rgba(42, 32, 24, 0.86);
+      padding: 18px 22px;
+      background: rgba(40, 31, 23, 0.88);
       border: 1px solid var(--border-soft);
       border-radius: var(--radius-lg);
       box-shadow: var(--shadow-card);
@@ -76,76 +78,97 @@
     .brand {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
     }
 
     .brand-eyebrow {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--accent-dew);
-      font-weight: 600;
+      font-weight: 700;
     }
 
     .brand h1 {
-      font-size: clamp(1.3rem, 2.5vw, 1.72rem);
+      font-size: clamp(1.25rem, 2.3vw, 1.65rem);
       font-weight: 700;
       letter-spacing: -0.02em;
-      color: var(--text-main);
     }
 
-    .formula-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: 999px;
-      background: rgba(20, 15, 11, 0.7);
-      border: 1px solid var(--border-strong);
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      color: var(--active-accent);
-      max-width: 100%;
-    }
-
-    .formula-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--active-accent);
-      box-shadow: 0 0 10px var(--active-accent);
-      flex-shrink: 0;
-    }
-
-    /* Transport & Controls */
-    .panel {
-      background: rgba(42, 32, 24, 0.82);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-lg);
-      padding: 20px 22px;
-      box-shadow: var(--shadow-card);
-    }
-
-    .transport-bar {
+    .header-status {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: rgba(18, 13, 10, 0.72);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--active-accent);
+    }
+
+    .pill-badge.chord {
+      color: var(--accent-dew);
+      border-color: rgba(92, 200, 180, 0.36);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 10px currentColor;
+      flex-shrink: 0;
+    }
+
+    /* Maestro Control Bar */
+    .panel {
+      background: rgba(40, 31, 23, 0.84);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .maestro-panel {
+      display: flex;
+      flex-direction: column;
       gap: 16px;
+    }
+
+    .maestro-top {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+
+    @media (max-width: 980px) {
+      .maestro-top {
+        grid-template-columns: 1fr;
+      }
     }
 
     .transport-buttons {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     button {
       font-family: inherit;
       cursor: pointer;
       border: none;
-      transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
     }
 
     button:active {
@@ -155,190 +178,84 @@
     .btn-primary {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      padding: 12px 22px;
+      gap: 9px;
+      padding: 11px 20px;
       border-radius: 999px;
       background: linear-gradient(135deg, var(--active-accent), #d68b38);
       color: #17120e;
       font-weight: 700;
-      font-size: 0.96rem;
+      font-size: 0.94rem;
       box-shadow: 0 6px 20px rgba(232, 168, 73, 0.25);
     }
 
     .btn-primary.playing {
-      background: linear-gradient(135deg, var(--accent-dew), #48a795);
+      background: linear-gradient(135deg, var(--accent-dew), #45a593);
       box-shadow: 0 6px 22px rgba(92, 200, 180, 0.3);
     }
 
     .btn-secondary {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 11px 18px;
+      gap: 7px;
+      padding: 10px 16px;
       border-radius: 999px;
       background: rgba(255, 244, 224, 0.06);
       color: var(--text-main);
       border: 1px solid var(--border-soft);
       font-weight: 600;
-      font-size: 0.9rem;
+      font-size: 0.87rem;
     }
 
     .btn-secondary:hover {
-      background: rgba(255, 244, 224, 0.11);
+      background: rgba(255, 244, 224, 0.12);
       border-color: var(--border-strong);
     }
 
-    .biome-status {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      background: rgba(18, 13, 10, 0.55);
-      padding: 8px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--border-soft);
-    }
-
-    .biome-tag {
-      font-weight: 700;
-      color: var(--accent-oasis);
-    }
-
-    /* Mode Cards */
-    .modes-grid {
+    .maestro-controls-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
+      gap: 12px;
     }
 
-    @media (max-width: 900px) {
-      .modes-grid {
+    @media (max-width: 820px) {
+      .maestro-controls-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
 
-    @media (max-width: 540px) {
-      .modes-grid {
+    @media (max-width: 500px) {
+      .maestro-controls-grid {
         grid-template-columns: 1fr;
       }
     }
 
-    .mode-card {
-      text-align: left;
-      padding: 16px;
-      border-radius: var(--radius-md);
-      background: var(--bg-card);
+    .control-box {
+      background: rgba(18, 13, 10, 0.56);
       border: 1px solid var(--border-soft);
-      color: var(--text-main);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      position: relative;
-      overflow: hidden;
     }
 
-    .mode-card:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--border-strong);
-    }
-
-    .mode-card.active {
-      border-color: var(--card-accent, var(--accent-sun));
-      background: linear-gradient(160deg, rgba(255, 248, 235, 0.06), rgba(20, 15, 11, 0.72));
-      box-shadow: 0 0 0 1px var(--card-accent, var(--accent-sun)), 0 10px 26px rgba(0, 0, 0, 0.38);
-    }
-
-    .mode-card[data-mode="pi"] { --card-accent: var(--accent-sun); }
-    .mode-card[data-mode="phi"] { --card-accent: var(--accent-dew); }
-    .mode-card[data-mode="e"] { --card-accent: var(--accent-ember); }
-    .mode-card[data-mode="thue"] { --card-accent: var(--accent-wind); }
-
-    .mode-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .mode-symbol {
-      font-family: var(--font-mono);
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: var(--card-accent);
-    }
-
-    .mode-scale {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--text-muted);
-      background: rgba(0, 0, 0, 0.28);
-      padding: 2px 8px;
-      border-radius: 999px;
-    }
-
-    .mode-title {
-      font-size: 0.98rem;
-      font-weight: 700;
-    }
-
-    .mode-equation {
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      background: rgba(16, 12, 9, 0.6);
-      padding: 6px 8px;
-      border-radius: var(--radius-sm);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      word-break: break-word;
-    }
-
-    .mode-desc {
-      font-size: 0.79rem;
-      color: var(--text-dim);
-      line-height: 1.4;
-    }
-
-    /* Sliders */
-    .sliders-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-    }
-
-    @media (max-width: 760px) {
-      .sliders-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .slider-box {
-      background: rgba(20, 15, 11, 0.55);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-md);
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .slider-header {
+    .control-head {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       gap: 8px;
     }
 
-    .slider-label {
-      font-size: 0.88rem;
+    .control-label {
+      font-size: 0.78rem;
       font-weight: 600;
-      color: var(--text-main);
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
     }
 
-    .slider-value {
+    .control-value {
       font-family: var(--font-mono);
-      font-size: 0.92rem;
+      font-size: 0.84rem;
       font-weight: 700;
       color: var(--active-accent);
     }
@@ -347,9 +264,9 @@
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 7px;
+      height: 6px;
       border-radius: 999px;
-      background: rgba(255, 240, 215, 0.14);
+      background: rgba(255, 240, 215, 0.15);
       outline: none;
       cursor: pointer;
     }
@@ -357,200 +274,436 @@
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       background: var(--active-accent);
       border: 2px solid #17120e;
-      box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
     }
 
     input[type="range"]::-moz-range-thumb {
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       background: var(--active-accent);
       border: 2px solid #17120e;
     }
 
-    .slider-hint {
-      font-size: 0.76rem;
-      color: var(--text-dim);
-      min-height: 1.2em;
+    select {
+      width: 100%;
+      background: var(--bg-inset);
+      color: var(--text-main);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 0.83rem;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
     }
 
-    /* Live Display */
-    .live-grid {
+    select:focus {
+      border-color: var(--active-accent);
+    }
+
+    /* Presets & Oscilloscope Row */
+    .maestro-bottom {
       display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 16px;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 14px;
+      align-items: stretch;
     }
 
-    @media (max-width: 820px) {
-      .live-grid {
+    @media (max-width: 900px) {
+      .maestro-bottom {
         grid-template-columns: 1fr;
       }
     }
 
-    .ticker-card,
-    .scope-card {
-      background: rgba(20, 15, 11, 0.65);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-md);
-      padding: 16px;
+    .presets-wrap {
       display: flex;
       flex-direction: column;
-      gap: 14px;
-    }
-
-    .section-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       gap: 10px;
-      flex-wrap: wrap;
+      background: rgba(18, 13, 10, 0.52);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
     }
 
     .section-title {
-      font-size: 0.8rem;
+      font-size: 0.74rem;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--text-muted);
       font-weight: 700;
     }
 
-    .badges-row {
+    .presets-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+
+    @media (max-width: 560px) {
+      .presets-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .preset-btn {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 244, 224, 0.04);
+      border: 1px solid var(--border-soft);
+      color: var(--text-main);
       display: flex;
-      align-items: center;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .preset-btn:hover {
+      background: rgba(255, 244, 224, 0.09);
+      border-color: var(--border-strong);
+    }
+
+    .preset-btn.active {
+      border-color: var(--active-accent);
+      background: rgba(232, 168, 73, 0.12);
+      box-shadow: 0 0 0 1px rgba(232, 168, 73, 0.35);
+    }
+
+    .preset-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .preset-meta {
+      font-size: 0.73rem;
+      color: var(--text-dim);
+    }
+
+    .scope-wrap {
+      background: rgba(18, 13, 10, 0.62);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
       gap: 8px;
     }
 
-    .note-badge {
-      font-family: var(--font-mono);
-      font-size: 0.92rem;
+    .scope-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    canvas#waveformCanvas {
+      width: 100%;
+      height: 112px;
+      display: block;
+      border-radius: var(--radius-sm);
+      background: #100b08;
+      border: 1px solid rgba(255, 240, 215, 0.08);
+    }
+
+    /* Modules Section */
+    .modules-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .modules-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .modules-title-group h2 {
+      font-size: 1.04rem;
       font-weight: 700;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: rgba(232, 168, 73, 0.14);
-      border: 1px solid var(--active-accent);
-      color: var(--active-accent);
-      min-width: 58px;
-      text-align: center;
     }
 
-    .step-badge {
+    .count-chip {
       font-family: var(--font-mono);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--text-muted);
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 244, 224, 0.06);
+      border: 1px solid var(--border-soft);
     }
 
-    .digit-stream {
+    .btn-add-module {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(92, 200, 180, 0.15);
+      color: var(--accent-dew);
+      border: 1px solid rgba(92, 200, 180, 0.42);
+      font-weight: 700;
+      font-size: 0.86rem;
+    }
+
+    .btn-add-module:hover {
+      background: rgba(92, 200, 180, 0.24);
+    }
+
+    .modules-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 420px) {
+      .modules-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .module-card {
+      background: rgba(40, 31, 23, 0.9);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .module-card.sounding {
+      border-color: var(--mod-accent, var(--accent-sun));
+    }
+
+    .module-card.muted {
+      opacity: 0.56;
+    }
+
+    .module-card.pulse {
+      box-shadow: 0 0 0 1px var(--mod-accent, var(--accent-sun)), 0 10px 28px rgba(0, 0, 0, 0.42);
+    }
+
+    .module-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .module-ident {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .module-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--mod-accent, var(--accent-sun));
+      box-shadow: 0 0 9px var(--mod-accent, var(--accent-sun));
+      flex-shrink: 0;
+    }
+
+    .module-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .module-actions {
       display: flex;
       align-items: center;
       gap: 6px;
-      overflow: hidden;
-      padding: 12px;
-      border-radius: var(--radius-sm);
-      background: #120d09;
-      border: 1px solid rgba(255, 240, 215, 0.08);
-      min-height: 58px;
-      justify-content: flex-end;
-    }
-
-    .digit-chip {
-      font-family: var(--font-mono);
-      font-size: 1.05rem;
-      min-width: 28px;
-      height: 32px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 6px;
-      color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.03);
       flex-shrink: 0;
-      transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
     }
 
-    .digit-chip.current {
-      background: var(--active-accent);
-      color: #17120e;
-      font-weight: 800;
-      transform: scale(1.12);
-      box-shadow: 0 0 16px rgba(232, 168, 73, 0.45);
+    .chip-btn {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      border: 1px solid var(--border-soft);
     }
 
-    .primes-row {
+    .chip-btn.on {
+      background: rgba(118, 200, 115, 0.16);
+      color: var(--accent-oasis);
+      border-color: rgba(118, 200, 115, 0.45);
+    }
+
+    .chip-btn.solo-on {
+      background: rgba(232, 168, 73, 0.22);
+      color: var(--accent-sun);
+      border-color: rgba(232, 168, 73, 0.58);
+    }
+
+    .chip-btn.danger:hover {
+      background: rgba(224, 109, 68, 0.22);
+      color: #ffb199;
+      border-color: rgba(224, 109, 68, 0.55);
+    }
+
+    /* Telemetry Strip inside each Module Card */
+    .telemetry-strip {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      background: var(--bg-inset);
+      border: 1px solid rgba(255, 240, 215, 0.08);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
     }
 
-    .primes-label {
-      font-size: 0.76rem;
-      color: var(--text-dim);
-    }
-
-    .prime-pills {
+    .telemetry-badges {
       display: flex;
+      align-items: center;
+      gap: 6px;
       flex-wrap: wrap;
-      gap: 8px;
     }
 
-    .prime-pill {
+    .t-badge {
       font-family: var(--font-mono);
-      font-size: 0.78rem;
-      padding: 4px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 8px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border-soft);
       color: var(--text-muted);
-      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      border: 1px solid rgba(255, 255, 255, 0.06);
     }
 
-    .prime-pill.hit {
-      background: rgba(155, 142, 196, 0.22);
-      border-color: var(--accent-wind);
-      color: var(--text-main);
-      box-shadow: 0 0 12px rgba(155, 142, 196, 0.28);
+    .t-badge.note {
+      color: var(--mod-accent, var(--accent-sun));
+      background: rgba(232, 168, 73, 0.12);
+      border-color: rgba(232, 168, 73, 0.35);
+      min-width: 42px;
+      text-align: center;
     }
 
-    canvas#waveformCanvas {
-      width: 100%;
-      height: 150px;
-      display: block;
-      border-radius: var(--radius-sm);
-      background: #120d09;
-      border: 1px solid rgba(255, 240, 215, 0.08);
+    .t-badge.dyn {
+      color: var(--accent-dew);
+      font-style: italic;
     }
 
-    .layer-meters {
+    .mini-stream {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+    }
+
+    .mini-digit {
+      min-width: 20px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-dim);
+      padding: 0 4px;
+    }
+
+    .mini-digit.now {
+      background: var(--mod-accent, var(--accent-sun));
+      color: #17120e;
+      font-weight: 800;
+    }
+
+    /* 4 Classical Acoustic Parameter Blocks */
+    .acoustic-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 440px) {
+      .acoustic-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .param-box {
+      background: rgba(18, 13, 10, 0.56);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .param-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .param-sub {
+      font-size: 0.68rem;
+      font-weight: 500;
+      color: var(--text-dim);
+    }
+
+    .subformula-label {
+      font-size: 0.67rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
       gap: 8px;
     }
 
-    .layer-pill {
-      font-size: 0.72rem;
-      text-align: center;
-      padding: 5px 6px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-soft);
-      color: var(--text-dim);
-      background: rgba(255, 255, 255, 0.02);
-      transition: all 0.2s ease;
+    .range-val {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--mod-accent, var(--accent-sun));
+      min-width: 34px;
+      text-align: right;
+      font-weight: 700;
     }
 
-    .layer-pill.on {
-      color: var(--accent-oasis);
-      border-color: rgba(118, 200, 115, 0.45);
-      background: rgba(118, 200, 115, 0.12);
-      font-weight: 600;
+    .empty-modules {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 32px 16px;
+      background: rgba(18, 13, 10, 0.5);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      color: var(--text-muted);
+      font-size: 0.92rem;
     }
   </style>
 </head>
@@ -558,140 +711,120 @@
   <div class="app-shell">
     <header class="header">
       <div class="brand">
-        <span class="brand-eyebrow">Síntese Procedural em Tempo Real · Web Audio API</span>
+        <span class="brand-eyebrow">Síntese Polifônica Modular · Web Audio API</span>
         <h1>Dewfall · Laboratório Musical Matemático</h1>
       </div>
-      <div class="formula-badge" id="formulaBadge">
-        <span class="formula-dot"></span>
-        <span id="formulaSummary">π = Spigot Ilimitado (BigInt) · D Lídio</span>
+      <div class="header-status">
+        <div class="pill-badge chord" id="chordBadge">
+          <span class="status-dot"></span>
+          <span id="chordText">Acorde: I · D (D Lídio)</span>
+        </div>
+        <div class="pill-badge" id="maestroBadge">
+          <span class="status-dot"></span>
+          <span id="maestroText">Gravidade: π (Spigot BigInt)</span>
+        </div>
       </div>
     </header>
 
-    <section class="panel transport-bar">
-      <div class="transport-buttons">
-        <button id="playPauseBtn" class="btn-primary" type="button">
-          <span id="playIcon">▶</span>
-          <span id="playLabel">Tocar</span>
-        </button>
-        <button id="resetBtn" class="btn-secondary" type="button">↺ Reiniciar Sequência</button>
-      </div>
-      <div class="biome-status">
-        <span>Camada do Vale:</span>
-        <span class="biome-tag" id="biomeStageLabel">Oásis Vivo (55%)</span>
-      </div>
-    </section>
-
-    <section class="modes-grid" aria-label="Geradores Matemáticos">
-      <button class="mode-card active" data-mode="pi" type="button">
-        <div class="mode-top">
-          <span class="mode-symbol">π</span>
-          <span class="mode-scale">D Lídio</span>
+    <!-- 1. Global Maestro Control Bar -->
+    <section class="panel maestro-panel" aria-label="Controle Geral do Maestro">
+      <div class="maestro-top">
+        <div class="transport-buttons">
+          <button id="playPauseBtn" class="btn-primary" type="button">
+            <span id="playIcon">▶</span>
+            <span id="playLabel">Tocar</span>
+          </button>
+          <button id="resetBtn" class="btn-secondary" type="button">↺ Reiniciar Sequências</button>
         </div>
-        <div class="mode-title">π · Dia Vivo</div>
-        <div class="mode-equation">Gibbons Spigot (BigInt): q, r, t, k, n, l</div>
-        <div class="mode-desc">Flauta de barro + kalimba solar guiadas pelos dígitos infinitos de π.</div>
-      </button>
 
-      <button class="mode-card" data-mode="phi" type="button">
-        <div class="mode-top">
-          <span class="mode-symbol">φ</span>
-          <span class="mode-scale">D Orvalho</span>
-        </div>
-        <div class="mode-title">φ · Amanhecer / Orvalho</div>
-        <div class="mode-equation">φ = (1 + √5)/2 (isqrt BigInt) · s(n) = ⌊(n+1)φ⌋ − ⌊nφ⌋</div>
-        <div class="mode-desc">Sino de orvalho + harpa suave com fraseado aperiódico de Beatty.</div>
-      </button>
+        <div class="maestro-controls-grid">
+          <div class="control-box">
+            <div class="control-head">
+              <label class="control-label" for="bpmSlider">Andamento</label>
+              <span class="control-value" id="bpmValue">74 BPM</span>
+            </div>
+            <input id="bpmSlider" type="range" min="45" max="130" value="74" />
+          </div>
 
-      <button class="mode-card" data-mode="e" type="button">
-        <div class="mode-top">
-          <span class="mode-symbol">e</span>
-          <span class="mode-scale">D Dórico</span>
-        </div>
-        <div class="mode-title">e · Noite / Fogueira</div>
-        <div class="mode-equation">e = Σ 1/k! (BigInt ponto-fixo expansível)</div>
-        <div class="mode-desc">Harpa/cítara noturna e pad acolhedor em intervalos dóricos calmos.</div>
-      </button>
+          <div class="control-box">
+            <div class="control-head">
+              <label class="control-label" for="volumeSlider">Volume</label>
+              <span class="control-value" id="volumeValue">75%</span>
+            </div>
+            <input id="volumeSlider" type="range" min="0" max="100" value="75" />
+          </div>
 
-      <button class="mode-card" data-mode="thue" type="button">
-        <div class="mode-top">
-          <span class="mode-symbol">TM</span>
-          <span class="mode-scale">D Pent. Menor</span>
-        </div>
-        <div class="mode-title">Thue-Morse + Primos · Vento &amp; Seca</div>
-        <div class="mode-equation">t(n) = popcount(n) &amp; 1 · ciclos 7·11·13·19 = 19.019</div>
-        <div class="mode-desc">Vento filtrado, tambor de madeira/argila e motivos polirrítmicos.</div>
-      </button>
-    </section>
+          <div class="control-box">
+            <div class="control-head">
+              <label class="control-label" for="globalFormulaSelect">Fórmula Geral da Música</label>
+            </div>
+            <select id="globalFormulaSelect">
+              <option value="pi">π · Spigot BigInt (Harmonia Viva)</option>
+              <option value="phi">φ · Razão Áurea (Orvalho)</option>
+              <option value="e">e · Euler (Fluxo Contínuo)</option>
+              <option value="sqrt2">√2 · Raiz de 2 (Simetria)</option>
+              <option value="thue">Thue-Morse (Alternância)</option>
+              <option value="static">Tônica Fixa (Centro em D)</option>
+            </select>
+          </div>
 
-    <section class="panel sliders-grid">
-      <div class="slider-box">
-        <div class="slider-header">
-          <label class="slider-label" for="bpmSlider">BPM</label>
-          <span class="slider-value" id="bpmValue">72 BPM</span>
+          <div class="control-box">
+            <div class="control-head">
+              <label class="control-label" for="globalScaleSelect">Escala Global</label>
+            </div>
+            <select id="globalScaleSelect">
+              <option value="lydian">D Lídio</option>
+              <option value="dorian">D Dórico</option>
+              <option value="maj_pent">D Pentatônica Maior</option>
+              <option value="min_pent">D Pentatônica Menor</option>
+            </select>
+          </div>
         </div>
-        <input id="bpmSlider" type="range" min="45" max="130" value="72" />
-        <div class="slider-hint" id="bpmHint">Pulso orgânico (45–130 BPM)</div>
       </div>
 
-      <div class="slider-box">
-        <div class="slider-header">
-          <label class="slider-label" for="greenSlider">% Verde do Vale</label>
-          <span class="slider-value" id="greenValue">55%</span>
-        </div>
-        <input id="greenSlider" type="range" min="0" max="100" value="55" />
-        <div class="slider-hint" id="greenHint">Melodia principal ativa · Flauta &amp; Orvalho</div>
-      </div>
-
-      <div class="slider-box">
-        <div class="slider-header">
-          <label class="slider-label" for="volumeSlider">Volume</label>
-          <span class="slider-value" id="volumeValue">75%</span>
-        </div>
-        <input id="volumeSlider" type="range" min="0" max="100" value="75" />
-        <div class="slider-hint">Master compressor + eco estéreo + reverb</div>
-      </div>
-    </section>
-
-    <section class="live-grid">
-      <div class="ticker-card">
-        <div class="section-head">
-          <span class="section-title">Fluxo de Dígitos / Bits em Tempo Real</span>
-          <div class="badges-row">
-            <span class="step-badge" id="stepBadge">Passo 0</span>
-            <span class="note-badge" id="noteBadge">—</span>
+      <div class="maestro-bottom">
+        <div class="presets-wrap">
+          <span class="section-title">Arranjos Completos (1 Clique)</span>
+          <div class="presets-grid" id="presetsGrid">
+            <button class="preset-btn active" data-preset="amanhecer" type="button">
+              <span class="preset-name">🌅 Amanhecer de Orvalho</span>
+              <span class="preset-meta">Sino agudo + Harpa média + Pad quente grave</span>
+            </button>
+            <button class="preset-btn" data-preset="oasis" type="button">
+              <span class="preset-name">🌿 Oásis Vivo</span>
+              <span class="preset-meta">Flauta + Kalimba aguda + Cítara + Pulso leve</span>
+            </button>
+            <button class="preset-btn" data-preset="fogueira" type="button">
+              <span class="preset-name">🔥 Fogueira Noturna</span>
+              <span class="preset-meta">Harpa noturna + Flauta grave + Pad quente</span>
+            </button>
+            <button class="preset-btn" data-preset="vento" type="button">
+              <span class="preset-name">🏜️ Vento &amp; Seca</span>
+              <span class="preset-meta">Vento do Deserto + Tambor em Primos/TM + Sino esparso</span>
+            </button>
           </div>
         </div>
 
-        <div class="digit-stream" id="digitStream" aria-live="polite">
-          <span class="digit-chip">—</span>
-        </div>
-
-        <div class="primes-row">
-          <span class="primes-label">Fases Primos (ciclo 19.019):</span>
-          <div class="prime-pills">
-            <span class="prime-pill" id="prime7">7: 0/7</span>
-            <span class="prime-pill" id="prime11">11: 0/11</span>
-            <span class="prime-pill" id="prime13">13: 0/13</span>
-            <span class="prime-pill" id="prime19">19: 0/19</span>
+        <div class="scope-wrap">
+          <div class="scope-head">
+            <span class="section-title">Osciloscópio Master (Canvas 2D)</span>
+            <span class="count-chip" id="maestroStepBadge">Compasso 1 · Grau I</span>
           </div>
+          <canvas id="waveformCanvas" width="460" height="112"></canvas>
         </div>
-
-        <div class="layer-meters" id="layerMeters">
-          <div class="layer-pill on" data-layer="wind">Vento &amp; Raiz</div>
-          <div class="layer-pill on" data-layer="kalimba">Kalimba / Pulso</div>
-          <div class="layer-pill on" data-layer="lead">Melodia Principal</div>
-          <div class="layer-pill" data-layer="bloom">Pad &amp; Cristais</div>
-        </div>
-      </div>
-
-      <div class="scope-card">
-        <div class="section-head">
-          <span class="section-title">Osciloscópio ao Vivo (Canvas 2D)</span>
-          <span class="step-badge" id="auxInfoBadge">Beatty: —</span>
-        </div>
-        <canvas id="waveformCanvas" width="480" height="150"></canvas>
       </div>
     </section>
+
+    <!-- 2. Stackable Sound Modules -->
+    <section class="modules-header">
+      <div class="modules-title-group">
+        <h2>Módulos Sonoros Empilháveis</h2>
+        <span class="count-chip" id="moduleCountBadge">3 módulos ativos</span>
+      </div>
+      <button id="addModuleBtn" class="btn-add-module" type="button">+ Adicionar Módulo</button>
+    </section>
+
+    <section class="modules-grid" id="modulesGrid" aria-label="Módulos Sonoros Simultâneos"></section>
   </div>
 
   <script>
@@ -699,7 +832,7 @@
       'use strict';
 
       // =========================================================================
-      // 1. PURE MATHEMATICAL GENERATORS (BigInt streaming / expanding precision)
+      // 1. LIVE MATHEMATICAL GENERATORS (Exact BigInt & Analytic Math)
       // =========================================================================
 
       const PHI_FLOAT = (1 + Math.sqrt(5)) / 2;
@@ -717,9 +850,7 @@
       }
 
       class PiGenerator {
-        constructor() {
-          this.reset();
-        }
+        constructor() { this.reset(); }
         reset() {
           // Gibbons unbounded spigot algorithm for base-10 digits of pi
           this.q = 1n;
@@ -752,12 +883,9 @@
       }
 
       class PhiGenerator {
-        constructor() {
-          this.reset();
-        }
+        constructor() { this.reset(); }
         reset() {
           this.index = 0;
-          this.precision = 0;
           this.digitsStr = '';
         }
         _expand(minLength) {
@@ -769,12 +897,9 @@
           const isqrt5 = bigIntSqrt(5n * (10n ** (2n * totalPrec)));
           const phiScaled = (pow10 + isqrt5) / 2n;
           this.digitsStr = phiScaled.toString().slice(0, targetPrec + 1);
-          this.precision = targetPrec;
         }
         next() {
-          if (this.index >= this.digitsStr.length) {
-            this._expand(this.index + 1);
-          }
+          if (this.index >= this.digitsStr.length) this._expand(this.index + 1);
           const digit = this.digitsStr.charCodeAt(this.index) - 48;
           this.index += 1;
           return digit;
@@ -785,12 +910,9 @@
       }
 
       class EulerGenerator {
-        constructor() {
-          this.reset();
-        }
+        constructor() { this.reset(); }
         reset() {
           this.index = 0;
-          this.precision = 0;
           this.digitsStr = '';
         }
         _expand(minLength) {
@@ -807,12 +929,31 @@
             k += 1n;
           }
           this.digitsStr = sum.toString().slice(0, targetPrec + 1);
-          this.precision = targetPrec;
         }
         next() {
-          if (this.index >= this.digitsStr.length) {
-            this._expand(this.index + 1);
-          }
+          if (this.index >= this.digitsStr.length) this._expand(this.index + 1);
+          const digit = this.digitsStr.charCodeAt(this.index) - 48;
+          this.index += 1;
+          return digit;
+        }
+      }
+
+      class Sqrt2Generator {
+        constructor() { this.reset(); }
+        reset() {
+          this.index = 0;
+          this.digitsStr = '';
+        }
+        _expand(minLength) {
+          const batch = 256;
+          const targetPrec = Math.ceil((minLength + batch) / batch) * batch;
+          const guard = 24;
+          const totalPrec = BigInt(targetPrec + guard);
+          const scaled = bigIntSqrt(2n * (10n ** (2n * totalPrec)));
+          this.digitsStr = scaled.toString().slice(0, targetPrec + 1);
+        }
+        next() {
+          if (this.index >= this.digitsStr.length) this._expand(this.index + 1);
           const digit = this.digitsStr.charCodeAt(this.index) - 48;
           this.index += 1;
           return digit;
@@ -820,12 +961,8 @@
       }
 
       class ThueMorseGenerator {
-        constructor() {
-          this.reset();
-        }
-        reset() {
-          this.n = 0;
-        }
+        constructor() { this.reset(); }
+        reset() { this.n = 0; }
         static popcountParity(val) {
           let x = val >>> 0;
           let parity = 0;
@@ -842,21 +979,281 @@
         }
       }
 
-      function createGenerator(mode) {
-        switch (mode) {
+      class FibonacciMod10Generator {
+        constructor() { this.reset(); }
+        reset() {
+          this.a = 1n;
+          this.b = 1n;
+        }
+        next() {
+          const digit = Number(this.a % 10n);
+          const nextVal = this.a + this.b;
+          this.a = this.b;
+          this.b = nextVal;
+          return digit;
+        }
+      }
+
+      class PrimeGateGenerator {
+        constructor() { this.reset(); }
+        reset() { this.n = 0; }
+        nextDetail() {
+          const step = this.n;
+          this.n += 1;
+          const p7 = step % 7 === 0;
+          const p11 = step % 11 === 0;
+          const p13 = step % 13 === 0;
+          const p19 = step % 19 === 0;
+          const hits = [];
+          if (p7) hits.push(7);
+          if (p11) hits.push(11);
+          if (p13) hits.push(13);
+          if (p19) hits.push(19);
+          return { step, cycle: (step % 19019) + 1, hits, fired: hits.length > 0 };
+        }
+        next() {
+          const d = this.nextDetail();
+          return d.hits.length;
+        }
+      }
+
+      class LogisticGenerator {
+        constructor(seed = 0.37) {
+          this.seed = seed;
+          this.reset();
+        }
+        reset() {
+          this.x = this.seed;
+          this.n = 0;
+        }
+        nextFloat() {
+          this.x = 3.72 * this.x * (1 - this.x);
+          this.n += 1;
+          return this.x;
+        }
+        next() {
+          return Math.min(9, Math.max(0, Math.floor(this.nextFloat() * 10)));
+        }
+      }
+
+      class SineBreathGenerator {
+        constructor() { this.reset(); }
+        reset() { this.n = 0; }
+        nextFloat() {
+          const val = 0.5 + 0.45 * Math.sin(this.n * 0.42);
+          this.n += 1;
+          return val;
+        }
+        next() {
+          return Math.min(9, Math.max(0, Math.floor(this.nextFloat() * 10)));
+        }
+      }
+
+      class StaticGenerator {
+        constructor(value = 0) {
+          this.value = value;
+          this.reset();
+        }
+        reset() { this.n = 0; }
+        next() {
+          this.n += 1;
+          return this.value;
+        }
+      }
+
+      function createGenerator(formula) {
+        switch (formula) {
           case 'pi': return new PiGenerator();
           case 'phi': return new PhiGenerator();
           case 'e': return new EulerGenerator();
+          case 'sqrt2': return new Sqrt2Generator();
           case 'thue': return new ThueMorseGenerator();
-          default: throw new Error(`Unknown mode: ${mode}`);
+          case 'fib': return new FibonacciMod10Generator();
+          case 'primes': return new PrimeGateGenerator();
+          case 'logistic': return new LogisticGenerator(0.37);
+          case 'sine': return new SineBreathGenerator();
+          case 'static': return new StaticGenerator(0);
+          case 'beatty': return new PhiGenerator();
+          case 'harmony': return new StaticGenerator(0);
+          case 'drone': return new StaticGenerator(0);
+          default: throw new Error(`Fórmula desconhecida: ${formula}`);
         }
       }
 
       // =========================================================================
-      // 2. MUSICAL SCALES, RELATIVE WALK & MODE DEFINITIONS
+      // 2. MUSICAL SCALES, HARMONIC GRAVITY & CATALOGS
       // =========================================================================
 
       const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const DIGIT_WALK_STEPS = [-2, -1, 0, 0, 1, 1, 2, -1, 1, 0];
+
+      const SCALES = {
+        lydian:   { id: 'lydian',   name: 'D Lídio',             intervals: [0, 2, 4, 6, 7, 9, 11], accent: '#e8a849' },
+        dorian:   { id: 'dorian',   name: 'D Dórico',            intervals: [0, 2, 3, 5, 7, 9, 10], accent: '#e06d44' },
+        maj_pent: { id: 'maj_pent', name: 'D Pentatônica Maior', intervals: [0, 2, 4, 7, 9],        accent: '#5cc8b4' },
+        min_pent: { id: 'min_pent', name: 'D Pentatônica Menor', intervals: [0, 3, 5, 7, 10],       accent: '#9b8ec4' }
+      };
+
+      const GLOBAL_FORMULA_INFO = {
+        pi:     { label: 'π (Spigot BigInt)', accent: '#e8a849' },
+        phi:    { label: 'φ (Razão Áurea BigInt)', accent: '#5cc8b4' },
+        e:      { label: 'e (Euler Σ 1/k!)', accent: '#e06d44' },
+        sqrt2:  { label: '√2 (Raiz de 2 BigInt)', accent: '#76c873' },
+        thue:   { label: 'Thue-Morse (Paridade)', accent: '#9b8ec4' },
+        static: { label: 'Tônica Fixa (Centro D)', accent: '#d8b78e' }
+      };
+
+      const INSTRUMENTS = {
+        flauta:  { id: 'flauta',  name: 'Flauta de Barro',   accent: '#e8a849' },
+        kalimba: { id: 'kalimba', name: 'Kalimba / Orvalho', accent: '#76c873' },
+        harpa:   { id: 'harpa',   name: 'Harpa / Cítara',    accent: '#e09f5a' },
+        sino:    { id: 'sino',    name: 'Sino de Vento',     accent: '#5cc8b4' },
+        pad:     { id: 'pad',     name: 'Pad / Drone Quente', accent: '#e06d44' },
+        tambor:  { id: 'tambor',  name: 'Tambor de Argila',  accent: '#c9855c' },
+        vento:   { id: 'vento',   name: 'Vento do Deserto',  accent: '#9b8ec4' }
+      };
+
+      const REGISTER_OCTAVES = {
+        grave: -1,
+        medio: 0,
+        agudo: 1
+      };
+
+      const DURATION_TENDENCY_MULT = {
+        curto: 0.5,
+        moderado: 1.0,
+        longo: 2.0
+      };
+
+      const PRESETS = {
+        amanhecer: {
+          id: 'amanhecer',
+          name: '🌅 Amanhecer de Orvalho',
+          bpm: 66,
+          globalFormula: 'phi',
+          globalScale: 'lydian',
+          modules: [
+            {
+              name: 'Sino de Orvalho',
+              instrument: 'sino', timbreFormula: 'phi',
+              register: 'agudo', pitchFormula: 'phi',
+              durationTendency: 'moderado', durationFormula: 'beatty',
+              intensity: 0.62, dynamicsFormula: 'sine'
+            },
+            {
+              name: 'Harpa Harmônica',
+              instrument: 'harpa', timbreFormula: 'e',
+              register: 'medio', pitchFormula: 'harmony',
+              durationTendency: 'moderado', durationFormula: 'e',
+              intensity: 0.56, dynamicsFormula: 'phi'
+            },
+            {
+              name: 'Pad Quente Grave',
+              instrument: 'pad', timbreFormula: 'sine',
+              register: 'grave', pitchFormula: 'harmony',
+              durationTendency: 'longo', durationFormula: 'drone',
+              intensity: 0.52, dynamicsFormula: 'sine'
+            }
+          ]
+        },
+        oasis: {
+          id: 'oasis',
+          name: '🌿 Oásis Vivo',
+          bpm: 78,
+          globalFormula: 'pi',
+          globalScale: 'maj_pent',
+          modules: [
+            {
+              name: 'Flauta de Barro',
+              instrument: 'flauta', timbreFormula: 'pi',
+              register: 'medio', pitchFormula: 'pi',
+              durationTendency: 'moderado', durationFormula: 'beatty',
+              intensity: 0.72, dynamicsFormula: 'sine'
+            },
+            {
+              name: 'Kalimba Contraponto',
+              instrument: 'kalimba', timbreFormula: 'phi',
+              register: 'agudo', pitchFormula: 'phi',
+              durationTendency: 'curto', durationFormula: 'thue',
+              intensity: 0.58, dynamicsFormula: 'phi'
+            },
+            {
+              name: 'Cítara Harmonia',
+              instrument: 'harpa', timbreFormula: 'sqrt2',
+              register: 'medio', pitchFormula: 'harmony',
+              durationTendency: 'moderado', durationFormula: 'pi',
+              intensity: 0.52, dynamicsFormula: 'static'
+            },
+            {
+              name: 'Pulso Leve',
+              instrument: 'tambor', timbreFormula: 'thue',
+              register: 'grave', pitchFormula: 'thue',
+              durationTendency: 'curto', durationFormula: 'primes',
+              intensity: 0.45, dynamicsFormula: 'thue'
+            }
+          ]
+        },
+        fogueira: {
+          id: 'fogueira',
+          name: '🔥 Fogueira Noturna',
+          bpm: 60,
+          globalFormula: 'e',
+          globalScale: 'dorian',
+          modules: [
+            {
+              name: 'Harpa Noturna',
+              instrument: 'harpa', timbreFormula: 'e',
+              register: 'medio', pitchFormula: 'e',
+              durationTendency: 'moderado', durationFormula: 'e',
+              intensity: 0.65, dynamicsFormula: 'logistic'
+            },
+            {
+              name: 'Flauta Grave',
+              instrument: 'flauta', timbreFormula: 'pi',
+              register: 'grave', pitchFormula: 'pi',
+              durationTendency: 'longo', durationFormula: 'e',
+              intensity: 0.56, dynamicsFormula: 'sine'
+            },
+            {
+              name: 'Pad Quente',
+              instrument: 'pad', timbreFormula: 'sine',
+              register: 'grave', pitchFormula: 'harmony',
+              durationTendency: 'longo', durationFormula: 'drone',
+              intensity: 0.55, dynamicsFormula: 'sine'
+            }
+          ]
+        },
+        vento: {
+          id: 'vento',
+          name: '🏜️ Vento & Seca',
+          bpm: 70,
+          globalFormula: 'thue',
+          globalScale: 'min_pent',
+          modules: [
+            {
+              name: 'Vento do Deserto',
+              instrument: 'vento', timbreFormula: 'thue',
+              register: 'medio', pitchFormula: 'thue',
+              durationTendency: 'longo', durationFormula: 'drone',
+              intensity: 0.64, dynamicsFormula: 'sine'
+            },
+            {
+              name: 'Tambor em Primos/TM',
+              instrument: 'tambor', timbreFormula: 'thue',
+              register: 'grave', pitchFormula: 'thue',
+              durationTendency: 'curto', durationFormula: 'primes',
+              intensity: 0.70, dynamicsFormula: 'thue'
+            },
+            {
+              name: 'Sino Esparso',
+              instrument: 'sino', timbreFormula: 'sqrt2',
+              register: 'agudo', pitchFormula: 'sqrt2',
+              durationTendency: 'longo', durationFormula: 'primes',
+              intensity: 0.50, dynamicsFormula: 'phi'
+            }
+          ]
+        }
+      };
 
       function midiToFreq(midi) {
         return 440 * Math.pow(2, (midi - 69) / 12);
@@ -879,42 +1276,12 @@
         return out;
       }
 
-      const DIGIT_WALK_STEPS = [-2, -1, 0, 0, 1, 1, 2, -1, 1, 0];
-
-      const MODE_CONFIG = {
-        pi: {
-          id: 'pi',
-          label: 'π · Dia Vivo',
-          formula: 'π = Spigot Ilimitado (BigInt) · D Lídio / Pentatônica',
-          accent: '#e8a849',
-          scale: buildScaleMidi(62, [0, 2, 4, 6, 7, 9, 11], 2), // D4 Lydian
-          rootDrone: 50 // D3
-        },
-        phi: {
-          id: 'phi',
-          label: 'φ · Amanhecer / Orvalho',
-          formula: 'φ = (1 + √5)/2 (isqrt BigInt) + Beatty s(n) · D Orvalho',
-          accent: '#5cc8b4',
-          scale: buildScaleMidi(62, [0, 2, 4, 7, 9, 11], 2), // D4 Major/Lydian airy
-          rootDrone: 50 // D3
-        },
-        e: {
-          id: 'e',
-          label: 'e · Noite / Fogueira',
-          formula: 'e = Σ 1/k! (BigInt ponto-fixo) · D Dórico',
-          accent: '#e06d44',
-          scale: buildScaleMidi(50, [0, 2, 3, 5, 7, 9, 10], 2), // D3 Dorian
-          rootDrone: 38 // D2
-        },
-        thue: {
-          id: 'thue',
-          label: 'Thue-Morse + Primos · Vento & Seca',
-          formula: 't(n) = popcount(n) & 1 · Primos 7/11/13/19 · D Pentatônica Menor',
-          accent: '#9b8ec4',
-          scale: buildScaleMidi(50, [0, 3, 5, 7, 10], 2), // D3 Minor Pentatonic
-          rootDrone: 38 // D2
+      function romanDegreeLabel(degIdx, scaleLen) {
+        if (scaleLen === 5) {
+          return ['I', 'II', 'III', 'V', 'VI'][degIdx % 5];
         }
-      };
+        return ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'VII'][degIdx % 7];
+      }
 
       // =========================================================================
       // 3. ZERO-CLICK WEB AUDIO SYNTHESIS ENGINE
@@ -923,19 +1290,15 @@
       class DewfallAudioEngine {
         constructor() {
           this.ctx = null;
-          this.masterGain = null;
-          this.compressor = null;
           this.masterLPF = null;
+          this.compressor = null;
+          this.masterGain = null;
           this.analyser = null;
+          this.delaySend = null;
           this.delayL = null;
           this.delayR = null;
           this.convolver = null;
           this.reverbGain = null;
-          this.delaySend = null;
-          this.windGain = null;
-          this.windFilter = null;
-          this.windLfo = null;
-          this.windSource = null;
           this.timeData = null;
           this.initialized = false;
         }
@@ -948,8 +1311,8 @@
 
           this.masterLPF = ctx.createBiquadFilter();
           this.masterLPF.type = 'lowpass';
-          this.masterLPF.frequency.value = 5200;
-          this.masterLPF.Q.value = 0.6;
+          this.masterLPF.frequency.value = 6000;
+          this.masterLPF.Q.value = 0.55;
 
           this.compressor = ctx.createDynamicsCompressor();
           this.compressor.threshold.value = -16;
@@ -959,38 +1322,37 @@
           this.compressor.release.value = 0.22;
 
           this.masterGain = ctx.createGain();
-          this.masterGain.gain.value = 0.75 * 0.82;
+          this.masterGain.gain.value = 0.75 * 0.85;
 
           this.analyser = ctx.createAnalyser();
           this.analyser.fftSize = 2048;
           this.analyser.smoothingTimeConstant = 0.82;
           this.timeData = new Uint8Array(this.analyser.fftSize);
 
-          // Main routing
           this.masterLPF.connect(this.compressor);
           this.compressor.connect(this.masterGain);
           this.masterGain.connect(this.analyser);
           this.analyser.connect(ctx.destination);
 
-          // Algorithmic stereo delay feedback loop
+          // Stereo feedback delay
           this.delaySend = ctx.createGain();
-          this.delaySend.gain.value = 0.26;
-          this.delayL = ctx.createDelay(2.0);
-          this.delayR = ctx.createDelay(2.0);
+          this.delaySend.gain.value = 0.24;
+          this.delayL = ctx.createDelay(2.5);
+          this.delayR = ctx.createDelay(2.5);
           this.delayL.delayTime.value = 0.375;
           this.delayR.delayTime.value = 0.5;
 
           const fbL = ctx.createGain();
           const fbR = ctx.createGain();
-          fbL.gain.value = 0.28;
-          fbR.gain.value = 0.26;
+          fbL.gain.value = 0.26;
+          fbR.gain.value = 0.24;
 
           const dampL = ctx.createBiquadFilter();
           const dampR = ctx.createBiquadFilter();
           dampL.type = 'lowpass';
           dampR.type = 'lowpass';
-          dampL.frequency.value = 2100;
-          dampR.frequency.value = 1900;
+          dampL.frequency.value = 2200;
+          dampR.frequency.value = 1950;
 
           const merger = ctx.createChannelMerger(2);
           this.delaySend.connect(this.delayL);
@@ -1007,20 +1369,20 @@
           dampR.connect(merger, 0, 1);
 
           const delayWet = ctx.createGain();
-          delayWet.gain.value = 0.55;
+          delayWet.gain.value = 0.45;
           merger.connect(delayWet);
           delayWet.connect(this.masterLPF);
 
-          // Synthetic soft impulse ConvolverNode reverb
+          // Synthetic ConvolverNode reverb
           this.convolver = ctx.createConvolver();
-          this.convolver.buffer = this._buildSoftImpulse(ctx, 2.35);
+          this.convolver.buffer = this._buildSoftImpulse(ctx, 2.5);
           this.reverbGain = ctx.createGain();
           this.reverbGain.gain.value = 0.34;
           this.convolver.connect(this.reverbGain);
           this.reverbGain.connect(this.masterLPF);
 
-          // Continuous gentle desert-wind noise bed
-          this._setupWindBed(ctx);
+          // Pre-built noise buffer for wind/breath transients
+          this.noiseBuffer = this._buildPinkNoiseBuffer(ctx, 3);
           this.initialized = true;
         }
 
@@ -1033,7 +1395,7 @@
             for (let i = 0; i < length; i++) {
               const t = i / length;
               const onset = Math.min(1, i / (ctx.sampleRate * 0.025));
-              const decay = Math.pow(1 - t, 2.6);
+              const decay = Math.pow(1 - t, 2.5);
               const white = Math.random() * 2 - 1;
               lp = lp * 0.82 + white * 0.18;
               data[i] = lp * onset * decay * 0.55;
@@ -1042,10 +1404,10 @@
           return buffer;
         }
 
-        _setupWindBed(ctx) {
-          const length = ctx.sampleRate * 4;
-          const noiseBuf = ctx.createBuffer(1, length, ctx.sampleRate);
-          const ch = noiseBuf.getChannelData(0);
+        _buildPinkNoiseBuffer(ctx, seconds) {
+          const length = Math.floor(ctx.sampleRate * seconds);
+          const buf = ctx.createBuffer(1, length, ctx.sampleRate);
+          const ch = buf.getChannelData(0);
           let b0 = 0, b1 = 0, b2 = 0;
           for (let i = 0; i < length; i++) {
             const white = Math.random() * 2 - 1;
@@ -1054,34 +1416,7 @@
             b2 = 0.950 * b2 + white * 0.048;
             ch[i] = (b0 + b1 + b2 + white * 0.04) * 0.45;
           }
-
-          this.windSource = ctx.createBufferSource();
-          this.windSource.buffer = noiseBuf;
-          this.windSource.loop = true;
-
-          this.windFilter = ctx.createBiquadFilter();
-          this.windFilter.type = 'bandpass';
-          this.windFilter.frequency.value = 540;
-          this.windFilter.Q.value = 2.4;
-
-          this.windLfo = ctx.createOscillator();
-          this.windLfo.type = 'sine';
-          this.windLfo.frequency.value = 0.11;
-          const lfoDepth = ctx.createGain();
-          lfoDepth.gain.value = 210;
-          this.windLfo.connect(lfoDepth);
-          lfoDepth.connect(this.windFilter.frequency);
-
-          this.windGain = ctx.createGain();
-          this.windGain.gain.value = 0.0001;
-
-          this.windSource.connect(this.windFilter);
-          this.windFilter.connect(this.windGain);
-          this.windGain.connect(this.masterLPF);
-          this.windGain.connect(this.convolver);
-
-          this.windSource.start();
-          this.windLfo.start();
+          return buf;
         }
 
         async resume() {
@@ -1097,33 +1432,18 @@
           const target = Math.max(0.0001, vol01 * 0.85);
           this.masterGain.gain.cancelScheduledValues(t);
           this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), t);
-          this.masterGain.gain.linearRampToValueAtTime(target, t + 0.04);
+          this.masterGain.gain.linearRampToValueAtTime(target, t + 0.03);
         }
 
-        syncTempoAndAtmosphere(bpm, greenPercent, mode, playing, bitBias = 0) {
+        syncTempo(bpm) {
           if (!this.initialized) return;
           const t = this.ctx.currentTime;
           const beatSec = 60 / bpm;
-          this.delayL.delayTime.setTargetAtTime(Math.min(1.5, beatSec * 0.75), t, 0.08);
-          this.delayR.delayTime.setTargetAtTime(Math.min(1.8, beatSec * 1.0), t, 0.08);
-
-          const green01 = greenPercent / 100;
-          const modeWindMult = mode === 'thue' ? 1.45 : mode === 'e' ? 0.75 : 0.9;
-          const aridBoost = greenPercent < 25 ? 1.35 : (1.05 - green01 * 0.45);
-          const windLevel = playing ? Math.max(0.006, 0.075 * modeWindMult * aridBoost) : 0.0001;
-
-          this.windGain.gain.cancelScheduledValues(t);
-          this.windGain.gain.setValueAtTime(Math.max(0.0001, this.windGain.gain.value), t);
-          this.windGain.gain.linearRampToValueAtTime(windLevel, t + 0.18);
-
-          const baseWindFreq = mode === 'thue' ? 660 + bitBias * 240 : 440 + green01 * 180;
-          this.windFilter.frequency.setTargetAtTime(baseWindFreq, t, 0.25);
-
-          const bloom = greenPercent >= 80 ? 0.46 : 0.28 + green01 * 0.14;
-          this.reverbGain.gain.setTargetAtTime(bloom, t, 0.2);
+          this.delayL.delayTime.setTargetAtTime(Math.min(1.6, beatSec * 0.75), t, 0.08);
+          this.delayR.delayTime.setTargetAtTime(Math.min(2.0, beatSec * 1.0), t, 0.08);
         }
 
-        _connectVoice(node, dryLevel = 0.85, fxLevel = 0.35) {
+        _connectVoice(node, dryLevel = 0.82, fxLevel = 0.36) {
           const dry = this.ctx.createGain();
           dry.gain.value = dryLevel;
           node.connect(dry);
@@ -1136,35 +1456,49 @@
           fx.connect(this.convolver);
         }
 
-        playClayFlute(freq, duration, gainLevel = 0.18, panVal = 0) {
+        playInstrument(instrument, { freq, chordFreqs, durationSec, gain, brightness, pan = 0 }) {
+          if (!this.initialized || this.ctx.state !== 'running') return;
+          switch (instrument) {
+            case 'flauta': return this._playClayFlute(freq, durationSec, gain, brightness, pan);
+            case 'kalimba': return this._playKalimba(freq, durationSec, gain, brightness, pan);
+            case 'harpa': return this._playHarpPluck(freq, durationSec, gain, brightness, pan);
+            case 'sino': return this._playWindBell(freq, durationSec, gain, brightness, pan);
+            case 'pad': return this._playWarmPad(chordFreqs || [freq, freq * 1.5, freq * 1.25], durationSec, gain, brightness, pan);
+            case 'tambor': return this._playClayDrum(freq, gain, brightness, pan);
+            case 'vento': return this._playDesertWind(freq, durationSec, gain, brightness, pan);
+          }
+        }
+
+        _playClayFlute(freq, dur, gainLevel, bright, panVal) {
           const ctx = this.ctx;
           const t = ctx.currentTime;
-          const attack = Math.max(0.028, Math.min(0.08, duration * 0.2));
-          const release = Math.max(0.16, duration * 0.95);
+          const attack = Math.max(0.025, Math.min(0.09, dur * 0.22));
+          const release = Math.max(0.18, dur * 0.95);
 
           const osc = ctx.createOscillator();
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(freq, t);
 
-          const harmonic = ctx.createOscillator();
-          harmonic.type = 'sine';
-          harmonic.frequency.setValueAtTime(freq * 2, t);
+          const harm = ctx.createOscillator();
+          harm.type = 'sine';
+          harm.frequency.setValueAtTime(freq * 2, t);
           const harmGain = ctx.createGain();
-          harmGain.gain.value = 0.14;
+          harmGain.gain.value = 0.08 + bright * 0.16;
 
           const vibrato = ctx.createOscillator();
           vibrato.type = 'sine';
-          vibrato.frequency.value = 4.7;
+          vibrato.frequency.value = 4.6;
           const vibGain = ctx.createGain();
           vibGain.gain.value = freq * 0.0045;
           vibrato.connect(vibGain);
           vibGain.connect(osc.frequency);
 
+          const cutoff = 950 + bright * 2100;
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(1450, t);
-          filter.frequency.linearRampToValueAtTime(2150, t + attack);
-          filter.frequency.exponentialRampToValueAtTime(950, t + attack + release);
+          filter.frequency.setValueAtTime(cutoff * 0.72, t);
+          filter.frequency.linearRampToValueAtTime(cutoff, t + attack);
+          filter.frequency.exponentialRampToValueAtTime(Math.max(420, cutoff * 0.45), t + attack + release);
 
           const env = ctx.createGain();
           env.gain.setValueAtTime(0.0001, t);
@@ -1175,26 +1509,26 @@
           panner.pan.value = panVal;
 
           osc.connect(filter);
-          harmonic.connect(harmGain);
+          harm.connect(harmGain);
           harmGain.connect(filter);
           filter.connect(env);
           env.connect(panner);
           this._connectVoice(panner, 0.82, 0.38);
 
-          osc.start(t);
-          harmonic.start(t);
-          vibrato.start(t);
           const stopAt = t + attack + release + 0.04;
+          osc.start(t);
+          harm.start(t);
+          vibrato.start(t);
           osc.stop(stopAt);
-          harmonic.stop(stopAt);
+          harm.stop(stopAt);
           vibrato.stop(stopAt);
         }
 
-        playKalimba(freq, gainLevel = 0.13, panVal = 0.18) {
+        _playKalimba(freq, dur, gainLevel, bright, panVal) {
           const ctx = this.ctx;
           const t = ctx.currentTime;
           const attack = 0.012;
-          const release = 0.34;
+          const release = Math.max(0.24, Math.min(0.65, dur * 0.8));
 
           const osc = ctx.createOscillator();
           osc.type = 'sine';
@@ -1205,8 +1539,12 @@
           tine.frequency.setValueAtTime(freq * 2.98, t);
           const tineGain = ctx.createGain();
           tineGain.gain.setValueAtTime(0.0001, t);
-          tineGain.gain.linearRampToValueAtTime(0.18, t + attack);
-          tineGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+          tineGain.gain.linearRampToValueAtTime(0.09 + bright * 0.2, t + attack);
+          tineGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1400 + bright * 3000, t);
 
           const env = ctx.createGain();
           env.gain.setValueAtTime(0.0001, t);
@@ -1216,63 +1554,25 @@
           const panner = ctx.createStereoPanner();
           panner.pan.value = panVal;
 
-          osc.connect(env);
+          osc.connect(filter);
           tine.connect(tineGain);
-          tineGain.connect(env);
+          tineGain.connect(filter);
+          filter.connect(env);
           env.connect(panner);
-          this._connectVoice(panner, 0.8, 0.42);
+          this._connectVoice(panner, 0.80, 0.40);
 
+          const stopAt = t + attack + release + 0.04;
           osc.start(t);
           tine.start(t);
-          const stopAt = t + attack + release + 0.04;
           osc.stop(stopAt);
           tine.stop(stopAt);
         }
 
-        playDewdropBell(freq, gainLevel = 0.16, panVal = -0.15) {
-          const ctx = this.ctx;
-          const t = ctx.currentTime;
-          const attack = 0.015;
-          const release = 0.92;
-
-          const body = ctx.createOscillator();
-          body.type = 'sine';
-          body.frequency.setValueAtTime(freq, t);
-
-          const shimmer = ctx.createOscillator();
-          shimmer.type = 'sine';
-          shimmer.frequency.setValueAtTime(freq * 2.0, t);
-          const shimGain = ctx.createGain();
-          shimGain.gain.setValueAtTime(0.0001, t);
-          shimGain.gain.linearRampToValueAtTime(0.22, t + attack);
-          shimGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-
-          const env = ctx.createGain();
-          env.gain.setValueAtTime(0.0001, t);
-          env.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel), t + attack);
-          env.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
-
-          const panner = ctx.createStereoPanner();
-          panner.pan.value = panVal;
-
-          body.connect(env);
-          shimmer.connect(shimGain);
-          shimGain.connect(env);
-          env.connect(panner);
-          this._connectVoice(panner, 0.72, 0.56);
-
-          body.start(t);
-          shimmer.start(t);
-          const stopAt = t + attack + release + 0.04;
-          body.stop(stopAt);
-          shimmer.stop(stopAt);
-        }
-
-        playHarpPluck(freq, gainLevel = 0.16, panVal = 0) {
+        _playHarpPluck(freq, dur, gainLevel, bright, panVal) {
           const ctx = this.ctx;
           const t = ctx.currentTime;
           const attack = 0.014;
-          const release = 0.78;
+          const release = Math.max(0.55, Math.min(1.4, dur * 1.15));
 
           const osc = ctx.createOscillator();
           osc.type = 'triangle';
@@ -1280,8 +1580,8 @@
 
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(2900, t);
-          filter.frequency.exponentialRampToValueAtTime(620, t + release);
+          filter.frequency.setValueAtTime(1400 + bright * 3200, t);
+          filter.frequency.exponentialRampToValueAtTime(420 + bright * 480, t + release);
 
           const env = ctx.createGain();
           env.gain.setValueAtTime(0.0001, t);
@@ -1300,48 +1600,31 @@
           osc.stop(t + attack + release + 0.04);
         }
 
-        playWarmPad(rootFreq, fifthFreq, thirdFreq, gainLevel = 0.08) {
+        _playWindBell(freq, dur, gainLevel, bright, panVal) {
           const ctx = this.ctx;
           const t = ctx.currentTime;
-          const attack = 0.24;
-          const release = 1.85;
+          const attack = 0.015;
+          const release = Math.max(0.75, Math.min(1.7, dur * 1.25));
 
-          const filter = ctx.createBiquadFilter();
-          filter.type = 'lowpass';
-          filter.frequency.value = 920;
+          const body = ctx.createOscillator();
+          body.type = 'sine';
+          body.frequency.setValueAtTime(freq, t);
 
-          const env = ctx.createGain();
-          env.gain.setValueAtTime(0.0001, t);
-          env.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel), t + attack);
-          env.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
+          const shimmer = ctx.createOscillator();
+          shimmer.type = 'sine';
+          shimmer.frequency.setValueAtTime(freq * 2.0, t);
+          const shimGain = ctx.createGain();
+          shimGain.gain.setValueAtTime(0.0001, t);
+          shimGain.gain.linearRampToValueAtTime(0.12 + bright * 0.22, t + attack);
+          shimGain.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.6, release * 0.55));
 
-          filter.connect(env);
-          this._connectVoice(env, 0.75, 0.48);
-
-          const freqs = [rootFreq, fifthFreq, thirdFreq];
-          const oscs = [];
-          for (const f of freqs) {
-            const o = ctx.createOscillator();
-            o.type = 'sine';
-            o.frequency.setValueAtTime(f, t);
-            o.detune.value = (Math.random() - 0.5) * 9;
-            o.connect(filter);
-            o.start(t);
-            o.stop(t + attack + release + 0.05);
-            oscs.push(o);
-          }
-        }
-
-        playWoodClayDrum(pitchBase = 165, gainLevel = 0.20, panVal = 0) {
-          const ctx = this.ctx;
-          const t = ctx.currentTime;
-          const attack = 0.012;
-          const release = 0.14;
-
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(pitchBase, t);
-          osc.frequency.exponentialRampToValueAtTime(pitchBase * 0.42, t + 0.09);
+          const overtone = ctx.createOscillator();
+          overtone.type = 'sine';
+          overtone.frequency.setValueAtTime(freq * 2.756, t);
+          const overGain = ctx.createGain();
+          overGain.gain.setValueAtTime(0.0001, t);
+          overGain.gain.linearRampToValueAtTime(0.04 + bright * 0.08, t + attack);
+          overGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
 
           const env = ctx.createGain();
           env.gain.setValueAtTime(0.0001, t);
@@ -1351,353 +1634,858 @@
           const panner = ctx.createStereoPanner();
           panner.pan.value = panVal;
 
-          osc.connect(env);
+          body.connect(env);
+          shimmer.connect(shimGain);
+          shimGain.connect(env);
+          overtone.connect(overGain);
+          overGain.connect(env);
           env.connect(panner);
-          this._connectVoice(panner, 0.9, 0.16);
+          this._connectVoice(panner, 0.72, 0.56);
 
-          osc.start(t);
-          osc.stop(t + attack + release + 0.03);
+          const stopAt = t + attack + release + 0.04;
+          body.start(t);
+          shimmer.start(t);
+          overtone.start(t);
+          body.stop(stopAt);
+          shimmer.stop(stopAt);
+          overtone.stop(stopAt);
         }
 
-        playCrystalSparkle(freq, gainLevel = 0.07) {
+        _playWarmPad(freqs, dur, gainLevel, bright, panVal) {
           const ctx = this.ctx;
           const t = ctx.currentTime;
-          const attack = 0.014;
-          const release = 0.65;
+          const attack = Math.max(0.22, Math.min(0.55, dur * 0.28));
+          const release = Math.max(1.2, dur * 1.1);
 
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq * 2, t);
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 540 + bright * 950;
 
           const env = ctx.createGain();
           env.gain.setValueAtTime(0.0001, t);
-          env.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel), t + attack);
+          env.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel * 0.52), t + attack);
           env.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
 
           const panner = ctx.createStereoPanner();
-          panner.pan.value = (Math.random() * 2 - 1) * 0.65;
+          panner.pan.value = panVal;
+
+          filter.connect(env);
+          env.connect(panner);
+          this._connectVoice(panner, 0.76, 0.48);
+
+          const stopAt = t + attack + release + 0.05;
+          for (const f of freqs) {
+            const o = ctx.createOscillator();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(f, t);
+            o.detune.value = (Math.random() - 0.5) * 9;
+            o.connect(filter);
+            o.start(t);
+            o.stop(stopAt);
+          }
+        }
+
+        _playClayDrum(scaleFreq, gainLevel, bright, panVal) {
+          const ctx = this.ctx;
+          const t = ctx.currentTime;
+          const attack = 0.012;
+          const release = 0.16;
+
+          // Keep clay drum grounded in natural low percussion body (90-240 Hz)
+          let drumFreq = scaleFreq;
+          while (drumFreq > 240) drumFreq *= 0.5;
+          while (drumFreq < 88) drumFreq *= 2;
+
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(drumFreq, t);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(42, drumFreq * 0.44), t + 0.095);
+
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel * 1.2), t + attack);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
+
+          // Organic slap transient modulated by brightness
+          const slapSrc = ctx.createBufferSource();
+          slapSrc.buffer = this.noiseBuffer;
+          const slapFilter = ctx.createBiquadFilter();
+          slapFilter.type = 'bandpass';
+          slapFilter.frequency.value = 700 + bright * 1400;
+          slapFilter.Q.value = 1.8;
+          const slapEnv = ctx.createGain();
+          slapEnv.gain.setValueAtTime(0.0001, t);
+          slapEnv.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel * (0.14 + bright * 0.25)), t + attack);
+          slapEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+
+          const panner = ctx.createStereoPanner();
+          panner.pan.value = panVal;
 
           osc.connect(env);
           env.connect(panner);
-          this._connectVoice(panner, 0.55, 0.72);
+          slapSrc.connect(slapFilter);
+          slapFilter.connect(slapEnv);
+          slapEnv.connect(panner);
+          this._connectVoice(panner, 0.90, 0.18);
 
+          const stopAt = t + attack + release + 0.04;
           osc.start(t);
-          osc.stop(t + attack + release + 0.04);
+          slapSrc.start(t);
+          osc.stop(stopAt);
+          slapSrc.stop(stopAt);
+        }
+
+        _playDesertWind(scaleFreq, dur, gainLevel, bright, panVal) {
+          const ctx = this.ctx;
+          const t = ctx.currentTime;
+          const attack = Math.max(0.14, Math.min(0.45, dur * 0.3));
+          const release = Math.max(0.55, dur * 0.95);
+
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          src.loop = true;
+
+          const centerFreq = Math.min(1350, Math.max(240, scaleFreq));
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(centerFreq * 0.85, t);
+          filter.frequency.linearRampToValueAtTime(centerFreq * (1.05 + bright * 0.45), t + attack);
+          filter.frequency.exponentialRampToValueAtTime(Math.max(200, centerFreq * 0.78), t + attack + release);
+          filter.Q.value = 1.8 + bright * 2.2;
+
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.linearRampToValueAtTime(Math.max(0.001, gainLevel * 0.72), t + attack);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
+
+          const panner = ctx.createStereoPanner();
+          panner.pan.value = panVal;
+
+          src.connect(filter);
+          filter.connect(env);
+          env.connect(panner);
+          this._connectVoice(panner, 0.75, 0.52);
+
+          const stopAt = t + attack + release + 0.05;
+          src.start(t, Math.random() * 1.5);
+          src.stop(stopAt);
         }
       }
 
       // =========================================================================
-      // 4. APPLICATION CONTROLLER & SCHEDULER
+      // 4. MODULAR ORCHESTRATION STATE & HARMONIC MAESTRO
       // =========================================================================
 
+      const audio = new DewfallAudioEngine();
+
       const state = {
-        mode: 'pi',
         playing: false,
-        bpm: 72,
-        greenPercent: 55,
+        bpm: 74,
         volume: 75,
-        stepCount: 0,
-        scaleIdx: 4,
-        currentDigit: null,
-        currentNote: '—',
-        auxText: 'Beatty: —',
-        recentDigits: [],
-        primes: { p7: 0, p11: 0, p13: 0, p19: 0 }
+        globalFormula: 'phi',
+        globalScale: 'lydian',
+        activePreset: 'amanhecer',
+        maestroStep: 0,
+        chordRootDeg: 0,
+        chordTones: [0, 2, 4],
+        chordLabel: 'I · D',
+        modules: []
       };
 
-      const audio = new DewfallAudioEngine();
-      let activeGenerator = createGenerator(state.mode);
-      let stepTimerId = null;
+      let nextModuleUid = 1;
+      let maestroGen = createGenerator(state.globalFormula);
+      let maestroBeatAccum = 0;
+      let schedulerTimerId = null;
+      let lastTickMs = 0;
 
-      // DOM elements
-      const formulaSummaryEl = document.getElementById('formulaSummary');
+      function createModuleInstance(cfg = {}) {
+        const id = `mod_${nextModuleUid++}`;
+        const inst = cfg.instrument || 'flauta';
+        const mod = {
+          id,
+          name: cfg.name || INSTRUMENTS[inst].name,
+          enabled: cfg.enabled !== undefined ? cfg.enabled : true,
+          solo: Boolean(cfg.solo),
+          instrument: inst,
+          timbreFormula: cfg.timbreFormula || 'pi',
+          register: cfg.register || 'medio',
+          pitchFormula: cfg.pitchFormula || 'pi',
+          durationTendency: cfg.durationTendency || 'moderado',
+          durationFormula: cfg.durationFormula || 'beatty',
+          intensity: cfg.intensity !== undefined ? cfg.intensity : 0.62,
+          dynamicsFormula: cfg.dynamicsFormula || 'sine',
+          // Runtime state (independent generators & telemetry)
+          stepCount: 0,
+          scaleIdx: 3,
+          nextTriggerInSec: 0,
+          lastNote: '—',
+          lastDurLabel: 'Média',
+          lastDynLabel: 'mp',
+          recentValues: [],
+          gens: {}
+        };
+        resetModuleGenerators(mod);
+        return mod;
+      }
+
+      function resetModuleGenerators(mod) {
+        mod.stepCount = 0;
+        mod.scaleIdx = 3;
+        mod.nextTriggerInSec = 0;
+        mod.lastNote = '—';
+        mod.lastDurLabel = mod.durationFormula === 'drone' ? 'Sustentada' : 'Média';
+        mod.lastDynLabel = intensityToMarking(mod.intensity);
+        mod.recentValues = [];
+        mod.gens = {
+          timbre: createGenerator(mod.timbreFormula),
+          pitch: createGenerator(mod.pitchFormula),
+          duration: createGenerator(mod.durationFormula),
+          dynamics: createGenerator(mod.dynamicsFormula)
+        };
+      }
+
+      function intensityToMarking(val01) {
+        if (val01 < 0.25) return 'pp';
+        if (val01 < 0.42) return 'p';
+        if (val01 < 0.62) return 'mp';
+        if (val01 < 0.82) return 'mf';
+        return 'f';
+      }
+
+      function updateMaestroHarmony(advance = false) {
+        const scaleObj = SCALES[state.globalScale];
+        const scaleLen = scaleObj.intervals.length;
+
+        if (advance) {
+          const val = maestroGen.next();
+          state.maestroStep += 1;
+          if (state.globalFormula === 'static') {
+            state.chordRootDeg = 0;
+          } else if (state.globalFormula === 'thue') {
+            state.chordRootDeg = val === 1 ? (scaleLen === 5 ? 3 : 4) : 0;
+          } else {
+            // Pleasant tonal gravity anchored around I, IV, V, vi/iii
+            const tonalPool = scaleLen === 5 ? [0, 0, 2, 3, 4, 0, 3, 2, 4, 0] : [0, 0, 3, 4, 5, 1, 3, 4, 2, 0];
+            state.chordRootDeg = tonalPool[val % 10];
+          }
+        } else {
+          state.chordRootDeg = state.chordRootDeg % scaleLen;
+        }
+
+        const r = state.chordRootDeg;
+        if (scaleLen === 5) {
+          state.chordTones = [r, (r + 1) % 5, (r + 3) % 5];
+        } else {
+          state.chordTones = [r, (r + 2) % 7, (r + 4) % 7];
+        }
+
+        const rootMidi = 62 + scaleObj.intervals[r];
+        const rootNote = NOTE_NAMES[((rootMidi % 12) + 12) % 12];
+        const roman = romanDegreeLabel(r, scaleLen);
+        state.chordLabel = `${roman} · ${rootNote}`;
+      }
+
+      function getCurrentScaleNotes(register) {
+        const octShift = REGISTER_OCTAVES[register] || 0;
+        const rootMidi = 62 + octShift * 12; // D3 / D4 / D5
+        return buildScaleMidi(rootMidi, SCALES[state.globalScale].intervals, 2);
+      }
+
+      function isModuleAudible(mod) {
+        if (!mod.enabled) return false;
+        const anySolo = state.modules.some((m) => m.solo && m.enabled);
+        return anySolo ? mod.solo : true;
+      }
+
+      function stepModule(mod) {
+        const scaleObj = SCALES[state.globalScale];
+        const intervals = scaleObj.intervals;
+        const scaleLen = intervals.length;
+        const scaleMidi = getCurrentScaleNotes(mod.register);
+        const beatSec = 60 / state.bpm;
+        const tendMult = DURATION_TENDENCY_MULT[mod.durationTendency] || 1.0;
+
+        // 1. Evaluate Duration & Gate
+        let stepBeats = tendMult;
+        let shouldTrigger = true;
+        let durTag = '';
+
+        if (mod.durationFormula === 'beatty') {
+          const b = mod.gens.duration.beattyAt(mod.stepCount);
+          stepBeats = tendMult * (b === 2 ? 1.35 : 0.75);
+          durTag = `B${b}`;
+        } else if (mod.durationFormula === 'thue') {
+          const bit = mod.gens.duration.next();
+          stepBeats = tendMult * (bit === 1 ? 1.5 : 0.75);
+          durTag = `T${bit}`;
+        } else if (mod.durationFormula === 'primes') {
+          const detail = mod.gens.duration.nextDetail();
+          stepBeats = tendMult * 0.5;
+          shouldTrigger = detail.fired;
+          durTag = detail.fired ? `P${detail.hits[0]}` : '·';
+        } else if (mod.durationFormula === 'pi' || mod.durationFormula === 'e') {
+          const d = mod.gens.duration.next();
+          const subdivisions = [0.5, 0.75, 1.0, 1.0, 1.25, 1.5, 0.75, 1.0, 1.5, 2.0];
+          stepBeats = tendMult * subdivisions[d % 10];
+          durTag = String(d);
+        } else if (mod.durationFormula === 'drone') {
+          stepBeats = tendMult * 2.5;
+          durTag = '∞';
+        }
+
+        const stepSec = Math.max(0.14, stepBeats * beatSec);
+        mod.nextTriggerInSec = stepSec;
+        mod.stepCount += 1;
+
+        if (!shouldTrigger) {
+          mod.lastNote = '—';
+          mod.lastDurLabel = 'Pausa';
+          mod.recentValues.push(durTag);
+          if (mod.recentValues.length > 7) mod.recentValues.shift();
+          updateModuleTelemetryDOM(mod, false);
+          return;
+        }
+
+        // 2. Evaluate Timbre Brightness (0..1)
+        let brightness = 0.55;
+        const tf = mod.timbreFormula;
+        if (tf === 'sine' || tf === 'logistic') {
+          brightness = Math.min(1, Math.max(0.1, mod.gens.timbre.nextFloat()));
+        } else if (tf === 'thue') {
+          brightness = mod.gens.timbre.next() === 1 ? 0.86 : 0.28;
+        } else if (tf === 'static') {
+          brightness = 0.55;
+        } else {
+          brightness = 0.14 + (mod.gens.timbre.next() / 9) * 0.86;
+        }
+
+        // 3. Evaluate Pitch (with Global Harmonic Gravity)
+        let pitchToken = '';
+        let noteIdx = mod.scaleIdx;
+        const pf = mod.pitchFormula;
+        const center = Math.floor(scaleMidi.length / 2);
+
+        if (pf === 'harmony') {
+          const toneDeg = state.chordTones[mod.stepCount % state.chordTones.length];
+          const octaveOffset = (mod.stepCount % 6 >= 3 && toneDeg + scaleLen < scaleMidi.length) ? scaleLen : 0;
+          noteIdx = Math.min(scaleMidi.length - 1, toneDeg + octaveOffset);
+          pitchToken = romanDegreeLabel(toneDeg, scaleLen);
+        } else if (pf === 'thue') {
+          const bit = mod.gens.pitch.next();
+          const dir = bit === 1 ? 1 : -1;
+          noteIdx = Math.max(0, Math.min(scaleMidi.length - 1, mod.scaleIdx + dir));
+          pitchToken = String(bit);
+        } else {
+          const digit = mod.gens.pitch.next();
+          let nextIdx = mod.scaleIdx + DIGIT_WALK_STEPS[digit % 10];
+          // Pull gently toward nearest active Maestro chord tone for harmonic cohesion
+          if (mod.stepCount % 2 === 0) {
+            const deg = ((nextIdx % scaleLen) + scaleLen) % scaleLen;
+            if (!state.chordTones.includes(deg)) {
+              const closest = state.chordTones.reduce((best, ct) => {
+                return Math.abs(ct - deg) < Math.abs(best - deg) ? ct : best;
+              }, state.chordTones[0]);
+              nextIdx += Math.sign(closest - deg);
+            }
+          }
+          if (nextIdx > center + 4) nextIdx -= 1;
+          if (nextIdx < center - 4) nextIdx += 1;
+          noteIdx = Math.max(0, Math.min(scaleMidi.length - 1, nextIdx));
+          pitchToken = String(digit);
+        }
+
+        mod.scaleIdx = noteIdx;
+        const midi = scaleMidi[noteIdx];
+        const freq = midiToFreq(midi);
+
+        // Chord freqs for warm pad anchored to global chord root + 5th + 3rd
+        const padBaseMidi = 62 + (REGISTER_OCTAVES[mod.register] || 0) * 12;
+        const rootSemi = intervals[state.chordRootDeg];
+        const chordFreqs = state.chordTones.map((deg, idx) => {
+          const baseSemi = intervals[deg] < rootSemi ? intervals[deg] + 12 : intervals[deg];
+          const voicingOffset = idx === 1 ? 12 : 0; // open 10th voicing for warm blend
+          return midiToFreq(padBaseMidi + baseSemi + voicingOffset);
+        });
+
+        // 4. Evaluate Dynamics (0.15..1.0 * subformula)
+        let dynMod = 0.85;
+        const df = mod.dynamicsFormula;
+        if (df === 'sine') {
+          dynMod = 0.55 + 0.45 * mod.gens.dynamics.nextFloat();
+        } else if (df === 'logistic') {
+          dynMod = 0.42 + 0.63 * mod.gens.dynamics.nextFloat();
+        } else if (df === 'phi') {
+          const b = mod.gens.dynamics.beattyAt(mod.stepCount);
+          dynMod = b === 2 ? 1.0 : 0.62;
+        } else if (df === 'thue') {
+          dynMod = mod.gens.dynamics.next() === 1 ? 1.0 : 0.56;
+        } else {
+          dynMod = 0.86;
+        }
+
+        const effectiveIntensity = Math.min(1.0, Math.max(0.08, mod.intensity * dynMod));
+        const activeCount = Math.max(1, state.modules.filter(isModuleAudible).length);
+        const headroom = 0.24 / Math.sqrt(activeCount);
+        const audioGain = Math.max(0.015, effectiveIntensity * headroom);
+
+        // Duration label
+        let durLabel = 'Média';
+        if (mod.durationFormula === 'drone' || stepBeats >= 2.2) durLabel = 'Sustentada';
+        else if (stepBeats >= 1.35) durLabel = 'Longa';
+        else if (stepBeats < 0.75) durLabel = 'Curta';
+
+        mod.lastNote = mod.instrument === 'pad' ? midiToName(padBaseMidi + rootSemi) : midiToName(midi);
+        mod.lastDurLabel = durLabel;
+        mod.lastDynLabel = intensityToMarking(effectiveIntensity);
+        mod.recentValues.push(pitchToken || durTag);
+        if (mod.recentValues.length > 7) mod.recentValues.shift();
+
+        // 5. Trigger Web Audio Voice if module is audible
+        const audible = isModuleAudible(mod);
+        if (audible) {
+          const pan = ((noteIdx / Math.max(1, scaleMidi.length - 1)) - 0.5) * 0.65;
+          audio.playInstrument(mod.instrument, {
+            freq,
+            chordFreqs,
+            durationSec: stepSec,
+            gain: audioGain,
+            brightness,
+            pan
+          });
+        }
+
+        updateModuleTelemetryDOM(mod, audible);
+      }
+
+      function schedulerTick() {
+        if (!state.playing) return;
+        const now = performance.now();
+        const dtSec = Math.min(0.1, Math.max(0, (now - lastTickMs) / 1000));
+        lastTickMs = now;
+
+        const barSec = (60 / state.bpm) * 4;
+        maestroBeatAccum += dtSec;
+        if (maestroBeatAccum >= barSec) {
+          maestroBeatAccum -= barSec;
+          updateMaestroHarmony(true);
+          updateMaestroHeaderDOM();
+        }
+
+        for (const mod of state.modules) {
+          mod.nextTriggerInSec -= dtSec;
+          if (mod.nextTriggerInSec <= 0) {
+            stepModule(mod);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. DOM RENDERING & CONTROLS
+      // =========================================================================
+
       const playPauseBtn = document.getElementById('playPauseBtn');
       const playIconEl = document.getElementById('playIcon');
       const playLabelEl = document.getElementById('playLabel');
       const resetBtn = document.getElementById('resetBtn');
-      const biomeStageLabelEl = document.getElementById('biomeStageLabel');
-      const modeCards = Array.from(document.querySelectorAll('.mode-card'));
       const bpmSlider = document.getElementById('bpmSlider');
       const bpmValueEl = document.getElementById('bpmValue');
-      const greenSlider = document.getElementById('greenSlider');
-      const greenValueEl = document.getElementById('greenValue');
-      const greenHintEl = document.getElementById('greenHint');
       const volumeSlider = document.getElementById('volumeSlider');
       const volumeValueEl = document.getElementById('volumeValue');
-      const digitStreamEl = document.getElementById('digitStream');
-      const noteBadgeEl = document.getElementById('noteBadge');
-      const stepBadgeEl = document.getElementById('stepBadge');
-      const auxInfoBadgeEl = document.getElementById('auxInfoBadge');
-      const prime7El = document.getElementById('prime7');
-      const prime11El = document.getElementById('prime11');
-      const prime13El = document.getElementById('prime13');
-      const prime19El = document.getElementById('prime19');
-      const layerPills = Array.from(document.querySelectorAll('.layer-pill'));
+      const globalFormulaSelect = document.getElementById('globalFormulaSelect');
+      const globalScaleSelect = document.getElementById('globalScaleSelect');
+      const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
+      const chordTextEl = document.getElementById('chordText');
+      const maestroTextEl = document.getElementById('maestroText');
+      const maestroStepBadgeEl = document.getElementById('maestroStepBadge');
+      const moduleCountBadgeEl = document.getElementById('moduleCountBadge');
+      const addModuleBtn = document.getElementById('addModuleBtn');
+      const modulesGrid = document.getElementById('modulesGrid');
       const canvas = document.getElementById('waveformCanvas');
-      const canvasCtx = canvas.getContext('2d');
+      const canvasCtx = canvas ? canvas.getContext('2d') : null;
 
-      function describeBiomeStage(green) {
-        if (green <= 24) return { stage: 'Seca Árida', hint: 'Vento predominante + notas esparsas' };
-        if (green <= 54) return { stage: 'Brotos & Orvalho', hint: 'Adiciona kalimba / voz rítmica secundária' };
-        if (green <= 79) return { stage: 'Oásis Vivo', hint: 'Melodia principal plena + textura de vento' };
-        return { stage: 'Vale Exuberante', hint: 'Pad harmônico de 5ª/3ª + cristais agudos' };
+      function buildOptionsHtml(options, selected) {
+        return options.map(([val, label]) =>
+          `<option value="${val}"${val === selected ? ' selected' : ''}>${label}</option>`
+        ).join('');
       }
 
-      function updateGreenUI() {
-        const g = state.greenPercent;
-        const info = describeBiomeStage(g);
-        greenValueEl.textContent = `${g}%`;
-        biomeStageLabelEl.textContent = `${info.stage} (${g}%)`;
-        greenHintEl.textContent = info.hint;
+      const TIMBRE_FORMULAS = [
+        ['pi', 'π (Spigot)'],
+        ['phi', 'φ (Razão Áurea)'],
+        ['e', 'e (Euler)'],
+        ['sqrt2', '√2 (Raiz de 2)'],
+        ['thue', 'Thue-Morse'],
+        ['fib', 'Fibonacci mod 10'],
+        ['sine', 'Senoidal Suave'],
+        ['static', 'Cor Constante']
+      ];
 
-        const activeLayers = {
-          wind: true,
-          kalimba: g >= 25,
-          lead: g >= 55,
-          bloom: g >= 80
-        };
-        for (const pill of layerPills) {
-          const key = pill.dataset.layer;
-          pill.classList.toggle('on', Boolean(activeLayers[key]));
+      const PITCH_FORMULAS = [
+        ['pi', 'π (Spigot BigInt)'],
+        ['phi', 'φ (Razão Áurea)'],
+        ['e', 'e (Euler)'],
+        ['sqrt2', '√2 (Raiz de 2)'],
+        ['fib', 'Fibonacci mod 10'],
+        ['thue', 'Thue-Morse'],
+        ['harmony', 'Harmonia (Tônica/3ª/5ª)']
+      ];
+
+      const DURATION_FORMULAS = [
+        ['beatty', 'Beatty / Sturmian (φ)'],
+        ['thue', 'Thue-Morse'],
+        ['primes', 'Primos (7/11/13/19)'],
+        ['pi', 'π (Dígitos)'],
+        ['e', 'e (Euler)'],
+        ['drone', 'Sustentado / Drone']
+      ];
+
+      const DYNAMICS_FORMULAS = [
+        ['sine', 'Respiração Senoidal'],
+        ['phi', 'φ (Acentos Orgânicos)'],
+        ['thue', 'Thue-Morse'],
+        ['logistic', 'Mapa Logístico Suave (r=3.72)'],
+        ['static', 'Constante Suave']
+      ];
+
+      const INSTRUMENT_OPTIONS = Object.values(INSTRUMENTS).map((i) => [i.id, i.name]);
+
+      function updateMaestroHeaderDOM() {
+        const scaleName = SCALES[state.globalScale].name;
+        const fInfo = GLOBAL_FORMULA_INFO[state.globalFormula];
+        document.documentElement.style.setProperty('--active-accent', SCALES[state.globalScale].accent);
+        chordTextEl.textContent = `Acorde: ${state.chordLabel} (${scaleName})`;
+        maestroTextEl.textContent = `Gravidade: ${fInfo.label}`;
+        maestroStepBadgeEl.textContent = `Compasso ${state.maestroStep + 1} · Grau ${state.chordLabel.split(' · ')[0]}`;
+        bpmValueEl.textContent = `${state.bpm} BPM`;
+        bpmSlider.value = String(state.bpm);
+        volumeValueEl.textContent = `${state.volume}%`;
+        volumeSlider.value = String(state.volume);
+        globalFormulaSelect.value = state.globalFormula;
+        globalScaleSelect.value = state.globalScale;
+
+        for (const btn of presetBtns) {
+          btn.classList.toggle('active', btn.dataset.preset === state.activePreset);
         }
       }
 
-      function updateModeUI() {
-        const cfg = MODE_CONFIG[state.mode];
-        document.documentElement.style.setProperty('--active-accent', cfg.accent);
-        formulaSummaryEl.textContent = cfg.formula;
-        for (const card of modeCards) {
-          card.classList.toggle('active', card.dataset.mode === state.mode);
+      function updateModuleTelemetryDOM(mod, flashed) {
+        const card = modulesGrid.querySelector(`[data-module-id="${mod.id}"]`);
+        if (!card) return;
+        const noteEl = card.querySelector('[data-role="note"]');
+        const durEl = card.querySelector('[data-role="dur"]');
+        const dynEl = card.querySelector('[data-role="dyn"]');
+        const streamEl = card.querySelector('[data-role="stream"]');
+        if (noteEl) noteEl.textContent = mod.lastNote;
+        if (durEl) durEl.textContent = mod.lastDurLabel;
+        if (dynEl) dynEl.textContent = mod.lastDynLabel;
+        if (streamEl) {
+          streamEl.innerHTML = mod.recentValues.length === 0
+            ? '<span class="mini-digit">—</span>'
+            : mod.recentValues.map((v, i) =>
+              `<span class="mini-digit${i === mod.recentValues.length - 1 ? ' now' : ''}">${v}</span>`
+            ).join('');
+        }
+        if (flashed) {
+          card.classList.add('pulse');
+          window.setTimeout(() => card.classList.remove('pulse'), 140);
         }
       }
 
-      function updateLiveDisplay() {
-        stepBadgeEl.textContent = `Passo ${state.stepCount}`;
-        noteBadgeEl.textContent = state.currentNote;
-        auxInfoBadgeEl.textContent = state.auxText;
+      function renderModules() {
+        const audibleCount = state.modules.filter(isModuleAudible).length;
+        moduleCountBadgeEl.textContent = `${audibleCount} de ${state.modules.length} ${state.modules.length === 1 ? 'módulo ativo' : 'módulos ativos'}`;
 
-        const { p7, p11, p13, p19 } = state.primes;
-        prime7El.textContent = `7: ${p7}/7`;
-        prime11El.textContent = `11: ${p11}/11`;
-        prime13El.textContent = `13: ${p13}/13`;
-        prime19El.textContent = `19: ${p19}/19`;
-
-        prime7El.classList.toggle('hit', state.stepCount > 0 && p7 === 0);
-        prime11El.classList.toggle('hit', state.stepCount > 0 && p11 === 0);
-        prime13El.classList.toggle('hit', state.stepCount > 0 && p13 === 0);
-        prime19El.classList.toggle('hit', state.stepCount > 0 && p19 === 0);
-
-        if (state.recentDigits.length === 0) {
-          digitStreamEl.innerHTML = '<span class="digit-chip">—</span>';
-        } else {
-          digitStreamEl.innerHTML = state.recentDigits
-            .map((d, idx) => {
-              const isCurrent = idx === state.recentDigits.length - 1;
-              return `<span class="digit-chip${isCurrent ? ' current' : ''}">${d}</span>`;
-            })
-            .join('');
+        if (state.modules.length === 0) {
+          modulesGrid.innerHTML = '<div class="empty-modules">Nenhum módulo ativo. Clique em <strong>+ Adicionar Módulo</strong> ou escolha um arranjo completo acima.</div>';
+          return;
         }
+
+        modulesGrid.innerHTML = state.modules.map((mod) => {
+          const accent = (INSTRUMENTS[mod.instrument] || INSTRUMENTS.flauta).accent;
+          const audible = isModuleAudible(mod);
+          const digitsHtml = mod.recentValues.length === 0
+            ? '<span class="mini-digit">—</span>'
+            : mod.recentValues.map((v, i) =>
+              `<span class="mini-digit${i === mod.recentValues.length - 1 ? ' now' : ''}">${v}</span>`
+            ).join('');
+
+          return `
+            <article class="module-card ${audible ? 'sounding' : 'muted'}" data-module-id="${mod.id}" style="--mod-accent: ${accent}">
+              <div class="module-top">
+                <div class="module-ident">
+                  <span class="module-dot"></span>
+                  <span class="module-title">${mod.name}</span>
+                </div>
+                <div class="module-actions">
+                  <button class="chip-btn ${mod.enabled ? 'on' : ''}" data-action="toggle-mute" type="button">${mod.enabled ? 'Ativo' : 'Mudo'}</button>
+                  <button class="chip-btn ${mod.solo ? 'solo-on' : ''}" data-action="toggle-solo" type="button">Solo</button>
+                  <button class="chip-btn danger" data-action="remove" type="button" title="Remover módulo">Remover</button>
+                </div>
+              </div>
+
+              <div class="telemetry-strip">
+                <div class="telemetry-badges">
+                  <span class="t-badge note" data-role="note">${mod.lastNote}</span>
+                  <span class="t-badge" data-role="dur">${mod.lastDurLabel}</span>
+                  <span class="t-badge dyn" data-role="dyn">${mod.lastDynLabel}</span>
+                </div>
+                <div class="mini-stream" data-role="stream">${digitsHtml}</div>
+              </div>
+
+              <div class="acoustic-grid">
+                <div class="param-box">
+                  <div class="param-title">
+                    <span>1. Timbre</span>
+                    <span class="param-sub">Cor sonora</span>
+                  </div>
+                  <select data-field="instrument">${buildOptionsHtml(INSTRUMENT_OPTIONS, mod.instrument)}</select>
+                  <div class="subformula-label">Subfórmula de Cor/Brilho</div>
+                  <select data-field="timbreFormula">${buildOptionsHtml(TIMBRE_FORMULAS, mod.timbreFormula)}</select>
+                </div>
+
+                <div class="param-box">
+                  <div class="param-title">
+                    <span>2. Altura</span>
+                    <span class="param-sub">Grave ↔ Agudo</span>
+                  </div>
+                  <select data-field="register">${buildOptionsHtml([['grave', 'Grave (-1 oit.)'], ['medio', 'Médio (0)'], ['agudo', 'Agudo (+1 oit.)']], mod.register)}</select>
+                  <div class="subformula-label">Subfórmula de Altura</div>
+                  <select data-field="pitchFormula">${buildOptionsHtml(PITCH_FORMULAS, mod.pitchFormula)}</select>
+                </div>
+
+                <div class="param-box">
+                  <div class="param-title">
+                    <span>3. Duração</span>
+                    <span class="param-sub">Curto ↔ Longo</span>
+                  </div>
+                  <select data-field="durationTendency">${buildOptionsHtml([['curto', 'Curto'], ['moderado', 'Moderado'], ['longo', 'Longo']], mod.durationTendency)}</select>
+                  <div class="subformula-label">Subfórmula de Duração</div>
+                  <select data-field="durationFormula">${buildOptionsHtml(DURATION_FORMULAS, mod.durationFormula)}</select>
+                </div>
+
+                <div class="param-box">
+                  <div class="param-title">
+                    <span>4. Intensidade</span>
+                    <span class="param-sub">pp ↔ ff</span>
+                  </div>
+                  <div class="range-row">
+                    <input type="range" min="15" max="100" value="${Math.round(mod.intensity * 100)}" data-field="intensity" />
+                    <span class="range-val" data-role="intensityVal">${Math.round(mod.intensity * 100)}%</span>
+                  </div>
+                  <div class="subformula-label">Subfórmula de Dinâmica</div>
+                  <select data-field="dynamicsFormula">${buildOptionsHtml(DYNAMICS_FORMULAS, mod.dynamicsFormula)}</select>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
       }
 
-      function nextMelodicIndex(digit, scaleLen) {
-        const center = Math.floor(scaleLen / 2);
-        let delta;
-        if (state.mode === 'thue') {
-          const dir = digit === 1 ? 1 : -1;
-          const leap = (state.primes.p7 === 0 || state.primes.p11 === 0) ? 2 : 1;
-          delta = dir * leap;
-        } else {
-          delta = DIGIT_WALK_STEPS[digit % 10];
-        }
+      modulesGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const card = btn.closest('[data-module-id]');
+        if (!card) return;
+        const mod = state.modules.find((m) => m.id === card.dataset.moduleId);
+        if (!mod) return;
 
-        let nextIdx = state.scaleIdx + delta;
-        // Gentle pull back toward center so melody stays warm and meditative
-        if (nextIdx > center + 4) nextIdx -= 1;
-        if (nextIdx < center - 4) nextIdx += 1;
-        nextIdx = Math.max(0, Math.min(scaleLen - 1, nextIdx));
-        state.scaleIdx = nextIdx;
-        return nextIdx;
+        const action = btn.dataset.action;
+        if (action === 'toggle-mute') {
+          mod.enabled = !mod.enabled;
+          renderModules();
+        } else if (action === 'toggle-solo') {
+          mod.solo = !mod.solo;
+          renderModules();
+        } else if (action === 'remove') {
+          state.modules = state.modules.filter((m) => m.id !== mod.id);
+          renderModules();
+        }
+      });
+
+      modulesGrid.addEventListener('change', (e) => {
+        const field = e.target.dataset.field;
+        if (!field) return;
+        const card = e.target.closest('[data-module-id]');
+        if (!card) return;
+        const mod = state.modules.find((m) => m.id === card.dataset.moduleId);
+        if (!mod) return;
+
+        const val = e.target.value;
+        if (field === 'instrument') {
+          const oldDefault = INSTRUMENTS[mod.instrument].name;
+          mod.instrument = val;
+          if (mod.name === oldDefault) mod.name = INSTRUMENTS[val].name;
+          renderModules();
+        } else if (field === 'timbreFormula') {
+          mod.timbreFormula = val;
+          mod.gens.timbre = createGenerator(val);
+        } else if (field === 'register') {
+          mod.register = val;
+        } else if (field === 'pitchFormula') {
+          mod.pitchFormula = val;
+          mod.gens.pitch = createGenerator(val);
+        } else if (field === 'durationTendency') {
+          mod.durationTendency = val;
+        } else if (field === 'durationFormula') {
+          mod.durationFormula = val;
+          mod.gens.duration = createGenerator(val);
+        } else if (field === 'dynamicsFormula') {
+          mod.dynamicsFormula = val;
+          mod.gens.dynamics = createGenerator(val);
+        }
+      });
+
+      modulesGrid.addEventListener('input', (e) => {
+        if (e.target.dataset.field !== 'intensity') return;
+        const card = e.target.closest('[data-module-id]');
+        if (!card) return;
+        const mod = state.modules.find((m) => m.id === card.dataset.moduleId);
+        if (!mod) return;
+        const pct = Number(e.target.value);
+        mod.intensity = pct / 100;
+        const valEl = card.querySelector('[data-role="intensityVal"]');
+        if (valEl) valEl.textContent = `${pct}%`;
+      });
+
+      // =========================================================================
+      // 6. MAESTRO ACTIONS & PRESETS
+      // =========================================================================
+
+      function loadPreset(presetId) {
+        const preset = PRESETS[presetId];
+        if (!preset) throw new Error(`Preset desconhecido: ${presetId}`);
+
+        state.activePreset = preset.id;
+        state.bpm = preset.bpm;
+        state.globalFormula = preset.globalFormula;
+        state.globalScale = preset.globalScale;
+        state.maestroStep = 0;
+        state.chordRootDeg = 0;
+        maestroBeatAccum = 0;
+        maestroGen = createGenerator(state.globalFormula);
+        updateMaestroHarmony(false);
+
+        state.modules = preset.modules.map((m) => createModuleInstance(m));
+        if (audio.initialized) {
+          audio.syncTempo(state.bpm);
+        }
+        updateMaestroHeaderDOM();
+        renderModules();
+        return getPublicState();
       }
 
-      function tickStep() {
-        if (!state.playing) return;
+      function addModule(customConfig = null) {
+        const rotation = [
+          { instrument: 'flauta', register: 'medio', pitchFormula: 'pi', durationTendency: 'moderado', durationFormula: 'beatty', timbreFormula: 'pi', dynamicsFormula: 'sine' },
+          { instrument: 'kalimba', register: 'agudo', pitchFormula: 'phi', durationTendency: 'curto', durationFormula: 'thue', timbreFormula: 'phi', dynamicsFormula: 'phi' },
+          { instrument: 'harpa', register: 'medio', pitchFormula: 'harmony', durationTendency: 'moderado', durationFormula: 'e', timbreFormula: 'e', dynamicsFormula: 'logistic' },
+          { instrument: 'sino', register: 'agudo', pitchFormula: 'sqrt2', durationTendency: 'longo', durationFormula: 'primes', timbreFormula: 'sqrt2', dynamicsFormula: 'sine' },
+          { instrument: 'pad', register: 'grave', pitchFormula: 'harmony', durationTendency: 'longo', durationFormula: 'drone', timbreFormula: 'sine', dynamicsFormula: 'sine' },
+          { instrument: 'tambor', register: 'grave', pitchFormula: 'thue', durationTendency: 'curto', durationFormula: 'primes', timbreFormula: 'thue', dynamicsFormula: 'thue' },
+          { instrument: 'vento', register: 'medio', pitchFormula: 'fib', durationTendency: 'longo', durationFormula: 'drone', timbreFormula: 'thue', dynamicsFormula: 'sine' }
+        ];
+        const template = customConfig || rotation[state.modules.length % rotation.length];
+        const mod = createModuleInstance(template);
+        state.modules.push(mod);
+        state.activePreset = '';
+        updateMaestroHeaderDOM();
+        renderModules();
+        return serializeModule(mod);
+      }
 
-        const cfg = MODE_CONFIG[state.mode];
-        const stepIdx = state.stepCount;
-        const digit = activeGenerator.next();
-        state.stepCount += 1;
-        state.currentDigit = digit;
-        state.recentDigits.push(digit);
-        if (state.recentDigits.length > 20) state.recentDigits.shift();
-
-        // Advance prime polyrhythm phases (7 * 11 * 13 * 19 = 19,019 macro-cycle)
-        state.primes.p7 = stepIdx % 7;
-        state.primes.p11 = stepIdx % 11;
-        state.primes.p13 = stepIdx % 13;
-        state.primes.p19 = stepIdx % 19;
-
-        const g = state.greenPercent;
-        const baseStepMs = (60 / state.bpm) * 500; // Eighth-note pulse at BPM
-        let nextDelayMs = baseStepMs;
-        let auxLabel = `Ciclo: ${(stepIdx % 19019) + 1}/19019`;
-
-        if (state.mode === 'phi') {
-          const beatty = activeGenerator.beattyAt(stepIdx); // 1 or 2
-          nextDelayMs = baseStepMs * (beatty === 2 ? 1.25 : 0.8);
-          auxLabel = `Beatty s(${stepIdx}) = ${beatty}`;
-        } else if (state.mode === 'thue') {
-          auxLabel = `TM=${digit} · Macro ${(stepIdx % 19019) + 1}/19019`;
-        } else if (state.mode === 'pi') {
-          auxLabel = `π[${stepIdx}] = ${digit}`;
-        } else if (state.mode === 'e') {
-          auxLabel = `e[${stepIdx}] = ${digit}`;
+      function resetAllSequences() {
+        maestroGen = createGenerator(state.globalFormula);
+        state.maestroStep = 0;
+        state.chordRootDeg = 0;
+        maestroBeatAccum = 0;
+        updateMaestroHarmony(false);
+        for (const mod of state.modules) {
+          resetModuleGenerators(mod);
         }
-        state.auxText = auxLabel;
-
-        // Sync wind & FX
-        audio.syncTempoAndAtmosphere(
-          state.bpm,
-          g,
-          state.mode,
-          true,
-          state.mode === 'thue' ? digit : 0
-        );
-
-        // Density gating based on % Verde do Vale
-        const densityFactor =
-          g < 25 ? 0.34 :
-          g < 55 ? 0.68 :
-          1.0;
-
-        const playMainLead =
-          densityFactor >= 1.0 ||
-          (g < 25 ? (stepIdx % 3 === 0 || digit >= 7) : (stepIdx % 2 === 0 || digit % 3 === 0));
-
-        const scaleMidi = cfg.scale;
-        const noteIdx = nextMelodicIndex(digit, scaleMidi.length);
-        const midi = scaleMidi[noteIdx];
-        const freq = midiToFreq(midi);
-        const noteName = midiToName(midi);
-
-        if (playMainLead) {
-          state.currentNote = noteName;
-          const pan = ((digit - 4.5) / 9) * 0.55;
-          const noteSec = nextDelayMs / 1000;
-
-          if (state.mode === 'pi') {
-            if (g >= 55) {
-              audio.playClayFlute(freq, noteSec * 1.4, 0.17, pan);
-            }
-            if (g >= 25 || g < 25) {
-              audio.playKalimba(freq, g < 25 ? 0.10 : 0.12, -pan);
-            }
-          } else if (state.mode === 'phi') {
-            audio.playDewdropBell(freq, g >= 55 ? 0.16 : 0.11, pan);
-            if (g >= 25 && stepIdx % 2 === 0) {
-              audio.playHarpPluck(freq * 0.5, 0.11, -pan);
-            }
-          } else if (state.mode === 'e') {
-            audio.playHarpPluck(freq, g >= 55 ? 0.17 : 0.11, pan);
-            if (g >= 55 && stepIdx % 4 === 0) {
-              audio.playWarmPad(midiToFreq(cfg.rootDrone), midiToFreq(cfg.rootDrone + 7), midiToFreq(cfg.rootDrone + 15), 0.065);
-            }
-          } else if (state.mode === 'thue') {
-            const accent = digit === 1 ? 1.18 : 0.82;
-            audio.playHarpPluck(freq, (g >= 55 ? 0.15 : 0.10) * accent, pan);
-          }
-        } else {
-          state.currentNote = '—';
-        }
-
-        // Secondary rhythmic / prime-cycle layer (25%+ or active primes in thue)
-        if (g >= 25 || state.mode === 'thue') {
-          if (state.mode === 'thue') {
-            if (state.primes.p7 === 0) audio.playWoodClayDrum(175, 0.19, -0.3);
-            if (state.primes.p11 === 0) audio.playWoodClayDrum(132, 0.16, 0.3);
-            if (state.primes.p13 === 0 && g >= 25) audio.playKalimba(midiToFreq(scaleMidi[0] + 12), 0.10, 0.25);
-            if (state.primes.p19 === 0 && g >= 55) audio.playDewdropBell(midiToFreq(scaleMidi[scaleMidi.length - 1]), 0.13, -0.2);
-          } else if (g >= 25 && (state.primes.p7 === 0 || (stepIdx % 4 === 2 && digit % 2 === 1))) {
-            const harmonyIdx = (noteIdx + 2) % scaleMidi.length;
-            audio.playKalimba(midiToFreq(scaleMidi[harmonyIdx]), 0.09, -0.28);
-          }
-        }
-
-        // Lush Oasis Bloom layer (80% - 100%)
-        if (g >= 80) {
-          if (stepIdx % 8 === 0) {
-            const thirdOffset = (state.mode === 'e' || state.mode === 'thue') ? 15 : 16;
-            audio.playWarmPad(
-              midiToFreq(cfg.rootDrone),
-              midiToFreq(cfg.rootDrone + 7),
-              midiToFreq(cfg.rootDrone + thirdOffset),
-              0.085
-            );
-          }
-          if (digit >= 6 || state.primes.p11 === 0) {
-            audio.playCrystalSparkle(freq, 0.065);
-          }
-        }
-
-        updateLiveDisplay();
-        stepTimerId = window.setTimeout(tickStep, nextDelayMs);
+        updateMaestroHeaderDOM();
+        renderModules();
       }
 
       async function togglePlay() {
         if (state.playing) {
           state.playing = false;
-          if (stepTimerId !== null) {
-            clearTimeout(stepTimerId);
-            stepTimerId = null;
+          if (schedulerTimerId !== null) {
+            clearInterval(schedulerTimerId);
+            schedulerTimerId = null;
           }
-          audio.syncTempoAndAtmosphere(state.bpm, state.greenPercent, state.mode, false);
           playPauseBtn.classList.remove('playing');
           playIconEl.textContent = '▶';
           playLabelEl.textContent = 'Tocar';
-          return;
+          return getPublicState();
         }
 
         await audio.resume();
         audio.setVolume(state.volume / 100);
+        audio.syncTempo(state.bpm);
         state.playing = true;
         playPauseBtn.classList.add('playing');
         playIconEl.textContent = '❚❚';
         playLabelEl.textContent = 'Pausar';
-        tickStep();
+
+        lastTickMs = performance.now();
+        for (const mod of state.modules) {
+          if (mod.nextTriggerInSec <= 0) mod.nextTriggerInSec = 0;
+        }
+        schedulerTick();
+        schedulerTimerId = window.setInterval(schedulerTick, 30);
+        return getPublicState();
       }
 
-      function resetSequence() {
-        activeGenerator = createGenerator(state.mode);
-        state.stepCount = 0;
-        state.scaleIdx = Math.floor(MODE_CONFIG[state.mode].scale.length / 2);
-        state.currentDigit = null;
-        state.currentNote = '—';
-        state.auxText = 'Beatty: —';
-        state.recentDigits = [];
-        state.primes = { p7: 0, p11: 0, p13: 0, p19: 0 };
-        updateLiveDisplay();
-      }
+      playPauseBtn.addEventListener('click', () => { togglePlay(); });
+      resetBtn.addEventListener('click', () => { resetAllSequences(); });
+      addModuleBtn.addEventListener('click', () => { addModule(); });
 
-      function setMode(mode) {
-        if (!MODE_CONFIG[mode]) {
-          throw new Error(`Modo inválido: ${mode}`);
-        }
-        state.mode = mode;
-        updateModeUI();
-        resetSequence();
-        if (audio.initialized) {
-          audio.syncTempoAndAtmosphere(state.bpm, state.greenPercent, state.mode, state.playing);
-        }
+      bpmSlider.addEventListener('input', (e) => {
+        state.bpm = Number(e.target.value);
+        bpmValueEl.textContent = `${state.bpm} BPM`;
+        if (audio.initialized) audio.syncTempo(state.bpm);
+      });
+
+      volumeSlider.addEventListener('input', (e) => {
+        state.volume = Number(e.target.value);
+        volumeValueEl.textContent = `${state.volume}%`;
+        if (audio.initialized) audio.setVolume(state.volume / 100);
+      });
+
+      globalFormulaSelect.addEventListener('change', (e) => {
+        state.globalFormula = e.target.value;
+        state.activePreset = '';
+        maestroGen = createGenerator(state.globalFormula);
+        state.maestroStep = 0;
+        state.chordRootDeg = 0;
+        maestroBeatAccum = 0;
+        updateMaestroHarmony(false);
+        updateMaestroHeaderDOM();
+      });
+
+      globalScaleSelect.addEventListener('change', (e) => {
+        state.globalScale = e.target.value;
+        state.activePreset = '';
+        updateMaestroHarmony(false);
+        updateMaestroHeaderDOM();
+      });
+
+      for (const btn of presetBtns) {
+        btn.addEventListener('click', () => {
+          loadPreset(btn.dataset.preset);
+        });
       }
 
       // =========================================================================
-      // 5. LIVE CANVAS 2D WAVEFORM OSCILLOSCOPE
+      // 7. LIVE CANVAS 2D WAVEFORM OSCILLOSCOPE
       // =========================================================================
 
       function renderWaveform() {
+        if (!canvas || !canvasCtx) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const rect = canvas.getBoundingClientRect();
-        const targetW = Math.max(240, Math.floor(rect.width * dpr));
-        const targetH = Math.max(120, Math.floor(rect.height * dpr));
+        const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { width: 460, height: 112 };
+        const targetW = Math.max(240, Math.floor((rect.width || 460) * dpr));
+        const targetH = Math.max(90, Math.floor((rect.height || 112) * dpr));
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
           canvas.height = targetH;
@@ -1707,7 +2495,6 @@
         const h = canvas.height;
         canvasCtx.clearRect(0, 0, w, h);
 
-        // Subtle grid lines
         canvasCtx.strokeStyle = 'rgba(235, 198, 147, 0.08)';
         canvasCtx.lineWidth = 1 * dpr;
         canvasCtx.beginPath();
@@ -1715,9 +2502,9 @@
         canvasCtx.lineTo(w, h / 2);
         canvasCtx.stroke();
 
-        const accent = MODE_CONFIG[state.mode].accent;
+        const accent = SCALES[state.globalScale].accent;
         canvasCtx.strokeStyle = accent;
-        canvasCtx.lineWidth = 2.2 * dpr;
+        canvasCtx.lineWidth = 2.1 * dpr;
         canvasCtx.beginPath();
 
         if (audio.initialized && audio.analyser && state.playing) {
@@ -1732,99 +2519,99 @@
             else canvasCtx.lineTo(x, y);
           }
         } else {
-          // Gentle meditative idle wave
-          const now = performance.now() * 0.0018;
+          const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0018;
           for (let x = 0; x <= w; x += 3) {
             const norm = x / w;
-            const y = h / 2 + Math.sin(norm * Math.PI * 4 + now) * (h * 0.05) * Math.sin(norm * Math.PI);
+            const y = h / 2 + Math.sin(norm * Math.PI * 4 + now) * (h * 0.06) * Math.sin(norm * Math.PI);
             if (x === 0) canvasCtx.moveTo(x, y);
             else canvasCtx.lineTo(x, y);
           }
         }
         canvasCtx.stroke();
-        requestAnimationFrame(renderWaveform);
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(renderWaveform);
+        }
       }
 
       // =========================================================================
-      // 6. EVENT WIRING & DEBUG CONTRACT
+      // 8. DEBUG & VERIFICATION CONTRACT
       // =========================================================================
 
-      playPauseBtn.addEventListener('click', () => {
-        togglePlay();
-      });
-
-      resetBtn.addEventListener('click', () => {
-        resetSequence();
-      });
-
-      for (const card of modeCards) {
-        card.addEventListener('click', () => {
-          setMode(card.dataset.mode);
-        });
+      function serializeModule(mod) {
+        return {
+          id: mod.id,
+          name: mod.name,
+          enabled: mod.enabled,
+          solo: mod.solo,
+          audible: isModuleAudible(mod),
+          instrument: mod.instrument,
+          timbreFormula: mod.timbreFormula,
+          register: mod.register,
+          pitchFormula: mod.pitchFormula,
+          durationTendency: mod.durationTendency,
+          durationFormula: mod.durationFormula,
+          intensity: mod.intensity,
+          dynamicsFormula: mod.dynamicsFormula,
+          stepCount: mod.stepCount,
+          lastNote: mod.lastNote,
+          lastDurLabel: mod.lastDurLabel,
+          lastDynLabel: mod.lastDynLabel,
+          recentValues: [...mod.recentValues]
+        };
       }
 
-      bpmSlider.addEventListener('input', (e) => {
-        state.bpm = Number(e.target.value);
-        bpmValueEl.textContent = `${state.bpm} BPM`;
-        if (audio.initialized) {
-          audio.syncTempoAndAtmosphere(state.bpm, state.greenPercent, state.mode, state.playing);
-        }
-      });
-
-      greenSlider.addEventListener('input', (e) => {
-        state.greenPercent = Number(e.target.value);
-        updateGreenUI();
-        if (audio.initialized) {
-          audio.syncTempoAndAtmosphere(state.bpm, state.greenPercent, state.mode, state.playing);
-        }
-      });
-
-      volumeSlider.addEventListener('input', (e) => {
-        state.volume = Number(e.target.value);
-        volumeValueEl.textContent = `${state.volume}%`;
-        if (audio.initialized) {
-          audio.setVolume(state.volume / 100);
-        }
-      });
+      function getPublicState() {
+        return {
+          playing: state.playing,
+          bpm: state.bpm,
+          volume: state.volume,
+          globalFormula: state.globalFormula,
+          globalScale: state.globalScale,
+          activePreset: state.activePreset,
+          maestroStep: state.maestroStep,
+          chordRootDeg: state.chordRootDeg,
+          chordTones: [...state.chordTones],
+          chordLabel: state.chordLabel,
+          modules: state.modules.map(serializeModule)
+        };
+      }
 
       window.__MUSIC_LAB__ = {
-        getSequenceSample(mode, count = 15) {
-          const gen = createGenerator(mode);
+        getSequenceSample(formula, count = 15) {
+          const gen = createGenerator(formula);
           const digits = [];
           for (let i = 0; i < count; i++) {
             digits.push(gen.next());
           }
           return {
-            mode,
+            formula,
             count,
             digits,
             joined: digits.join('')
           };
         },
-        setMode(mode) {
-          setMode(mode);
-          return this.getState();
+        loadPreset(id) {
+          return loadPreset(id);
+        },
+        getModules() {
+          return state.modules.map(serializeModule);
+        },
+        addModule(cfg) {
+          return addModule(cfg);
+        },
+        togglePlay() {
+          return togglePlay();
         },
         getState() {
-          return {
-            mode: state.mode,
-            playing: state.playing,
-            bpm: state.bpm,
-            greenPercent: state.greenPercent,
-            volume: state.volume,
-            stepCount: state.stepCount,
-            currentDigit: state.currentDigit,
-            currentNote: state.currentNote,
-            primes: { ...state.primes },
-            recentDigits: [...state.recentDigits]
-          };
+          return getPublicState();
         }
       };
 
-      updateModeUI();
-      updateGreenUI();
-      updateLiveDisplay();
-      requestAnimationFrame(renderWaveform);
+      // Boot with default arrangement
+      loadPreset('amanhecer');
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(renderWaveform);
+      }
     })();
   </script>
 </body>
