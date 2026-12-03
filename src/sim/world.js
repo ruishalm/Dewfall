@@ -25,7 +25,7 @@ export const STRUCT = {
   RUIN_FIRE: 6
 };
 
-export const TOOLS = ['dig', 'fill', 'water', 'seed', 'windbreak', 'campfire', 'hut'];
+export const TOOLS = ['dig', 'fill', 'water', 'seed', 'harvest', 'windbreak', 'campfire', 'hut'];
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
