@@ -543,6 +543,10 @@ html, body, #app {
     padding: 6px 8px;
     gap: 4px;
   }
+  .debug-drawer {
+    top: 136px;
+    max-height: 50dvh;
+  }
   .pill {
     padding: 3px 6px;
     font-size: 11px;
