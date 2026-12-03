@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-03 · **Versão:** v2.2 (evolução de `oasis.md`) · **Autoria:** Rafael
+**Data:** 2026-12-03 · **Versão:** v2.3 (evolução de `oasis.md`) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -46,6 +46,7 @@
 
 ### Escala & Topografia Inicial (**Decidido**)
 - **Dimensão:** `1080×1080` unidades de mundo no 1º Vertical Slice, mantendo paridade direta com os *spatial grids*, *wave buffers* e chunking da engine **3Dish**.
+- **Grid parametrizável do núcleo (`sim/`) (**Decidido**):** o núcleo de simulação pura utiliza dimensão de grid parametrizável — grids compactos de teste (`64×64` ou `80×80` células) no laboratório interativo rápido para calibragem visual veloz de água, vento, secagem, fogo, aceiros, cinza e colapso, escalando perfeitamente para `1080×1080` no mundo voxel `3Dish` com física idêntica.
 - **Topografia inicial (`Vale Seco`):** bacia cercada por paredões naturais de rocha (fronteira orgânica natural), fundo de areia seca/cascalho pedregoso e um **único olho d'água** nascendo em fenda na rocha.
 
 ---
@@ -151,6 +152,20 @@ Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com 
   3. **Duração** *(curto ↔ longo · fraseado rítmico e pausas: Beatty/Sturmian de $\phi$, Thue-Morse, Primos `7/11/13/19`, sustentado)*
   4. **Intensidade** *(fraco `pp` ↔ forte `ff` · respiração senoidal, acentos de $\phi$, Thue-Morse, Mapa Logístico suave)*
 
+### 7.5 Interiores (Ocas Abertas vs. Casas com Bordinha Exterior) (**Decidido**)
+- **Ocas pequenas e abrigos primitivos:** utilizam *roof cutaway* (oculta apenas as fatias do teto no próprio mapa principal), permitindo enxergar o clima lá fora em tempo real enquanto se abriga dentro.
+- **Casas maiores, oficinas e cavernas d'água:** usam o sistema nativo de **Portais da `3Dish`** (`07c-maps.js`) abrindo um mapa interior dedicado, **cercado por uma bordinha viva de ~8–12 voxels do mundo exterior** espelhando o terreno vizinho, a hora do dia e o clima real (`chuva`, `tempestade de areia`, luz solar pelas janelas) enquanto a simulação `sim/` do vale segue rodando continuamente lá fora.
+
+### 7.6 Chat por Proximidade (`Enter`), Gerador de Agentes, Mini-RAG & IA Local Opcional (**Decidido**)
+- **Chat por proximidade:** apertar `Enter` e digitar conversa livremente; apenas NPCs dentro do raio de audição escutam e respondem em balões voxel sobre os personagens.
+- **Gerador de Agentes (*NPC Persona Card*):** gera ficha compacta (~200 tokens) com nome, ofício, 2 traços, origem em 2 linhas, status relacional (`Boa Vontade` × `Malícia`) e guardrails rígidos (1–2 frases curtas em PT-BR sem quebrar a ambientação).
+- **Mini-RAG do Estado do Mundo (anti-alucinação, `< 1 ms`):** o `sim/` publica fatos curtos e estruturados (`worldFacts`) com tags, posição `(x, y)` e timestamp (clima atual, eventos recentes de fogo/orvalho/fauna, memória pessoal com o jogador). A cada turno do chat, um recuperador leve (match lexical/keywords + proximidade espacial do NPC + recência) seleciona apenas os **Top 3–5 fatos relevantes** e injeta no prompt enxuto, instruindo o agente a admitir quando não sabe algo fora dos fatos.
+- **Backends Plugáveis (`LocalChatBackend`):**
+  1. *Offline Instantâneo (0 MB):* templates + fatos do Mini-RAG + balões de ícone (roda em qualquer máquina sem download).
+  2. *IA Local no Navegador (WebGPU em Web Worker):* `WebLLM` (`@mlc-ai/web-llm`) ou `Transformers.js` (ONNX Runtime WebGPU) rodando modelos Q4 (`0.5B–0.6B` ~350–450 MB ou `1.5B` ~900 MB) em **Web Worker isolado** (sem travar os 60 FPS do Canvas 2D), baixados 1× e cacheados localmente em Cache API / IndexedDB.
+  3. *Ollama / LM Studio local opcional* (`localhost`).
+- **Regra de Ouro (anti-exploit):** a IA nunca altera inventário, balança ou economia diretamente; no máximo propõe micro-ajustes limitados de afinidade (com *cooldown*) ou dispara gatilhos seguros (ex.: abrir a Esteira de Estadia).
+
 ---
 
 ## 8. Arquitetura Técnica (Engine 3Dish + Regras Puras)
@@ -184,6 +199,8 @@ Para reutilizar atmosfera em qualquer jogo da engine sem misturar regras do Dewf
 | 8 | Música Procedural Matemática Modular | Áudio (Web Audio) | P | 3 | Maestro global (modo/escala/BPM) + módulos empilháveis (`0%` → `15%` → `45%+`) × 4 parâmetros (*Timbre*, *Altura*, *Duração*, *Intensidade*) com subfórmulas ($\pi$, $\phi$, $e$, $\sqrt{2}$, Fibonacci, Thue-Morse, Primos, Mapa Logístico) |
 | 9 | Equipamentos Climáticos (5 slots) | 3Dish | P | 3, 6 | Integração `player.equips` com vento, calor e balde/enxada |
 | 10 | Sistema de Estadia, Refugiados & Balança/Malícia *(Pós-VS)* | Sim + 3Dish | G | 4, 7 | Estadia 6 estágios, compra de terra, refugiados, escambo assimétrico (`Boa Vontade` × `Malícia`) |
+| 11 | Interiores (Cutaway + Portal com Bordinha) | 3Dish + Sim | M | 3 | Teto transparente em ocas; mapas internos cercados por 8–12 voxels vivos do clima exterior |
+| 12 | Chat por Proximidade, Mini-RAG & IA Local | UI + Worker | M | 10 | Enter + raio de voz, Gerador de Agentes, Mini-RAG worldFacts e backend Offline/WebGPU 0.5B+/Ollama |
 
 ---
 
@@ -196,6 +213,7 @@ Provar no mapa **`1080×1080`** que a interação física entre **água, vento, 
 
 ### Escopo Mínimo da Cena
 - **Mapa (`1080×1080`):** bacia cercada por paredões rochosos, solo predominante de areia seca/pedra e 1 olho d'água inicial.
+- **Grid parametrizável do núcleo (`sim/`) (**Decidido**):** o mesmo núcleo puro opera com dimensão parametrizável — grids compactos de teste (`64×64` ou `80×80` células) no laboratório interativo rápido para calibragem visual veloz de água, vento, secagem, fogo, aceiros, cinza e colapso, escalando sem alterações de física para o mundo `1080×1080` na engine `3Dish`.
 - **Kit inicial (Primitivo):** enxada/vara de cavar valeta, cantil/balde rústico, sementes resistentes, fogueira de chão e possibilidade de erguer **cabana de palha/barro** (que funciona como abrigo e quebra-vento, mas exige aceiro próximo se houver mato seco).
 - **Loop verificável no Vertical Slice:**
   1. Cavar primeira valeta e ver a areia umedecer + brotar capim.
