@@ -87,6 +87,7 @@ export function awakenSpring(world) {
         water[i] = 1.35;
         moisture[i] = 1.0;
         if (flora) flora[i] = FLORA.NONE;
+        if (world.plantAge) world.plantAge[i] = 0;
         veg[i] = 0;
         dryFuel[i] = 0;
         struct[i] = STRUCT.NONE;
@@ -310,6 +311,7 @@ export function applyTool(world, tool, gx, gy) {
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] &= ~6;
         if (plantHp) plantHp[idx] = Math.min(plantHp[idx] || 45, 45);
+        if (world.plantAge) world.plantAge[idx] = 0;
         world.seeds += 2;
         world.wood += 1;
         recomputeCoverFields(world);
@@ -341,6 +343,7 @@ export function applyTool(world, tool, gx, gy) {
       if (plantStage) plantStage[idx] = 0;
       if (plantFlags) plantFlags[idx] = 0;
       if (plantHp) plantHp[idx] = 45;
+      if (world.plantAge) world.plantAge[idx] = 0;
       dryFuel[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
@@ -383,6 +386,7 @@ export function applyTool(world, tool, gx, gy) {
       if (plantStage) plantStage[idx] = 0;
       if (plantFlags) plantFlags[idx] = 0;
       if (plantHp) plantHp[idx] = 65;
+      if (world.plantAge) world.plantAge[idx] = 0;
       dryFuel[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
@@ -425,6 +429,7 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
+        if (world.plantAge) world.plantAge[idx] = 0;
         world.wood += 1;
         recomputeCoverFields(world);
         recomputeStats(world);
@@ -437,6 +442,7 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
+        if (world.plantAge) world.plantAge[idx] = 0;
         recomputeCoverFields(world);
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Arbusto seco removido.' };
@@ -448,6 +454,7 @@ export function applyTool(world, tool, gx, gy) {
           if (plantHp) plantHp[idx] = 0;
           if (plantStage) plantStage[idx] = 0;
           if (plantFlags) plantFlags[idx] = 0;
+          if (world.plantAge) world.plantAge[idx] = 0;
           world.wood += 2;
           world.seeds += 1;
           recomputeCoverFields(world);
@@ -460,6 +467,7 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
+        if (world.plantAge) world.plantAge[idx] = 0;
         recomputeCoverFields(world);
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Árvore jovem removida (só dá madeira adulta).' };
@@ -470,6 +478,7 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
+        if (world.plantAge) world.plantAge[idx] = 0;
         world.wood += 1;
         recomputeCoverFields(world);
         recomputeStats(world);
@@ -482,6 +491,7 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
+        if (world.plantAge) world.plantAge[idx] = 0;
         recomputeCoverFields(world);
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Arbusto removido (frutificação dá mudas).' };
@@ -572,6 +582,7 @@ export function applyTool(world, tool, gx, gy) {
       struct[idx] = STRUCT.CAMPFIRE;
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
+      if (world.plantAge) world.plantAge[idx] = 0;
       dryFuel[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
@@ -589,6 +600,7 @@ export function applyTool(world, tool, gx, gy) {
       struct[idx] = STRUCT.HUT;
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
+      if (world.plantAge) world.plantAge[idx] = 0;
       dryFuel[idx] = 0;
       fire[idx] = 0;
       recomputeCoverFields(world);
@@ -664,6 +676,7 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     if (world.plantHp) world.plantHp[idx] = 0;
     if (world.plantStage) world.plantStage[idx] = 0;
     if (world.plantFlags) world.plantFlags[idx] = 0;
+    if (world.plantAge) world.plantAge[idx] = 0;
     world.wood += 2;
     world.seeds += 1;
     recomputeCoverFields(world);
@@ -676,6 +689,7 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     if (world.plantHp) world.plantHp[idx] = 0;
     if (world.plantStage) world.plantStage[idx] = 0;
     if (world.plantFlags) world.plantFlags[idx] = 0;
+    if (world.plantAge) world.plantAge[idx] = 0;
     world.wood += 1;
     recomputeCoverFields(world);
     recomputeStats(world);
@@ -688,6 +702,7 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     if (world.plantStage) world.plantStage[idx] = 0;
     if (world.plantFlags) world.plantFlags[idx] = 0;
     if (world.plantHp) world.plantHp[idx] = 0;
+    if (world.plantAge) world.plantAge[idx] = 0;
     recomputeCoverFields(world);
     recomputeStats(world);
     return { ok: true, action: 'harvest', message: 'Arbusto removido (frutificação dá mudas).' };
@@ -1015,6 +1030,188 @@ function hasNeighborWater(water, size, x, y) {
   return false;
 }
 
+const BUSH_SUCCESSOR_ANGLE_OFFSETS = [
+  0,
+  Math.PI * 0.25,
+  -Math.PI * 0.25,
+  Math.PI * 0.5,
+  -Math.PI * 0.5,
+  Math.PI * 0.75,
+  -Math.PI * 0.75,
+  Math.PI
+];
+
+/**
+ * Check whether natural flora (TREE or BUSH) can sprout at (tx, ty),
+ * enforcing terrain, pathMask trails, well/hut clearing keep-out, and crown shyness radii.
+ * @param {object} world
+ * @param {number} tx
+ * @param {number} ty
+ * @param {number} fl
+ * @returns {boolean}
+ */
+export function canNaturallySproutAt(world, tx, ty, fl) {
+  const { size, mat, water, fire, struct, flora, pathMask } = world;
+  const x = Math.floor(tx);
+  const y = Math.floor(ty);
+  if (x < 0 || x >= size || y < 0 || y >= size) return false;
+
+  const ni = y * size + x;
+  if (mat[ni] === MAT.ROCK) return false;
+  if (water[ni] >= 0.18) return false;
+  if (fire[ni] > 0.01) return false;
+  if (struct[ni] !== STRUCT.NONE) return false;
+
+  const targetFl = flora ? flora[ni] : FLORA.NONE;
+  if (targetFl !== FLORA.NONE && targetFl !== FLORA.GRASS) return false;
+  if (pathMask && pathMask[ni] === 1) return false;
+
+  const keepOutR = ECOLOGY_CONFIG.CLEARING_KEEP_OUT_RADIUS;
+  if (world.wellX !== undefined && world.wellY !== undefined) {
+    if (Math.hypot(x - world.wellX, y - world.wellY) <= keepOutR) return false;
+  }
+  const hutCells = world._hutCells;
+  if (hutCells && hutCells.length > 0) {
+    for (let k = 0; k < hutCells.length; k++) {
+      const h = hutCells[k];
+      if (Math.hypot(x - h.x, y - h.y) <= keepOutR) return false;
+    }
+  }
+
+  if (flora && (fl === FLORA.TREE || fl === FLORA.BUSH)) {
+    const noSpreadR = fl === FLORA.TREE
+      ? ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS
+      : ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS;
+    const rInt = Math.ceil(noSpreadR);
+    const r2 = noSpreadR * noSpreadR;
+    for (let oy = -rInt; oy <= rInt; oy++) {
+      const ny = y + oy;
+      if (ny < 0 || ny >= size) continue;
+      const row = ny * size;
+      for (let ox = -rInt; ox <= rInt; ox++) {
+        if (ox * ox + oy * oy >= r2) continue;
+        const nx = x + ox;
+        if (nx < 0 || nx >= size) continue;
+        if (flora[row + nx] === fl) return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Count living flora cells of targetFlora within Euclidean radius of (x, y), excluding (x, y).
+ * @param {object} world
+ * @param {number} x
+ * @param {number} y
+ * @param {number} radius
+ * @param {number} targetFlora
+ * @returns {number}
+ */
+export function countNearbyLivingFlora(world, x, y, radius, targetFlora) {
+  const { size, flora } = world;
+  if (!flora || radius <= 0) return 0;
+  const rInt = Math.ceil(radius);
+  const r2 = radius * radius;
+  let count = 0;
+  for (let oy = -rInt; oy <= rInt; oy++) {
+    const ny = y + oy;
+    if (ny < 0 || ny >= size) continue;
+    const row = ny * size;
+    for (let ox = -rInt; ox <= rInt; ox++) {
+      if (ox === 0 && oy === 0) continue;
+      if (ox * ox + oy * oy > r2) continue;
+      const nx = x + ox;
+      if (nx < 0 || nx >= size) continue;
+      if (flora[row + nx] === targetFlora) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
+function findOverflowDispersalTarget(world, x, y, fl, minStep, maxStep) {
+  const { size, flora, struct, moisture } = world;
+  const wx = Math.cos(world.windAngle);
+  const wy = Math.sin(world.windAngle);
+  let landIdx = -1;
+  let capturedByBarrier = false;
+  let fallbackIdx = -1;
+
+  for (let step = minStep; step <= maxStep; step++) {
+    const tx = Math.round(x + wx * step);
+    const ty = Math.round(y + wy * step);
+    if (tx < 0 || tx >= size || ty < 0 || ty >= size) break;
+    if (!canNaturallySproutAt(world, tx, ty, fl)) continue;
+
+    const ti = ty * size + tx;
+    let hasBarrier = false;
+    for (let boy = -1; boy <= 1 && !hasBarrier; boy++) {
+      const by = ty + boy;
+      if (by < 0 || by >= size) continue;
+      for (let box = -1; box <= 1; box++) {
+        if (box === 0 && boy === 0) continue;
+        const bx = tx + box;
+        if (bx < 0 || bx >= size) continue;
+        const bi = by * size + bx;
+        const bFl = flora[bi];
+        const bSt = struct[bi];
+        if (
+          bFl === FLORA.DRY_BUSH ||
+          bFl === FLORA.DRY_TREE ||
+          bFl === FLORA.BUSH ||
+          bFl === FLORA.TREE ||
+          bSt === STRUCT.HUT
+        ) {
+          hasBarrier = true;
+          break;
+        }
+      }
+    }
+
+    if (hasBarrier) {
+      landIdx = ti;
+      capturedByBarrier = true;
+      break;
+    }
+    const tSoil = getSoilRetention(world, ti);
+    if (tSoil >= -1 || moisture[ti] >= 0.12) {
+      fallbackIdx = ti;
+    }
+  }
+
+  if (landIdx < 0 && fallbackIdx >= 0) {
+    landIdx = fallbackIdx;
+  }
+  if (landIdx < 0) return -1;
+
+  const lSoil = getSoilRetention(world, landIdx);
+  if (capturedByBarrier || lSoil >= -1 || moisture[landIdx] >= 0.12) {
+    return landIdx;
+  }
+  return -1;
+}
+
+function findBushSuccessorTarget(world, x, y) {
+  const { size, windAngle } = world;
+  for (let a = 0; a < BUSH_SUCCESSOR_ANGLE_OFFSETS.length; a++) {
+    const angle = windAngle + BUSH_SUCCESSOR_ANGLE_OFFSETS[a];
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    for (let dist = 3; dist <= 5; dist++) {
+      const nx = Math.round(x + ux * dist);
+      const ny = Math.round(y + uy * dist);
+      if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+      if (canNaturallySproutAt(world, nx, ny, FLORA.BUSH)) {
+        return ny * size + nx;
+      }
+    }
+  }
+  return -1;
+}
+
 function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
   const {
     size, seed, springX, springY,
@@ -1052,7 +1249,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
 
   const campfireCells = world._campfireCells || [];
   const hutCells = world._hutCells || [];
-  const { plantHp, plantStage, plantFlags, networkScore } = world;
+  const { plantHp, plantStage, plantFlags, plantAge, networkScore } = world;
 
   // Campfire ash aura: gently deposits ash up to 0.30 on bare sand within radius 2.2
   for (let c = 0; c < campfireCells.length; c++) {
@@ -1166,6 +1363,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
             if (plantStage) plantStage[i] = 0;
             if (plantFlags) plantFlags[i] = 1;
             if (plantHp) plantHp[i] = 35;
+            if (plantAge) plantAge[i] = 0;
             coverDirty = true;
           }
         }
@@ -1336,6 +1534,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
               veg[i] = 0.22;
               plantFlags[i] = 1;
               plantHp[i] = 30;
+              if (plantAge) plantAge[i] = 0;
               coverDirty = true;
             } else {
               flora[i] = FLORA.DRY_TREE;
@@ -1344,6 +1543,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
               plantHp[i] = 0;
               plantStage[i] = 0;
               plantFlags[i] = 0;
+              if (plantAge) plantAge[i] = 0;
               coverDirty = true;
             }
           } else {
@@ -1353,129 +1553,107 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
             plantHp[i] = 0;
             plantStage[i] = 0;
             plantFlags[i] = 0;
+            if (plantAge) plantAge[i] = 0;
             coverDirty = true;
           }
-        } else if (fire[i] <= 0.01) {
-          if (hp >= maxHp * 0.40) {
-            const growRate = (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * Math.max(moisture[i], hp / maxHp));
-            const baseSpeed = fl === FLORA.TREE ? 0.0085 : 0.012;
-            const prevV = veg[i];
-            const growth = baseSpeed * growRate * dt;
-            veg[i] = Math.min(1, prevV + growth);
-            fertility[i] = Math.max(0, fertility[i] - growth * 0.08);
-
-            if (fl === FLORA.BUSH && stage === 0 && veg[i] >= 0.45) {
-              plantStage[i] = 1;
-              stage = 1;
-              coverDirty = true;
-            } else if (fl === FLORA.TREE) {
-              if (stage === 0 && veg[i] >= 0.42) {
-                plantStage[i] = 1;
-                stage = 1;
-                coverDirty = true;
-              }
-              if (stage === 1 && veg[i] >= 0.78) {
-                plantStage[i] = 2;
-                stage = 2;
-                coverDirty = true;
-              }
-            }
-            if (
-              (prevV < 0.35 && veg[i] >= 0.35) ||
-              (prevV < 0.40 && veg[i] >= 0.40) ||
-              (prevV < 0.75 && veg[i] >= 0.75)
-            ) {
-              coverDirty = true;
-            }
-          }
-
-          // Adult overflow: blooming -> fruiting -> wind seed dispersal
-          const isAdult = (fl === FLORA.BUSH && stage >= 1) || (fl === FLORA.TREE && stage >= 2);
-          if (isAdult) {
-            const ratio = hp / maxHp;
-            if (ratio >= 1.60) {
-              const wx = Math.cos(world.windAngle);
-              const wy = Math.sin(world.windAngle);
-              let landIdx = -1;
-              let capturedByBarrier = false;
-              let fallbackIdx = -1;
-
-              for (let step = 2; step <= 5; step++) {
-                const tx = Math.round(x + wx * step);
-                const ty = Math.round(y + wy * step);
-                if (tx < 0 || tx >= size || ty < 0 || ty >= size) break;
-                const ti = ty * size + tx;
-                const tFl = flora[ti];
-                const isValid =
-                  mat[ti] !== MAT.ROCK &&
-                  struct[ti] === STRUCT.NONE &&
-                  water[ti] < 0.20 &&
-                  fire[ti] <= 0.01 &&
-                  tFl !== FLORA.BUSH &&
-                  tFl !== FLORA.TREE &&
-                  tFl !== FLORA.DRY_BUSH &&
-                  tFl !== FLORA.DRY_TREE;
-                if (!isValid) continue;
-
-                let hasBarrier = false;
-                for (let boy = -1; boy <= 1 && !hasBarrier; boy++) {
-                  const by = ty + boy;
-                  if (by < 0 || by >= size) continue;
-                  for (let box = -1; box <= 1; box++) {
-                    if (box === 0 && boy === 0) continue;
-                    const bx = tx + box;
-                    if (bx < 0 || bx >= size) continue;
-                    const bi = by * size + bx;
-                    const bFl = flora[bi];
-                    const bSt = struct[bi];
-                    if (
-                      bFl === FLORA.DRY_BUSH ||
-                      bFl === FLORA.DRY_TREE ||
-                      bFl === FLORA.BUSH ||
-                      bFl === FLORA.TREE ||
-                      bSt === STRUCT.HUT
-                    ) {
-                      hasBarrier = true;
-                      break;
-                    }
-                  }
-                }
-
-                if (hasBarrier) {
-                  landIdx = ti;
-                  capturedByBarrier = true;
-                  break;
-                }
-                const tSoil = getSoilRetention(world, ti);
-                if (tSoil >= -1 || moisture[ti] >= 0.12) {
-                  fallbackIdx = ti;
-                }
-              }
-
-              if (landIdx < 0 && fallbackIdx >= 0) {
-                landIdx = fallbackIdx;
-              }
-
-              if (landIdx >= 0) {
-                const lSoil = getSoilRetention(world, landIdx);
-                if (capturedByBarrier || lSoil >= -1 || moisture[landIdx] >= 0.12) {
-                  flora[landIdx] = fl;
-                  veg[landIdx] = 0.22;
-                  dryFuel[landIdx] = 0;
-                  plantStage[landIdx] = 0;
-                  plantFlags[landIdx] = 0;
-                  plantHp[landIdx] = fl === FLORA.TREE ? 60 : 42;
-                  plantHp[i] = maxHp * 0.95;
-                  plantFlags[i] &= ~6;
+        } else {
+          if (fl === FLORA.BUSH && stage >= 1 && plantAge) {
+            plantAge[i] += dt;
+            if (plantAge[i] >= ECOLOGY_CONFIG.BUSH_LIFESPAN) {
+              if (hp >= 35 && fire[i] <= 0.01) {
+                const succIdx = findBushSuccessorTarget(world, x, y);
+                if (succIdx >= 0) {
+                  flora[succIdx] = FLORA.BUSH;
+                  plantStage[succIdx] = 0;
+                  plantHp[succIdx] = 45;
+                  veg[succIdx] = 0.24;
+                  dryFuel[succIdx] = 0;
+                  plantFlags[succIdx] = 0;
+                  plantAge[succIdx] = 0;
                   coverDirty = true;
                 }
               }
-            } else if (ratio >= 1.32) {
-              plantFlags[i] |= 6;
-            } else if (ratio >= 1.05) {
-              plantFlags[i] = (plantFlags[i] | 2) & ~4;
-            } else if (ratio < 0.92) {
-              plantFlags[i] &= ~6;
+              flora[i] = FLORA.DRY_BUSH;
+              dryFuel[i] = 0.75;
+              veg[i] = 0.25;
+              plantHp[i] = 0;
+              plantStage[i] = 0;
+              plantFlags[i] = 0;
+              plantAge[i] = 0;
+              coverDirty = true;
+              continue;
+            }
+          }
+
+          if (fire[i] <= 0.01) {
+            if (hp >= maxHp * 0.40) {
+              const growRate = (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * Math.max(moisture[i], hp / maxHp));
+              const baseSpeed = fl === FLORA.TREE ? 0.0085 : 0.012;
+              const prevV = veg[i];
+              const growth = baseSpeed * growRate * dt;
+              veg[i] = Math.min(1, prevV + growth);
+              fertility[i] = Math.max(0, fertility[i] - growth * 0.08);
+
+              if (fl === FLORA.BUSH && stage === 0 && veg[i] >= 0.45) {
+                plantStage[i] = 1;
+                stage = 1;
+                coverDirty = true;
+              } else if (fl === FLORA.TREE) {
+                if (stage === 0 && veg[i] >= 0.42) {
+                  plantStage[i] = 1;
+                  stage = 1;
+                  coverDirty = true;
+                }
+                if (stage === 1 && veg[i] >= 0.78) {
+                  plantStage[i] = 2;
+                  stage = 2;
+                  coverDirty = true;
+                }
+              }
+              if (
+                (prevV < 0.35 && veg[i] >= 0.35) ||
+                (prevV < 0.40 && veg[i] >= 0.40) ||
+                (prevV < 0.75 && veg[i] >= 0.75)
+              ) {
+                coverDirty = true;
+              }
+            }
+
+            // Adult overflow: blooming -> fruiting -> wind seed dispersal (with edge competition & crown shyness)
+            const isAdult = (fl === FLORA.BUSH && stage >= 1) || (fl === FLORA.TREE && stage >= 2);
+            if (isAdult) {
+              const ratio = hp / maxHp;
+              if (ratio >= 1.60) {
+                const isTree = fl === FLORA.TREE;
+                const checkR = isTree ? ECOLOGY_CONFIG.TREE_RADIUS : ECOLOGY_CONFIG.BUSH_RADIUS;
+                const limit = isTree ? ECOLOGY_CONFIG.TREE_EDGE_NEIGHBOR_LIMIT : 3;
+                if (countNearbyLivingFlora(world, x, y, checkR, fl) >= limit) {
+                  plantHp[i] = Math.min(plantHp[i], maxHp * 1.45);
+                  plantFlags[i] |= 6;
+                } else {
+                  const minStep = isTree ? 4 : 2;
+                  const maxStep = isTree ? 7 : 5;
+                  const landIdx = findOverflowDispersalTarget(world, x, y, fl, minStep, maxStep);
+                  if (landIdx >= 0) {
+                    flora[landIdx] = fl;
+                    veg[landIdx] = 0.22;
+                    dryFuel[landIdx] = 0;
+                    plantStage[landIdx] = 0;
+                    plantFlags[landIdx] = 0;
+                    if (plantAge) plantAge[landIdx] = 0;
+                    plantHp[landIdx] = isTree ? 60 : 42;
+                    plantHp[i] = maxHp * 0.95;
+                    plantFlags[i] &= ~6;
+                    coverDirty = true;
+                  }
+                }
+              } else if (ratio >= 1.32) {
+                plantFlags[i] |= 6;
+              } else if (ratio >= 1.05) {
+                plantFlags[i] = (plantFlags[i] | 2) & ~4;
+              } else if (ratio < 0.92) {
+                plantFlags[i] &= ~6;
+              }
             }
           }
         }
@@ -1526,6 +1704,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
                   water[ni] < 0.2 &&
                   veg[ni] < 0.02 &&
                   (!flora || flora[ni] === FLORA.NONE) &&
+                  (!world.pathMask || world.pathMask[ni] !== 1) &&
                   moisture[ni] >= 0.22 &&
                   fire[ni] <= 0.01 &&
                   struct[ni] === STRUCT.NONE
@@ -1543,6 +1722,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         fl === FLORA.NONE &&
         veg[i] < 0.02 &&
         struct[i] === STRUCT.NONE &&
+        (!world.pathMask || world.pathMask[i] !== 1) &&
         water[i] < 0.18 &&
         fire[i] <= 0.01 &&
         dryFuel[i] < 0.15 &&
@@ -1665,6 +1845,7 @@ function stepFireAndAsh(world, dt) {
             if (world.plantHp) world.plantHp[i] = 0;
             if (world.plantStage) world.plantStage[i] = 0;
             if (world.plantFlags) world.plantFlags[i] = 0;
+            if (world.plantAge) world.plantAge[i] = 0;
             coverDirty = true;
           }
         }

@@ -24,7 +24,9 @@ import {
   igniteCell,
   harvestNaturalProp,
   awakenSpring,
-  tryAutoRefillAt
+  tryAutoRefillAt,
+  canNaturallySproutAt,
+  countNearbyLivingFlora
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY } from '../src/services/save-store.js';
@@ -638,7 +640,7 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   world.windStrength = 0.6;
   world.timeOfDay = 12.0;
 
-  const tx = 14;
+  const tx = 7;
   const ty = 14;
   const tIdx = ty * world.size + tx;
   world.flora[tIdx] = FLORA.TREE;
@@ -993,4 +995,217 @@ test('15. v0.5.1 balance: wood only from adult trees, zero wood/seeds from bushe
   }
   assert.equal(wBank.flora[spIdx], FLORA.TREE, 'Waterside sprout must remain alive');
   assert.ok(wBank.plantHp[spIdx] >= initialHp, `Waterside sprout should maintain/gain HP (before=${initialHp}, after=${wBank.plantHp[spIdx]})`);
+});
+
+test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs edge tree dispersal brake', () => {
+  assert.equal(ECOLOGY_CONFIG.TREE_RADIUS, 6);
+  assert.equal(ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS, 4);
+  assert.equal(ECOLOGY_CONFIG.YOUNG_TREE_RADIUS, 3.5);
+  assert.equal(ECOLOGY_CONFIG.BUSH_RADIUS, 3.5);
+  assert.equal(ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS, 2.5);
+  assert.equal(ECOLOGY_CONFIG.TREE_EDGE_NEIGHBOR_LIMIT, 3);
+  assert.equal(ECOLOGY_CONFIG.BUSH_LIFESPAN, 420);
+  assert.equal(ECOLOGY_CONFIG.CLEARING_KEEP_OUT_RADIUS, 2);
+
+  assert.equal(getPlantRadius(FLORA.TREE, 2), 6);
+  assert.equal(getPlantRadius(FLORA.TREE, 1), 3.5);
+  assert.equal(getPlantRadius(FLORA.BUSH, 1), 3.5);
+
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+
+  // Preview exposes noSpreadRadius
+  assert.equal(previewPlantNetwork(world, 16, 16, 'tree').noSpreadRadius, 4);
+  assert.equal(previewPlantNetwork(world, 16, 16, 'seed').noSpreadRadius, 2.5);
+
+  // 1. Crown shyness radii for TREE (< 4 blocked, >= 4 allowed) and BUSH (< 2.5 blocked, >= 2.5 allowed)
+  const tCenter = 16 * world.size + 16;
+  world.flora[tCenter] = FLORA.TREE;
+  world.veg[tCenter] = 0.85;
+  world.plantStage[tCenter] = 2;
+  assert.equal(canNaturallySproutAt(world, 19, 16, FLORA.TREE), false, 'Distance 3 < TREE_NO_SPREAD_RADIUS (4) must reject');
+  assert.equal(canNaturallySproutAt(world, 20, 16, FLORA.TREE), true, 'Distance 4 == TREE_NO_SPREAD_RADIUS (4) is allowed');
+
+  const bCenter = 16 * world.size + 8;
+  world.flora[bCenter] = FLORA.BUSH;
+  world.veg[bCenter] = 0.60;
+  world.plantStage[bCenter] = 1;
+  assert.equal(canNaturallySproutAt(world, 10, 16, FLORA.BUSH), false, 'Distance 2 < BUSH_NO_SPREAD_RADIUS (2.5) must reject');
+  assert.equal(canNaturallySproutAt(world, 10, 17, FLORA.BUSH), false, 'Distance ~2.24 < BUSH_NO_SPREAD_RADIUS (2.5) must reject');
+  assert.equal(canNaturallySproutAt(world, 11, 16, FLORA.BUSH), true, 'Distance 3 >= BUSH_NO_SPREAD_RADIUS (2.5) is allowed');
+
+  // 2. pathMask, WELL keep-out, and HUT keep-out
+  world.pathMask[16 * world.size + 21] = 1;
+  assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.TREE), false, 'pathMask=1 must block TREE sprout');
+  assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.BUSH), false, 'pathMask=1 must block BUSH sprout');
+
+  // WELL is at (wellX, wellY) -> radius <= 2 blocked, > 2 allowed (on clear dry cell)
+  assert.equal(canNaturallySproutAt(world, world.wellX + 2, world.wellY, FLORA.BUSH), false, 'Within CLEARING_KEEP_OUT_RADIUS of WELL must block');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY - 2, FLORA.BUSH), false, 'Within CLEARING_KEEP_OUT_RADIUS of WELL must block');
+
+  world.wood = 10;
+  assert.equal(applyTool(world, 'hut', 20, 20).ok, true);
+  assert.equal(canNaturallySproutAt(world, 22, 20, FLORA.TREE), false, 'Within CLEARING_KEEP_OUT_RADIUS (2) of HUT must block');
+  assert.equal(canNaturallySproutAt(world, 23, 20, FLORA.TREE), true, 'Distance 3 > CLEARING_KEEP_OUT_RADIUS (2) of HUT is allowed');
+
+  // 3. Core tree (>= 3 tree neighbors within TREE_RADIUS=6) throttles dispersal while edge tree disperses 4..7 tiles downwind
+  const wGrove = createWorld({ size: 40, seed: 42 });
+  clearAllSponge(wGrove);
+  wGrove.weatherOverride = 'rain';
+  wGrove.windOverride = true;
+  wGrove.windAngle = 0;
+  wGrove.windStrength = 0.7;
+
+  // Moisten & fertilize grove + downwind landing strip
+  for (let y = 10; y <= 32; y++) {
+    for (let x = 6; x <= 32; x++) {
+      const idx = y * wGrove.size + x;
+      wGrove.moisture[idx] = 0.65;
+      wGrove.fertility[idx] = 0.65;
+    }
+  }
+
+  // Core tree at (12, 18) with 3 neighbors within radius 6: (8, 18), (12, 14), (12, 22)
+  const coreCoords = [
+    [12, 18],
+    [8, 18],
+    [12, 14],
+    [12, 22]
+  ];
+  for (const [tx, ty] of coreCoords) {
+    const idx = ty * wGrove.size + tx;
+    wGrove.flora[idx] = FLORA.TREE;
+    wGrove.veg[idx] = 0.88;
+    wGrove.plantStage[idx] = 2;
+    wGrove.plantHp[idx] = 120;
+  }
+  const coreIdx = 18 * wGrove.size + 12;
+  wGrove.plantHp[coreIdx] = ECOLOGY_CONFIG.TREE_MAX_HP * 1.65;
+
+  // Edge tree isolated at (10, 29) (< 3 neighbors) with overflow HP
+  const edgeIdx = 29 * wGrove.size + 10;
+  wGrove.flora[edgeIdx] = FLORA.TREE;
+  wGrove.veg[edgeIdx] = 0.88;
+  wGrove.plantStage[edgeIdx] = 2;
+  wGrove.plantHp[edgeIdx] = ECOLOGY_CONFIG.TREE_MAX_HP * 1.65;
+
+  recomputeCoverFields(wGrove);
+  recomputeStats(wGrove);
+
+  assert.equal(countNearbyLivingFlora(wGrove, 12, 18, ECOLOGY_CONFIG.TREE_RADIUS, FLORA.TREE), 3);
+  assert.equal(countNearbyLivingFlora(wGrove, 10, 29, ECOLOGY_CONFIG.TREE_RADIUS, FLORA.TREE), 0);
+
+  stepWorld(wGrove, 0.25);
+
+  // Core tree must NOT disperse downwind at 4..7 tiles (16..19, 18) and caps HP <= 1.45 * maxHp
+  for (let x = 16; x <= 19; x++) {
+    assert.notEqual(wGrove.flora[18 * wGrove.size + x], FLORA.TREE, `Core tree must not spawn sprout at (${x}, 18)`);
+  }
+  assert.ok(wGrove.plantHp[coreIdx] <= ECOLOGY_CONFIG.TREE_MAX_HP * 1.45, 'Core tree HP should cap at <= 1.45x maxHp');
+
+  // Edge tree MUST disperse 1 sprout 4..7 tiles downwind (14..17, 29)
+  let edgeSprouts = 0;
+  for (let x = 14; x <= 17; x++) {
+    const si = 29 * wGrove.size + x;
+    if (wGrove.flora[si] === FLORA.TREE && wGrove.plantStage[si] === 0) {
+      edgeSprouts++;
+    }
+  }
+  assert.equal(edgeSprouts, 1, 'Edge tree (< 3 neighbors) should disperse 1 sprout 4..7 tiles downwind');
+});
+
+test('17. v0.5.2 Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): healthy bush leaves 1 spaced successor and becomes DRY_BUSH', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+  world.weatherOverride = 'rain';
+  world.windOverride = true;
+  world.windAngle = 0;
+  world.windStrength = 0.6;
+
+  // Healthy adult bush near end of lifespan at (10, 16)
+  const bx = 10;
+  const by = 16;
+  const bIdx = by * world.size + bx;
+  world.flora[bIdx] = FLORA.BUSH;
+  world.veg[bIdx] = 0.65;
+  world.plantStage[bIdx] = 1;
+  world.plantHp[bIdx] = 75;
+  world.plantFlags[bIdx] = 6;
+  world.plantAge[bIdx] = ECOLOGY_CONFIG.BUSH_LIFESPAN - 0.1;
+
+  // Unhealthy adult bush near end of lifespan at (10, 23) -> dies without successor
+  const ux = 10;
+  const uy = 23;
+  const uIdx = uy * world.size + ux;
+  world.flora[uIdx] = FLORA.BUSH;
+  world.veg[uIdx] = 0.60;
+  world.plantStage[uIdx] = 1;
+  world.plantHp[uIdx] = 20; // < 35
+  world.plantAge[uIdx] = ECOLOGY_CONFIG.BUSH_LIFESPAN - 0.1;
+
+  recomputeCoverFields(world);
+  recomputeStats(world);
+
+  stepWorld(world, 0.25);
+
+  // Healthy bush turned into DRY_BUSH with reset stats
+  assert.equal(world.flora[bIdx], FLORA.DRY_BUSH);
+  assert.equal(world.dryFuel[bIdx], 0.75);
+  assert.equal(world.veg[bIdx], 0.25);
+  assert.equal(world.plantHp[bIdx], 0);
+  assert.equal(world.plantStage[bIdx], 0);
+  assert.equal(world.plantFlags[bIdx], 0);
+  assert.equal(world.plantAge[bIdx], 0);
+
+  // Successor sprout placed 3..5 tiles away respecting BUSH_NO_SPREAD_RADIUS (2.5)
+  let successorCount = 0;
+  let succIdx = -1;
+  for (let y = by - 5; y <= by + 5; y++) {
+    for (let x = bx - 5; x <= bx + 5; x++) {
+      if (x === bx && y === by) continue;
+      const dist = Math.hypot(x - bx, y - by);
+      const idx = y * world.size + x;
+      if (world.flora[idx] === FLORA.BUSH) {
+        assert.ok(dist >= ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS && dist <= 5.5, `Successor distance ${dist} should respect 2.5..5`);
+        successorCount++;
+        succIdx = idx;
+      }
+    }
+  }
+  assert.equal(successorCount, 1, 'Healthy expiring bush should leave exactly 1 successor sprout');
+  assert.equal(world.plantStage[succIdx], 0);
+  assert.ok(world.plantHp[succIdx] >= 45 && world.plantHp[succIdx] <= 50, `Successor sprout HP should start at 45 (got ${world.plantHp[succIdx]})`);
+  assert.ok(world.veg[succIdx] >= 0.24 && world.veg[succIdx] <= 0.26, `Successor sprout veg should start around 0.24 (got ${world.veg[succIdx]})`);
+  assert.equal(world.plantAge[succIdx], 0);
+  assert.equal(world.plantFlags[succIdx], 0);
+
+  // Unhealthy bush turned into DRY_BUSH with 0 successors nearby
+  assert.equal(world.flora[uIdx], FLORA.DRY_BUSH);
+  let unhealthySuccessors = 0;
+  for (let y = uy - 5; y <= uy + 5; y++) {
+    for (let x = ux - 5; x <= ux + 5; x++) {
+      if (world.flora[y * world.size + x] === FLORA.BUSH) unhealthySuccessors++;
+    }
+  }
+  assert.equal(unhealthySuccessors, 0, 'Unhealthy bush (HP < 35) must not leave a successor');
+
+  // save-store roundtrip & fallback for plantAge / pathMask
+  world.pathMask[16 * world.size + 20] = 1;
+  world.plantAge[succIdx] = 123.5;
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  const loaded = store.loadCheckpoint();
+  assert.ok(loaded);
+  assert.equal(loaded.pathMask[16 * world.size + 20], 1);
+  assert.ok(Math.abs(loaded.plantAge[succIdx] - 123.5) < 0.01);
+
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.plantAge;
+  delete raw.pathMask;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacyLoaded = store.loadCheckpoint();
+  assert.ok(legacyLoaded, 'Legacy checkpoint missing plantAge/pathMask should still load');
+  assert.equal(legacyLoaded.plantAge[succIdx], 0);
+  assert.equal(legacyLoaded.pathMask[16 * world.size + 20], 0);
 });
