@@ -6,7 +6,14 @@ import {
   STRUCT,
   FLORA,
   TOOLS,
+  ECOLOGY_CONFIG,
   computeWaterTableH,
+  getSoilRetention,
+  getPlantMaxHp,
+  getPlantRadius,
+  getPlantNetworkWeight,
+  recomputePlantNetworks,
+  previewPlantNetwork,
   recomputeCoverFields,
   recomputeStats
 } from '../src/sim/world.js';
@@ -508,4 +515,382 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   assert.ok(migrated);
   assert.ok(Math.abs(migrated.waterTableH - computeWaterTableH(0.50)) < 1e-4);
   assert.ok(Math.abs(migrated.aquiferRatio - 0.50) < 1e-4);
+});
+
+test('9. getSoilRetention (-2..+3) + Hut radius-3 soil stabilization & cover + previewPlantNetwork', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+
+  const y = 16;
+  const idxSand = y * world.size + 6;
+  const idxAsh = y * world.size + 8;
+  const idxFertile = y * world.size + 10;
+  const idxGrassMid = y * world.size + 12;
+  const idxGrassHigh = y * world.size + 14;
+  const idxWater = y * world.size + 16;
+
+  world.mat[idxAsh] = MAT.ASH;
+  world.ash[idxAsh] = 0.25;
+
+  world.mat[idxFertile] = MAT.FERTILE;
+  world.fertility[idxFertile] = 0.70;
+
+  world.flora[idxGrassMid] = FLORA.GRASS;
+  world.veg[idxGrassMid] = 0.45;
+
+  world.flora[idxGrassHigh] = FLORA.GRASS;
+  world.veg[idxGrassHigh] = 0.75;
+
+  world.water[idxWater] = 0.20;
+
+  assert.equal(getSoilRetention(world, idxSand), -2);
+  assert.equal(getSoilRetention(world, idxAsh), -1);
+  assert.equal(getSoilRetention(world, idxFertile), 1);
+  assert.equal(getSoilRetention(world, idxGrassMid), 1);
+  assert.equal(getSoilRetention(world, idxGrassHigh), 2);
+  assert.equal(getSoilRetention(world, idxWater), 3);
+
+  // Place a HUT at (22, 16): stabilizes desert sand (-2 -> 0) and ash (-1 -> 0) within radius 3
+  const hx = 22;
+  const hy = 16;
+  world.wood = 10;
+  assert.equal(applyTool(world, 'hut', hx, hy).ok, true);
+
+  const nearHutSand = hy * world.size + (hx + 2);
+  const edgeHutSand = hy * world.size + (hx + 3);
+  const farHutSand = hy * world.size + (hx + 4);
+  assert.equal(getSoilRetention(world, nearHutSand), 0, 'Sand within radius 3 of Hut should stabilize to >= 0');
+  assert.equal(getSoilRetention(world, edgeHutSand), 0, 'Sand at exact radius 3 of Hut should stabilize to >= 0');
+  assert.equal(getSoilRetention(world, farHutSand), -2, 'Sand outside radius 3 of Hut remains -2');
+  assert.ok(world.shade[nearHutSand] > 0.2, 'Hut should project shade in radius 3');
+  assert.ok(world.windShelter[nearHutSand] > 0.2, 'Hut should project windShelter in radius 3');
+
+  // previewPlantNetwork: placing a 3rd adult tree connecting two existing adult trees -> score 15 (stable)
+  const t1 = 10 * world.size + 10;
+  const t2 = 10 * world.size + 18;
+  world.flora[t1] = FLORA.TREE;
+  world.veg[t1] = 0.85;
+  world.plantStage[t1] = 2;
+  world.flora[t2] = FLORA.TREE;
+  world.veg[t2] = 0.85;
+  world.plantStage[t2] = 2;
+  recomputeCoverFields(world);
+
+  const preview = previewPlantNetwork(world, 14, 10, 'tree');
+  assert.equal(preview.radius, ECOLOGY_CONFIG.TREE_RADIUS);
+  assert.equal(preview.score, 15);
+  assert.equal(preview.target, ECOLOGY_CONFIG.GROVE_STABILITY_TARGET);
+  assert.equal(preview.stable, true);
+  assert.equal(preview.links.length, 2);
+});
+
+test('10. 1-tile water pour (3.0): isolated on -2 desert sand vs lateral dispersion & trickle on +1/+2 grass', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+  world.bucketWater = 6;
+
+  // Case A: Bare desert (-2) around (10, 10)
+  const cx = 10;
+  const cy = 10;
+  const cIdx = cy * world.size + cx;
+  const resSand = applyTool(world, 'water', cx, cy);
+  assert.equal(resSand.ok, true);
+  assert.equal(world.moisture[cIdx], 1.0, 'Target cell should be soaked to 1.0');
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      if (ox === 0 && oy === 0) continue;
+      const ni = (cy + oy) * world.size + (cx + ox);
+      assert.equal(world.moisture[ni], 0, 'Bare -2 desert neighbors must stay dry on 1-tile pour');
+    }
+  }
+
+  // Case B: Grass (+1/+2) around (20, 20) disperses laterally and trickles 1 step further
+  const gx = 20;
+  const gy = 20;
+  const gIdx = gy * world.size + gx;
+  for (let oy = -2; oy <= 2; oy++) {
+    for (let ox = -2; ox <= 2; ox++) {
+      const ni = (gy + oy) * world.size + (gx + ox);
+      world.flora[ni] = FLORA.GRASS;
+      world.veg[ni] = 0.78;
+      world.moisture[ni] = 0;
+    }
+  }
+  world.flora[gIdx] = FLORA.BUSH;
+  world.plantStage[gIdx] = 1;
+  world.plantHp[gIdx] = 40;
+
+  const resGrass = applyTool(world, 'water', gx, gy);
+  assert.equal(resGrass.ok, true);
+  assert.equal(world.moisture[gIdx], 1.0);
+  assert.equal(world.plantHp[gIdx], 82, 'Watering living bush should boost plantHp by +42');
+  assert.ok(world.moisture[gIdx + 1] > 0.2, 'Grass neighbor (+2) should absorb lateral pour water');
+  assert.ok(world.moisture[gIdx + 2] > 0.05, 'Good grass (+2 >= 1) should trickle gently 1 step further');
+});
+
+test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY_TREE windbreak (non-sponge) + dry harvest', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+  world.weatherOverride = 'dry';
+  world.windOverride = true;
+  world.windAngle = 0;
+  world.windStrength = 0.6;
+  world.timeOfDay = 12.0;
+
+  const tx = 14;
+  const ty = 14;
+  const tIdx = ty * world.size + tx;
+  world.flora[tIdx] = FLORA.TREE;
+  world.veg[tIdx] = 0.85;
+  world.plantStage[tIdx] = 2;
+  world.plantHp[tIdx] = 12;
+  world.plantFlags[tIdx] = 0;
+  recomputeCoverFields(world);
+  recomputeStats(world);
+
+  // Step through 1st fatal drought -> regrown sprout
+  for (let s = 0; s < 30; s++) {
+    stepWorld(world, 0.25);
+    if ((world.plantFlags[tIdx] & 1) !== 0) break;
+  }
+  assert.equal(world.flora[tIdx], FLORA.TREE, '1st drought on adult tree should leave regrown sprout');
+  assert.equal(world.plantStage[tIdx], 0);
+  assert.equal(world.plantFlags[tIdx] & 1, 1);
+  assert.ok(world.plantHp[tIdx] > 0);
+
+  // Step through 2nd fatal drought -> DRY_TREE
+  for (let s = 0; s < 80; s++) {
+    stepWorld(world, 0.25);
+    if (world.flora[tIdx] === FLORA.DRY_TREE) break;
+  }
+  assert.equal(world.flora[tIdx], FLORA.DRY_TREE, '2nd drought should turn regrown tree into DRY_TREE');
+  assert.equal(world.plantHp[tIdx], 0);
+  assert.ok(world.dryFuel[tIdx] >= 0.8);
+  assert.equal(world.stats.dryTreeCount, 1);
+  assert.equal(world.stats.treeCount, 0);
+
+  // DRY_TREE maintains 1-tile windShelter (0.55) without counting as living sponge
+  assert.ok(world.windShelter[tIdx + 1] >= 0.54, 'DRY_TREE should provide 1-tile windbreak');
+  assert.equal(world.stats.spongeCells, 0, 'DRY_TREE must NOT inflate spongeCells');
+
+  world.aquiferHp = 28;
+  world.weatherOverride = 'rain';
+  for (let s = 0; s < 16; s++) {
+    stepWorld(world, 0.25);
+  }
+  assert.ok(world.aquiferHp <= 28.5, 'DRY_TREE must NOT recharge aquifer like a living sponge');
+
+  // Harvest DRY_TREE (+2 wood) and DRY_BUSH (+1 wood)
+  world.wood = 0;
+  const chopTree = applyTool(world, 'harvest', tx, ty);
+  assert.equal(chopTree.ok, true);
+  assert.equal(world.flora[tIdx], FLORA.NONE);
+  assert.equal(world.wood, 2);
+
+  const bx = 18;
+  const by = 14;
+  const bIdx = by * world.size + bx;
+  world.flora[bIdx] = FLORA.DRY_BUSH;
+  world.dryFuel[bIdx] = 0.75;
+  world.veg[bIdx] = 0.25;
+  const chopBush = applyTool(world, 'harvest', bx, by);
+  assert.equal(chopBush.ok, true);
+  assert.equal(world.flora[bIdx], FLORA.NONE);
+  assert.equal(world.wood, 3);
+});
+
+test('12. Connected plant networks (3 trees = 15, 1 tree + 5 bushes = 15) survive drought stably', () => {
+  // Network A: 3 adult trees (5*3 = 15) within distance <= 8
+  const wTrees = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wTrees);
+  wTrees.weatherOverride = 'dry';
+  wTrees.timeOfDay = 12.0;
+
+  const treeCoords = [[10, 14], [16, 14], [22, 14]];
+  for (const [x, y] of treeCoords) {
+    for (let oy = -2; oy <= 2; oy++) {
+      for (let ox = -2; ox <= 2; ox++) {
+        const ni = (y + oy) * wTrees.size + (x + ox);
+        wTrees.moisture[ni] = 0.35;
+        wTrees.fertility[ni] = 0.45;
+      }
+    }
+    const i = y * wTrees.size + x;
+    wTrees.flora[i] = FLORA.TREE;
+    wTrees.veg[i] = 0.85;
+    wTrees.plantStage[i] = 2;
+    wTrees.plantHp[i] = 110;
+  }
+  recomputeCoverFields(wTrees);
+  recomputeStats(wTrees);
+
+  assert.equal(wTrees.networkScore[14 * wTrees.size + 16], 15);
+  assert.equal(wTrees.stats.stableGroveCount, 1);
+
+  for (let s = 0; s < 40; s++) {
+    stepWorld(wTrees, 0.25);
+  }
+  for (const [x, y] of treeCoords) {
+    const i = y * wTrees.size + x;
+    assert.equal(wTrees.flora[i], FLORA.TREE);
+    assert.ok(wTrees.plantHp[i] >= 105, `Connected grove tree should stay stable (hp=${wTrees.plantHp[i]})`);
+  }
+
+  // Network B: 1 adult tree (5) + 5 adult bushes (2*5 = 10) = 15 within distance <= 6
+  const wMixed = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wMixed);
+  wMixed.weatherOverride = 'dry';
+  wMixed.timeOfDay = 12.0;
+
+  const center = [16, 16];
+  const bushOffsets = [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3]];
+  for (let oy = -4; oy <= 4; oy++) {
+    for (let ox = -4; ox <= 4; ox++) {
+      const ni = (center[1] + oy) * wMixed.size + (center[0] + ox);
+      wMixed.moisture[ni] = 0.35;
+      wMixed.fertility[ni] = 0.45;
+    }
+  }
+  const cIdx = center[1] * wMixed.size + center[0];
+  wMixed.flora[cIdx] = FLORA.TREE;
+  wMixed.veg[cIdx] = 0.85;
+  wMixed.plantStage[cIdx] = 2;
+  wMixed.plantHp[cIdx] = 110;
+
+  for (const [ox, oy] of bushOffsets) {
+    const bi = (center[1] + oy) * wMixed.size + (center[0] + ox);
+    wMixed.flora[bi] = FLORA.BUSH;
+    wMixed.veg[bi] = 0.60;
+    wMixed.plantStage[bi] = 1;
+    wMixed.plantHp[bi] = 75;
+  }
+  recomputeCoverFields(wMixed);
+  recomputeStats(wMixed);
+
+  assert.equal(wMixed.networkScore[cIdx], 15);
+  assert.equal(wMixed.stats.stableGroveCount, 1);
+
+  for (let s = 0; s < 40; s++) {
+    stepWorld(wMixed, 0.25);
+  }
+  assert.ok(wMixed.plantHp[cIdx] >= 105, `Mixed grove tree should stabilize (hp=${wMixed.plantHp[cIdx]})`);
+  for (const [ox, oy] of bushOffsets) {
+    const bi = (center[1] + oy) * wMixed.size + (center[0] + ox);
+    assert.ok(wMixed.plantHp[bi] >= 70, `Mixed grove bush should stabilize (hp=${wMixed.plantHp[bi]})`);
+  }
+});
+
+test('13. Overflow lifecycle (bloom -> fruit -> wind dispersal captured by DRY_BUSH), fruit harvest, and save-store v0.4 fallback', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+  world.weatherOverride = 'rain';
+  world.windOverride = true;
+  world.windAngle = 0;
+  world.windStrength = 0.7;
+
+  const bx = 10;
+  const by = 16;
+  const bIdx = by * world.size + bx;
+  world.flora[bIdx] = FLORA.BUSH;
+  world.veg[bIdx] = 0.65;
+  world.plantStage[bIdx] = 1;
+  world.plantHp[bIdx] = 106; // >= 1.05 * 100 -> blooming
+
+  // Place DRY_BUSH downwind at (bx + 4, by) so seed captures at (bx + 3, by)
+  const barrierIdx = by * world.size + (bx + 4);
+  world.flora[barrierIdx] = FLORA.DRY_BUSH;
+  world.dryFuel[barrierIdx] = 0.75;
+  world.veg[barrierIdx] = 0.25;
+  recomputeCoverFields(world);
+
+  // Step briefly to observe blooming flag
+  stepWorld(world, 0.1);
+  assert.equal(world.plantFlags[bIdx] & 2, 2, 'Adult bush at >= 105% HP should bloom');
+
+  // Raise HP to fruiting (>= 132%) and test fruit harvest via harvest/seed/tree
+  world.plantHp[bIdx] = 136;
+  stepWorld(world, 0.1);
+  assert.equal(world.plantFlags[bIdx] & 4, 4, 'Adult bush at >= 132% HP should fruit');
+
+  world.seeds = 0;
+  const fruitRes = applyTool(world, 'seed', bx, by);
+  assert.equal(fruitRes.ok, true);
+  assert.equal(fruitRes.action, 'harvest_fruit');
+  assert.equal(world.seeds, 2);
+  assert.equal(world.flora[bIdx], FLORA.BUSH, 'Fruit harvest should keep plant alive');
+  assert.equal(world.plantFlags[bIdx] & 6, 0, 'Fruit harvest should clear bloom/fruit bits');
+
+  // Raise HP to >= 160% to trigger wind seed dispersal captured by DRY_BUSH at (bx + 4, by)
+  world.plantHp[bIdx] = 161;
+  stepWorld(world, 0.25);
+  const capturedIdx = by * world.size + (bx + 3);
+  assert.equal(world.flora[capturedIdx], FLORA.BUSH, 'Wind-dispersed seed should be captured adjacent to DRY_BUSH barrier');
+  assert.equal(world.plantStage[capturedIdx], 0, 'Dispersed seed should start as sprout (stage 0)');
+  assert.ok(world.plantHp[bIdx] <= 100, 'Parent plant should reset HP after dispersal');
+
+  // Save-store roundtrip + v0.4 fallback missing v0.5 arrays
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  assert.ok(Array.isArray(raw.plantHp) && Array.isArray(raw.plantStage));
+
+  delete raw.plantHp;
+  delete raw.plantStage;
+  delete raw.plantFlags;
+  delete raw.networkScore;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+
+  const migrated = store.loadCheckpoint();
+  assert.ok(migrated, 'Legacy checkpoint missing v0.5 ecology arrays should still load');
+  assert.equal(migrated.flora[bIdx], FLORA.BUSH);
+  assert.equal(migrated.plantStage[bIdx], 1);
+  assert.ok(migrated.plantHp[bIdx] >= 30);
+});
+
+test('14. Night frost drains exposed sprouts vs campfire warmth radius (3.5) and ash aura (radius 2.2)', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+  world.weatherOverride = 'dry';
+  world.timeOfDay = 23.0; // Night frost active
+  world.wood = 4;
+
+  // Exposed sprout at (8, 16)
+  const expIdx = 16 * world.size + 8;
+  world.flora[expIdx] = FLORA.TREE;
+  world.veg[expIdx] = 0.22;
+  world.plantStage[expIdx] = 0;
+  world.plantHp[expIdx] = 65;
+
+  // Warmed sprout at (22, 16), campfire at (20, 16) -> distance 2.0 <= 3.5
+  const cfIdx = 16 * world.size + 20;
+  assert.equal(applyTool(world, 'campfire', 20, 16).ok, true);
+  const warmIdx = 16 * world.size + 22;
+  world.flora[warmIdx] = FLORA.TREE;
+  world.veg[warmIdx] = 0.22;
+  world.plantStage[warmIdx] = 0;
+  world.plantHp[warmIdx] = 65;
+  recomputeCoverFields(world);
+
+  // Run 40 steps (10s) in night frost to compare exact HP drain before exposed hits 0
+  for (let s = 0; s < 40; s++) {
+    stepWorld(world, 0.25);
+  }
+  assert.ok(
+    world.plantHp[warmIdx] > world.plantHp[expIdx] + 20,
+    `Campfire should protect sprout from frost drain (warm=${world.plantHp[warmIdx]}, exposed=${world.plantHp[expIdx]})`
+  );
+
+  // Run 40 more steps (20s total): exposed dies to DRY_TREE while warmed sprout survives; ash aura reaches > 0.12
+  for (let s = 0; s < 40; s++) {
+    stepWorld(world, 0.25);
+  }
+  assert.equal(world.flora[expIdx], FLORA.DRY_TREE, 'Exposed sprout should freeze/dry out during prolonged night frost');
+  assert.equal(world.flora[warmIdx], FLORA.TREE, 'Warmed sprout within 3.5 radius of campfire should survive');
+  assert.ok(world.plantHp[warmIdx] > 15);
+
+  // Campfire ash aura on sand within radius 2.2 turns -2 sand into -1 ash
+  const ashNearIdx = 16 * world.size + 21;
+  assert.ok(world.ash[ashNearIdx] > 0.12, `Campfire should deposit ash nearby (ash=${world.ash[ashNearIdx]})`);
+  assert.equal(getSoilRetention(world, ashNearIdx), -1, 'Campfire ash aura should shift desert sand from -2 to -1');
 });

@@ -20,10 +20,14 @@ const FLOAT_FIELDS = [
   'dryFuel',
   'fire',
   'shade',
-  'windShelter'
+  'windShelter',
+  'plantHp',
+  'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'plantStage', 'plantFlags'];
+
+const OPTIONAL_ECOLOGY_FIELDS = new Set(['flora', 'plantHp', 'networkScore', 'plantStage', 'plantFlags']);
 
 function serializeFloatArray(arr) {
   const out = new Array(arr.length);
@@ -121,10 +125,11 @@ function rehydrateWorld(data) {
   const n = size * size;
 
   for (const key of FLOAT_FIELDS) {
+    if (OPTIONAL_ECOLOGY_FIELDS.has(key)) continue;
     if (!Array.isArray(data[key]) || data[key].length !== n) return null;
   }
   for (const key of UINT8_FIELDS) {
-    if (key === 'flora') continue;
+    if (OPTIONAL_ECOLOGY_FIELDS.has(key)) continue;
     if (!Array.isArray(data[key]) || data[key].length !== n) return null;
   }
 
@@ -181,6 +186,11 @@ function rehydrateWorld(data) {
       treeCount: 0,
       bushCount: 0,
       grassCount: 0,
+      dryTreeCount: 0,
+      dryBushCount: 0,
+      bloomCount: 0,
+      fruitCount: 0,
+      stableGroveCount: 0,
       swaleWaterCells: 0,
       spongeCells: 0,
       aquiferRatio,
@@ -190,14 +200,18 @@ function rehydrateWorld(data) {
     _stepCount: 0,
     _waterDelta: new Float32Array(n),
     _moistDelta: new Float32Array(n),
-    _fireDelta: new Float32Array(n)
+    _fireDelta: new Float32Array(n),
+    _hutCells: [],
+    _campfireCells: [],
+    _stableGroveCount: 0
   };
 
   for (const key of FLOAT_FIELDS) {
+    if (OPTIONAL_ECOLOGY_FIELDS.has(key)) continue;
     world[key] = rehydrateFloatArray(data[key], n);
   }
   for (const key of UINT8_FIELDS) {
-    if (key === 'flora') continue;
+    if (OPTIONAL_ECOLOGY_FIELDS.has(key)) continue;
     world[key] = rehydrateUint8Array(data[key], n);
   }
 
@@ -213,6 +227,51 @@ function rehydrateWorld(data) {
       else if (v >= 0.15) flora[i] = FLORA.GRASS;
     }
     world.flora = flora;
+  }
+
+  // Graceful migration fallback for v0.5 plant ecology arrays
+  if (Array.isArray(data.plantStage) && data.plantStage.length === n) {
+    world.plantStage = rehydrateUint8Array(data.plantStage, n);
+  } else {
+    const plantStage = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const fl = world.flora[i];
+      const v = world.veg[i];
+      if (fl === FLORA.TREE) {
+        plantStage[i] = v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0);
+      } else if (fl === FLORA.BUSH) {
+        plantStage[i] = v >= 0.45 ? 1 : 0;
+      }
+    }
+    world.plantStage = plantStage;
+  }
+
+  if (Array.isArray(data.plantHp) && data.plantHp.length === n) {
+    world.plantHp = rehydrateFloatArray(data.plantHp, n);
+  } else {
+    const plantHp = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const fl = world.flora[i];
+      const v = world.veg[i];
+      if (fl === FLORA.TREE) {
+        plantHp[i] = Math.max(40, Math.round(v * 140));
+      } else if (fl === FLORA.BUSH) {
+        plantHp[i] = Math.max(30, Math.round(v * 100));
+      }
+    }
+    world.plantHp = plantHp;
+  }
+
+  if (Array.isArray(data.plantFlags) && data.plantFlags.length === n) {
+    world.plantFlags = rehydrateUint8Array(data.plantFlags, n);
+  } else {
+    world.plantFlags = new Uint8Array(n);
+  }
+
+  if (Array.isArray(data.networkScore) && data.networkScore.length === n) {
+    world.networkScore = rehydrateFloatArray(data.networkScore, n);
+  } else {
+    world.networkScore = new Float32Array(n);
   }
 
   recomputeCoverFields(world);
