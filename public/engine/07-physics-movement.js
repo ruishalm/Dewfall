@@ -488,9 +488,11 @@
       if (code === 'Space') {
         player.jumpBuffer = 0.13;
       } else if (code === 'KeyR') {
-        triggerAction();
+        if (!window.__DEWFALL_3D__) triggerAction();
       } else if (code === 'KeyF') {
-        if (!throwCarriedItem()) triggerAction();
+        if (!window.__DEWFALL_3D__) {
+          if (!throwCarriedItem()) triggerAction();
+        }
       } else if (code === 'KeyG') {
         pickOrDropItem();
       } else if (code === 'KeyC') {

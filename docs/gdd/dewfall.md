@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-04 · **Versão:** v2.7 (Ecologia de Redes, Cabana Rústica, Fogueira Compacta, Troncos Coletáveis & Blueprint da Vila) · **Autoria:** Rafael
+**Data:** 2026-12-04 · **Versão:** v2.8 (Timidez das Copas 6/4, Ciclo de Vida dos Arbustos, Competição por Luz, Trilhas & Troncos) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -88,13 +88,19 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
     - A umidade dispersa para os tiles vizinhos de forma proporcional ao `R_solo` ao redor (areia nua `-2` bloqueia a propagação; grama `0..+2` conduz umidade lateralmente).
 5. **Lençol Freático Vivo (`aquiferHp 0–100 → waterTableH`):** O nível real da água subterrânea sobe e desce organicamente ao longo do leito de profundidade variada (Baixo `< 25%`, Médio `25–55%`, Alto `55–80%+`).
 
-### 5.2 Estágios, Puxada, Consumo & Redes Conectadas (`GROVE_STABILITY_TARGET = 15`) (`**Decidido**`)
+### 5.2 Estágios, Puxada, Timidez das Copas (6/4) & Redes Conectadas (`GROVE_STABILITY_TARGET = 15`) (`**Decidido**`)
 - **Parâmetro de estabilidade do bosque:** `GROVE_STABILITY_TARGET = 15` (parametrizado para escalar no jogo completo).
 - **Arbusto (`FLORA.BUSH`):**
-  - Estágios: `Broto` → `Arbusto Adulto` (raio de umidade/sombra `2`, peso `2`) → `Arbusto Seco` (`DRY_BUSH`, mantém barreira de vento de `1` tile, cortável, inflamável).
+  - Estágios: `Broto` → `Arbusto Adulto` (raio de rede **`3.5` tiles**, raio de não-propagação natural **`2.5` tiles**, permitindo sub-bosque ralo mas impedindo aglomeração excessiva) → `Arbusto Seco` (`DRY_BUSH`, mantém barreira de vento de `1` tile, cortável, inflamável).
+  - **Ciclo de Vida Finito dos Arbustos:** arbustos adultos possuem vida natural finita (`BUSH_LIFESPAN`). Ao final do ciclo, se saudáveis, geram **1 muda sucessora** dentro do alcance válido e morrem virando `DRY_BUSH`, garantindo rotatividade natural e evitando tapete estático.
 - **Árvore (`FLORA.TREE`):**
-  - Estágios: `Broto` (barreira baixa) → `Crescendo` (raio `2`, puxa umidade próxima, peso `3`) → `Grande` (raio `4`, puxa umidade ampla, peso `5`).
-  - **Dinâmica de Consumo vs Puxada:** Uma árvore sozinha consome mais água do que puxa na seca (exigindo rega ativa do jogador). No entanto, um grupo conectado de flora com peso total acumulado `>= 15` (ex.: `3 árvores` = 15 ou `1 árvore + 5 arbustos` = 15) estabiliza o ecossistema local, reduzindo a evaporação drástica e resistindo muito melhor à seca.
+  - Estágios: `Broto` (barreira baixa) → `Crescendo` (raio de rede **`3.5` tiles**, puxa umidade próxima, peso `3`) → `Grande / Adulta` (raio de rede **`6` tiles**, raio de não-propagação natural **`4` tiles** — permitindo grama e arbustos abaixo dela, mas bloqueando paredão maciço de árvores; o plantio manual pelo jogador continua totalmente livre).
+- **Competição por Luz (Borda vs Miolo da Floresta):**
+  - Árvore adulta com `>= 3` árvores vizinhas vivas dentro de seu raio (`6` tiles) entra em sombra no miolo e para de dispersar sementes; apenas árvores da **borda da floresta** continuam avançando ativamente.
+- **Preservação de Trilhas e Clareiras (`pathMask`):**
+  - A dispersão natural por vento/sementes **não brota** sobre trilhas marcadas (`pathMask`) nem a `<= 2` tiles de distância de Cabanas ou do Poço de Pedra.
+- **Dinâmica de Consumo vs Puxada:** Uma árvore sozinha consome mais água do que puxa na seca (exigindo rega ativa do jogador). No entanto, um grupo conectado de flora com peso total acumulado `>= 15` (ex.: `3 árvores` = 15 ou `1 árvore + 5 arbustos` = 15) estabiliza o ecossistema local, reduzindo a evaporação drástica e resistindo muito melhor à seca.
+- **Regra de Madeira v0.5.1/v0.5.2 (`**Decidido**`):** Apenas árvores totalmente adultas (`stage >= 2`) e secas (`DRY_TREE`) rendem madeira ao cortar (`wood_log`); brotos, árvores em fase 2 e arbustos não rendem madeira ao cortar.
 - **Morte em 2 etapas na seca:**
   1. 1ª seca severa mata a copa da árvore e deixa uma muda/rebrotamento (`regrown`).
   2. 2ª seca consecutiva transforma em `Árvore Seca` (`DRY_TREE`, barreira de vento de `1` tile, cortável e inflamável).
@@ -105,9 +111,10 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
   - Acima de `132%`: 🍒 **Frutifica** (permite colheita ativa de frutos ao clicar).
   - `>= 160%`: 🌱 **Dispersa muda pelo vento** (`2–5` tiles a favor do vento, capturada e contida por barreiras secas ou vivas!).
 
-### 5.4 Troncos Caídos Coletáveis (`wood_log`) (`**Decidido**`)
-- Troncos gerados ao cortar árvores ou surgidos naturalmente:
-- Coleta magnética automática ao aproximar-se do personagem ou coleta manual ao clicar com `🪓 Cortar` (`+1 🪵` e o tronco desaparece para o inventário de crafting).
+### 5.4 Troncos Caídos Coletáveis (`wood_log`) & Coleta Garantida no Rio (`**Decidido**`)
+- Troncos gerados ao cortar árvores adultas/secas (`stage >= 2` ou `DRY_TREE`) ou surgidos naturalmente:
+- **Ímã Amplo & Coleta:** Ímã de alcance amplo ao redor do personagem para recolhimento e coleta manual ao clicar com `🪓 Cortar` (`+1 🪵` para o inventário de crafting).
+- **Recolhimento Automático Fluvial:** Caso um tronco caia ou boie no rio para fora do alcance caminhável, ocorre o recolhimento automático para o armazém/inventário, garantindo que troncos nunca fiquem acumulados ou inacessíveis no leito.
 
 ### 5.5 Chuva Esponja Hidrofóbica & Bacias de Infiltração (Decidido)
 - Chuva sobre areia morta não alaga nem recarrega o aquífero devido à hidrofobia. Chuva sobre solo vivo, raízes, sombra ou cinzas infiltra profundamente e regenera o `aquiferHp`.
@@ -162,8 +169,10 @@ Para as próximas fases de expansão pós-Vertical Slice, o roadmap do ecossiste
 3. **Composteira:** processamento autônomo de resíduos orgânicos e folhas secas em adubo fértil sem necessidade de fogo.
 4. **Poleiro / Abrigo de Fauna (`baby_chick` / pássaros):** atrai aves dispersoras de sementes a longas distâncias, acelerando a revegetação natural de áreas isoladas do mapa.
 5. **Oficina & Automação de Moradores:** bancas de trabalho onde moradores fabricam ferramentas, potes de cerâmica e redes de drenagem passiva.
-6. **Santuário / Lanterna de Pedra (Legado entre Eras):** estrutura monumental que armazena sementes ancestrais e concede bônus permanentes de resiliência climática ao reiniciar sobre os vestígios.
-7. **Múltiplas Espécies de Árvores:** diversificação botânica com tetos de `plantHp` distintos, exigências de solo e resistências variadas a ventos ácidos e geadas.
+6. **Desmatamento / Zonas de Clareira:** áreas delimitadas para manter abertas sem germinação natural (espaços de praça, praias e clareiras estratégicas).
+7. **Estradas Procedurais dos Aldeões (*Desire Paths*):** rotas mais pisoteadas e caminhadas pelos moradores viram estradas de terra batida que bloqueiam organicamente o crescimento de árvores e arbustos.
+8. **Santuário / Lanterna de Pedra (Legado entre Eras):** estrutura monumental que armazena sementes ancestrais e concede bônus permanentes de resiliência climática ao reiniciar sobre os vestígios.
+9. **Múltiplas Espécies de Árvores:** diversificação botânica com tetos de `plantHp` distintos, exigências de solo e resistências variadas a ventos ácidos e geadas.
 
 ---
 
