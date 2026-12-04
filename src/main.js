@@ -4,9 +4,18 @@
  */
 
 import './ui/styles.css';
-import { createWorld, MAT, STRUCT, recomputeCoverFields, recomputeStats } from './sim/world.js';
+import { createWorld, FLORA, MAT, STRUCT, TOOLS, recomputeCoverFields, recomputeStats } from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
-import { applyTool, stepWorld, restUntilDawn, igniteCell, triggerCollapse, harvestNaturalProp } from './sim/step.js';
+import {
+  applyTool,
+  awakenSpring,
+  harvestNaturalProp,
+  igniteCell,
+  restUntilDawn,
+  stepWorld,
+  triggerCollapse,
+  tryAutoRefillAt
+} from './sim/step.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
@@ -16,13 +25,11 @@ const WORLD_SIZE = 64;
 const DEFAULT_SEED = 1337;
 
 const ACTION_SFX = {
-  dig: 'dig',
-  fill: 'dig',
   water: 'water',
   refill: 'water',
   seed: 'seed',
+  tree: 'seed',
   harvest: 'build',
-  windbreak: 'build',
   campfire: 'build',
   hut: 'build',
   ring_campfire: 'build'
@@ -46,7 +53,7 @@ if (!world) {
 }
 
 const uiState = {
-  activeTool: 'dig',
+  activeTool: 'water',
   panMode: false,
   speed: 1,
   audioEnabled: false
@@ -75,6 +82,14 @@ function buildHudSnapshot(w) {
     fireCount: w.stats?.activeFires ?? 0,
     hutCount: w.stats?.hutCount ?? 0,
     collapsed: w.collapsed,
+    aquiferHp: w.aquiferHp ?? 30,
+    aquiferMax: w.aquiferMax ?? 100,
+    aquiferRegenRate: w.aquiferRegenRate ?? 0,
+    aquiferDrainRate: w.aquiferDrainRate ?? 0,
+    springAwakened: Boolean(w.springAwakened),
+    springActive: Boolean(w.springActive),
+    treeCount: w.stats?.treeCount ?? 0,
+    bushCount: w.stats?.bushCount ?? 0,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -87,6 +102,86 @@ function buildHudSnapshot(w) {
 
 let hud = null;
 let renderer = null;
+let lastHoverCell = null;
+
+function canApplyToolPreview(w, tool, gx, gy) {
+  if (!w || w.collapsed) return false;
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  if (x < 0 || x >= w.size || y < 0 || y >= w.size) return false;
+
+  const idx = y * w.size + x;
+  const st = w.struct[idx];
+  const fl = w.flora ? w.flora[idx] : 0;
+  const m = w.mat[idx];
+  const wat = w.water[idx];
+  const moist = w.moisture[idx];
+  const canPlant =
+    (w.inventory?.seeds ?? w.seeds ?? 0) > 0 &&
+    m !== MAT.ROCK &&
+    st !== STRUCT.WELL &&
+    st !== STRUCT.HUT &&
+    wat < 0.25 &&
+    w.fire[idx] <= 0.01 &&
+    moist >= 0.15;
+
+  switch (tool) {
+    case 'water': {
+      const distWell = Math.hypot(x - (w.wellX ?? -99), y - (w.wellY ?? -99));
+      const isWellTap = st === STRUCT.WELL || distWell <= 1.5;
+      const isNaturalWater = wat > 0.10;
+      const canRefillAtWell = isWellTap && ((w.aquiferHp ?? 0) >= 1 || isNaturalWater);
+      const canIrrigate = (w.bucketWater ?? 0) > 0 && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
+      return canRefillAtWell || isNaturalWater || canIrrigate;
+    }
+    case 'seed':
+      return canPlant || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
+    case 'tree':
+      return canPlant;
+    case 'harvest':
+      return (
+        (fl === FLORA.TREE && w.veg[idx] >= 0.55) ||
+        fl === FLORA.STUMP ||
+        (fl === FLORA.BUSH && w.veg[idx] >= 0.40) ||
+        (fl === FLORA.GRASS && w.veg[idx] >= 0.35) ||
+        st === STRUCT.RUIN_HUT ||
+        st === STRUCT.RUIN_FIRE ||
+        st === STRUCT.WINDBREAK ||
+        m === MAT.ROCK
+      );
+    case 'campfire': {
+      const stoneCount = w.inventory?.stone ?? w.stone ?? 0;
+      const woodCount = w.inventory?.wood ?? w.wood ?? 0;
+      if (st === STRUCT.CAMPFIRE) {
+        return stoneCount >= 1;
+      }
+      if (st === STRUCT.CAMPFIRE_RINGED) {
+        return false;
+      }
+      return woodCount >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
+    }
+    case 'hut': {
+      const woodCount = w.inventory?.wood ?? w.wood ?? 0;
+      return woodCount >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+    }
+    default:
+      return true;
+  }
+}
+
+function refreshHoverPreview() {
+  if (uiState.panMode) {
+    renderer?.clearHoverPreview();
+  } else if (lastHoverCell) {
+    renderer?.setHoverPreview({
+      gx: lastHoverCell.gx,
+      gy: lastHoverCell.gy,
+      tool: uiState.activeTool,
+      valid: canApplyToolPreview(world, uiState.activeTool, lastHoverCell.gx, lastHoverCell.gy),
+      windAngle: world.windAngle
+    });
+  }
+}
 
 function syncHud() {
   if (!hud) return;
@@ -143,12 +238,14 @@ const handlers = {
     uiState.activeTool = tool;
     uiState.panMode = false;
     renderer?.setPanMode(false);
+    refreshHoverPreview();
     syncHud();
   },
 
   onTogglePan(nextPan) {
     uiState.panMode = typeof nextPan === 'boolean' ? nextPan : !uiState.panMode;
     renderer?.setPanMode(uiState.panMode);
+    refreshHoverPreview();
     syncHud();
   },
 
@@ -208,6 +305,13 @@ const handlers = {
   onSimulateCollapse() {
     triggerCollapse(world, 'A seca venceu e o tempo reclama seus vestígios.');
     audio.playSfx('collapse');
+    syncHud();
+    store.saveCheckpoint(world);
+  },
+
+  onAwakenSpring() {
+    awakenSpring(world);
+    renderer?.syncStep(world, 0);
     syncHud();
     store.saveCheckpoint(world);
   },
@@ -273,13 +377,24 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       renderer?.syncStep(world, 0);
       const sfx = ACTION_SFX[res.action];
       if (sfx) audio.playSfx(sfx);
+      refreshHoverPreview();
       syncHud();
-      if (res.action !== 'dig' && res.action !== 'fill' && res.message) {
+      if (res.message) {
         hud.showToast(res.message);
       }
     } else if (res.message) {
       hud.showToast(res.message);
     }
+  },
+  onCellHover(gx, gy) {
+    lastHoverCell = { gx, gy };
+    renderer?.setHoverPreview({
+      gx,
+      gy,
+      tool: uiState.activeTool,
+      valid: !uiState.panMode && canApplyToolPreview(world, uiState.activeTool, gx, gy),
+      windAngle: world.windAngle
+    });
   },
   onHarvestProp(info) {
     const res = harvestNaturalProp(world, info);
@@ -298,6 +413,7 @@ syncHud();
 
 let lastTime = performance.now();
 let wasCollapsed = Boolean(world.collapsed);
+let refillCheckAccum = 0;
 
 function frame(now) {
   const realDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -322,6 +438,32 @@ function frame(now) {
       wasCollapsed = false;
     }
 
+    if (world.lastEvent === 'spring_awakened') {
+      world.lastEvent = null;
+      audio.playSfx('dew');
+      hud.showToast("🌊 A nascente despertou! O lençol freático encheu os poços e conectou o rio de ponta a ponta!");
+      store.saveCheckpoint(world);
+    }
+
+    refillCheckAccum += realDt;
+    if (refillCheckAccum >= 0.25) {
+      refillCheckAccum = 0;
+      const pCell = renderer?.getPlayerSimCell?.();
+      if (pCell) {
+        const wasEmpty = world.bucketWater <= 0;
+        const refill = tryAutoRefillAt(world, pCell.gx, pCell.gy);
+        if (refill.refilled) {
+          if (uiState.audioEnabled) {
+            audio.playSfx('water');
+          }
+          if (wasEmpty) {
+            hud.showToast('💧 Balde reabastecido!');
+          }
+          syncHud();
+        }
+      }
+    }
+
     audio.update(world, realDt);
     syncHud();
     renderer.syncStep(world, realDt);
@@ -331,6 +473,31 @@ function frame(now) {
 }
 
 requestAnimationFrame(frame);
+
+const KEY_TOOL_MAP = {
+  Digit1: TOOLS[0],
+  Digit2: TOOLS[1],
+  Digit3: TOOLS[2],
+  Digit4: TOOLS[3],
+  Digit5: TOOLS[4],
+  Digit6: TOOLS[5],
+  Numpad1: TOOLS[0],
+  Numpad2: TOOLS[1],
+  Numpad3: TOOLS[2],
+  Numpad4: TOOLS[3],
+  Numpad5: TOOLS[4],
+  Numpad6: TOOLS[5]
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = e.target?.tagName || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  const tool = KEY_TOOL_MAP[e.code] || (e.key >= '1' && e.key <= '6' ? TOOLS[Number(e.key) - 1] : null);
+  if (tool) {
+    handlers.onSelectTool(tool);
+  }
+});
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -395,6 +562,7 @@ window.__DEWFALL__ = {
     renderer?.syncStep(world, 0);
     syncHud();
   },
+  awakenSpring: handlers.onAwakenSpring,
   restartWithRemains: handlers.onRestartRemains,
   resetNew: handlers.onResetNew,
   renderer

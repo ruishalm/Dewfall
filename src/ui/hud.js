@@ -21,6 +21,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-clock" id="pillClock">☀️ 06:00</span>
           <span class="pill pill-weather" id="pillWeather">☀️ Seca</span>
           <span class="pill pill-green" id="pillGreen">🌿 0%</span>
+          <span class="pill pill-aquifer" id="pillAquifer" title="HP do Lençol Freático">💧 Poço 30%</span>
         </div>
         <div class="hud-actions">
           <button class="btn-icon" id="btnRotL" title="Girar Câmera 45° Esquerda" aria-label="Girar Câmera Esquerda">⟲</button>
@@ -57,6 +58,7 @@ export function createHud(rootEl, handlers = {}) {
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Ações de Teste:</div>
       <div class="debug-row">
+        <button class="debug-btn" id="btnAwakenSpring">🌊 Despertar Fonte</button>
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
       </div>
@@ -68,6 +70,8 @@ export function createHud(rootEl, handlers = {}) {
         <div>Umidade média: <span id="dbgHumidity">-</span></div>
         <div>Focos de fogo: <span id="dbgFires">-</span></div>
         <div>Cabanas: <span id="dbgHuts">-</span></div>
+        <div>Lençol (Regen/Drain): <span id="dbgAquifer">-</span></div>
+        <div>Flora (Árvores/Arbustos): <span id="dbgFlora">-</span></div>
       </div>
     </div>
 
@@ -90,29 +94,21 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="dig" title="Cavar">
-          <span class="tool-icon">⛏️</span>
-          <span class="tool-label">Cavar</span>
-        </button>
-        <button class="tool-btn" data-tool="fill" title="Aterrar">
-          <span class="tool-icon">🪨</span>
-          <span class="tool-label">Aterrar</span>
-        </button>
         <button class="tool-btn" data-tool="water" title="Água">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>
-        <button class="tool-btn" data-tool="seed" title="Muda">
+        <button class="tool-btn" data-tool="seed" title="Plantar Arbusto (Quebra-vento baixo)">
           <span class="tool-icon">🌱</span>
-          <span class="tool-label">Muda</span>
+          <span class="tool-label">Arbusto</span>
+        </button>
+        <button class="tool-btn" data-tool="tree" title="Plantar Árvore (Quebra-vento vivo)">
+          <span class="tool-icon">🌲</span>
+          <span class="tool-label">Árvore</span>
         </button>
         <button class="tool-btn" data-tool="harvest" title="Cortar / Colher Madeira e Pedra">
           <span class="tool-icon">🪓</span>
           <span class="tool-label">Cortar</span>
-        </button>
-        <button class="tool-btn" data-tool="windbreak" title="Cerca">
-          <span class="tool-icon">🪵</span>
-          <span class="tool-label">Cerca</span>
         </button>
         <button class="tool-btn" data-tool="campfire" title="Fogueira">
           <span class="tool-icon">🔥</span>
@@ -155,6 +151,7 @@ export function createHud(rootEl, handlers = {}) {
     pillClock: rootEl.querySelector('#pillClock'),
     pillWeather: rootEl.querySelector('#pillWeather'),
     pillGreen: rootEl.querySelector('#pillGreen'),
+    pillAquifer: rootEl.querySelector('#pillAquifer'),
     resWater: rootEl.querySelector('#resWater'),
     resSeeds: rootEl.querySelector('#resSeeds'),
     resWood: rootEl.querySelector('#resWood'),
@@ -176,7 +173,10 @@ export function createHud(rootEl, handlers = {}) {
     dbgHumidity: rootEl.querySelector('#dbgHumidity'),
     dbgFires: rootEl.querySelector('#dbgFires'),
     dbgHuts: rootEl.querySelector('#dbgHuts'),
+    dbgAquifer: rootEl.querySelector('#dbgAquifer'),
+    dbgFlora: rootEl.querySelector('#dbgFlora'),
     btnSparkTest: rootEl.querySelector('#btnSparkTest'),
+    btnAwakenSpring: rootEl.querySelector('#btnAwakenSpring'),
     btnSimCollapse: rootEl.querySelector('#btnSimCollapse'),
     btnSaveNow: rootEl.querySelector('#btnSaveNow'),
     btnResetNewDebug: rootEl.querySelector('#btnResetNewDebug'),
@@ -306,6 +306,9 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnSparkTest.addEventListener('click', () => {
     if (handlers.onSparkTest) handlers.onSparkTest();
   });
+  refs.btnAwakenSpring.addEventListener('click', () => {
+    if (handlers.onAwakenSpring) handlers.onAwakenSpring();
+  });
   refs.btnSimCollapse.addEventListener('click', () => {
     if (handlers.onSimulateCollapse) handlers.onSimulateCollapse();
   });
@@ -405,6 +408,22 @@ export function createHud(rootEl, handlers = {}) {
         refs.pillGreen.textContent = `🌿 ${(greenRatio * 100).toFixed(0)}%`;
       }
 
+      if (refs.pillAquifer) {
+        const aquiferHp = world.aquiferHp ?? 30;
+        const aquiferMax = world.aquiferMax ?? 100;
+        const aquiferRatio = aquiferHp / Math.max(1, aquiferMax);
+        const pct = Math.round(aquiferRatio * 100);
+        let aquiferLabel = `💧 Poço ${pct}%`;
+        if (world.springAwakened || aquiferRatio >= 0.72) {
+          aquiferLabel = `🌊 Rio ${pct}%`;
+        } else if (aquiferRatio >= 0.32) {
+          aquiferLabel = `💧 Poços ${pct}%`;
+        }
+        refs.pillAquifer.textContent = aquiferLabel;
+        refs.pillAquifer.classList.toggle('awakened', Boolean(world.springAwakened || aquiferRatio >= 0.72));
+        refs.pillAquifer.classList.toggle('critical', aquiferRatio < 0.32);
+      }
+
       // 2. Resources
       const res = world.resources || world.inventory || {};
       const bucketWater = res.water ?? res.bucketWater ?? 0;
@@ -438,6 +457,16 @@ export function createHud(rootEl, handlers = {}) {
         }
         if (refs.dbgHuts) {
           refs.dbgHuts.textContent = world.hutCount ?? world.huts ?? 0;
+        }
+        if (refs.dbgAquifer) {
+          const regen = (world.aquiferRegenRate ?? 0).toFixed(1);
+          const drain = (world.aquiferDrainRate ?? 0).toFixed(1);
+          refs.dbgAquifer.textContent = `+${regen} / -${drain}`;
+        }
+        if (refs.dbgFlora) {
+          const trees = world.treeCount ?? world.trees ?? 0;
+          const bushes = world.bushCount ?? world.bushes ?? 0;
+          refs.dbgFlora.textContent = `🌲 ${trees} / 🌿 ${bushes}`;
         }
       }
 

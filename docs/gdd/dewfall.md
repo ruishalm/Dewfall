@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-03 · **Versão:** v2.4 (evolução de `oasis.md`) · **Autoria:** Rafael
+**Data:** 2026-12-03 · **Versão:** v2.6 (Living Water Table, Chuva Esponja Hidrofóbica, Sem Cavar/Aterrar) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -10,7 +10,7 @@
 
 **Nome oficial:** **Dewfall** (**Decidido**)
 
-**Dewfall** é um jogo lento e contemplativo de ecologia emergente e reconstrução em voxel 3D: o jogador começa sozinho em uma bacia seca e pedregosa de `1080×1080` unidades com um único olho d'água mínimo brotando da rocha. Ao cavar canais de irrigação, conter a evaporação com sombra e quebra-ventos, transformar cinzas e resíduos em adubo e respeitar o ciclo de calor, vento e fogo, o vale muda seu próprio microclima — até cair o primeiro **orvalho ao amanhecer**, brotar vida silvestre e, aos poucos, surgirem caravanas e um vilarejo orgânico sem microgerenciamento.
+**Dewfall** é um jogo lento e contemplativo de ecologia emergente e reconstrução em voxel 3D: o jogador começa sozinho em uma bacia seca e pedregosa de `1080×1080` unidades com um **Poço de Pedra** e um leito natural conectado ao lençol freático dinâmico (**Lençol Freático `waterTableH`**). Sem ferramentas de escavação manual (*cavar* ou *aterrar*), o leito natural em relevo 3Dish possui profundidades variadas (poços profundos e corredeiras) onde a água sobe e desce organicamente. Ao gerenciar sombra, quebra-ventos, flora, compostagem de cinzas e o ciclo hídrico, o vale muda seu próprio microclima — até despertar a **Nascente Norte**, cair o primeiro **orvalho ao amanhecer**, brotar vida silvestre e, aos poucos, surgirem caravanas e um vilarejo orgânico com moradores que executam rega e tarefas autônomas sem microgerenciamento.
 
 ### Pilares
 - **Transformação física visível (Decidido):** cada passo ecológico (água, umidade, adubo, cinzas, capim seco, fogo, sombra, flora, fauna) modifica o mapa voxel real; nada é apenas contador abstrato.
@@ -47,7 +47,7 @@
 ### Escala & Topografia Inicial (**Decidido**)
 - **Dimensão:** `1080×1080` unidades de mundo no 1º Vertical Slice, mantendo paridade direta com os *spatial grids*, *wave buffers* e chunking da engine **3Dish**.
 - **Grid parametrizável do núcleo (`sim/`) (**Decidido**):** o núcleo de simulação pura utiliza dimensão de grid parametrizável — grids compactos de teste (`64×64` ou `80×80` células) no laboratório interativo rápido para calibragem visual veloz de água, vento, secagem, fogo, aceiros, cinza e colapso, escalando perfeitamente para `1080×1080` no mundo voxel `3Dish` com física idêntica.
-- **Topografia inicial (`Vale Seco`):** bacia cercada por paredões naturais de rocha (fronteira orgânica natural), fundo de areia seca/cascalho pedregoso e um **único olho d'água** nascendo em fenda na rocha.
+- **Topografia inicial (`Vale Seco`):** bacia cercada por paredões naturais de rocha (fronteira orgânica natural), fundo de areia seca/cascalho pedregoso, um **Poço** de pedra inicial e um fiozinho `~1 HP` de umidade conectado diretamente ao subterrâneo **Lençol Freático (`HP do Aquífero 0–100`)**.
 
 ---
 
@@ -63,16 +63,46 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 
 ---
 
-## 5. Mecânica Termohídrica Central: Água, Vento, Secagem & Fogo (**Decidido**)
+## 5. Mecânica Termohídrica Central: Água, Vento, Secagem, Flora & Pré-visualização (**Decidido**)
 
 **Status da implementação:** modelo arquitetural **Decidido**; constantes numéricas marcadas como **Proposta** para calibragem no Vertical Slice.
 
-### 5.1 Fluxo Unificado Solo–Vento–Fogo
-1. **Irrigar (`Valetas`):** jogador escava canais no terreno partindo do olho d'água inicial (ou cisternas), desviando o escoamento para bolsões baixos.
+### 5.1 Relevo 3Dish Sagrado, Barra de 6 Ferramentas & Lençol Freático Vivo (Decidido)
+1. **Relevo 3Dish Sagrado (Sem Cavar / Sem Aterrar):** As ferramentas manuais de escavação `Cavar` (`dig`) e `Aterrar` (`fill`) são totalmente removidas da barra/HUD. O canyon esculpido no renderizador 3Dish possui leito natural pré-moldado com profundidades variadas (4 poços profundos naturais + corredeiras e trechos rasos intermediários conectados de ponta a ponta). O jogador molda e recupera o vale exclusivamente pela ecologia (flora, sombra, cobertura viva e controle de umidade), sem esburacar o terreno.
+2. **Barra de 6 Ferramentas Fixa:** 
+   - `💧 Água` (balde para regar ou coletar)
+   - `🌱 Arbusto` (quebra-vento baixo e colheita)
+   - `🌲 Árvore` (quebra-vento alto, sombra profunda e recarga)
+   - `🪓 Cortar` (derrubada de árvores, gerando tora e toco)
+   - `🔥 Fogueira` (acende fogo; *Nota:* re-clicar em fogueira acesa tendo pedra no inventário cerca a fogueira com um anel de pedras protetor contra propagação de faíscas)
+   - `🛖 Cabana` (abrigo e quebra-vento estrutural).
+   - *Ferramenta inicial ativa:* `💧 Água`. Nota: A grama brota espontaneamente (`FLORA.GRASS`) em solo úmido/fértil sem botão próprio na barra de ferramentas.
+3. **Lençol Freático Vivo (`aquiferHp 0–100 → waterTableH`):** Em vez de floodar ou secar por células soltas isoladas, o nível real da água subterrânea (`waterTableH`) sobe e desce organicamente ao longo do leito de profundidade variada:
+   - **Baixo (`< 25%`):** apenas o Poço de Pedra inicial e o filete de 1 HP mantêm água;
+   - **Médio (`25–55%`):** enche os 3–4 poços naturais mais fundos ao longo do leito do wadi;
+   - **Alto (`55–80%+`):** conecta todos os poços em um riacho contínuo de ponta a ponta e desperta a Nascente Norte (`springAwakened`), sem nunca inundar as dunas altas.
+   - **Reabastecimento:** O balde (`💧 Água`) reabastece no Poço de Pedra ou em qualquer poço ou célula d'água natural ativa do mapa.
+
+### 5.2 Chuva Esponja Hidrofóbica & Bacias de Infiltração (Decidido)
+- **Chuva Esponja Hidrofóbica:** Quando chove sobre areia morta, estéril ou descoberta, a água apaga focos de incêndio mas **não alaga** o deserto (`waterRatio` permanece mínimo) e gera recarga quase nula no lençol freático devido à hidrofobia natural da areia seca. Em contrapartida, quando chove sobre solo vivo (grama, arbusto, árvore, raízes, sombra ou fertilidade de cinzas/composto), a água infiltra profundamente, cria "células esponja" no substrato e regenera vigorosamente o `aquiferHp`.
+- Raízes, matéria orgânica e solo fértil atuam como retenção natural, cortando a evaporação superficial.
+
+### 5.3 Flora Espontânea & Quebra-Vento Vivo (Decidido)
+- **Grama Espontânea (`FLORA.GRASS`):** Brota de forma 100% espontânea em solo úmido e fértil, sem botão próprio na barra de ferramentas. Apenas `🌱 Arbusto` e `🌲 Árvore` são ferramentas manuais de plantio.
+- **Três camadas reais:** 
+  1. **Grama:** cobertura de solo, retenção de umidade e pastagem.
+  2. **Arbusto:** quebra-vento baixo e colheita rápida de frutos/fibras.
+  3. **Árvore:** quebra-vento forte a sotavento, sombra profunda e recarga máxima do lençol freático. Ao ser cortada (`🪓 Cortar`), cai fisicamente com tronco tombando + toco remanescente.
+
+### 5.4 Miniaturas 3D (Ghost Preview) antes de posicionar (Decidido)
+- Pré-visualização translúcida 3D do modelo e da área de proteção de vento/água sobre o terreno antes de confirmar a construção ou plantio.
+
+### 5.5 Fluxo Unificado Solo–Vento–Fogo
+1. **Irrigar (`Umidade Natural & Sombra`):** A umidade do lençol freático e da chuva infiltra no solo vivo e sobe por capilaridade; o jogador gerencia a irrigação plantando vegetação e criando sombra, sem cavar canais manuais.
 2. **Umedecer (`Difusão`):** células com água irradiam umidade no grid ao redor (`areia seca → areia úmida`), reduzindo a inflamabilidade local a zero.
 3. **Secagem pelo Vento & Sol:** integrado ao `WindField` da engine, o vento seco + sol forte evaporam a umidade exposta. Se o capim ficar sem água nem sombra por tempo demais, seca e vira **palha/capim seco** (combustível `fuel > 0`).
 4. **Propagação de Fogo no Vento:** faíscas (fogueira desprotegida sem anel de pedra, tempestade seca ou incêndio próximo) acendem capim seco e estruturas de palha. A probabilidade e a velocidade de propagação para células vizinhas são moduladas pelo **produto escalar com o vetor de vento local (`dot(dir, windVec)`)** — chamas correm a favor do vento.
-5. **Aceiros Naturais (`Firebreaks`):** canais d'água, faixas de solo úmido e pedras barram a frente de fogo. Cavar canais passa a cumprir papel duplo: **irrigar** e **proteger bolsões contra queimadas**.
+5. **Aceiros Naturais (`Pedras & Solo Úmido`):** Faixas de solo úmido e anéis de pedra ao redor das fogueiras barram a frente de fogo. Gerenciar anéis de pedra com a ferramenta `🔥 Fogueira` passa a cumprir papel duplo: **segurança contra faíscas** e proteção contra propagação.
 6. **Cinzas → Adubo Super Fértil:** vegetação queimada não desaparece em vão — vira **cinza no solo**. Quando a água (canal, orvalho ou chuva) atinge a cinza, ela se converte em **solo enriquecido/adubo** de alta fertilidade (`fertilidade++`), fechando o ciclo regenerativo.
 7. **Sombra, Quebra-vento & Virada do Clima:** arbustos, cercas e árvores jovens lançam **sombra** e amortecem o `WindField` a sotavento, cortando a evaporação. Conforme a fração de solo verde protegido + água sobe, o microclima vira:
 
@@ -89,7 +119,7 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 ### Regra Híbrida por Dificuldade
 - **Modo Suave (Medieval):** sem game over; foco contemplativo.
 - **Modo Clássico (Primitivo) — Colapso Ecológico:**
-  - Avalia **todas as fontes vitais do vale**: no início o vale depende do olho d'água único; porém, quando o ecossistema estabiliza (microclima úmido com orvalho/chuva recorrente em `45%+`), ele **não depende mais exclusivamente do olho d'água**.
+  - Avalia **todas as fontes vitais do vale**: no início o vale depende do **Poço / Aquífero** e do posterior **Olho d'Água**; porém, quando o ecossistema estabiliza (microclima úmido com orvalho/chuva recorrente em `45%+`), ele **não depende mais exclusivamente da nascente**.
   - O colapso acontece apenas quando se perdem simultaneamente todas as fontes hídricas ativas/autossustentáveis (secas ou assoreadas) **e** toda a cobertura vegetal/banco de sementes vivas do vale.
 - **Modo Severo (Pós-Apocalíptico) — Híbrido (Ecológico + Viajante):**
   - Mantém o **Colapso Ecológico** acima **+** barra enxuta de **Vitalidade / Hidratação** do personagem: calor intenso e tempestades de areia drenam o fôlego; sombra, contato com água, cantil e descanso no abrigo recuperam.
@@ -132,7 +162,7 @@ Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com 
   1. Viajante **ganha afinidade** com o vale ao visitar/negociar.
   2. Pede **abrigo por 1 dia** (*Convidado*).
   3. Retorna depois pedindo para **passar férias** no oásis.
-  4. Torna-se **convidado com tarefas simples voluntárias** (ex.: regar plantas, vigiar fogo) sem microgerenciamento direto.
+  4. Torna-se **convidado com tarefas simples voluntárias** (ex.: **Rega como tarefa base dos moradores** — regar mudas e bacias de infiltração próximas ao poço/canais é uma das tarefas autônomas base dos primeiros habitantes que chegam ao vale, eliminando microgerenciamento manual no mid-game) sem microgerenciamento direto.
   5. Pede **abrigo por algum problema** na origem ou para **experimentar uma nova vida** no vale.
   6. **Moradia permanente:** o jogador pode **propor que fique** *ou* o próprio visitante **pede para ficar / comprar terra** (trazendo recursos, ferramentas, sementes ou ofício novo pra vila), assumindo rotina autônoma por traços simples (*Jardineiro*, *Vigia do Fogo*, *Oleiro*).
 - **Refugiados Climáticos:** viajantes exaustos fugindo de secas extremas, tempestades ou incêndios chegam à borda pedindo ajuda, água e abrigo imediato — **podendo inclusive oferecer na esteira pertences humildes/simbólicos** (um graveto, uma roupa velha ou um punhado de semente de mato) —, cabendo ao jogador **🫶 Acolher** com generosidade para criar laços fortes, histórias e futuros moradores.
@@ -223,12 +253,13 @@ Provar no mapa **`1080×1080`** que a interação física entre **água, vento, 
 ### Escopo Mínimo da Cena
 - **Mapa (`1080×1080`):** bacia cercada por paredões rochosos, solo predominante de areia seca/pedra e 1 olho d'água inicial.
 - **Grid parametrizável do núcleo (`sim/`) (**Decidido**):** o mesmo núcleo puro opera com dimensão parametrizável — grids compactos de teste (`64×64` ou `80×80` células) no laboratório interativo rápido para calibragem visual veloz de água, vento, secagem, fogo, aceiros, cinza e colapso, escalando sem alterações de física para o mundo `1080×1080` na engine `3Dish`.
-- **Kit inicial (Primitivo):** enxada/vara de cavar valeta, cantil/balde rústico, sementes resistentes, fogueira de chão e possibilidade de erguer **cabana de palha/barro** (que funciona como abrigo e quebra-vento, mas exige aceiro próximo se houver mato seco).
+- **Kit inicial (Primitivo):** Balde/odre rústico, sementes resistentes, fogueira de chão, ferramentas de corte/plantio e a barra de 6 ferramentas (`💧 Água`, `🌱 Arbusto`, `🌲 Árvore`, `🪓 Cortar`, `🔥 Fogueira`, `🛖 Cabana`), sem ferramentas de escavação manual.
 - **Loop verificável no Vertical Slice:**
-  1. Cavar primeira valeta e ver a areia umedecer + brotar capim.
-  2. Observar áreas desprotegidas secando ao sol/vento e um foco de fogo correndo na direção do `WindField` (barrado pela valeta úmida ou apagado com água), deixando cinza fertilizante.
-  3. Criar o primeiro bolsão sombreado onde cai **orvalho ao amanhecer** e o verde se estabiliza até atrair chuva leve.
-  4. Testar o **Colapso Ecológico** (secar/queimar tudo sem reservas) e a opção **"Recomeçar neste mesmo vale"** reabrindo sobre as próprias cabanas queimadas e valetas soterradas.
+  1. Posicionar arbustos e árvores (quebra-ventos) ao redor da bacia para conter o vento e proteger o solo;
+  2. Gerenciar o Lençol Freático Vivo (`waterTableH`) e observar os poços naturais do leito enchendo conforme a umidade e a flora avançam;
+  3. Observar áreas desprotegidas secando ao sol/vento e um foco de fogo correndo na direção do `WindField` (barrado por anéis de pedra na fogueira ou solo úmido), deixando cinza fertilizante;
+  4. Criar bolsões sombreados onde cai **orvalho ao amanhecer** e o verde atinge o limiar para a chuva leve.
+  5. Testar o **Colapso Ecológico** e a opção **"Recomeçar neste mesmo vale"** reabrindo sobre as próprias cabanas queimadas e vestígios.
 - **Painel de Debug do Vertical Slice:** botões para alternar clima (`Seca / Vento Forte / Tempestade / Chuva`), acender faísca de teste, acelerar tempo (`×1 / ×5`) e inspecionar contadores (% umidade, % verde, biomassa inflamável e estado do ciclo hídrico).
 
 ---

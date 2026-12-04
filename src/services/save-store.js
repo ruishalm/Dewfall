@@ -4,7 +4,7 @@
  * can plug into the same interface later.
  */
 
-import { recomputeCoverFields, recomputeStats } from '../sim/world.js';
+import { FLORA, computeWaterTableH, recomputeCoverFields, recomputeStats } from '../sim/world.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
@@ -23,7 +23,7 @@ const FLOAT_FIELDS = [
   'windShelter'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora'];
 
 function serializeFloatArray(arr) {
   const out = new Array(arr.length);
@@ -71,15 +71,29 @@ function serializeWorld(world) {
     weather: world.weather ?? 'dry',
     weatherOverride: world.weatherOverride ?? null,
     dewPulseActive: Boolean(world.dewPulseActive),
-    springActive: world.springActive !== false,
+    springAwakened: Boolean(world.springAwakened),
+    springActive: Boolean(world.springActive),
     springFlowRate: world.springFlowRate ?? 1.6,
+    wellX: world.wellX,
+    wellY: world.wellY,
     springX: world.springX,
     springY: world.springY,
+    aquiferHp: world.aquiferHp ?? 30,
+    aquiferMax: world.aquiferMax ?? 100,
+    aquiferRatio: Number.isFinite(world.aquiferRatio)
+      ? world.aquiferRatio
+      : ((world.aquiferMax ?? 100) > 0 ? Math.max(0, Math.min(1, (world.aquiferHp ?? 30) / (world.aquiferMax ?? 100))) : 0),
+    waterTableH: Number.isFinite(world.waterTableH)
+      ? world.waterTableH
+      : computeWaterTableH((world.aquiferMax ?? 100) > 0 ? (world.aquiferHp ?? 30) / (world.aquiferMax ?? 100) : 0),
+    aquiferRegenRate: world.aquiferRegenRate ?? 0,
+    aquiferDrainRate: world.aquiferDrainRate ?? 0,
     bucketWater: world.bucketWater ?? 0,
-    bucketMax: world.bucketMax ?? 5,
+    bucketMax: world.bucketMax ?? 6,
     seeds: world.seeds ?? 0,
     wood: world.wood ?? 0,
     stone: world.stone ?? 0,
+    lastEvent: world.lastEvent ?? null,
     collapsed: Boolean(world.collapsed),
     collapseReason: world.collapseReason ?? null,
     stats: world.stats ? { ...world.stats } : {},
@@ -110,8 +124,18 @@ function rehydrateWorld(data) {
     if (!Array.isArray(data[key]) || data[key].length !== n) return null;
   }
   for (const key of UINT8_FIELDS) {
+    if (key === 'flora') continue;
     if (!Array.isArray(data[key]) || data[key].length !== n) return null;
   }
+
+  const aquiferHp = Number.isFinite(data.aquiferHp) ? data.aquiferHp : 30;
+  const aquiferMax = Number.isFinite(data.aquiferMax) ? data.aquiferMax : 100;
+  const aquiferRatio = Number.isFinite(data.aquiferRatio)
+    ? Math.max(0, Math.min(1, data.aquiferRatio))
+    : (aquiferMax > 0 ? Math.max(0, Math.min(1, aquiferHp / aquiferMax)) : 0);
+  const waterTableH = Number.isFinite(data.waterTableH)
+    ? data.waterTableH
+    : computeWaterTableH(aquiferRatio);
 
   const world = {
     size,
@@ -125,15 +149,25 @@ function rehydrateWorld(data) {
     weather: typeof data.weather === 'string' ? data.weather : 'dry',
     weatherOverride: typeof data.weatherOverride === 'string' ? data.weatherOverride : null,
     dewPulseActive: Boolean(data.dewPulseActive),
-    springActive: data.springActive !== false,
+    springAwakened: Boolean(data.springAwakened),
+    springActive: data.springAwakened !== undefined ? Boolean(data.springActive) : data.springActive !== false,
     springFlowRate: Number.isFinite(data.springFlowRate) ? data.springFlowRate : 1.6,
+    wellX: Number.isFinite(data.wellX) ? data.wellX : Math.floor(size * 0.5),
+    wellY: Number.isFinite(data.wellY) ? data.wellY : Math.floor(size * 0.30),
     springX: Number.isFinite(data.springX) ? data.springX : Math.floor(size * 0.5),
-    springY: Number.isFinite(data.springY) ? data.springY : Math.floor(size * 0.22),
+    springY: Number.isFinite(data.springY) ? data.springY : Math.floor(size * 0.16),
+    aquiferHp,
+    aquiferMax,
+    aquiferRatio,
+    waterTableH,
+    aquiferRegenRate: Number.isFinite(data.aquiferRegenRate) ? data.aquiferRegenRate : 0,
+    aquiferDrainRate: Number.isFinite(data.aquiferDrainRate) ? data.aquiferDrainRate : 0,
     bucketWater: Number.isFinite(data.bucketWater) ? data.bucketWater : 0,
-    bucketMax: Number.isFinite(data.bucketMax) ? data.bucketMax : 5,
+    bucketMax: Number.isFinite(data.bucketMax) ? data.bucketMax : 6,
     seeds: Number.isFinite(data.seeds) ? data.seeds : 0,
     wood: Number.isFinite(data.wood) ? data.wood : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,
+    lastEvent: typeof data.lastEvent === 'string' ? data.lastEvent : null,
     collapsed: Boolean(data.collapsed),
     collapseReason: typeof data.collapseReason === 'string' ? data.collapseReason : null,
     stats: {
@@ -144,6 +178,12 @@ function rehydrateWorld(data) {
       activeFires: 0,
       vegCount: 0,
       hutCount: 0,
+      treeCount: 0,
+      bushCount: 0,
+      grassCount: 0,
+      swaleWaterCells: 0,
+      spongeCells: 0,
+      aquiferRatio,
       ...(data.stats && typeof data.stats === 'object' ? data.stats : {})
     },
     worldFacts: Array.isArray(data.worldFacts) ? [...data.worldFacts] : [],
@@ -157,7 +197,22 @@ function rehydrateWorld(data) {
     world[key] = rehydrateFloatArray(data[key], n);
   }
   for (const key of UINT8_FIELDS) {
+    if (key === 'flora') continue;
     world[key] = rehydrateUint8Array(data[key], n);
+  }
+
+  // Graceful migration fallback if an older checkpoint lacks flora
+  if (Array.isArray(data.flora) && data.flora.length === n) {
+    world.flora = rehydrateUint8Array(data.flora, n);
+  } else {
+    const flora = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = world.veg[i];
+      if (v >= 0.72) flora[i] = FLORA.TREE;
+      else if (v >= 0.35) flora[i] = FLORA.BUSH;
+      else if (v >= 0.15) flora[i] = FLORA.GRASS;
+    }
+    world.flora = flora;
   }
 
   recomputeCoverFields(world);
