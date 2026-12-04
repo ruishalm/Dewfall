@@ -4,6 +4,9 @@
 // =========================================================================
 (function () {
   const CELL_SUB = 4;
+  if (typeof player !== 'undefined') {
+    player.scale = 0.48;
+  }
 
   const baseMicroH = new Int16Array(mw * mh);
   const baseMicroMat = new Uint8Array(mw * mh);
@@ -963,7 +966,7 @@
     }
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
-      PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 8.5, halfD: 8.5, h: 26, shadowR: 12 };
+      PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 7, halfD: 7, h: 26, shadowR: 12 };
       PROP_COLLIDER_META.pine_tree_dry = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
       PROP_COLLIDER_META.pine_tree_fruit = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
       PROP_COLLIDER_META.bush_green = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
@@ -1011,16 +1014,16 @@
 
     if (st === 7) {
       const specs = [
-        { modelKey: 'stone_lantern', scale: 0.55, isFire: false, harvestKind: null }
+        { modelKey: 'stone_lantern', scale: 0.44, isFire: false, harvestKind: null }
       ];
       for (let b = 0; b < 4; b++) {
         const ang = b * Math.PI * 0.5;
         specs.push({
           modelKey: 'boulder_large',
-          scale: 0.26,
+          scale: 0.22,
           angle: ang,
-          ox: Math.cos(ang) * 3.2,
-          oy: Math.sin(ang) * 3.2,
+          ox: Math.cos(ang) * 2.8,
+          oy: Math.sin(ang) * 2.8,
           harvestKind: null
         });
       }
@@ -1028,22 +1031,22 @@
     } else if (st === 4) {
       const hutKey = (typeof propModels !== 'undefined' && propModels.desert_hut) ? 'desert_hut' : 'stone_lantern';
       spawnManaged(i, gx, gy, [
-        { modelKey: hutKey, scale: 0.78, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
+        { modelKey: hutKey, scale: 1.08, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'campfire', scale: 0.42, isFire: true }
+        { modelKey: 'campfire', scale: 0.34, isFire: true }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: 'campfire', scale: 0.42, isFire: true }];
+      const specs = [{ modelKey: 'campfire', scale: 0.34, isFire: true }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({
           modelKey: 'boulder_large',
-          scale: 0.15,
+          scale: 0.13,
           angle: ang,
-          ox: Math.cos(ang) * 2.1,
-          oy: Math.sin(ang) * 2.1
+          ox: Math.cos(ang) * 1.9,
+          oy: Math.sin(ang) * 1.9
         });
       }
       spawnManaged(i, gx, gy, specs);
@@ -1053,11 +1056,11 @@
       ]);
     } else if (st === 5) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'ruin_pillar', scale: 0.65, harvestKind: 'ruin', hp: 2 }
+        { modelKey: 'ruin_pillar', scale: 0.96, harvestKind: 'ruin', hp: 2 }
       ]);
     } else if (st === 6) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'tree_stump', scale: 0.65 }
+        { modelKey: 'tree_stump', scale: 0.46 }
       ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
@@ -1068,46 +1071,46 @@
         if (fl === 3) {
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.24, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.20, harvestKind: null }]);
           } else if (stage === 1) {
             spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.42, harvestKind: null }]);
           } else {
             let modelKey = 'pine_tree';
-            let scale = 0.58;
+            let scale = 0.72;
             if ((flags & 4) !== 0) {
               modelKey = hasModel('pine_tree_fruit') ? 'pine_tree_fruit' : 'pine_tree';
-              scale = 0.60;
+              scale = 0.74;
             } else if ((flags & 2) !== 0) {
               modelKey = hasModel('sakura_oak') ? 'sakura_oak' : 'pine_tree';
-              scale = 0.56;
+              scale = 0.68;
             }
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
         } else if (fl === 6) {
           const modelKey = hasModel('pine_tree_dry') ? 'pine_tree_dry' : 'pine_tree';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.55, harvestKind: 'dry_tree', hp: 1 }]);
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.68, harvestKind: 'dry_tree', hp: 1 }]);
         } else if (fl === 2) {
           const stage = Math.max(rawStage, v >= 0.45 ? 1 : 0);
           if (stage === 0) {
             const modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
-            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.36, harvestKind: 'bush', hp: 1 }]);
+            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.34, harvestKind: 'bush', hp: 1 }]);
           } else {
             let modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
-            let scale = 0.62;
+            let scale = 0.58;
             if ((flags & 4) !== 0) {
               modelKey = 'bush_berry';
-              scale = 0.72;
+              scale = 0.65;
             } else if ((flags & 2) !== 0) {
               modelKey = hasModel('bush_bloom') ? 'bush_bloom' : 'bush_berry';
-              scale = 0.68;
+              scale = 0.62;
             }
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'bush', hp: 1 }]);
           }
         } else if (fl === 5) {
           const modelKey = hasModel('bush_dry') ? 'bush_dry' : 'bush_berry';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.58, harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.56, harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
         } else if (fl === 4) {
-          spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.58, harvestKind: 'stump', hp: 1 }]);
+          spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.46, harvestKind: 'stump', hp: 1 }]);
         } else if (fl === 1) {
           if (v >= 0.72 && h % 2 === 0) {
             const modelKey = hasModel('grass_tuft_tall') ? 'grass_tuft_tall' : 'flower_tuft';
@@ -1119,9 +1122,9 @@
         }
       } else {
         if (v > 0.80 && h % 5 === 0) {
-          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.55, harvestKind: 'tree', hp: 2 }]);
+          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.72, harvestKind: 'tree', hp: 2 }]);
         } else if (v > 0.52 && h % 3 === 0) {
-          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.72, harvestKind: 'bush', hp: 1 }]);
+          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.65, harvestKind: 'bush', hp: 1 }]);
         } else if (v > 0.30 && h % 4 === 0) {
           spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
         }
@@ -1244,7 +1247,7 @@
     if (signCell) {
       placed.push(signCell);
       spawnManaged(100000 + decorIdx++, signCell.gx, signCell.gy, [
-        { modelKey: 'wood_sign', scale: 0.72, angle: -Math.PI * 0.25, harvestKind: null }
+        { modelKey: 'wood_sign', scale: 0.52, angle: -Math.PI * 0.25, harvestKind: null }
       ]);
     }
 
@@ -1274,7 +1277,7 @@
         spawnManaged(100000 + decorIdx++, chosen.gx, chosen.gy, [
           {
             modelKey: 'ruin_pillar',
-            scale: 0.55,
+            scale: 0.96,
             angle: hash2i(chosen.gx + 7, chosen.gy + 11) * Math.PI * 2,
             harvestKind: 'ruin',
             hp: 2
@@ -1309,7 +1312,7 @@
         spawnManaged(100000 + decorIdx++, chosen.gx, chosen.gy, [
           {
             modelKey: 'tree_stump',
-            scale: 0.55,
+            scale: 0.46,
             angle: hash2i(chosen.gx + 23, chosen.gy + 41) * Math.PI * 2,
             harvestKind: 'stump',
             hp: 1
@@ -1451,7 +1454,7 @@
     lastMinimapBakeMs = performance.now();
 
     player.avatar = 'human';
-    player.scale = 0.78;
+    player.scale = 0.48;
     const anchorX = simWorld.wellX !== undefined ? simWorld.wellX : simWorld.springX;
     const anchorY = simWorld.wellY !== undefined ? simWorld.wellY : simWorld.springY;
     const spawnGx = clampInt(anchorX - 2, 3, size - 4);
@@ -1463,7 +1466,7 @@
 
     turn = Math.PI * 0.25;
     targetTurn = Math.PI * 0.25;
-    setCamZoom(1.45);
+    setCamZoom(1.65);
 
     syncEnvironment(simWorld);
   }
@@ -1600,6 +1603,7 @@
     for (let i = debrisDrops.length - 1; i >= 0; i--) {
       const d = debrisDrops[i];
       if (!d || d.modelKey !== 'wood_log' || d._picked || d.carried) continue;
+      d.scale = Math.min(d.scale || 0.75, 0.48);
       d._age = (d._age || 0) + stepDt;
       if (d._age < 0.30) continue;
 
@@ -1757,7 +1761,8 @@
   }
 
   function resetCamera(simWorld) {
-    setCamZoom(1.45);
+    setCamZoom(1.65);
+    player.scale = 0.48;
     targetTurn = Math.PI * 0.25;
     if (simWorld) {
       const size = simWorld.size;
@@ -1806,7 +1811,7 @@
               tree.modelKey === 'sakura_oak' ||
               tree.modelKey === 'pine_tree_dry')
           ) {
-            if ((tree.scale || 0) < 0.54) {
+            if ((tree.scale || 0) < 0.60) {
               if (particles.length < 220) {
                 spawnParticles(
                   tree.wx,
@@ -1978,10 +1983,10 @@
   }
 
   const GHOST_MODEL_SPECS = {
-    hut: { key: 'desert_hut', scale: 0.78 },
-    campfire: { key: 'campfire', scale: 0.42 },
-    tree: { key: 'pine_tree', scale: 0.52 },
-    seed: { key: 'bush_berry', scale: 0.68 }
+    hut: { key: 'desert_hut', scale: 1.08 },
+    campfire: { key: 'campfire', scale: 0.34 },
+    tree: { key: 'pine_tree', scale: 0.68 },
+    seed: { key: 'bush_green', scale: 0.60 }
   };
 
   function drawRadiusHalo(cx, cy, radius, fillStyle, strokeStyle, opts) {
