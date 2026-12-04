@@ -433,6 +433,11 @@
     }
     simWorld.outflowMask.fill(0);
 
+    if (!simWorld.pathMask || simWorld.pathMask.length !== size * size) {
+      simWorld.pathMask = new Uint8Array(size * size);
+    }
+    simWorld.pathMask.fill(0);
+
     const isFreshWorld = !simWorld.simTime && !simWorld._stepCount;
     const wt = Number.isFinite(simWorld.waterTableH) ? simWorld.waterTableH : -0.771;
 
@@ -447,6 +452,7 @@
         let voidCount = 0;
         let rockCliffCount = 0;
         let wadiCount = 0;
+        let pathCount = 0;
         let touchesVoid = false;
 
         for (let dy = 0; dy < CELL_SUB; dy++) {
@@ -462,6 +468,7 @@
             } else {
               nonVoidCount++;
               sumH += baseMicroH[mIdx];
+              if (baseMicroMat[mIdx] === MAT_PATH) pathCount++;
               if (wadiMask[mIdx] === 1) wadiCount++;
               if (cliffMask[mIdx] === 1 || (baseMicroMat[mIdx] === MAT_STONE && baseMicroH[mIdx] >= 16)) {
                 rockCliffCount++;
@@ -476,6 +483,8 @@
             }
           }
         }
+
+        simWorld.pathMask[i] = (pathCount >= 4 || (nonVoidCount > 0 && pathCount * 2 > nonVoidCount)) ? 1 : 0;
 
         const isWell = gx === wellX && gy === wellY;
         const isTrickle = gx === wellX + 1 && gy === wellY;
@@ -1597,8 +1606,9 @@
       const dx = player.x - d.x;
       const dy = player.y - d.y;
       let dist = Math.hypot(dx, dy);
-      if (dist <= 28 && dist > 9 && Math.abs(d.vz || 0) < 40) {
-        const pullStep = Math.min(dist, stepDt * 92);
+      const canPullVel = d._age >= 0.45 || Math.abs(d.vz || 0) < 40;
+      if (dist <= 44 && dist > 12 && canPullVel) {
+        const pullStep = Math.min(dist, stepDt * 145);
         const inv = dist > 0.001 ? 1 / dist : 0;
         d.x += dx * inv * pullStep;
         d.y += dy * inv * pullStep;
@@ -1607,7 +1617,7 @@
         dist = Math.hypot(player.x - d.x, player.y - d.y);
       }
 
-      if (dist <= 9 && !d._picked) {
+      if (dist <= 12 && !d._picked) {
         d._picked = true;
         debrisDrops.splice(i, 1);
         if (particles.length < 220) {
@@ -1623,6 +1633,21 @@
         }
         if (typeof playTone === 'function') {
           playTone(460, 690, 0.08, 'triangle', 0.045);
+        }
+        onPickupLogCallback?.({ modelKey: 'wood_log', amount: 1 });
+      } else if (d._age >= 9.0 && !d._picked) {
+        d._picked = true;
+        debrisDrops.splice(i, 1);
+        if (particles.length < 220) {
+          spawnParticles(
+            d.x,
+            d.y,
+            (d.z || player.z) + 3,
+            4,
+            ['#8C5A37', '#C6986B', '#E7C9A9'],
+            16,
+            { grav: 75, vz: 16, life: 0.40 }
+          );
         }
         onPickupLogCallback?.({ modelKey: 'wood_log', amount: 1 });
       }
@@ -1959,7 +1984,7 @@
     seed: { key: 'bush_berry', scale: 0.68 }
   };
 
-  function drawRadiusHalo(cx, cy, radius, fillStyle, strokeStyle) {
+  function drawRadiusHalo(cx, cy, radius, fillStyle, strokeStyle, opts) {
     if (!Number.isFinite(radius) || radius <= 0) return;
     const cWx = ((cx + 0.5) * CELL_SUB - HALF_GRID) * VOX;
     const cWy = ((cy + 0.5) * CELL_SUB - HALF_GRID) * VOX;
@@ -1969,6 +1994,7 @@
     const radiusWorld = radius * CELL_SUB * VOX;
     const segments = 40;
 
+    ctx.save();
     ctx.beginPath();
     for (let k = 0; k <= segments; k++) {
       const a = (k / segments) * Math.PI * 2;
@@ -1979,15 +2005,19 @@
       else ctx.lineTo(sx, sy);
     }
     ctx.closePath();
+    if (opts && Array.isArray(opts.lineDash)) {
+      ctx.setLineDash(opts.lineDash);
+    }
     if (fillStyle) {
       ctx.fillStyle = fillStyle;
       ctx.fill();
     }
     if (strokeStyle) {
       ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = (opts && Number.isFinite(opts.lineWidth)) ? opts.lineWidth : 2.2;
       ctx.stroke();
     }
+    ctx.restore();
   }
 
   function drawOverlayBadge(text, anchorX, anchorY, bgColor, borderColor, textColor) {
@@ -2029,14 +2059,23 @@
     try {
       // 1. Ecological radius ring for tree / seed / hut / campfire
       if (tool === 'tree' || tool === 'seed') {
-        const netRadius = network?.radius ?? (tool === 'tree' ? 4 : 2);
+        const netRadius = network?.radius ?? (tool === 'tree' ? 6 : 3.5);
+        const noSpreadRadius = network?.noSpreadRadius ?? (tool === 'tree' ? 4 : 2.5);
         const stable = Boolean(network?.stable);
         drawRadiusHalo(
           gx,
           gy,
           netRadius,
           stable ? 'rgba(52, 211, 153, 0.13)' : 'rgba(251, 191, 36, 0.12)',
-          stable ? 'rgba(52, 211, 153, 0.85)' : 'rgba(251, 191, 36, 0.85)'
+          stable ? '#34D399' : '#FBBF24'
+        );
+        drawRadiusHalo(
+          gx,
+          gy,
+          noSpreadRadius,
+          null,
+          'rgba(226, 232, 240, 0.60)',
+          { lineWidth: 1.5, lineDash: [4, 4] }
         );
       } else if (tool === 'hut') {
         drawRadiusHalo(gx, gy, 3, 'rgba(245, 158, 11, 0.13)', 'rgba(245, 158, 11, 0.85)');

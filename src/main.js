@@ -386,14 +386,12 @@ renderer = createEngine3dAdapter(canvas, () => world, {
     if (uiState.audioEnabled) {
       audio.unlock();
     }
-    let pickedLogs = 0;
-    if (uiState.activeTool === 'harvest') {
-      const picked = renderer?.collectLogsNearCell?.(gx, gy);
-      if (picked?.count > 0) {
-        pickedLogs = picked.count;
-        world.wood += pickedLogs;
-        syncHud();
-      }
+    const pickupR = uiState.activeTool === 'harvest' ? 28 : 18;
+    const picked = renderer?.collectLogsNearCell?.(gx, gy, pickupR);
+    const pickedLogs = picked?.count > 0 ? picked.count : 0;
+    if (pickedLogs > 0) {
+      world.wood += pickedLogs;
+      syncHud();
     }
     const res = applyTool(world, uiState.activeTool, gx, gy);
     if (res.ok) {
@@ -404,14 +402,16 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       refreshHoverPreview();
       syncHud();
       if (res.message) {
-        hud.showToast(pickedLogs > 0 ? `${res.message} (+${pickedLogs} 🪵 no chão)` : res.message);
+        hud.showToast(pickedLogs > 0 ? `${res.message} (+${pickedLogs} 🪵 coletado!)` : res.message);
+      } else if (pickedLogs > 0) {
+        hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
       }
     } else if (pickedLogs > 0) {
       renderer?.triggerToolFx(gx, gy, 'harvest');
       audio.playSfx('build');
       refreshHoverPreview();
       syncHud();
-      hud.showToast(`+${pickedLogs} 🪵 Tronco(s) recolhido(s)!`);
+      hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
     } else if (res.message) {
       hud.showToast(res.message);
     }
