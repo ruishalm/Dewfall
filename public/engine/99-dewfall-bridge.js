@@ -20,22 +20,29 @@
   let minimapDirty = false;
   let lastWorldSize = 64;
   let onHarvestPropCallback = null;
+  let onPickupLogCallback = null;
   const hoverPreview = {
     active: false,
     gx: 0,
     gy: 0,
     tool: 'water',
     valid: true,
-    windAngle: 1.1
+    windAngle: 1.1,
+    network: null
   };
 
   function setOnHarvestProp(fn) {
     onHarvestPropCallback = typeof fn === 'function' ? fn : null;
   }
 
+  function setOnPickupLog(fn) {
+    onPickupLogCallback = typeof fn === 'function' ? fn : null;
+  }
+
   function setHoverPreview(info) {
     if (!info || info.gx === undefined || info.gy === undefined) {
       hoverPreview.active = false;
+      hoverPreview.network = null;
       return;
     }
     const maxCell = Math.max(0, lastWorldSize - 1);
@@ -49,10 +56,12 @@
     if (Number.isFinite(info.windAngle)) {
       hoverPreview.windAngle = info.windAngle;
     }
+    hoverPreview.network = info.network || null;
   }
 
   function clearHoverPreview() {
     hoverPreview.active = false;
+    hoverPreview.network = null;
   }
 
   function getPlayerSimCell(simSize = 64) {
@@ -716,6 +725,262 @@
     }
   }
 
+  function buildDesertHutModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 24;
+    const h = 24;
+    const count = 26;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#3B2219', // 1: dark wood / arched interior
+      '#5E3A22', // 2: wood beam / door frame
+      '#9A6B46', // 3: adobe shadow / plinth
+      '#B5835A', // 4: adobe mid
+      '#C99D74', // 5: adobe highlight
+      '#A87C32', // 6: thatch shadow
+      '#C99A45', // 7: thatch mid
+      '#E0B866', // 8: thatch highlight
+      '#F59E0B'  // 9: warm side window glow
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5;
+    const cy = (h - 1) * 0.5;
+
+    for (let z = 0; z <= 12; z++) {
+      const sl = vol[z];
+      const isPlinth = z <= 1;
+      const outerMax = isPlinth ? 7.6 : 7.0;
+      const outerChamfer = isPlinth ? 11.8 : 10.9;
+      const innerMax = 4.6;
+      const innerChamfer = 7.4;
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const adx = Math.abs(dx);
+          const ady = Math.abs(dy);
+          if (!(adx <= outerMax && ady <= outerMax && (adx + ady) <= outerChamfer)) continue;
+          if (z >= 1 && z <= 11 && adx <= innerMax && ady <= innerMax && (adx + ady) <= innerChamfer) continue;
+
+          // Arched doorway on +y front wall
+          const inDoorX = adx <= 2.2;
+          const doorMaxZ = adx <= 1.2 ? 8 : (adx <= 2.0 ? 7 : 5);
+          if (dy > 3.2 && inDoorX && z <= doorMaxZ) {
+            if (dy >= 5.2) {
+              const isArchRim = z >= doorMaxZ - 0.6 || adx >= 1.5;
+              sl[y * w + x] = isArchRim ? 2 : 0;
+            } else {
+              sl[y * w + x] = 1;
+            }
+            continue;
+          }
+          if (dy > 4.6 && adx <= 2.9 && z >= 6 && z <= 9) {
+            const dArch = Math.hypot(dx, z - 5.2);
+            if (dArch >= 1.8 && dArch <= 3.1 && z > 5) {
+              sl[y * w + x] = z >= 8 ? 1 : 2;
+              continue;
+            }
+          }
+
+          // Small warm window on -x wall
+          if (dx < -4.4 && ady <= 1.1 && z >= 5 && z <= 7) {
+            if (z === 5 || z === 7 || ady > 0.7) {
+              sl[y * w + x] = 2;
+            } else {
+              sl[y * w + x] = dx < -5.5 ? 0 : 9;
+            }
+            continue;
+          }
+
+          // Wooden corner posts
+          if (!isPlinth && adx >= 3.6 && ady >= 3.6 && (adx + ady) >= 8.2) {
+            sl[y * w + x] = (dx + dy < 0 || z % 4 === 0) ? 1 : 2;
+            continue;
+          }
+
+          // Wall-plate timber ring under eaves
+          if (z === 12 && (adx >= outerMax - 1.1 || ady >= outerMax - 1.1)) {
+            sl[y * w + x] = (dx + dy < -1) ? 1 : 2;
+            continue;
+          }
+
+          const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
+          if (isPlinth || z === 2) {
+            sl[y * w + x] = (hash % 4 === 0) ? 4 : 3;
+          } else {
+            const light = (dx + dy) * 0.14 + (hash % 5) * 0.08;
+            sl[y * w + x] = light > 0.72 ? 5 : (light < -0.25 ? 3 : 4);
+          }
+        }
+      }
+    }
+
+    // Protruding wooden roof beam tips at z=11 under the thatch eaves
+    for (const bx of [7, 16]) {
+      for (const by of [3, 4, 19, 20]) {
+        vol[11][by * w + bx] = (by === 3 || by === 20) ? 2 : 1;
+      }
+    }
+
+    // Conical layered golden thatch roof (z = 12..25) with discrete smoke vent
+    for (let z = 12; z < count; z++) {
+      const sl = vol[z];
+      const t = (z - 12) / (count - 1 - 12);
+      const tierStep = (z % 3 === 0) ? 0.65 : (z % 3 === 1 ? 0.25 : 0);
+      const baseR = 10.2 * (1 - t * 0.78) + tierStep;
+      const isVentLevel = z >= 22;
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const r = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+          const tuft = 0.42 * Math.sin(ang * 10 + z * 1.4) + 0.25 * Math.cos(ang * 6 - z);
+          const effR = baseR + tuft * (1 - t * 0.5);
+
+          if (r > effR) continue;
+          if (isVentLevel && r <= 1.35) {
+            if (z === 22) sl[y * w + x] = 1;
+            continue;
+          }
+          if (z === 12 && r < 6.8 && sl[y * w + x] > 0) continue;
+
+          const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
+          if (z >= 23 && r <= 2.35) {
+            sl[y * w + x] = r <= 1.75 ? 3 : 4;
+            continue;
+          }
+          const shade = (dx + dy) * 0.12 + (z % 3 === 2 ? -0.45 : (z % 3 === 0 ? 0.28 : 0)) + ((hash % 4) * 0.10);
+          if (shade < -0.20 || (z === 12 && r > 7.4)) {
+            sl[y * w + x] = 6;
+          } else if (shade > 0.65 || (z >= 19 && (hash % 3 !== 0))) {
+            sl[y * w + x] = 8;
+          } else {
+            sl[y * w + x] = 7;
+          }
+        }
+      }
+    }
+
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
+  function decodeRleRowLocal(row) {
+    return row.indexOf('*') !== -1
+      ? row.replace(/\*([0-9a-z])(\d+);/g, (_, ch, n) => ch.repeat(+n))
+      : row;
+  }
+
+  function buildFruitingPineSlices(slices) {
+    const out = new Array(slices.length);
+    for (let z = 0; z < slices.length; z++) {
+      const rows = slices[z];
+      const nextRows = new Array(rows.length);
+      for (let y = 0; y < rows.length; y++) {
+        const raw = decodeRleRowLocal(rows[y]);
+        let chars = null;
+        for (let x = 0; x < raw.length; x++) {
+          const ch = raw[x];
+          if ((ch === '7' || ch === '8') && z >= 18) {
+            const hv = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
+            if (hv % 8 === 0) {
+              if (!chars) chars = raw.split('');
+              chars[x] = (hv % 16 === 0) ? 'a' : '9';
+            }
+          }
+        }
+        nextRows[y] = chars ? chars.join('') : rows[y];
+      }
+      out[z] = nextRows;
+    }
+    return out;
+  }
+
+  function initWave3ModelsAndMeta() {
+    if (typeof propModels === 'undefined') return;
+
+    const hutModel = buildDesertHutModel();
+    if (hutModel) {
+      propModels.desert_hut = hutModel;
+    }
+
+    const pack = window.__VOXEL_PACKS__?.PROPS_DATA;
+    if (pack && typeof buildSliceSheet === 'function') {
+      const pine = pack.pine_tree;
+      if (pine && Array.isArray(pine.slices) && Array.isArray(pine.palette)) {
+        const dryPal = pine.palette.slice();
+        dryPal[4] = '#4A3525';
+        dryPal[5] = '#6B4F35';
+        dryPal[6] = '#8C6B4A';
+        dryPal[7] = '#A4845E';
+        dryPal[8] = '#BFA27A';
+        propModels.pine_tree_dry = buildSliceSheet(pine.slices, dryPal);
+
+        const fruitPal = pine.palette.slice();
+        fruitPal[9] = '#F59E0B';
+        fruitPal[10] = '#FBBF24';
+        propModels.pine_tree_fruit = buildSliceSheet(buildFruitingPineSlices(pine.slices), fruitPal);
+      }
+
+      const bush = pack.bush_berry;
+      if (bush && Array.isArray(bush.slices) && Array.isArray(bush.palette)) {
+        const greenPal = bush.palette.slice();
+        greenPal[5] = '#2D6A3E';
+        greenPal[6] = '#40914C';
+        greenPal[7] = '#6CC05E';
+        propModels.bush_green = buildSliceSheet(bush.slices, greenPal);
+
+        const bloomPal = bush.palette.slice();
+        bloomPal[5] = '#F472B6';
+        bloomPal[6] = '#F9A8D4';
+        bloomPal[7] = '#FDE047';
+        propModels.bush_bloom = buildSliceSheet(bush.slices, bloomPal);
+
+        const dryBushPal = bush.palette.slice();
+        dryBushPal[1] = '#543C25';
+        dryBushPal[2] = '#6B4E31';
+        dryBushPal[3] = '#8B6B43';
+        dryBushPal[4] = '#B39262';
+        dryBushPal[5] = '#6B4E31';
+        dryBushPal[6] = '#8B6B43';
+        dryBushPal[7] = '#B39262';
+        propModels.bush_dry = buildSliceSheet(bush.slices, dryBushPal);
+      }
+    }
+
+    if (typeof PROP_COLLIDER_META !== 'undefined') {
+      PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 8.5, halfD: 8.5, h: 26, shadowR: 12 };
+      PROP_COLLIDER_META.pine_tree_dry = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
+      PROP_COLLIDER_META.pine_tree_fruit = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
+      PROP_COLLIDER_META.bush_green = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
+      PROP_COLLIDER_META.bush_bloom = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
+      PROP_COLLIDER_META.bush_dry = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
+    }
+
+    if (typeof FOLIAGE_META !== 'undefined') {
+      FOLIAGE_META.pine_tree_dry = { isFoliage: true, rigidity: 0.78, windScale: 1.5, pushRadius: 14, pushStrength: 2.5, leafColors: ['#6B4F35', '#8C6B4A', '#BFA27A'] };
+      FOLIAGE_META.pine_tree_fruit = { isFoliage: true, rigidity: 0.62, windScale: 3.2, pushRadius: 16, pushStrength: 3.5, leafColors: ['#2D6A4F', '#40916C', '#FBBF24'] };
+      FOLIAGE_META.bush_green = { isFoliage: true, rigidity: 0.25, windScale: 2.6, pushRadius: 14, pushStrength: 6.5, leafColors: ['#2D6A3E', '#40914C', '#6CC05E'] };
+      FOLIAGE_META.bush_bloom = { isFoliage: true, rigidity: 0.25, windScale: 2.6, pushRadius: 14, pushStrength: 6.5, leafColors: ['#3A7D44', '#F472B6', '#FDE047'] };
+      FOLIAGE_META.bush_dry = { isFoliage: true, rigidity: 0.35, windScale: 1.8, pushRadius: 12, pushStrength: 4.5, leafColors: ['#6B4E31', '#8B6B43', '#B39262'] };
+    }
+
+    if (typeof DESTRUCTIBLE_META !== 'undefined') {
+      if (DESTRUCTIBLE_META.pine_tree) {
+        DESTRUCTIBLE_META.pine_tree.drops = 2;
+      }
+      DESTRUCTIBLE_META.pine_tree_dry = { mode: 'chop', hp: 2, zCut: 8, drops: 2, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#4A3525', '#6B4F35', '#8C6B4A'] };
+      DESTRUCTIBLE_META.pine_tree_fruit = { mode: 'chop', hp: 3, zCut: 8, drops: 2, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#2D6A4F', '#40916C', '#F59E0B', '#6B4226'] };
+      DESTRUCTIBLE_META.bush_green = { mode: 'trim', hp: 2, drops: 0, bestTool: 'tool_hoe', colors: ['#2D6A3E', '#40914C', '#6CC05E'] };
+      DESTRUCTIBLE_META.bush_bloom = { mode: 'trim', hp: 2, drops: 0, bestTool: 'tool_hoe', colors: ['#3A7D44', '#F472B6', '#FDE047'] };
+      DESTRUCTIBLE_META.bush_dry = { mode: 'trim', hp: 1, drops: 0, bestTool: 'tool_hoe', colors: ['#6B4E31', '#8B6B43', '#B39262'] };
+    }
+  }
+
+  initWave3ModelsAndMeta();
+
   function syncCellProp(simWorld, gx, gy) {
     const size = simWorld.size;
     const i = gy * size + gx;
@@ -749,23 +1014,24 @@
       }
       spawnManaged(i, gx, gy, specs);
     } else if (st === 4) {
+      const hutKey = (typeof propModels !== 'undefined' && propModels.desert_hut) ? 'desert_hut' : 'stone_lantern';
       spawnManaged(i, gx, gy, [
-        { modelKey: 'cozy_cabin', scale: 0.42, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
+        { modelKey: hutKey, scale: 0.78, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'campfire', scale: 0.9, isFire: true }
+        { modelKey: 'campfire', scale: 0.42, isFire: true }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: 'campfire', scale: 0.85, isFire: true }];
-      for (let b = 0; b < 3; b++) {
-        const ang = (b * Math.PI * 2) / 3 + 0.35;
+      const specs = [{ modelKey: 'campfire', scale: 0.42, isFire: true }];
+      for (let b = 0; b < 5; b++) {
+        const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({
           modelKey: 'boulder_large',
-          scale: 0.28,
+          scale: 0.15,
           angle: ang,
-          ox: Math.cos(ang) * 4.2,
-          oy: Math.sin(ang) * 4.2
+          ox: Math.cos(ang) * 2.1,
+          oy: Math.sin(ang) * 2.1
         });
       }
       spawnManaged(i, gx, gy, specs);
@@ -783,18 +1049,60 @@
       ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
+      const rawStage = simWorld.plantStage ? simWorld.plantStage[i] : 0;
+      const flags = simWorld.plantFlags ? simWorld.plantFlags[i] : 0;
+      const hasModel = (k) => typeof propModels !== 'undefined' && Boolean(propModels[k]);
       if (simWorld.flora) {
         if (fl === 3) {
-          const scale = v >= 0.78 ? 0.58 : (v >= 0.45 ? 0.42 : 0.26);
-          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale, harvestKind: 'tree', hp: 2 }]);
+          const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
+          if (stage === 0) {
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.24, harvestKind: 'bush', hp: 1 }]);
+          } else if (stage === 1) {
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.42, harvestKind: 'tree', hp: 2 }]);
+          } else {
+            let modelKey = 'pine_tree';
+            let scale = 0.58;
+            if ((flags & 4) !== 0) {
+              modelKey = hasModel('pine_tree_fruit') ? 'pine_tree_fruit' : 'pine_tree';
+              scale = 0.60;
+            } else if ((flags & 2) !== 0) {
+              modelKey = hasModel('sakura_oak') ? 'sakura_oak' : 'pine_tree';
+              scale = 0.56;
+            }
+            spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2 }]);
+          }
+        } else if (fl === 6) {
+          const modelKey = hasModel('pine_tree_dry') ? 'pine_tree_dry' : 'pine_tree';
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.55, harvestKind: 'dry_tree', hp: 1 }]);
         } else if (fl === 2) {
-          const scale = v >= 0.65 ? 0.75 : 0.48;
-          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale, harvestKind: 'bush', hp: 1 }]);
+          const stage = Math.max(rawStage, v >= 0.45 ? 1 : 0);
+          if (stage === 0) {
+            const modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
+            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.36, harvestKind: 'bush', hp: 1 }]);
+          } else {
+            let modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
+            let scale = 0.62;
+            if ((flags & 4) !== 0) {
+              modelKey = 'bush_berry';
+              scale = 0.72;
+            } else if ((flags & 2) !== 0) {
+              modelKey = hasModel('bush_bloom') ? 'bush_bloom' : 'bush_berry';
+              scale = 0.68;
+            }
+            spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'bush', hp: 1 }]);
+          }
+        } else if (fl === 5) {
+          const modelKey = hasModel('bush_dry') ? 'bush_dry' : 'bush_berry';
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.58, harvestKind: 'dry_bush', hp: 1 }]);
         } else if (fl === 4) {
           spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.58, harvestKind: 'stump', hp: 1 }]);
         } else if (fl === 1) {
-          if (v > 0.65 && h % 3 === 0) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
+          if (v >= 0.72 && h % 2 === 0) {
+            const modelKey = hasModel('grass_tuft_tall') ? 'grass_tuft_tall' : 'flower_tuft';
+            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.72 }]);
+          } else if (v >= 0.35 && h % 3 === 0) {
+            const modelKey = hasModel('grass_tuft_short') ? 'grass_tuft_short' : 'flower_tuft';
+            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.68 }]);
           }
         }
       } else {
@@ -847,13 +1155,17 @@
     const vegTier = st === 0 ? Math.min(7, Math.round(v * 5)) : 0;
     const rockFlag = m === 0 ? 1 : 0;
     const hVal = clampInt(Math.round(simWorld.hmap[i] * 4), -8, 32) + 8;
+    const stageVal = simWorld.plantStage ? (simWorld.plantStage[i] & 3) : 0;
+    const flagsVal = simWorld.plantFlags ? ((simWorld.plantFlags[i] & 6) >> 1) : 0;
     return (
       st |
       (floraVal << 4) |
       (vegTier << 7) |
       (wet << 10) |
       (rockFlag << 11) |
-      (hVal << 12)
+      (hVal << 12) |
+      (stageVal << 18) |
+      (flagsVal << 20)
     ) >>> 0;
   }
 
@@ -1273,6 +1585,46 @@
       }
     }
 
+    for (let i = debrisDrops.length - 1; i >= 0; i--) {
+      const d = debrisDrops[i];
+      if (!d || d.modelKey !== 'wood_log' || d._picked || d.carried) continue;
+      d._age = (d._age || 0) + stepDt;
+      if (d._age < 0.30) continue;
+
+      const dx = player.x - d.x;
+      const dy = player.y - d.y;
+      let dist = Math.hypot(dx, dy);
+      if (dist <= 28 && dist > 9 && Math.abs(d.vz || 0) < 40) {
+        const pullStep = Math.min(dist, stepDt * 92);
+        const inv = dist > 0.001 ? 1 / dist : 0;
+        d.x += dx * inv * pullStep;
+        d.y += dy * inv * pullStep;
+        d.vx = dx * inv * 32;
+        d.vy = dy * inv * 32;
+        dist = Math.hypot(player.x - d.x, player.y - d.y);
+      }
+
+      if (dist <= 9 && !d._picked) {
+        d._picked = true;
+        debrisDrops.splice(i, 1);
+        if (particles.length < 220) {
+          spawnParticles(
+            d.x,
+            d.y,
+            (d.z || player.z) + 3,
+            6,
+            ['#8C5A37', '#C6986B', '#E7C9A9'],
+            22,
+            { grav: 90, vz: 20, life: 0.45 }
+          );
+        }
+        if (typeof playTone === 'function') {
+          playTone(460, 690, 0.08, 'triangle', 0.045);
+        }
+        onPickupLogCallback?.({ modelKey: 'wood_log', amount: 1 });
+      }
+    }
+
     activeFireCells.length = 0;
     const { size, fire } = simWorld;
     const n = size * size;
@@ -1418,24 +1770,38 @@
       if (entry && entry.items) {
         for (let k = 0; k < entry.items.length; k++) {
           const tree = entry.items[k];
-          if (tree && tree.modelKey === 'pine_tree' && !tree.destroyed) {
+          if (
+            tree &&
+            !tree.destroyed &&
+            (tree.modelKey === 'pine_tree' ||
+              tree.modelKey === 'pine_tree_fruit' ||
+              tree.modelKey === 'sakura_oak' ||
+              tree.modelKey === 'pine_tree_dry')
+          ) {
             const rawLen = Math.hypot(dx, dy);
             const fdx = rawLen > 0.001 ? dx / rawLen : -Math.sin(player.selfAngle || 0);
             const fdy = rawLen > 0.001 ? dy / rawLen : Math.cos(player.selfAngle || 0);
+            const fallColors = tree.modelKey === 'sakura_oak'
+              ? ['#F9A8D4', '#F472B6', '#FBCFE8', '#6B4226']
+              : (tree.modelKey === 'pine_tree_dry'
+                ? ['#6B4F35', '#8C6B4A', '#4A3525', '#BFA27A']
+                : (tree.modelKey === 'pine_tree_fruit'
+                  ? ['#2D6A4F', '#40916C', '#F59E0B', '#6B4226']
+                  : ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37']));
             fallingBodies.push({
               model: tree.model,
               wx: tree.wx,
               wy: tree.wy,
               baseZ: tree.wz,
-              zCut: 8,
+              zCut: tree.modelKey === 'sakura_oak' ? 10 : 8,
               selfAngle: tree.selfAngle,
               scale: tree.scale,
               dx: fdx,
               dy: fdy,
               phi: 0.08,
               omega: 0.55,
-              colors: ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37'],
-              drops: 3,
+              colors: fallColors,
+              drops: 2,
               dropKey: 'wood_log'
             });
             if (typeof sfxChop === 'function') sfxChop();
@@ -1445,7 +1811,7 @@
                 tree.wy,
                 (tree.wz || player.z) + 6,
                 10,
-                ['#6B4226', '#8C5A37', '#D97706', '#2D6A4F'],
+                fallColors,
                 34,
                 { grav: 120, vz: 26, life: 0.55 }
               );
@@ -1539,21 +1905,100 @@
     }
   }
 
+  function collectLogsNearCell(gx, gy, radiusWorld = 24) {
+    const { wx, wy } = simCellToWorld(gx, gy);
+    const r = Number.isFinite(radiusWorld) && radiusWorld > 0 ? radiusWorld : 24;
+    let count = 0;
+    for (let i = debrisDrops.length - 1; i >= 0; i--) {
+      const d = debrisDrops[i];
+      if (!d || d.modelKey !== 'wood_log' || d._picked || d.carried) continue;
+      if (Math.hypot(d.x - wx, d.y - wy) <= r) {
+        d._picked = true;
+        debrisDrops.splice(i, 1);
+        count++;
+        if (particles.length < 220) {
+          spawnParticles(
+            d.x,
+            d.y,
+            (d.z || player.z) + 3,
+            6,
+            ['#8C5A37', '#C6986B', '#E7C9A9'],
+            22,
+            { grav: 90, vz: 20, life: 0.45 }
+          );
+        }
+      }
+    }
+    if (count > 0 && typeof playTone === 'function') {
+      playTone(460, 690, 0.08, 'triangle', 0.045);
+    }
+    return { count };
+  }
+
   const GHOST_MODEL_SPECS = {
-    hut: { key: 'cozy_cabin', scale: 0.42 },
-    campfire: { key: 'campfire', scale: 0.90 },
+    hut: { key: 'desert_hut', scale: 0.78 },
+    campfire: { key: 'campfire', scale: 0.42 },
     tree: { key: 'pine_tree', scale: 0.52 },
     seed: { key: 'bush_berry', scale: 0.68 }
   };
 
+  function drawRadiusHalo(cx, cy, radius, fillStyle, strokeStyle) {
+    const rCeil = Math.ceil(radius);
+    for (let oy = -rCeil; oy <= rCeil; oy++) {
+      for (let ox = -rCeil; ox <= rCeil; ox++) {
+        if (ox === 0 && oy === 0) continue;
+        if (Math.hypot(ox, oy) > radius) continue;
+        const tx = cx + ox;
+        const ty = cy + oy;
+        if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
+        const d = projectCellDiamond(tx, ty);
+        strokeFillDiamond(d.corners, fillStyle, strokeStyle, 1);
+      }
+    }
+  }
+
+  function drawOverlayBadge(text, anchorX, anchorY, bgColor, borderColor, textColor) {
+    ctx.save();
+    ctx.font = '600 12px "Segoe UI", system-ui, -apple-system, sans-serif';
+    ctx.textBaseline = 'middle';
+    const padX = 9;
+    const bh = 24;
+    const tw = ctx.measureText(text).width;
+    const bw = Math.round(tw + padX * 2);
+    const maxW = typeof viewW === 'number' && viewW > 0 ? viewW : 800;
+    const maxH = typeof viewH === 'number' && viewH > 0 ? viewH : 600;
+    const bx = Math.max(8, Math.min(maxW - bw - 8, Math.round(anchorX - bw * 0.5)));
+    const by = Math.max(8, Math.min(maxH - bh - 8, Math.round(anchorY - bh)));
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(bx + 1, by + 2, bw, bh, 7);
+    ctx.fill();
+
+    ctx.fillStyle = bgColor;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, bx + padX, by + bh * 0.5 + 0.5);
+    ctx.restore();
+  }
+
   window.__STUDIO_OVERLAY__ = function () {
     if (!hoverPreview.active || typeof ctx === 'undefined' || !ctx) return;
 
-    const { gx, gy, tool, valid, windAngle } = hoverPreview;
+    const { gx, gy, tool, valid, windAngle, network } = hoverPreview;
     ctx.save();
     try {
-      // 1. Downwind shelter corridor for tree (5 cells) or seed/bush (2 cells)
+      // 1. Ecological radius halo & downwind shelter corridor for tree / seed
       if (tool === 'tree' || tool === 'seed') {
+        const netRadius = network?.radius ?? (tool === 'tree' ? 4 : 2);
+        drawRadiusHalo(gx, gy, netRadius, 'rgba(16, 185, 129, 0.07)', 'rgba(52, 211, 153, 0.18)');
+
         const reach = tool === 'tree' ? 5 : 2;
         const wxDir = Math.cos(windAngle);
         const wyDir = Math.sin(windAngle);
@@ -1569,40 +2014,57 @@
           const fade = 1 - (step - 1) / (reach + 1.5);
           strokeFillDiamond(
             d.corners,
-            `rgba(16, 185, 129, ${(0.24 * fade).toFixed(3)})`,
-            `rgba(52, 211, 153, ${(0.55 * fade).toFixed(3)})`,
+            `rgba(16, 185, 129, ${(0.20 * fade).toFixed(3)})`,
+            `rgba(52, 211, 153, ${(0.48 * fade).toFixed(3)})`,
             1.5
           );
         }
+      } else if (tool === 'hut') {
+        drawRadiusHalo(gx, gy, 3, 'rgba(217, 119, 6, 0.09)', 'rgba(245, 158, 11, 0.24)');
+      } else if (tool === 'campfire') {
+        drawRadiusHalo(gx, gy, 3.5, 'rgba(245, 158, 11, 0.08)', 'rgba(251, 146, 60, 0.22)');
       }
 
-      // 2. 3x3 irrigation footprint for water tool
-      if (tool === 'water') {
-        const wFill = valid ? 'rgba(56, 189, 248, 0.16)' : 'rgba(248, 113, 113, 0.16)';
-        const wStroke = valid ? '#38BDF8' : '#F87171';
-        for (let oy = -1; oy <= 1; oy++) {
-          for (let ox = -1; ox <= 1; ox++) {
-            if (ox === 0 && oy === 0) continue;
-            const nx = gx + ox;
-            const ny = gy + oy;
-            if (nx < 0 || ny < 0 || nx >= lastWorldSize || ny >= lastWorldSize) continue;
-            const d = projectCellDiamond(nx, ny);
-            strokeFillDiamond(d.corners, wFill, wStroke, 1.5);
-          }
-        }
-      }
-
-      // 3. Primary hovered tile diamond (gx, gy)
+      // 2. Primary hovered tile diamond (gx, gy) — water is strictly 1-tile in v0.5
       const mainTile = projectCellDiamond(gx, gy);
       const primaryStroke = tool === 'water'
         ? (valid ? '#38BDF8' : '#F87171')
         : (valid ? '#4ADE80' : '#F87171');
       const primaryFill = tool === 'water'
-        ? (valid ? 'rgba(56, 189, 248, 0.24)' : 'rgba(248, 113, 113, 0.24)')
+        ? (valid ? 'rgba(56, 189, 248, 0.28)' : 'rgba(248, 113, 113, 0.24)')
         : (valid ? 'rgba(74, 222, 128, 0.22)' : 'rgba(248, 113, 113, 0.24)');
       strokeFillDiamond(mainTile.corners, primaryFill, primaryStroke, 2.2);
 
+      // 3. Luminous dotted network links from (gx, gy) to neighbors
+      if ((tool === 'tree' || tool === 'seed') && Array.isArray(network?.links) && network.links.length > 0) {
+        const sx = mainTile.centerP.x * pixelScale;
+        const sy = mainTile.centerP.y * pixelScale;
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = network.stable ? 'rgba(52, 211, 153, 0.92)' : 'rgba(251, 191, 36, 0.88)';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < network.links.length; k++) {
+          const nb = network.links[k];
+          const nbTile = projectCellDiamond(nb.x, nb.y);
+          const nx = nbTile.centerP.x * pixelScale;
+          const ny = nbTile.centerP.y * pixelScale;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(nx, ny);
+          ctx.stroke();
+
+          ctx.fillStyle = network.stable ? '#6EE7B7' : '#FDE68A';
+          ctx.beginPath();
+          ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // 4. Ghost voxel miniature preview
+      let badgeAnchorX = mainTile.centerP.x * pixelScale;
+      let badgeAnchorY = mainTile.centerP.y * pixelScale - 26;
       const ghostSpec = GHOST_MODEL_SPECS[tool];
       if (ghostSpec && typeof getPropImpostor === 'function') {
         const model = ghostSpec.key === 'pine_tree'
@@ -1629,6 +2091,7 @@
               imp.H * pixelScale
             );
             ctx.globalAlpha = 1.0;
+            badgeAnchorY = (centerP.y - imp.ay) * pixelScale - 8;
 
             if (!valid) {
               const bx = centerP.x * pixelScale;
@@ -1641,6 +2104,27 @@
             }
           }
         }
+      }
+
+      // 5. Compact CSS-pixel badge above the 3D ghost
+      if (tool === 'tree' || tool === 'seed') {
+        const rawScore = network?.score ?? (tool === 'tree' ? 5 : 2);
+        const scoreStr = Number.isInteger(rawScore) ? String(rawScore) : rawScore.toFixed(1);
+        const target = network?.target ?? 15;
+        const stable = Boolean(network?.stable);
+        const label = stable ? `🌿 Rede: ${scoreStr}/${target} ✓ Seca` : `🌿 Rede: ${scoreStr}/${target}`;
+        drawOverlayBadge(
+          label,
+          badgeAnchorX,
+          badgeAnchorY,
+          stable ? 'rgba(6, 78, 59, 0.90)' : 'rgba(120, 53, 15, 0.90)',
+          stable ? '#34D399' : '#FBBF24',
+          stable ? '#ECFDF5' : '#FEF3C7'
+        );
+      } else if (tool === 'hut') {
+        drawOverlayBadge('🛖 Solo ≥ 0', badgeAnchorX, badgeAnchorY, 'rgba(120, 53, 15, 0.90)', '#F59E0B', '#FEF3C7');
+      } else if (tool === 'campfire') {
+        drawOverlayBadge('🔥 Calor Noturno', badgeAnchorX, badgeAnchorY, 'rgba(124, 45, 18, 0.90)', '#FB923C', '#FFEDD5');
       }
     } finally {
       ctx.globalAlpha = 1.0;
@@ -1662,6 +2146,8 @@
     triggerJump,
     getDebugSnapshot,
     setOnHarvestProp,
+    setOnPickupLog,
+    collectLogsNearCell,
     setHoverPreview,
     clearHoverPreview,
     getPlayerSimCell

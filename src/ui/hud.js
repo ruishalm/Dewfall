@@ -94,27 +94,27 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="water" title="Água">
+        <button class="tool-btn" data-tool="water" title="Rega 1 tile (3 de água) com dispersão por solo vivo; reabastece no Poço ou em água natural">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>
-        <button class="tool-btn" data-tool="seed" title="Plantar Arbusto (Quebra-vento baixo)">
+        <button class="tool-btn" data-tool="seed" title="Planta arbusto (raio 2, peso 2) ou colhe frutos maduros">
           <span class="tool-icon">🌱</span>
           <span class="tool-label">Arbusto</span>
         </button>
-        <button class="tool-btn" data-tool="tree" title="Plantar Árvore (Quebra-vento vivo)">
+        <button class="tool-btn" data-tool="tree" title="Planta árvore (raio 2→4, peso 3→5; forma bosque ≥ 15) ou colhe frutos">
           <span class="tool-icon">🌲</span>
           <span class="tool-label">Árvore</span>
         </button>
-        <button class="tool-btn" data-tool="harvest" title="Cortar / Colher Madeira e Pedra">
+        <button class="tool-btn" data-tool="harvest" title="Corta árvores/arbustos secos e recolhe troncos ou frutos">
           <span class="tool-icon">🪓</span>
           <span class="tool-label">Cortar</span>
         </button>
-        <button class="tool-btn" data-tool="campfire" title="Fogueira">
+        <button class="tool-btn" data-tool="campfire" title="Aquece brotos à noite e gera cinzas férteis (use com pedra para cercar)">
           <span class="tool-icon">🔥</span>
           <span class="tool-label">Fogueira</span>
         </button>
-        <button class="tool-btn" data-tool="hut" title="Cabana">
+        <button class="tool-btn" data-tool="hut" title="Cabana rústica: estabiliza solo ao redor (≥ 0) e protege do vento">
           <span class="tool-icon">🛖</span>
           <span class="tool-label">Cabana</span>
         </button>
