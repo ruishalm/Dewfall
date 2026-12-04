@@ -425,10 +425,10 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
-        world.wood += 2;
+        world.wood += 1;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Árvore seca cortada! +2 🪵' };
+        return { ok: true, action: 'harvest', message: 'Árvore seca removida! +1 🪵' };
       }
       if (fl === FLORA.DRY_BUSH) {
         flora[idx] = FLORA.NONE;
@@ -437,25 +437,32 @@ export function applyTool(world, tool, gx, gy) {
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
-        world.wood += 1;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Arbusto seco cortado! +1 🪵' };
+        return { ok: true, action: 'harvest', message: 'Arbusto seco removido.' };
       }
-      if (fl === FLORA.TREE && (stage >= 1 || veg[idx] >= 0.42)) {
-        const isMature = stage >= 2 || veg[idx] >= 0.78;
-        const woodGain = isMature ? 3 : 2;
-        const seedGain = isMature ? 2 : 1;
-        flora[idx] = FLORA.STUMP;
-        veg[idx] = 0.15;
+      if (fl === FLORA.TREE) {
+        if (stage >= 2 || veg[idx] >= 0.78) {
+          flora[idx] = FLORA.STUMP;
+          veg[idx] = 0.15;
+          if (plantHp) plantHp[idx] = 0;
+          if (plantStage) plantStage[idx] = 0;
+          if (plantFlags) plantFlags[idx] = 0;
+          world.wood += 2;
+          world.seeds += 1;
+          recomputeCoverFields(world);
+          recomputeStats(world);
+          return { ok: true, action: 'harvest', message: 'Árvore derrubada! +2 🪵 +1 🌱' };
+        }
+        flora[idx] = FLORA.NONE;
+        veg[idx] = 0;
+        dryFuel[idx] = 0;
         if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
         if (plantFlags) plantFlags[idx] = 0;
-        world.wood += woodGain;
-        world.seeds += seedGain;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: `Árvore derrubada! +${woodGain} 🪵 +${seedGain} 🌱` };
+        return { ok: true, action: 'harvest', message: 'Árvore jovem removida (só dá madeira adulta).' };
       }
       if (fl === FLORA.STUMP) {
         flora[idx] = FLORA.NONE;
@@ -468,16 +475,16 @@ export function applyTool(world, tool, gx, gy) {
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Toco removido! +1 🪵' };
       }
-      if (fl === FLORA.BUSH && veg[idx] >= 0.40) {
-        veg[idx] = 0.20;
+      if (fl === FLORA.BUSH) {
+        flora[idx] = FLORA.NONE;
+        veg[idx] = 0;
+        dryFuel[idx] = 0;
+        if (plantHp) plantHp[idx] = 0;
         if (plantStage) plantStage[idx] = 0;
-        if (plantFlags) plantFlags[idx] &= ~6;
-        if (plantHp) plantHp[idx] = Math.min(plantHp[idx] || 45, 45);
-        world.wood += 1;
-        world.seeds += 2;
+        if (plantFlags) plantFlags[idx] = 0;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Arbusto colhido! +1 🪵 +2 🌱' };
+        return { ok: true, action: 'harvest', message: 'Arbusto removido (frutificação dá mudas).' };
       }
       if (fl === FLORA.GRASS && veg[idx] >= 0.35) {
         veg[idx] = 0.12;
@@ -657,11 +664,11 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     if (world.plantHp) world.plantHp[idx] = 0;
     if (world.plantStage) world.plantStage[idx] = 0;
     if (world.plantFlags) world.plantFlags[idx] = 0;
-    world.wood += 3;
-    world.seeds += 2;
+    world.wood += 2;
+    world.seeds += 1;
     recomputeCoverFields(world);
     recomputeStats(world);
-    return { ok: true, action: 'harvest', message: 'Árvore derrubada! +3 🪵 +2 🌱' };
+    return { ok: true, action: 'harvest', message: 'Árvore derrubada! +2 🪵 +1 🌱' };
   }
   if (kind === 'stump') {
     if (flora) flora[idx] = FLORA.NONE;
@@ -675,16 +682,15 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     return { ok: true, action: 'harvest', message: 'Toco removido! +1 🪵' };
   }
   if (kind === 'bush') {
-    if (flora) flora[idx] = FLORA.BUSH;
-    veg[idx] = Math.min(veg[idx], 0.20);
+    if (flora) flora[idx] = FLORA.NONE;
+    veg[idx] = 0;
+    if (world.dryFuel) world.dryFuel[idx] = 0;
     if (world.plantStage) world.plantStage[idx] = 0;
-    if (world.plantFlags) world.plantFlags[idx] &= ~6;
-    if (world.plantHp) world.plantHp[idx] = Math.min(world.plantHp[idx] || 45, 45);
-    world.wood += 1;
-    world.seeds += 2;
+    if (world.plantFlags) world.plantFlags[idx] = 0;
+    if (world.plantHp) world.plantHp[idx] = 0;
     recomputeCoverFields(world);
     recomputeStats(world);
-    return { ok: true, action: 'harvest', message: 'Arbusto colhido! +1 🪵 +2 🌱' };
+    return { ok: true, action: 'harvest', message: 'Arbusto removido (frutificação dá mudas).' };
   }
   if (kind === 'ruin') {
     struct[idx] = STRUCT.NONE;
@@ -995,6 +1001,20 @@ function stepMoistureDiffusion(world, dt) {
   }
 }
 
+function hasNeighborWater(water, size, x, y) {
+  for (let oy = -1; oy <= 1; oy++) {
+    const ny = y + oy;
+    if (ny < 0 || ny >= size) continue;
+    const row = ny * size;
+    for (let ox = -1; ox <= 1; ox++) {
+      const nx = x + ox;
+      if (nx < 0 || nx >= size) continue;
+      if (water[row + nx] > 0.10) return true;
+    }
+  }
+  return false;
+}
+
 function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
   const {
     size, seed, springX, springY,
@@ -1172,11 +1192,33 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         const netScore = (networkScore && networkScore[i]) || getPlantNetworkWeight(fl, stage);
         const netFactor = Math.min(1, netScore / ECOLOGY_CONFIG.GROVE_STABILITY_TARGET);
 
+        // Check nearby water within searchR = Math.max(1.6, radius) (and up to 2.0 for frost shelter)
+        const searchR = Math.max(1.6, radius);
+        const scanR = Math.max(2.0, searchR);
+        const scanRInt = Math.ceil(scanR);
+        const scanR2 = scanR * scanR;
+        let nearWaterDist = Infinity;
+        for (let oy = -scanRInt; oy <= scanRInt; oy++) {
+          const ny = y + oy;
+          if (ny < 0 || ny >= size) continue;
+          for (let ox = -scanRInt; ox <= scanRInt; ox++) {
+            const d2 = ox * ox + oy * oy;
+            if (d2 > scanR2) continue;
+            const nx = x + ox;
+            if (nx < 0 || nx >= size) continue;
+            const ni = ny * size + nx;
+            if (water[ni] > 0.10) {
+              const dist = Math.sqrt(d2);
+              if (dist < nearWaterDist) nearWaterDist = dist;
+            }
+          }
+        }
+
         // Root water sampling and actual soil moisture consumption
         let availSum = 0;
         let maxAvail = 0;
         let sampleCount = 0;
-        const consumeBase = 0.008 * (1 - 0.65 * netFactor) * dt;
+        const consumeBase = 0.0028 * (1 - 0.65 * netFactor) * dt;
         const consumeRate = stage === 0 || radius <= 0
           ? consumeBase * 0.75
           : consumeBase / Math.max(1, radius * 1.75);
@@ -1186,8 +1228,9 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
           availSum = avail;
           maxAvail = avail;
           sampleCount = 1;
-          if (moisture[i] > 0) {
-            moisture[i] = Math.max(0, moisture[i] - Math.min(moisture[i], consumeRate));
+          const moistFloor = hasNeighborWater(water, size, x, y) ? 0.15 : 0;
+          if (moisture[i] > moistFloor) {
+            moisture[i] = Math.max(moistFloor, moisture[i] - consumeRate);
           }
         } else {
           const rInt = Math.ceil(radius);
@@ -1205,20 +1248,29 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
               availSum += avail;
               if (avail > maxAvail) maxAvail = avail;
               sampleCount++;
-              if (moisture[ni] > 0) {
-                moisture[ni] = Math.max(0, moisture[ni] - Math.min(moisture[ni], consumeRate));
+              const moistFloor = hasNeighborWater(water, size, nx, ny) ? 0.15 : 0;
+              if (moisture[ni] > moistFloor) {
+                moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
               }
             }
           }
         }
 
         const avgAvail = sampleCount > 0 ? availSum / sampleCount : 0;
-        const effectiveMoist = avgAvail * 0.65 + maxAvail * 0.35;
-        const soilRetentionMul =
+        let effectiveMoist = avgAvail * 0.65 + maxAvail * 0.35;
+        let bankPull = 0;
+        if (nearWaterDist <= searchR) {
+          bankPull = nearWaterDist <= 1.6 ? 3.2 : 1.6;
+          effectiveMoist = Math.max(effectiveMoist, nearWaterDist <= 1.6 ? 0.78 : 0.68);
+        }
+        let soilRetentionMul =
           soilScore >= 2 ? 1.30 :
           soilScore === 1 ? 1.15 :
           soilScore === 0 ? 0.95 :
           soilScore === -1 ? 0.65 : 0.40;
+        if (moisture[i] >= 0.45) {
+          soilRetentionMul = Math.max(soilRetentionMul, 0.95);
+        }
         const rootBase = fl === FLORA.TREE
           ? (stage >= 2 ? 3.2 : (stage === 1 ? 2.4 : 1.5))
           : (stage >= 1 ? 2.2 : 1.4);
@@ -1248,12 +1300,14 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
 
         let frostDrain = 0;
         if (isNightFrost && stage <= 1) {
-          let warmed = false;
-          for (let c = 0; c < campfireCells.length; c++) {
-            const cf = campfireCells[c];
-            if (Math.hypot(x - cf.x, y - cf.y) <= ECOLOGY_CONFIG.CAMPFIRE_WARMTH_RADIUS) {
-              warmed = true;
-              break;
+          let warmed = nearWaterDist <= 2.0;
+          if (!warmed) {
+            for (let c = 0; c < campfireCells.length; c++) {
+              const cf = campfireCells[c];
+              if (Math.hypot(x - cf.x, y - cf.y) <= ECOLOGY_CONFIG.CAMPFIRE_WARMTH_RADIUS) {
+                warmed = true;
+                break;
+              }
             }
           }
           if (!warmed) {
@@ -1266,12 +1320,12 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
             }
           }
           if (!warmed) {
-            frostDrain = 2.4;
+            frostDrain = 1.35;
           }
         }
 
         const fireDrain = fire[i] > 0.05 ? 18.0 : 0;
-        const hpRate = rootPull + canopyCondensation + weatherRecharge - thirst - frostDrain - fireDrain;
+        const hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain - fireDrain;
         let hp = Math.min(maxHp * 1.72, plantHp[i] + hpRate * dt);
         plantHp[i] = hp;
 

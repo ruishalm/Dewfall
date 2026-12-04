@@ -570,7 +570,7 @@
     });
     canvas.addEventListener('pointerup', (e) => {
       if (window.__STUDIO_EDIT_MODE__) return;
-      if (isDraggingCam && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 6) {
+      if (!window.__DEWFALL_3D__ && isDraggingCam && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 6) {
         triggerAction();
       }
       isDraggingCam = false;
