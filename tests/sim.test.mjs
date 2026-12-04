@@ -79,8 +79,8 @@ test('1. Basin creation + wadi 4 deep pools & riffles + dunes >= +0.20 + Stone W
   assert.equal(w1.seed, 42);
   assert.equal(w1.springAwakened, false);
   assert.equal(w1.springActive, false);
-  assert.equal(w1.aquiferHp, 30);
-  assert.ok(Math.abs(w1.waterTableH - computeWaterTableH(0.30)) < 1e-6);
+  assert.equal(w1.aquiferHp, 26);
+  assert.ok(Math.abs(w1.waterTableH - computeWaterTableH(0.26)) < 1e-6);
   assert.equal(w1.struct[w1.wellY * w1.size + w1.wellX], STRUCT.WELL);
   assert.ok(w1.water[w1.wellY * w1.size + (w1.wellX + 1)] > 0.2, 'Well trickle should start damp');
   assert.ok(w1.stats.treeCount >= 1 && w1.stats.bushCount >= 1 && w1.stats.grassCount >= 1, 'Well rim should seed all 3 flora layers');
@@ -1208,4 +1208,17 @@ test('17. v0.5.2 Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): healthy bush
   assert.ok(legacyLoaded, 'Legacy checkpoint missing plantAge/pathMask should still load');
   assert.equal(legacyLoaded.plantAge[succIdx], 0);
   assert.equal(legacyLoaded.pathMask[16 * world.size + 20], 0);
+});
+
+test('18. v0.5.3 AFK Day-1 Valley Does Not Self-Prosper over 2 full days (360s) with zero player actions', () => {
+  const w = createWorld({ size: 64, seed: 1337 });
+  const dt = 0.25;
+  const steps = Math.round(360 / dt); // 1440 steps = 360s simulated (2 full game days)
+  for (let s = 0; s < steps; s++) {
+    stepWorld(w, dt);
+  }
+  assert.ok(w.stats.treeCount <= 2, `AFK valley must not explode trees (got ${w.stats.treeCount})`);
+  assert.ok(w.stats.bushCount <= 2, `AFK valley must not explode bushes (got ${w.stats.bushCount})`);
+  assert.equal(w.springAwakened, false, 'AFK valley must not self-awaken spring');
+  assert.ok(w.aquiferHp <= 28, `AFK valley must not self-recharge aquifer (got ${w.aquiferHp})`);
 });
