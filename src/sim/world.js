@@ -314,7 +314,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       flora[tIdx] = FLORA.TREE;
       veg[tIdx] = 0.82;
       plantStage[tIdx] = 2;
-      plantHp[tIdx] = 115;
+      plantHp[tIdx] = 95;
       plantFlags[tIdx] = 0;
       moisture[tIdx] = Math.max(moisture[tIdx], 0.38);
       fertility[tIdx] = Math.max(fertility[tIdx], 0.42);
@@ -326,7 +326,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   // Record base terrain height after initial ground + wadi + well trickle carving, before era remains
   baseHmap.set(hmap);
 
-  const initialAquiferHp = 30;
+  const initialAquiferHp = 26;
   const initialAquiferMax = 100;
   const initialAquiferRatio = initialAquiferHp / initialAquiferMax;
   const initialWaterTableH = computeWaterTableH(initialAquiferRatio);

@@ -1457,9 +1457,9 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         const avgAvail = sampleCount > 0 ? availSum / sampleCount : 0;
         let effectiveMoist = avgAvail * 0.65 + maxAvail * 0.35;
         let bankPull = 0;
-        if (nearWaterDist <= searchR) {
-          bankPull = nearWaterDist <= 1.6 ? 3.2 : 1.6;
-          effectiveMoist = Math.max(effectiveMoist, nearWaterDist <= 1.6 ? 0.78 : 0.68);
+        if (nearWaterDist <= 1.6) {
+          bankPull = 1.55;
+          effectiveMoist = Math.max(effectiveMoist, 0.72);
         }
         let soilRetentionMul =
           soilScore >= 2 ? 1.30 :
@@ -1491,9 +1491,9 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
           weatherRecharge = fl === FLORA.TREE ? 11.0 : 8.5;
         } else if (isDawnDew) {
           const coverBoost = 0.7 + 0.3 * Math.max(shade[i], windShelter[i]);
-          weatherRecharge = (fl === FLORA.TREE ? 7.5 : 6.0) * coverBoost;
+          weatherRecharge = (fl === FLORA.TREE ? 2.6 : 2.0) * coverBoost;
         } else if (weather === 'dew') {
-          weatherRecharge = fl === FLORA.TREE ? 1.2 : 0.9;
+          weatherRecharge = fl === FLORA.TREE ? 0.6 : 0.45;
         }
 
         let frostDrain = 0;
@@ -1524,7 +1524,11 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
 
         const fireDrain = fire[i] > 0.05 ? 18.0 : 0;
         const hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain - fireDrain;
-        let hp = Math.min(maxHp * 1.72, plantHp[i] + hpRate * dt);
+        let nextHp = plantHp[i] + hpRate * dt;
+        if (hpRate > 0 && weather !== 'rain' && netScore < ECOLOGY_CONFIG.GROVE_STABILITY_TARGET) {
+          nextHp = Math.min(nextHp, Math.max(plantHp[i], maxHp * 0.96));
+        }
+        let hp = Math.min(maxHp * 1.72, nextHp);
         plantHp[i] = hp;
 
         if (hp <= 0) {
@@ -1893,22 +1897,25 @@ function stepAquifer(world, dt, weather, isDawnDew, spongeRecharge) {
   }
 
   const avgCanalShelter = canalWaterCells > 0 ? canalShelterSum / canalWaterCells : 0;
-  const floraRegen =
-    treeCount * 0.045 +
-    bushCount * 0.018 +
-    grassCount * 0.006 +
-    Math.min(1.5, spongeCells * 0.0025);
+  const passiveMoistureMul = weather === 'rain' ? 1.4 : (weather === 'dew' || isDawnDew ? 1.0 : 0.35);
+  const floraRegen = (
+    treeCount * 0.032 +
+    bushCount * 0.011 +
+    Math.min(0.22, grassCount * 0.0012) +
+    Math.min(0.35, spongeCells * 0.0012)
+  ) * passiveMoistureMul;
   const rainRegen = weather === 'rain' ? Math.min(3.5, spongeRecharge) : 0;
   const dewRegen = isDawnDew
-    ? Math.min(0.65, spongeCells * 0.012)
-    : (weather === 'dew' ? Math.min(0.35, spongeCells * 0.005) : 0);
+    ? Math.min(0.28, spongeCells * 0.004)
+    : (weather === 'dew' ? Math.min(0.14, spongeCells * 0.002) : 0);
   const regen = floraRegen + rainRegen + dewRegen;
 
-  const currentHp = world.aquiferHp ?? 30;
+  const currentHp = world.aquiferHp ?? 26;
   const hpAboveBasal = Math.max(0, currentHp - 10);
   const weatherDecayMul =
     weather === 'rain' ? 0.12 : (weather === 'dew' ? 0.55 : (weather === 'sandstorm' ? 1.35 : 1.0));
-  const baseDecay = (hpAboveBasal > 0 ? (0.08 + 0.004 * hpAboveBasal) : 0) * weatherDecayMul;
+  const sparseDesertMul = ((weather === 'dry' || weather === 'sandstorm') && spongeCells < 85) ? 1.55 : 1.0;
+  const baseDecay = (hpAboveBasal > 0 ? (0.08 + 0.004 * hpAboveBasal) : 0) * weatherDecayMul * sparseDesertMul;
 
   const rainDrainMul = weather === 'rain' ? 0.10 : 1.0;
   const canalDrain = world.springAwakened
@@ -1926,7 +1933,7 @@ function stepAquifer(world, dt, weather, isDawnDew, spongeRecharge) {
   stats.aquiferRatio = aquiferRatio;
   world.waterTableH = computeWaterTableH(aquiferRatio);
 
-  if (!world.springAwakened && world.aquiferHp >= 75) {
+  if (!world.springAwakened && Math.max(currentHp, world.aquiferHp) >= 75) {
     awakenSpring(world);
   }
 
