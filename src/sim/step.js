@@ -36,6 +36,44 @@ const DIRS_8 = [
   [-1, -1, Math.SQRT2]
 ];
 
+function hasTreeMatching(world, x, y, radius, excludeIdx, adultOnly) {
+  const { size, flora, plantStage } = world;
+  if (!flora || radius <= 0) return false;
+  if (adultOnly && !plantStage) return false;
+  const rInt = Math.ceil(radius);
+  const r2 = radius * radius;
+  for (let oy = -rInt; oy <= rInt; oy++) {
+    const ny = y + oy;
+    if (ny < 0 || ny >= size) continue;
+    const row = ny * size;
+    for (let ox = -rInt; ox <= rInt; ox++) {
+      if (ox * ox + oy * oy >= r2) continue;
+      const nx = x + ox;
+      if (nx < 0 || nx >= size) continue;
+      const ni = row + nx;
+      if (ni === excludeIdx) continue;
+      if (flora[ni] !== FLORA.TREE) continue;
+      if (adultOnly && plantStage[ni] < 2) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Return true if any living FLORA.TREE exists within Euclidean distance `< radius` of (x, y),
+ * optionally excluding cell index `excludeIdx`.
+ * @param {object} world
+ * @param {number} x
+ * @param {number} y
+ * @param {number} radius
+ * @param {number} [excludeIdx=-1]
+ * @returns {boolean}
+ */
+export function hasLivingTreeWithin(world, x, y, radius, excludeIdx = -1) {
+  return hasTreeMatching(world, x, y, radius, excludeIdx, false);
+}
+
 function updateCellMaterial(mat, water, fertility, ash, moisture, i) {
   if (mat[i] === MAT.ROCK) return;
 
@@ -378,6 +416,13 @@ export function applyTool(world, tool, gx, gy) {
       }
       if (world.seeds <= 0) {
         return { ok: false, action: 'no_seeds', message: 'Sem sementes disponíveis.' };
+      }
+      if (hasLivingTreeWithin(world, x, y, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS)) {
+        return {
+          ok: false,
+          action: 'too_close_tree',
+          message: 'Muito perto de outra árvore! (Espaço mínimo: 4 tiles)'
+        };
       }
 
       world.seeds -= 1;
@@ -1373,7 +1418,13 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
         const maxHp = getPlantMaxHp(fl);
         let stage = plantStage[i];
         if (fl === FLORA.TREE) {
-          const inferred = veg[i] >= 0.78 ? 2 : (veg[i] >= 0.42 ? 1 : 0);
+          let inferred = veg[i] >= 0.78 ? 2 : (veg[i] >= 0.42 ? 1 : 0);
+          if (inferred >= 2 && stage < 2 && hasTreeMatching(world, x, y, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS, i, true)) {
+            inferred = 1;
+            // Slightly below 0.72 so Float32Array rounding stays <= 0.72
+            veg[i] = Math.min(veg[i], 0.719999);
+            coverDirty = true;
+          }
           if (inferred > stage) {
             stage = inferred;
             plantStage[i] = stage;
@@ -1608,10 +1659,14 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
                   stage = 1;
                   coverDirty = true;
                 }
-                if (stage === 1 && veg[i] >= 0.78) {
-                  plantStage[i] = 2;
-                  stage = 2;
-                  coverDirty = true;
+                if (stage === 1 && veg[i] >= 0.72) {
+                  if (hasTreeMatching(world, x, y, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS, i, true)) {
+                    veg[i] = Math.min(veg[i], 0.719999);
+                  } else if (veg[i] >= 0.78) {
+                    plantStage[i] = 2;
+                    stage = 2;
+                    coverDirty = true;
+                  }
                 }
               }
               if (
@@ -1963,7 +2018,8 @@ function stepCore(world, dt, batchRest = false) {
   world.weather = weather;
 
   if (!world.windOverride) {
-    world.windAngle = Math.PI * 0.35 + 0.35 * Math.sin(world.simTime * 0.025 + seed * 0.01);
+    const rawWindAngle = seed * 0.73 + world.simTime * 0.0085 + 0.85 * Math.sin(world.simTime * 0.0031 + seed * 0.19);
+    world.windAngle = ((rawWindAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     let targetWind = 0.42 + 0.14 * Math.sin(world.simTime * 0.04 + seed * 0.02);
     if (weather === 'sandstorm') targetWind += 0.32;
     else if (weather === 'dew') targetWind *= 0.82;

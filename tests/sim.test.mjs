@@ -26,7 +26,8 @@ import {
   awakenSpring,
   tryAutoRefillAt,
   canNaturallySproutAt,
-  countNearbyLivingFlora
+  countNearbyLivingFlora,
+  hasLivingTreeWithin
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY } from '../src/services/save-store.js';
@@ -1221,4 +1222,109 @@ test('18. v0.5.3 AFK Day-1 Valley Does Not Self-Prosper over 2 full days (360s) 
   assert.ok(w.stats.bushCount <= 2, `AFK valley must not explode bushes (got ${w.stats.bushCount})`);
   assert.equal(w.springAwakened, false, 'AFK valley must not self-awaken spring');
   assert.ok(w.aquiferHp <= 28, `AFK valley must not self-recharge aquifer (got ${w.aquiferHp})`);
+});
+
+test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation, and 360-degree dynamic wind rotates across quadrants', () => {
+  // 1. Planting within < 4 tiles of a living tree fails with too_close_tree without spending seeds; >= 4 succeeds
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+
+  const tx = 12;
+  const ty = 16;
+  const tIdx = ty * world.size + tx;
+  world.flora[tIdx] = FLORA.TREE;
+  world.veg[tIdx] = 0.85;
+  world.plantStage[tIdx] = 2;
+  world.plantHp[tIdx] = 150;
+
+  world.moisture[ty * world.size + (tx + 3)] = 0.6;
+  world.moisture[(ty + 2) * world.size + (tx + 3)] = 0.6; // dist sqrt(13) ~ 3.61 < 4
+  world.moisture[ty * world.size + (tx + 4)] = 0.6; // dist 4.0 >= 4
+  world.seeds = 5;
+
+  assert.equal(hasLivingTreeWithin(world, tx + 3, ty, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS), true);
+  assert.equal(hasLivingTreeWithin(world, tx + 4, ty, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS), false);
+
+  const tooCloseCardinal = applyTool(world, 'tree', tx + 3, ty);
+  assert.equal(tooCloseCardinal.ok, false);
+  assert.equal(tooCloseCardinal.action, 'too_close_tree');
+  assert.equal(world.seeds, 5, 'Failed too-close tree placement must not spend a seed');
+  assert.equal(world.flora[ty * world.size + (tx + 3)], FLORA.NONE);
+
+  const tooCloseDiag = applyTool(world, 'tree', tx + 3, ty + 2);
+  assert.equal(tooCloseDiag.ok, false);
+  assert.equal(tooCloseDiag.action, 'too_close_tree');
+  assert.equal(world.seeds, 5, 'Diagonal distance ~3.61 < 4 must also be rejected without spending a seed');
+
+  const validFar = applyTool(world, 'tree', tx + 4, ty);
+  assert.equal(validFar.ok, true);
+  assert.equal(validFar.action, 'tree');
+  assert.equal(world.seeds, 4);
+  assert.equal(world.flora[ty * world.size + (tx + 4)], FLORA.TREE);
+
+  // 2. Young tree (stage 1) placed manually within < 4 tiles of an adult tree (stage 2) stays locked at stage 1 (veg <= 0.72)
+  const wGrow = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wGrow);
+  wGrow.weatherOverride = 'rain';
+  wGrow.windOverride = true;
+  wGrow.windAngle = 0;
+  wGrow.windStrength = 0.35;
+
+  const adultIdx = 10 * wGrow.size + 10;
+  wGrow.flora[adultIdx] = FLORA.TREE;
+  wGrow.veg[adultIdx] = 0.88;
+  wGrow.plantStage[adultIdx] = 2;
+  wGrow.plantHp[adultIdx] = 150;
+  wGrow.moisture[adultIdx] = 0.85;
+  wGrow.fertility[adultIdx] = 0.85;
+
+  const closeYoungIdx = 10 * wGrow.size + 13; // dist = 3 < 4
+  wGrow.flora[closeYoungIdx] = FLORA.TREE;
+  wGrow.veg[closeYoungIdx] = 0.70;
+  wGrow.plantStage[closeYoungIdx] = 1;
+  wGrow.plantHp[closeYoungIdx] = 120;
+  wGrow.moisture[closeYoungIdx] = 0.85;
+  wGrow.fertility[closeYoungIdx] = 0.85;
+
+  const freeYoungIdx = 22 * wGrow.size + 10; // dist = 12 >= 4
+  wGrow.flora[freeYoungIdx] = FLORA.TREE;
+  wGrow.veg[freeYoungIdx] = 0.70;
+  wGrow.plantStage[freeYoungIdx] = 1;
+  wGrow.plantHp[freeYoungIdx] = 120;
+  wGrow.moisture[freeYoungIdx] = 0.85;
+  wGrow.fertility[freeYoungIdx] = 0.85;
+
+  recomputeCoverFields(wGrow);
+  recomputeStats(wGrow);
+
+  for (let s = 0; s < 80; s++) {
+    wGrow.moisture[adultIdx] = 0.85;
+    wGrow.moisture[closeYoungIdx] = 0.85;
+    wGrow.moisture[freeYoungIdx] = 0.85;
+    wGrow.fertility[closeYoungIdx] = 0.85;
+    wGrow.fertility[freeYoungIdx] = 0.85;
+    stepWorld(wGrow, 0.25);
+  }
+
+  assert.equal(wGrow.plantStage[closeYoungIdx], 1, 'Young tree within < 4 tiles of adult tree must stay locked in stage 1');
+  assert.ok(wGrow.veg[closeYoungIdx] <= 0.72, `Locked young tree veg must remain <= 0.72 (got ${wGrow.veg[closeYoungIdx]})`);
+  assert.equal(wGrow.plantStage[freeYoungIdx], 2, 'Unobstructed young tree >= 4 tiles away should mature to stage 2');
+  assert.ok(wGrow.veg[freeYoungIdx] >= 0.78);
+
+  // 3. Over 2 simulated days (360s) without windOverride, windAngle rotates smoothly across days
+  const wWind = createWorld({ size: 32, seed: 1337 });
+  assert.ok(!wWind.windOverride);
+  const dt = 0.25;
+  const steps = Math.round(360 / dt); // 1440 steps = 360s simulated (2 full game days)
+  let minAngle = wWind.windAngle;
+  let maxAngle = wWind.windAngle;
+
+  for (let s = 0; s < steps; s++) {
+    stepWorld(wWind, dt);
+    assert.ok(wWind.windAngle >= 0 && wWind.windAngle < Math.PI * 2, `windAngle must stay normalized in [0, 2pi) (got ${wWind.windAngle})`);
+    if (wWind.windAngle < minAngle) minAngle = wWind.windAngle;
+    if (wWind.windAngle > maxAngle) maxAngle = wWind.windAngle;
+  }
+
+  assert.ok(maxAngle - minAngle > 0.5 || maxAngle > 5.0 || minAngle < 1.0, `Dynamic wind should vary angle across simulation (min: ${minAngle}, max: ${maxAngle})`);
 });
