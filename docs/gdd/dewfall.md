@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-03 · **Versão:** v2.6 (Living Water Table, Chuva Esponja Hidrofóbica, Sem Cavar/Aterrar) · **Autoria:** Rafael
+**Data:** 2026-12-04 · **Versão:** v2.7 (Ecologia de Redes, Cabana Rústica, Fogueira Compacta, Troncos Coletáveis & Blueprint da Vila) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -58,209 +58,120 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 | Modo / Dificuldade | Ambientação | Condição inicial & Construção | Colapso / Game Over | Papel no Projeto |
 | --- | --- | --- | --- | --- |
 | **Suave** | **Fronteira Medieval** *(Contemplativo)* | Ferramentas de ferro, tenda básica, água estável; evolui para madeira/pedra, moinhos e cabanas (`cozy_cabin`) | **Desligado** — o olho d'água não seca totalmente | Experiência relaxada & foco em vila/ofícios |
-| **Clássico** | **Primitivo** *(Artesanal)* | Pedra lascada, vara, gravetos; cabanas de **barro e palha** (inflamáveis sem aceiro!), fogueira no chão, canais rústicos | **Colapso Ecológico ativo** | **Carro-chefe do 1º Vertical Slice** |
+| **Clássico** | **Primitivo** *(Artesanal)* | Pedra lascada, vara, gravetos; cabanas de **barro, madeira e palha** (inflamáveis sem aceiro!), fogueira compacta, canais rústicos | **Colapso Ecológico ativo** | **Carro-chefe do 1º Vertical Slice** |
 | **Severo** | **Pós-Apocalíptico** *(Sobrevivência)* | Solo castigado/árido, tempestades de areia e ondas de calor severas; **ruínas e sucata** reaproveitáveis (canos, cisternas quebradas, filtros de orvalho) | **Híbrido:** Colapso Ecológico **+** Vitalidade do Viajante | Endgame tático e reabilitação hostil |
 
 ---
 
-## 5. Mecânica Termohídrica Central: Água, Vento, Secagem, Flora & Pré-visualização (**Decidido**)
+## 5. Mecânica Termohídrica Central: Água, Vento, Secagem, Flora & Redes Conectadas (**Decidido**)
 
 **Status da implementação:** modelo arquitetural **Decidido**; constantes numéricas marcadas como **Proposta** para calibragem no Vertical Slice.
 
-### 5.1 Relevo 3Dish Sagrado, Barra de 6 Ferramentas & Lençol Freático Vivo (Decidido)
+### 5.1 Relevo 3Dish Sagrado, Barra de Ferramentas & Lençol Freático Vivo (Decidido)
 1. **Relevo 3Dish Sagrado (Sem Cavar / Sem Aterrar):** As ferramentas manuais de escavação `Cavar` (`dig`) e `Aterrar` (`fill`) são totalmente removidas da barra/HUD. O canyon esculpido no renderizador 3Dish possui leito natural pré-moldado com profundidades variadas (4 poços profundos naturais + corredeiras e trechos rasos intermediários conectados de ponta a ponta). O jogador molda e recupera o vale exclusivamente pela ecologia (flora, sombra, cobertura viva e controle de umidade), sem esburacar o terreno.
-2. **Barra de 6 Ferramentas Fixa:** 
-   - `💧 Água` (balde para regar ou coletar)
-   - `🌱 Arbusto` (quebra-vento baixo e colheita)
-   - `🌲 Árvore` (quebra-vento alto, sombra profunda e recarga)
-   - `🪓 Cortar` (derrubada de árvores, gerando tora e toco)
-   - `🔥 Fogueira` (acende fogo; *Nota:* re-clicar em fogueira acesa tendo pedra no inventário cerca a fogueira com um anel de pedras protetor contra propagação de faíscas)
-   - `🛖 Cabana` (abrigo e quebra-vento estrutural).
-   - *Ferramenta inicial ativa:* `💧 Água`. Nota: A grama brota espontaneamente (`FLORA.GRASS`) em solo úmido/fértil sem botão próprio na barra de ferramentas.
-3. **Lençol Freático Vivo (`aquiferHp 0–100 → waterTableH`):** Em vez de floodar ou secar por células soltas isoladas, o nível real da água subterrânea (`waterTableH`) sobe e desce organicamente ao longo do leito de profundidade variada:
-   - **Baixo (`< 25%`):** apenas o Poço de Pedra inicial e o filete de 1 HP mantêm água;
-   - **Médio (`25–55%`):** enche os 3–4 poços naturais mais fundos ao longo do leito do wadi;
-   - **Alto (`55–80%+`):** conecta todos os poços em um riacho contínuo de ponta a ponta e desperta a Nascente Norte (`springAwakened`), sem nunca inundar as dunas altas.
-   - **Reabastecimento:** O balde (`💧 Água`) reabastece no Poço de Pedra ou em qualquer poço ou célula d'água natural ativa do mapa.
+2. **Barra de Ferramentas Fixa & Novas Construções da Demo (v0.5):** 
+    - `💧 Água` (balde para regar ou coletar)
+    - `🌱 Arbusto` (quebra-vento baixo e colheita)
+    - `🌲 Árvore` (quebra-vento alto, sombra profunda e recarga)
+    - `🪓 Cortar` (derrubada de árvores, gerando tora coletável e toco)
+    - `🔥 Fogueira` / **Fogueira Compacta** (`≤ 1 tile`: aquece mudas contra geada num raio de `3.5` tiles, gera cinzas férteis `-2 → -1`, risco de faísca sem anel de pedras)
+    - `🛖 Cabana` / **Cabana Rústica** (barro/madeira/palha, substituindo construções modernas; trava `R_solo >= 0` em raio de `3` tiles, quebra-vento/abrigo base).
+    - *Nota:* A grama brota espontaneamente (`FLORA.GRASS`) em solo úmido/fértil sem botão próprio na barra.
+3. **Índice de Retenção de Água do Solo (`R_solo`) (`**Decidido**`):**
+    - `-2`: Areia / Deserto (drena instantaneamente, não propaga umidade).
+    - `-1`: Cinzas (solo enriquecido ou cinzas recentes).
+    - `0`: Grama rala.
+    - `+1`: Grama média.
+    - `+2`: Grama alta (`+3` se adjacente diretamente à água).
+4. **Rega de 1 Tile (`3` de água) com Dispersão por Solo (`**Decidido**`):**
+    - Clicar com `💧 Água` despeja exatamente `3` unidades de água em 1 único tile.
+    - A umidade dispersa para os tiles vizinhos de forma proporcional ao `R_solo` ao redor (areia nua `-2` bloqueia a propagação; grama `0..+2` conduz umidade lateralmente).
+5. **Lençol Freático Vivo (`aquiferHp 0–100 → waterTableH`):** O nível real da água subterrânea sobe e desce organicamente ao longo do leito de profundidade variada (Baixo `< 25%`, Médio `25–55%`, Alto `55–80%+`).
 
-### 5.2 Chuva Esponja Hidrofóbica & Bacias de Infiltração (Decidido)
-- **Chuva Esponja Hidrofóbica:** Quando chove sobre areia morta, estéril ou descoberta, a água apaga focos de incêndio mas **não alaga** o deserto (`waterRatio` permanece mínimo) e gera recarga quase nula no lençol freático devido à hidrofobia natural da areia seca. Em contrapartida, quando chove sobre solo vivo (grama, arbusto, árvore, raízes, sombra ou fertilidade de cinzas/composto), a água infiltra profundamente, cria "células esponja" no substrato e regenera vigorosamente o `aquiferHp`.
-- Raízes, matéria orgânica e solo fértil atuam como retenção natural, cortando a evaporação superficial.
+### 5.2 Estágios, Puxada, Consumo & Redes Conectadas (`GROVE_STABILITY_TARGET = 15`) (`**Decidido**`)
+- **Parâmetro de estabilidade do bosque:** `GROVE_STABILITY_TARGET = 15` (parametrizado para escalar no jogo completo).
+- **Arbusto (`FLORA.BUSH`):**
+  - Estágios: `Broto` → `Arbusto Adulto` (raio de umidade/sombra `2`, peso `2`) → `Arbusto Seco` (`DRY_BUSH`, mantém barreira de vento de `1` tile, cortável, inflamável).
+- **Árvore (`FLORA.TREE`):**
+  - Estágios: `Broto` (barreira baixa) → `Crescendo` (raio `2`, puxa umidade próxima, peso `3`) → `Grande` (raio `4`, puxa umidade ampla, peso `5`).
+  - **Dinâmica de Consumo vs Puxada:** Uma árvore sozinha consome mais água do que puxa na seca (exigindo rega ativa do jogador). No entanto, um grupo conectado de flora com peso total acumulado `>= 15` (ex.: `3 árvores` = 15 ou `1 árvore + 5 arbustos` = 15) estabiliza o ecossistema local, reduzindo a evaporação drástica e resistindo muito melhor à seca.
+- **Morte em 2 etapas na seca:**
+  1. 1ª seca severa mata a copa da árvore e deixa uma muda/rebrotamento (`regrown`).
+  2. 2ª seca consecutiva transforma em `Árvore Seca` (`DRY_TREE`, barreira de vento de `1` tile, cortável e inflamável).
 
-### 5.3 Flora Espontânea & Quebra-Vento Vivo (Decidido)
-- **Grama Espontânea (`FLORA.GRASS`):** Brota de forma 100% espontânea em solo úmido e fértil, sem botão próprio na barra de ferramentas. Apenas `🌱 Arbusto` e `🌲 Árvore` são ferramentas manuais de plantio.
-- **Três camadas reais:** 
-  1. **Grama:** cobertura de solo, retenção de umidade e pastagem.
-  2. **Arbusto:** quebra-vento baixo e colheita rápida de frutos/fibras.
-  3. **Árvore:** quebra-vento forte a sotavento, sombra profunda e recarga máxima do lençol freático. Ao ser cortada (`🪓 Cortar`), cai fisicamente com tronco tombando + toco remanescente.
+### 5.3 Hidratação (`plantHp`), Transbordo (Overflow) & Frutos (`**Decidido**`)
+- **Hidratação da planta (`plantHp`):**
+  - Acima de `100%`: 🌸 **Floresce**.
+  - Acima de `132%`: 🍒 **Frutifica** (permite colheita ativa de frutos ao clicar).
+  - `>= 160%`: 🌱 **Dispersa muda pelo vento** (`2–5` tiles a favor do vento, capturada e contida por barreiras secas ou vivas!).
 
-### 5.4 Miniaturas 3D (Ghost Preview) antes de posicionar (Decidido)
-- Pré-visualização translúcida 3D do modelo e da área de proteção de vento/água sobre o terreno antes de confirmar a construção ou plantio.
+### 5.4 Troncos Caídos Coletáveis (`wood_log`) (`**Decidido**`)
+- Troncos gerados ao cortar árvores ou surgidos naturalmente:
+- Coleta magnética automática ao aproximar-se do personagem ou coleta manual ao clicar com `🪓 Cortar` (`+1 🪵` e o tronco desaparece para o inventário de crafting).
 
-### 5.5 Fluxo Unificado Solo–Vento–Fogo
-1. **Irrigar (`Umidade Natural & Sombra`):** A umidade do lençol freático e da chuva infiltra no solo vivo e sobe por capilaridade; o jogador gerencia a irrigação plantando vegetação e criando sombra, sem cavar canais manuais.
-2. **Umedecer (`Difusão`):** células com água irradiam umidade no grid ao redor (`areia seca → areia úmida`), reduzindo a inflamabilidade local a zero.
-3. **Secagem pelo Vento & Sol:** integrado ao `WindField` da engine, o vento seco + sol forte evaporam a umidade exposta. Se o capim ficar sem água nem sombra por tempo demais, seca e vira **palha/capim seco** (combustível `fuel > 0`).
-4. **Propagação de Fogo no Vento:** faíscas (fogueira desprotegida sem anel de pedra, tempestade seca ou incêndio próximo) acendem capim seco e estruturas de palha. A probabilidade e a velocidade de propagação para células vizinhas são moduladas pelo **produto escalar com o vetor de vento local (`dot(dir, windVec)`)** — chamas correm a favor do vento.
-5. **Aceiros Naturais (`Pedras & Solo Úmido`):** Faixas de solo úmido e anéis de pedra ao redor das fogueiras barram a frente de fogo. Gerenciar anéis de pedra com a ferramenta `🔥 Fogueira` passa a cumprir papel duplo: **segurança contra faíscas** e proteção contra propagação.
-6. **Cinzas → Adubo Super Fértil:** vegetação queimada não desaparece em vão — vira **cinza no solo**. Quando a água (canal, orvalho ou chuva) atinge a cinza, ela se converte em **solo enriquecido/adubo** de alta fertilidade (`fertilidade++`), fechando o ciclo regenerativo.
-7. **Sombra, Quebra-vento & Virada do Clima:** arbustos, cercas e árvores jovens lançam **sombra** e amortecem o `WindField` a sotavento, cortando a evaporação. Conforme a fração de solo verde protegido + água sobe, o microclima vira:
+### 5.5 Chuva Esponja Hidrofóbica & Bacias de Infiltração (Decidido)
+- Chuva sobre areia morta não alaga nem recarrega o aquífero devido à hidrofobia. Chuva sobre solo vivo, raízes, sombra ou cinzas infiltra profundamente e regenera o `aquiferHp`.
 
-| Cobertura verde + água **[sugerido]** | Regime climático | Dinâmica no mapa |
-| --- | --- | --- |
-| `0% – 15%` | Sol forte + vento seco + tempestade de areia | Evaporação alta; capim exposto seca e queima fácil; areia pode assorear brotos sem quebra-vento |
-| `15% – 45%` | Brisa moderada + **Orvalho Matinal (*Dewfall*)** | Evaporação cai na sombra; alvorecer hidrata bordas verdes; musgo e capim avançam naturalmente |
-| `45%+` | **Chuvas leves periódicas** | Chuva apaga focos de incêndio, recarrega cisternas e torna o ecossistema autossustentável |
+### 5.6 Fogo, Fogueira Compacta, Aceiros & Cinzas (Decidido)
+- **Fogueira Compacta (`≤ 1 tile`):** aquece mudas/plantas jovens contra o **Frio Noturno / Geada** num raio de `3.5` tiles e gera cinzas férteis (`-2 → -1`), mantendo o risco de faísca se sem anel de pedras protetor.
+- **Propagação pelo Vento:** chamas correm a favor do `WindField`.
+- **Cinzas → Adubo:** vegetação queimada vira cinza; ao receber água (canal, orvalho ou chuva), converte-se em solo enriquecido de alta fertilidade.
 
 ---
 
 ## 6. Colapso Poético Híbrido & Vestígios (*Remains*) (**Decidido**)
 
 ### Regra Híbrida por Dificuldade
-- **Modo Suave (Medieval):** sem game over; foco contemplativo.
-- **Modo Clássico (Primitivo) — Colapso Ecológico:**
-  - Avalia **todas as fontes vitais do vale**: no início o vale depende do **Poço / Aquífero** e do posterior **Olho d'Água**; porém, quando o ecossistema estabiliza (microclima úmido com orvalho/chuva recorrente em `45%+`), ele **não depende mais exclusivamente da nascente**.
-  - O colapso acontece apenas quando se perdem simultaneamente todas as fontes hídricas ativas/autossustentáveis (secas ou assoreadas) **e** toda a cobertura vegetal/banco de sementes vivas do vale.
-- **Modo Severo (Pós-Apocalíptico) — Híbrido (Ecológico + Viajante):**
-  - Mantém o **Colapso Ecológico** acima **+** barra enxuta de **Vitalidade / Hidratação** do personagem: calor intenso e tempestades de areia drenam o fôlego; sombra, contato com água, cantil e descanso no abrigo recuperam.
+- **Modo Suave (Medieval):** sem game over.
+- **Modo Clássico (Primitivo) — Colapso Ecológico:** ocorre quando se perdem simultaneamente todas as fontes hídricas ativas **e** toda a cobertura vegetal/banco de sementes.
+- **Modo Severo (Pós-Apocalíptico) — Híbrido:** Colapso Ecológico + barra de Vitalidade do Viajante.
 
-### Tela Poética & Rejogar sobre os Próprios Vestígios
-- Quando ocorre o colapso, a câmera afasta suavemente enquanto a areia cobre a bacia:
-  > *"A natureza venceu."* / *"O tempo reclama seus vestígios."*
-- Na tela final, o jogador tem **duas escolhas**:
-  1. **Novo vale:** gerar semente inédita do zero.
-  2. **Recomeçar décadas depois neste mesmo vale:** o jogo serializa os restos da partida perdida (cabanas queimadas/parciais, fogueiras apagadas, tocos, valetas parcialmente assoreadas) como **ruínas voxel reais** sobre o terreno. O jogador reinicia sobre os próprios *vestígios* — conectando organicamente o sistema de ruínas do **Primitivo** à estética de recuperação do **Pós-Apocalíptico**.
+### Recomeçar sobre os Próprios Vestígios
+- Na tela de colapso (*"A natureza venceu"*), o jogador pode reiniciar décadas depois serializando os restos (cabanas parciais, fogueiras, tocos, troncos e valetas) como **ruínas voxel reais** no terreno.
 
 ---
 
 ## 7. Sistemas de Jogo Complementares
 
-### 7.1 Sucessão Vegetal & Fauna Termômetro (**Decidido na ordem ecológica · constantes em Proposta**)
-- **Estágios do solo:** `Rocha/Areia seca` → `Úmida` → `Fértil / Cinza hidratada` → `Musgo/Gramado`.
-- **Estados da planta:** `Semente` → `Broto` → `Verde` → `Seca/Inflamável` → `Queimada/Cinza` (ou `Madura`, gerando sementes ao redor).
-- **Fauna por estado real do bioma (sem spawn manual — ordem sucessória fechada):**
-  1. **Poça + capim** → besouros, sapos, aves *(dispersam sementes trazidas de fora).*
-  2. **Gramado + sombra** → coelhos / cabras *(pastam e deixam resíduo orgânico natural → adubo que enriquece o solo).*
-  3. **Solo fértil + flores / arbustos** → abelhas / polinizadores *(aceleram maturação, frutos e novas sementes).*
-  4. **Lago fundo + árvores maduras** → peixes na água e vagalumes à noite.
+### 7.1 Sucessão Vegetal & Fauna Termômetro (**Decidido**)
+- Estágios: Areia → Úmida → Fértil/Cinza → Gramado.
+- Fauna por estado do bioma: poça+capim (besouros/aves) → gramado+sombra (coelhos) → solo fértil+flores (abelhas) → lago fundo+árvores (peixes/vagalumes).
 
-### 7.2 Equipamento Climático nos 5 Slots (**Proposta**)
-Os 5 slots da engine 3Dish (`outfit`, `headgear`, `back`, `rhand`, `lhand`) com composição voxel ao vivo (`composeEquippedModel`) ganham funções ecológicas práticas:
-- **Headgear / Back** (chapéu de palha, capa de linho/couro, filtro de pano): reduzem perda de hidratação/lentidão em tempestade de areia e calor extremo.
-- **Tools (`rhand` / `lhand`)**: enxada/pá cavam valetas mais rápido; machado corta/limpa madeira seca; picareta abre fendas em rocha; balde/odre transporta água e apaga chamas pontuais.
+### 7.2 Equipamentos Climáticos (5 slots) (**Proposta**)
+- `outfit`, `headgear`, `back`, `rhand`, `lhand` com bônus contra vento, calor e eficiência de ferramentas.
 
-### 7.3 Caravanas estilo *RimWorld*, Escambo Assimétrico, Sistema de Estadia & Refugiados *(Pós-Vertical Slice)* (**Decidido**)
-- **Caravanas especializadas com animais de carga:** chegam pela borda do mapa em comboio (líder + batedores + mulas/cabras carregadas) em perfis distintos (*Herboristas*, *Artesãos/Sucateiros*, *Peregrinos*), caminham até a **Banca / Fogueira**, descansam deixando animais beberem água e reagem ao conforto climático do vale (sombra, água limpa, abrigo em tempestade).
-- **Escambo de Balança Assimétrica & Eixo Duplo (`Boa Vontade` × `Malícia`):**
-  - Troca inspirada no *RimWorld* por equilíbrio de valor nas duas bandejas (escambo puro no **Primitivo**; moeda/sucata nos demais modos), mas **permitindo desequilíbrio intencional**:
-    - **Balança neutra:** *Boa Vontade* balanceada.
-    - **Positiva pro comerciante + jogador sinaliza que percebeu (generosidade consciente):** alto ganho de *Boa Vontade*.
-    - **Positiva pro comerciante achando que passou a perna no jogador:** eleva **Malícia** contra o jogador.
-    - **Negativa pro comerciante (jogador tenta enganar / levar vantagem):** derruba *Boa Vontade* e pode elevar **Malícia** e desconfiança.
-  - **Arquitetura futura de reputação:** acompanhar dois eixos independentes — **`Boa Vontade (-100..+100)`** × **`Malícia (0..100)`** — diferenciando se viajantes/rotas veem o jogador como generoso, ingênuo ou ardiloso.
-- **Sistema Progressivo de Estadia (6 estágios orgânicos):**
-  1. Viajante **ganha afinidade** com o vale ao visitar/negociar.
-  2. Pede **abrigo por 1 dia** (*Convidado*).
-  3. Retorna depois pedindo para **passar férias** no oásis.
-  4. Torna-se **convidado com tarefas simples voluntárias** (ex.: **Rega como tarefa base dos moradores** — regar mudas e bacias de infiltração próximas ao poço/canais é uma das tarefas autônomas base dos primeiros habitantes que chegam ao vale, eliminando microgerenciamento manual no mid-game) sem microgerenciamento direto.
-  5. Pede **abrigo por algum problema** na origem ou para **experimentar uma nova vida** no vale.
-  6. **Moradia permanente:** o jogador pode **propor que fique** *ou* o próprio visitante **pede para ficar / comprar terra** (trazendo recursos, ferramentas, sementes ou ofício novo pra vila), assumindo rotina autônoma por traços simples (*Jardineiro*, *Vigia do Fogo*, *Oleiro*).
-- **Refugiados Climáticos:** viajantes exaustos fugindo de secas extremas, tempestades ou incêndios chegam à borda pedindo ajuda, água e abrigo imediato — **podendo inclusive oferecer na esteira pertences humildes/simbólicos** (um graveto, uma roupa velha ou um punhado de semente de mato) —, cabendo ao jogador **🫶 Acolher** com generosidade para criar laços fortes, histórias e futuros moradores.
-- **Menu de Interação (Combinação 1 + 3 — Esteira Física no Chão + Gestos + Leitura de Expressão na Balança) (Decidido):**
-  - Conversas e trocas acontecem sobre uma **esteira física** estendida no chão entre jogador e visitante com uma **balança ao centro** e retratos voxel ao vivo.
-  - **3 Gestos físicos** para fechar: **✋ Empurrar a Esteira** (acordo direto), **👁️ Bater o Cajado / Apontar pra Balança** (*"Eu vi o peso real"* — sinaliza percepção consciente de desequilíbrio) e **🤝 Toque / Piscar** (gesto calado / blefe testando `Malícia`).
-  - **Leitura de Expressão em tempo real:** o visitante exibe micro-sinais visuais (olho brilhando / esfregando as mãos quando acha que está lucrando escondido; sobrancelha franzida quando sente desvantagem), alimentando o eixo duplo **`Boa Vontade (-100..+100)` × `Malícia (0..100)`**.
-  - **Mesma Esteira unificada para Estadia & Compra de Terra:** ícones físicos no canto da esteira (*Tenda 1 dia*, *Férias + Tarefa Voluntária*, *Chave da Vila / Marco de Terra*) sem abrir menus extras.
+### 7.3 Caravanas, Escambo Assimétrico, Estadia & Refugiados (*Pós-VS*) (**Decidido**)
+- Caravanas especializadas com animais de carga, balança de escambo de eixo duplo (`Boa Vontade` × `Malícia`), esteira física no chão com 3 gestos (`✋`, `👁️`, `🤝`), leitura de micro-expressões em tempo real, sistema progressivo de estadia em 6 estágios, rega autônoma por moradores, compra de terra e refugiados climáticos acolhíveis.
 
-### 7.4 Arquitetura Musical Modular (Maestro Global + Módulos × 4 Parâmetros Musicais) (**Decidido**)
-- Trilha 100% gerada em **Web Audio API pura** (zero MP3, poucos KB, nunca repete exatamente igual), inspirada na decomposição clássica da música nos **4 parâmetros acústicos do som** (usando convenção musical, e não jargão de lógica de programação), validada em `prototypes/music-lab.html`:
-- **Nível Global (Maestro da Música):** uma **Fórmula Geral da Música** define a progressão harmônica/centro tonal, o modo/escala ativa (ex.: *D Lídio*, *D Dórico*, *Pentatônica*) e o andamento (BPM) para manter todos os módulos afinados juntos conforme o clima e o horário do dia.
-- **Módulos Empilháveis (Vozes Simultâneas):** múltiplos módulos tocam juntos formando **melodias, harmonias e contraponto** — e no *Dewfall* entram progressivamente conforme o vale floresce (`0%` → `15%` → `45%+`).
-- **Dentro de cada módulo, cada um dos 4 parâmetros musicais escolhe sua própria Subfórmula Matemática:**
-  1. **Timbre** *(instrumento + variação de cor/brilho espectral)*
-  2. **Altura** *(grave ↔ agudo · registro + caminho melódico ou harmônico: $\pi$, $\phi$, $e$, $\sqrt{2}$, Fibonacci mod N, Thue-Morse, Tônica/3ª/5ª)*
-  3. **Duração** *(curto ↔ longo · fraseado rítmico e pausas: Beatty/Sturmian de $\phi$, Thue-Morse, Primos `7/11/13/19`, sustentado)*
-  4. **Intensidade** *(fraco `pp` ↔ forte `ff` · respiração senoidal, acentos de $\phi$, Thue-Morse, Mapa Logístico suave)*
+### 7.4 Arquitetura Musical Modular (Maestro + 4 Parâmetros) (**Decidido**)
+- Web Audio API pura, modulada por escala global e 4 parâmetros musicais (*Timbre*, *Altura*, *Duração*, *Intensidade*) usando subfórmulas matemáticas ($\pi$, $\phi$, Fibonacci, Thue-Morse, Primos).
 
-### 7.5 Interiores (Ocas Abertas vs. Casas com Bordinha Exterior) (**Decidido**)
-- **Ocas pequenas e abrigos primitivos:** utilizam *roof cutaway* (oculta apenas as fatias do teto no próprio mapa principal), permitindo enxergar o clima lá fora em tempo real enquanto se abriga dentro.
-- **Casas maiores, oficinas e cavernas d'água:** usam o sistema nativo de **Portais da `3Dish`** (`07c-maps.js`) abrindo um mapa interior dedicado, **cercado por uma bordinha viva de ~8–12 voxels do mundo exterior** espelhando o terreno vizinho, a hora do dia e o clima real (`chuva`, `tempestade de areia`, luz solar pelas janelas) enquanto a simulação `sim/` do vale segue rodando continuamente lá fora.
+### 7.5 Interiores (Ocas vs. Casas com Bordinha) (**Decidido**)
+- Ocas abertas com teto transparente; casas maiores com portais 3Dish e bordinha viva de 8–12 voxels espelhando o clima exterior.
 
-### 7.6 Chat por Proximidade (`Enter`), Gerador de Agentes, Mini-RAG & Cloud Run IA (**Decidido**)
-- **Chat por proximidade:** apertar `Enter` (ou abrir o botão de chat no toque) e digitar conversa livremente; apenas NPCs dentro do raio de audição escutam e respondem em balões voxel sobre os personagens.
-- **Gerador de Agentes (*NPC Persona Card*):** gera ficha compacta (~200 tokens) com nome, ofício, 2 traços, origem em 2 linhas, status relacional (`Boa Vontade` × `Malícia`) e guardrails rígidos (1–2 frases curtas em PT-BR sem quebrar a ambientação).
-- **Mini-RAG do Estado do Mundo (anti-alucinação, `< 1 ms`):** o `sim/` publica fatos curtos e estruturados (`worldFacts`) com tags, posição `(x, y)` e timestamp (clima atual, eventos recentes de fogo/orvalho/fauna, memória pessoal com o jogador). A cada turno do chat, um recuperador leve (match lexical/keywords + proximidade espacial do NPC + recência) seleciona apenas os **Top 3–5 fatos relevantes** e injeta no prompt enxuto, instruindo o agente a admitir quando não sabe algo fora dos fatos.
-- **Backends Plugáveis (`ChatBackend`):**
-  1. **Cloud Run (Caminho A — Decidido):** CPU leve (`min-instances = 0`, escalando a zero) atuando como proxy seguro para **Gemini Flash-Lite** + **Mini-RAG (`worldFacts`, ~250 tokens)** + rate limit/quota por usuário (`< 400 ms`, português natural e ideal para **Mobile-First** sem pesar no aparelho).
-  2. **Offline / Fallback durante queda de 4G:** respostas leves baseadas em templates + `worldFacts` do Mini-RAG ou aviso suave de "sem sinal" no chat mantendo o jogo `60 FPS` sem travar (mantendo a interface `ChatBackend` compatível com eventual backend local futuro).
-- **Regra de Ouro (anti-exploit):** a IA nunca altera inventário, balança ou economia diretamente; no máximo propõe micro-ajustes limitados de afinidade (com *cooldown*) ou dispara gatilhos seguros (ex.: abrir a Esteira de Estadia).
+### 7.6 Chat por Proximidade, Mini-RAG & Cloud Run IA (**Decidido**)
+- Tecla `Enter`, gerador de agentes, Mini-RAG de fatos do mundo (`worldFacts`, `< 1 ms`) e proxy Cloud Run com Gemini Flash-Lite + fallback offline sem sinal.
 
 ---
 
-## 8. Arquitetura Técnica (Engine 3Dish + Regras Puras)
+## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
-### Contrato Engine (`3Dish`) vs. Jogo (`Dewfall`) para Dia/Noite & Clima (**Decidido**)
-Para reutilizar atmosfera em qualquer jogo da engine sem misturar regras do Dewfall dentro do renderizador:
-- **Na Engine (`3Dish` / `PixelArtSkill`) — palco visual e reação física agnóstica:**
-  - Expõe controles contínuos (`setTimeOfDay(0..24)`, `setWeather({ rain, dewMist, sandstorm })`) para gradiente do céu (alvorecer/dia/crepúsculo/noite), *tint* ambiente, reforço automático de `firesByZ` à noite, chuva inclinada pelo `WindField` + *ripples* no `WaveBuffer` + resfriamento no `tempGrid`, poeira em `sandstorm` e névoa suave em `dewMist`.
-- **No Jogo (`Dewfall` / `sim/`) — regras ecológicas e decisão do clima:**
-  - Calcula o estado do vale (`% verde`, sombra, horário contínuo) e **comanda** `setTimeOfDay` / `setWeather`, além de aplicar evaporação solar ao meio-dia, condensação do orvalho matinal na sombra, recarga de cisternas, conversão `cinza + água → adubo` e descanso opcional em fogueiras.
-
-### Front-End, Mobile-First & Backend Nível 2 (`play-dewfall`) (**Decidido**)
-- **Mobile-First & PWA:** controles nativos para toque (toque no chão pra andar/cavar + joystick/botões `≥ 44px`), layout responsivo em retrato e paisagem (`safe-area-inset`), PWA instalável.
-- **Frontend:** **Vite + Vanilla JS/TS modular** (zero React no loop `60 FPS` de Canvas 2D / Web Audio / `sim/` puro).
-- **Backend Nível 2 — Firebase `play-dewfall` (`https://play-dewfall.web.app` · Blaze) — Online-First resiliente a queda de 4G:**
-  - **Firebase Auth:** Login Anônimo (1 toque no mobile) + Google Sign-In (vincular save entre celular e PC).
-  - **Cloud Firestore (Standard Edition):** fonte oficial da verdade (`users/{uid}/saves` para saves/eras, `remains/{id}` para Vestígios assíncronos da comunidade, `musicPresets/{id}`), gravando checkpoints (~2 min, descanso em fogueira ou troca de mapa) com fila nativa do SDK durante piscadas curtas de 4G (sem conflitos complexos de *merge offline*).
-  - **Firebase Hosting:** PWA em HTTPS (`play-dewfall.web.app`).
-  - **Cloud Run (`Caminho A`):** proxy da IA de diálogo (`Gemini Flash-Lite` + Mini-RAG + quota).
-  - **Co-op Futuro (P2P Host):** modelo **Host** via WebRTC DataChannel usando Firestore apenas para *signaling* de sala (sem servidor de simulação 24/7).
-
-### Separação Estrita de Camadas (**Decidido**)
-1. **Camada de Regras Puras (`sim/` — JS puro sem DOM/Canvas):**
-   - Estado em arrays tipados (`Float32Array` / `Uint8Array`) + RNG determinístico com seed (`Mulberry32` / hash), permitindo testes unitários rápidos em Node.js sem abrir browser.
-   - Simula difusão hídrica, evaporação solar/eólica, secura, propagação de fogo advectada pelo vento, cinza/adubo, sucessão vegetal, microclima e condição de colapso/vestígios.
-2. **Camada de Integração 3Dish (`game/` — Canvas 2D / Áudio / UI):**
-   - Traduz o estado do grid puro para alterações de altura, material, vegetação, partículas de fumaça/brasas, áudio procedural (`Web Audio API`) e render *slice-by-slice*.
-   - **Nota futura:** estrutura baseada em TypedArrays já prepara o terreno para eventual offload da simulação pesada e geração de terreno em **Web Worker** (`SharedArrayBuffer`) ou **WebAssembly**, mantendo exatamente o mesmo contrato visual HTML5 Canvas 2D.
-
-### Decomposição em Módulos
-
-| # | Módulo | Camada | Custo | Depende de | Escopo |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Grid Hídrico, Secagem & Vento | Sim Pura | M | — | Valetas, umidade, evaporação por sol/vento, efeito quebra-vento |
-| 2 | Fogo Advectado, Aceiros & Cinzas | Sim Pura | M | 1 | Umidade crítica → combustível seco → ignição/frente de fogo no vento → cinza/adubo |
-| 3 | Clima Local & Ciclo Solar/Orvalho | Sim + Engine | M | 1 | Contrato `setTimeOfDay`/`setWeather`, orvalho na sombra, tempestade, chuva |
-| 4 | Sucessão Vegetal & Cultivo Primitivo | Sim + 3Dish | M | 1, 2, 3 | Semente → broto → adulto/seco; escavação de valeta + plantio |
-| 5 | Colapso Híbrido & Serialização de Vestígios | Sim + 3Dish | P | 1, 2, 3, 4 | Detecção de fontes vitais totais + salvamento/reconstrução de ruínas |
-| 6 | Presets de Dificuldade (`Suave` / `Clássico` / `Severo`) | Sim + Dados | P | 1–5 | Parâmetros climáticos, vitalidade no Severo e catálogo por modo |
-| 7 | Fauna Termômetro | Sim + 3Dish | M | 1, 4 | Sucessão: capim/aves → herbívoros/adubo → abelhas/flores → peixes/vagalumes |
-| 8 | Música Procedural Matemática Modular | Áudio (Web Audio) | P | 3 | Maestro global (modo/escala/BPM) + módulos empilháveis (`0%` → `15%` → `45%+`) × 4 parâmetros (*Timbre*, *Altura*, *Duração*, *Intensidade*) com subfórmulas ($\pi$, $\phi$, $e$, $\sqrt{2}$, Fibonacci, Thue-Morse, Primos, Mapa Logístico) |
-| 9 | Equipamentos Climáticos (5 slots) | 3Dish | P | 3, 6 | Integração `player.equips` com vento, calor e balde/enxada |
-| 10 | Sistema de Estadia, Refugiados & Balança/Malícia *(Pós-VS)* | Sim + 3Dish | G | 4, 7 | Estadia 6 estágios, compra de terra, refugiados, escambo assimétrico (`Boa Vontade` × `Malícia`) |
-| 11 | Interiores (Cutaway + Portal com Bordinha) | 3Dish + Sim | M | 3 | Teto transparente em ocas; mapas internos cercados por 8–12 voxels vivos do clima exterior |
-| 12 | Chat por Proximidade, Mini-RAG & Cloud Run IA | UI + Back | M | 10 | Enter + raio de voz, Gerador de Agentes, Mini-RAG worldFacts e Cloud Run (Gemini Flash-Lite) + fallback sem sinal |
+Para as próximas fases de expansão pós-Vertical Slice, o roadmap do ecossistema e da vila prevê os seguintes sistemas centrais:
+1. **Canteiro / Horta Avançada:** introduz o dilema estratégico entre cobertura morta de **Palha / Feno (`hay_bale`)** (retenção máxima de umidade na seca) vs **Produção de Comida** para moradores e viajantes.
+2. **Cisterna de Barro:** captação e armazenamento de água da chuva/orvalho para irrigação autônoma de hortas distantes do leito principal.
+3. **Composteira:** processamento autônomo de resíduos orgânicos e folhas secas em adubo fértil sem necessidade de fogo.
+4. **Poleiro / Abrigo de Fauna (`baby_chick` / pássaros):** atrai aves dispersoras de sementes a longas distâncias, acelerando a revegetação natural de áreas isoladas do mapa.
+5. **Oficina & Automação de Moradores:** bancas de trabalho onde moradores fabricam ferramentas, potes de cerâmica e redes de drenagem passiva.
+6. **Santuário / Lanterna de Pedra (Legado entre Eras):** estrutura monumental que armazena sementes ancestrais e concede bônus permanentes de resiliência climática ao reiniciar sobre os vestígios.
+7. **Múltiplas Espécies de Árvores:** diversificação botânica com tetos de `plantHp` distintos, exigências de solo e resistências variadas a ventos ácidos e geadas.
 
 ---
 
 ## 9. 1º Vertical Slice — `Vale Seco` (Modo Primitivo) (**Decidido**)
 
-**Ordem escolhida:** **(A) Ecologia viva primeiro**, antes de construir moradores, caravanas e economia de banca.
-
-### Objetivo de Validação (15–30 min jogáveis)
-Provar no mapa **`1080×1080`** que a interação física entre **água, vento, seca, fogo, sombra e cinza** é intuitiva, tática e prazerosa sem precisar de combate nem tutoriais pesados.
-
-### Escopo Mínimo da Cena
-- **Mapa (`1080×1080`):** bacia cercada por paredões rochosos, solo predominante de areia seca/pedra e 1 olho d'água inicial.
-- **Grid parametrizável do núcleo (`sim/`) (**Decidido**):** o mesmo núcleo puro opera com dimensão parametrizável — grids compactos de teste (`64×64` ou `80×80` células) no laboratório interativo rápido para calibragem visual veloz de água, vento, secagem, fogo, aceiros, cinza e colapso, escalando sem alterações de física para o mundo `1080×1080` na engine `3Dish`.
-- **Kit inicial (Primitivo):** Balde/odre rústico, sementes resistentes, fogueira de chão, ferramentas de corte/plantio e a barra de 6 ferramentas (`💧 Água`, `🌱 Arbusto`, `🌲 Árvore`, `🪓 Cortar`, `🔥 Fogueira`, `🛖 Cabana`), sem ferramentas de escavação manual.
-- **Loop verificável no Vertical Slice:**
-  1. Posicionar arbustos e árvores (quebra-ventos) ao redor da bacia para conter o vento e proteger o solo;
-  2. Gerenciar o Lençol Freático Vivo (`waterTableH`) e observar os poços naturais do leito enchendo conforme a umidade e a flora avançam;
-  3. Observar áreas desprotegidas secando ao sol/vento e um foco de fogo correndo na direção do `WindField` (barrado por anéis de pedra na fogueira ou solo úmido), deixando cinza fertilizante;
-  4. Criar bolsões sombreados onde cai **orvalho ao amanhecer** e o verde atinge o limiar para a chuva leve.
-  5. Testar o **Colapso Ecológico** e a opção **"Recomeçar neste mesmo vale"** reabrindo sobre as próprias cabanas queimadas e vestígios.
-- **Painel de Debug do Vertical Slice:** botões para alternar clima (`Seca / Vento Forte / Tempestade / Chuva`), acender faísca de teste, acelerar tempo (`×1 / ×5`) e inspecionar contadores (% umidade, % verde, biomassa inflamável e estado do ciclo hídrico).
+- **Mapa:** `1080×1080` com grid parametrizável no núcleo `sim/` (`64×64` / `80×80` para testes rápidos).
+- **Kit Primitivo:** Barra de 6 ferramentas (`💧 Água`, `🌱 Arbusto`, `🌲 Árvore`, `🪓 Cortar`, `🔥 Fogueira`, `🛖 Cabana`), sem escavação manual.
+- **Verificação:** quebra-ventos, rega de 1 tile com dispersão por `R_solo`, estabilização de bosque (`GROVE_STABILITY_TARGET = 15`), fogueiras compactas anti-geada, coleta de troncos e colapso com vestígios.
 
 ---
 
