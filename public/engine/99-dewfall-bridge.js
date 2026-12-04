@@ -5,7 +5,8 @@
 (function () {
   const CELL_SUB = 4;
   if (typeof player !== 'undefined') {
-    player.scale = 0.48;
+    player.avatar = 'chibi';
+    player.scale = 1.0;
   }
 
   const baseMicroH = new Int16Array(mw * mh);
@@ -742,13 +743,13 @@
 
   function buildDesertHutModel() {
     if (typeof buildSliceSheetFromVoxels !== 'function') return null;
-    const w = 24;
-    const h = 24;
-    const count = 26;
+    const w = 38;
+    const h = 38;
+    const count = 54;
     const paletteHex = [
       'rgba(0,0,0,0)',
       '#3B2219', // 1: dark wood / arched interior
-      '#5E3A22', // 2: wood beam / door frame
+      '#5E3A22', // 2: wood beam / door frame / posts
       '#9A6B46', // 3: adobe shadow / plinth
       '#B5835A', // 4: adobe mid
       '#C99D74', // 5: adobe highlight
@@ -760,91 +761,109 @@
     const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
     const cx = (w - 1) * 0.5;
     const cy = (h - 1) * 0.5;
+    const postAngles = [0.78, 2.36, -0.45, -1.57, -2.65];
 
-    for (let z = 0; z <= 12; z++) {
+    // Circular warm adobe wall (r = 14, z = 0..29)
+    for (let z = 0; z <= 29; z++) {
       const sl = vol[z];
-      const isPlinth = z <= 1;
-      const outerMax = isPlinth ? 7.6 : 7.0;
-      const outerChamfer = isPlinth ? 11.8 : 10.9;
-      const innerMax = 4.6;
-      const innerChamfer = 7.4;
+      const isPlinth = z <= 3;
+      const outerR = isPlinth ? 14.8 : 14.0;
+      const innerR = 9.8;
 
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const dx = x - cx;
           const dy = y - cy;
+          const r = Math.hypot(dx, dy);
+          if (r > outerR) continue;
+
+          if (z <= 1 && r < innerR) {
+            sl[y * w + x] = 1;
+            continue;
+          }
+          if (z >= 2 && z <= 28 && r < innerR) continue;
+
           const adx = Math.abs(dx);
           const ady = Math.abs(dy);
-          if (!(adx <= outerMax && ady <= outerMax && (adx + ady) <= outerChamfer)) continue;
-          if (z >= 1 && z <= 11 && adx <= innerMax && ady <= innerMax && (adx + ady) <= innerChamfer) continue;
 
-          // Arched doorway on +y front wall
-          const inDoorX = adx <= 2.2;
-          const doorMaxZ = adx <= 1.2 ? 8 : (adx <= 2.0 ? 7 : 5);
-          if (dy > 3.2 && inDoorX && z <= doorMaxZ) {
-            if (dy >= 5.2) {
-              const isArchRim = z >= doorMaxZ - 0.6 || adx >= 1.5;
-              sl[y * w + x] = isArchRim ? 2 : 0;
+          // Spacious arched doorway on +y front wall (z = 0..27)
+          const doorArcR = 4.2;
+          const doorArchZ = 22.5 + Math.sqrt(Math.max(0, doorArcR * doorArcR - dx * dx)) * 1.1;
+          if (dy > 3.5 && adx <= doorArcR && z <= doorArchZ) {
+            sl[y * w + x] = dy >= 11.4 ? 0 : 1;
+            continue;
+          }
+          if (dy > 8.5 && z <= 28 && ((adx <= 5.4 && z <= 23.5) || (z >= 22.5 && Math.hypot(dx, z - 22.5) <= 5.4))) {
+            sl[y * w + x] = (z >= 25 || adx >= 4.8) ? 1 : 2;
+            continue;
+          }
+
+          // Warm recessed side window on -x wall
+          if (dx < -8.0 && ady <= 2.3 && z >= 11 && z <= 18) {
+            if (z === 11 || z === 18 || ady > 1.5) {
+              sl[y * w + x] = 2;
             } else {
-              sl[y * w + x] = 1;
+              sl[y * w + x] = dx < -12.6 ? 0 : 9;
             }
             continue;
           }
-          if (dy > 4.6 && adx <= 2.9 && z >= 6 && z <= 9) {
-            const dArch = Math.hypot(dx, z - 5.2);
-            if (dArch >= 1.8 && dArch <= 3.1 && z > 5) {
-              sl[y * w + x] = z >= 8 ? 1 : 2;
+
+          // Vertical timber posts around wall
+          if (!isPlinth && z <= 28 && r >= 12.4) {
+            let onPost = false;
+            for (let p = 0; p < postAngles.length; p++) {
+              const px = Math.cos(postAngles[p]) * 13.6;
+              const py = Math.sin(postAngles[p]) * 13.6;
+              if (Math.hypot(dx - px, dy - py) <= 1.15) {
+                onPost = true;
+                break;
+              }
+            }
+            if (onPost) {
+              sl[y * w + x] = (dx + dy < 0 || z % 5 === 0) ? 1 : 2;
               continue;
             }
           }
 
-          // Small warm window on -x wall
-          if (dx < -4.4 && ady <= 1.1 && z >= 5 && z <= 7) {
-            if (z === 5 || z === 7 || ady > 0.7) {
-              sl[y * w + x] = 2;
-            } else {
-              sl[y * w + x] = dx < -5.5 ? 0 : 9;
-            }
-            continue;
-          }
-
-          // Wooden corner posts
-          if (!isPlinth && adx >= 3.6 && ady >= 3.6 && (adx + ady) >= 8.2) {
-            sl[y * w + x] = (dx + dy < 0 || z % 4 === 0) ? 1 : 2;
-            continue;
-          }
-
           // Wall-plate timber ring under eaves
-          if (z === 12 && (adx >= outerMax - 1.1 || ady >= outerMax - 1.1)) {
+          if (z >= 28 && r >= 12.2) {
             sl[y * w + x] = (dx + dy < -1) ? 1 : 2;
             continue;
           }
 
-          const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
-          if (isPlinth || z === 2) {
+          const brickRow = z >> 1;
+          const brickPhase = Math.floor((Math.atan2(dy, dx) + Math.PI) * 5.0 + (brickRow & 1) * 0.5);
+          const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791) ^ (brickPhase * 49979687)) >>> 0;
+          if (isPlinth) {
             sl[y * w + x] = (hash % 4 === 0) ? 4 : 3;
           } else {
-            const light = (dx + dy) * 0.14 + (hash % 5) * 0.08;
-            sl[y * w + x] = light > 0.72 ? 5 : (light < -0.25 ? 3 : 4);
+            const light = (dx + dy) * 0.08 + ((hash % 5) - 2) * 0.12 - (z % 3 === 0 ? 0.12 : 0);
+            sl[y * w + x] = light > 0.45 ? 5 : (light < -0.30 ? 3 : 4);
           }
         }
       }
     }
 
-    // Protruding wooden roof beam tips at z=11 under the thatch eaves
-    for (const bx of [7, 16]) {
-      for (const by of [3, 4, 19, 20]) {
-        vol[11][by * w + bx] = (by === 3 || by === 20) ? 2 : 1;
+    // Protruding wooden roof beam tips at z = 27
+    for (let p = 0; p < postAngles.length; p++) {
+      const ca = Math.cos(postAngles[p]);
+      const sa = Math.sin(postAngles[p]);
+      for (let rr = 13.5; rr <= 15.2; rr += 0.5) {
+        const bx = Math.round(cx + ca * rr);
+        const by = Math.round(cy + sa * rr);
+        if (bx >= 0 && bx < w && by >= 0 && by < h) {
+          vol[27][by * w + bx] = rr > 14.5 ? 2 : 1;
+        }
       }
     }
 
-    // Conical layered golden thatch roof (z = 12..25) with discrete smoke vent
-    for (let z = 12; z < count; z++) {
+    // Layered conical golden thatch roof (z = 28..53)
+    for (let z = 28; z < count; z++) {
       const sl = vol[z];
-      const t = (z - 12) / (count - 1 - 12);
-      const tierStep = (z % 3 === 0) ? 0.65 : (z % 3 === 1 ? 0.25 : 0);
-      const baseR = 10.2 * (1 - t * 0.78) + tierStep;
-      const isVentLevel = z >= 22;
+      const t = (z - 28) / (count - 1 - 28);
+      const tierStep = (z % 4 === 0) ? 0.85 : (z % 4 === 1 ? 0.45 : (z % 4 === 2 ? 0.15 : 0));
+      const baseR = 16.65 * (1 - t * 0.85) + tierStep;
+      const isVentLevel = z >= 49;
 
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -852,25 +871,25 @@
           const dy = y - cy;
           const r = Math.hypot(dx, dy);
           const ang = Math.atan2(dy, dx);
-          const tuft = 0.42 * Math.sin(ang * 10 + z * 1.4) + 0.25 * Math.cos(ang * 6 - z);
-          const effR = baseR + tuft * (1 - t * 0.5);
+          const tuft = 0.48 * Math.sin(ang * 12 + z * 1.1) + 0.28 * Math.cos(ang * 7 - z * 0.8);
+          const effR = baseR + tuft * (1 - t * 0.6);
 
           if (r > effR) continue;
+          if (z <= 29 && r < 13.6) continue;
           if (isVentLevel && r <= 1.35) {
-            if (z === 22) sl[y * w + x] = 1;
+            if (z === 49) sl[y * w + x] = 1;
             continue;
           }
-          if (z === 12 && r < 6.8 && sl[y * w + x] > 0) continue;
+          if (z >= 50 && r <= 2.3) {
+            sl[y * w + x] = r <= 1.7 ? 3 : 4;
+            continue;
+          }
 
           const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
-          if (z >= 23 && r <= 2.35) {
-            sl[y * w + x] = r <= 1.75 ? 3 : 4;
-            continue;
-          }
-          const shade = (dx + dy) * 0.12 + (z % 3 === 2 ? -0.45 : (z % 3 === 0 ? 0.28 : 0)) + ((hash % 4) * 0.10);
-          if (shade < -0.20 || (z === 12 && r > 7.4)) {
+          const shade = (dx + dy) * 0.08 + (z % 4 === 3 ? -0.42 : (z % 4 === 0 ? 0.28 : 0)) + ((hash % 4) * 0.10);
+          if (shade < -0.22 || (z <= 29 && r > 14.5)) {
             sl[y * w + x] = 6;
-          } else if (shade > 0.65 || (z >= 19 && (hash % 3 !== 0))) {
+          } else if (shade > 0.62 || (z >= 45 && (hash % 3 !== 0))) {
             sl[y * w + x] = 8;
           } else {
             sl[y * w + x] = 7;
@@ -880,6 +899,222 @@
     }
 
     return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
+  function paintWoodBall(vol, w, h, count, px, py, pz, r, lightBias = 0) {
+    const rSq = r * r;
+    const z0 = Math.max(0, Math.floor(pz - r));
+    const z1 = Math.min(count - 1, Math.ceil(pz + r));
+    const y0 = Math.max(0, Math.floor(py - r));
+    const y1 = Math.min(h - 1, Math.ceil(py + r));
+    const x0 = Math.max(0, Math.floor(px - r));
+    const x1 = Math.min(w - 1, Math.ceil(px + r));
+    for (let z = z0; z <= z1; z++) {
+      const dz = z - pz;
+      const sl = vol[z];
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - py;
+        const row = y * w;
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - px;
+          if (dx * dx + dy * dy + dz * dz <= rSq) {
+            const hv = (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 3) * 0.25 - 0.25;
+            const shade = dx + dy + dz * 0.6 + lightBias + hv;
+            sl[row + x] = shade < -0.9 ? 1 : (shade < 0.35 ? 2 : (shade < 1.55 ? 3 : 4));
+          }
+        }
+      }
+    }
+    const cxI = Math.round(px);
+    const cyI = Math.round(py);
+    const czI = Math.round(pz);
+    if (cxI >= 0 && cxI < w && cyI >= 0 && cyI < h && czI >= 0 && czI < count) {
+      const idx = cyI * w + cxI;
+      if (vol[czI][idx] === 0) {
+        const shade = (cxI - px) + (cyI - py) + lightBias;
+        vol[czI][idx] = shade < -0.5 ? 2 : (shade < 0.7 ? 3 : 4);
+      }
+    }
+  }
+
+  function buildDeadTreeModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 42;
+    const h = 42;
+    const count = 66;
+    const pal = ['rgba(0,0,0,0)', '#3A2618', '#593D28', '#75533A', '#916E52'];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx0 = (w - 1) * 0.5;
+    const cy0 = (h - 1) * 0.5;
+
+    const trunkPosAt = (z) => {
+      const tz = Math.min(1, Math.max(0, z / 54));
+      return {
+        x: cx0 + Math.sin(tz * Math.PI * 1.45) * 1.8,
+        y: cy0 + (Math.cos(tz * Math.PI * 1.1) - 1.0) * 1.3
+      };
+    };
+
+    // 1. Flared roots (z = 0..6)
+    const rootAngles = [0.2, 1.45, 2.7, 3.95, 5.2];
+    for (let r = 0; r < rootAngles.length; r++) {
+      const ang = rootAngles[r];
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      for (let s = 0; s <= 12; s++) {
+        const u = s / 12;
+        const dist = 7.0 * (1 - u);
+        const rx = cx0 + ca * dist;
+        const ry = cy0 + sa * dist;
+        const rz = u * 6.0;
+        const rr = 1.55 * (1 - 0.35 * u);
+        paintWoodBall(vol, w, h, count, rx, ry, rz, rr, -0.3);
+      }
+    }
+
+    // 2. Sinuous vertical trunk (z = 0..54, tapering r = 3.5 -> 1.3)
+    for (let z = 0; z <= 54; z++) {
+      const tz = z / 54;
+      const tp = trunkPosAt(z);
+      const rad = 3.5 * (1 - tz) + 1.3 * tz;
+      const radSq = rad * rad;
+      const sl = vol[z];
+      const y0 = Math.max(0, Math.floor(tp.y - rad - 1));
+      const y1 = Math.min(h - 1, Math.ceil(tp.y + rad + 1));
+      const x0 = Math.max(0, Math.floor(tp.x - rad - 1));
+      const x1 = Math.min(w - 1, Math.ceil(tp.x + rad + 1));
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - tp.y;
+        const row = y * w;
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - tp.x;
+          if (dx * dx + dy * dy <= radSq) {
+            const hv = (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 3) * 0.25 - 0.25;
+            const shade = (dx + dy) * 0.65 + tz * 0.4 + hv;
+            sl[row + x] = shade < -0.9 ? 1 : (shade < 0.35 ? 2 : (shade < 1.55 ? 3 : 4));
+          }
+        }
+      }
+    }
+
+    // Crown apical prongs (z = 54..63), zero foliage cone
+    const topP = trunkPosAt(54);
+    for (let s = 0; s <= 10; s++) {
+      const u = s / 10;
+      paintWoodBall(vol, w, h, count, topP.x + u * 2.4, topP.y - u * 1.2, 54 + u * 9.0, 1.25 * (1 - 0.48 * u), 0.5);
+      paintWoodBall(vol, w, h, count, topP.x - u * 2.8, topP.y + u * 1.8, 54 + u * 6.5, 1.05 * (1 - 0.45 * u), 0.3);
+    }
+
+    // 3. 5 gnarled bifurcated branches at z = 22, 30, 38, 44, 50
+    const branches = [
+      { bz: 22, ang: 0.45, len: 12.5, lift: 10.0, r0: 1.55, splitU: 0.48, forkAng: -0.68, forkLen: 6.5, forkLift: 6.0 },
+      { bz: 30, ang: 2.55, len: 13.0, lift: 11.0, r0: 1.45, splitU: 0.50, forkAng: 0.65, forkLen: 6.2, forkLift: 6.5 },
+      { bz: 38, ang: 4.55, len: 11.5, lift: 10.0, r0: 1.35, splitU: 0.45, forkAng: -0.60, forkLen: 5.8, forkLift: 6.0 },
+      { bz: 44, ang: 1.45, len: 10.0, lift: 10.0, r0: 1.25, splitU: 0.52, forkAng: 0.58, forkLen: 5.2, forkLift: 5.5 },
+      { bz: 50, ang: 3.55, len: 8.8, lift: 9.0, r0: 1.10, splitU: 0.50, forkAng: -0.55, forkLen: 4.5, forkLift: 5.0 }
+    ];
+
+    for (let b = 0; b < branches.length; b++) {
+      const br = branches[b];
+      const base = trunkPosAt(br.bz);
+      const ca = Math.cos(br.ang);
+      const sa = Math.sin(br.ang);
+      const pxPerp = -sa;
+      const pyPerp = ca;
+
+      let splitPos = null;
+      for (let s = 0; s <= 18; s++) {
+        const u = s / 18;
+        const elbow = Math.sin(u * Math.PI) * 1.6;
+        const bx = base.x + ca * br.len * u + pxPerp * elbow;
+        const by = base.y + sa * br.len * u + pyPerp * elbow;
+        const bz = br.bz + br.lift * (u * 0.65 + u * u * 0.35);
+        const rad = br.r0 * (1 - 0.56 * u);
+        paintWoodBall(vol, w, h, count, bx, by, bz, rad, 0.35 * u);
+        if (!splitPos && u >= br.splitU) {
+          splitPos = { x: bx, y: by, z: bz };
+        }
+      }
+
+      if (splitPos) {
+        const fa = br.ang + br.forkAng;
+        const fca = Math.cos(fa);
+        const fsa = Math.sin(fa);
+        for (let s = 0; s <= 10; s++) {
+          const fu = s / 10;
+          const fx = splitPos.x + fca * br.forkLen * fu;
+          const fy = splitPos.y + fsa * br.forkLen * fu;
+          const fz = splitPos.z + br.forkLift * (fu * 0.6 + fu * fu * 0.4);
+          const fr = br.r0 * 0.68 * (1 - 0.52 * fu);
+          paintWoodBall(vol, w, h, count, fx, fy, fz, fr, 0.55 * fu);
+        }
+      }
+    }
+
+    return buildSliceSheetFromVoxels(vol, w, h, count, pal);
+  }
+
+  function buildDryBushModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 18;
+    const h = 18;
+    const count = 15;
+    const pal = ['rgba(0,0,0,0)', '#3A2618', '#593D28', '#75533A', '#916E52'];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx0 = (w - 1) * 0.5;
+    const cy0 = (h - 1) * 0.5;
+
+    // Small basal root knot (zero solid dome)
+    paintWoodBall(vol, w, h, count, cx0, cy0, 0.8, 1.55, -0.3);
+    paintWoodBall(vol, w, h, count, cx0, cy0, 2.0, 1.15, 0.0);
+
+    // 7 thin crooked twigs fanning outward from base
+    const twigs = [
+      { ang: 0.15, len: 6.5, lift: 11.0, spur: true, spurAng: 0.55 },
+      { ang: 1.05, len: 5.8, lift: 13.0, spur: false, spurAng: 0 },
+      { ang: 1.95, len: 6.8, lift: 10.0, spur: true, spurAng: -0.52 },
+      { ang: 2.85, len: 5.4, lift: 13.5, spur: false, spurAng: 0 },
+      { ang: 3.75, len: 6.4, lift: 12.0, spur: true, spurAng: 0.50 },
+      { ang: 4.65, len: 6.0, lift: 12.5, spur: true, spurAng: -0.48 },
+      { ang: 5.55, len: 5.6, lift: 10.5, spur: false, spurAng: 0 }
+    ];
+
+    for (let t = 0; t < twigs.length; t++) {
+      const tw = twigs[t];
+      const ca = Math.cos(tw.ang);
+      const sa = Math.sin(tw.ang);
+      const pxPerp = -sa;
+      const pyPerp = ca;
+      let spurBase = null;
+
+      for (let s = 0; s <= 18; s++) {
+        const u = s / 18;
+        const bend = Math.sin(u * Math.PI * 1.4) * 0.85;
+        const tx = cx0 + ca * tw.len * u + pxPerp * bend;
+        const ty = cy0 + sa * tw.len * u + pyPerp * bend;
+        const tz = 0.8 + tw.lift * (u * 0.72 + u * u * 0.28);
+        const tr = 0.92 - 0.30 * u;
+        paintWoodBall(vol, w, h, count, tx, ty, tz, tr, 0.55 * u);
+        if (tw.spur && !spurBase && u >= 0.48) {
+          spurBase = { x: tx, y: ty, z: tz };
+        }
+      }
+
+      if (spurBase) {
+        const sa2 = tw.ang + tw.spurAng;
+        const sca = Math.cos(sa2);
+        const ssa = Math.sin(sa2);
+        for (let s = 0; s <= 8; s++) {
+          const fu = s / 8;
+          const fx = spurBase.x + sca * 2.8 * fu;
+          const fy = spurBase.y + ssa * 2.8 * fu;
+          const fz = spurBase.z + 3.0 * fu;
+          paintWoodBall(vol, w, h, count, fx, fy, fz, 0.72 - 0.16 * fu, 0.75 * fu);
+        }
+      }
+    }
+
+    return buildSliceSheetFromVoxels(vol, w, h, count, pal);
   }
 
   function decodeRleRowLocal(row) {
@@ -919,6 +1154,16 @@
     const hutModel = buildDesertHutModel();
     if (hutModel) {
       propModels.desert_hut = hutModel;
+    }
+
+    const deadTreeModel = buildDeadTreeModel();
+    if (deadTreeModel) {
+      propModels.dead_tree = deadTreeModel;
+    }
+
+    const dryBushModel = buildDryBushModel();
+    if (dryBushModel) {
+      propModels.dry_bush = dryBushModel;
     }
 
     const pack = window.__VOXEL_PACKS__?.PROPS_DATA;
@@ -966,7 +1211,9 @@
     }
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
-      PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 7, halfD: 7, h: 26, shadowR: 12 };
+      PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 13.5, halfD: 13.5, h: 52, shadowR: 18 };
+      PROP_COLLIDER_META.dead_tree = { mode: 'solid', r: 6.5, h: 64, shadowR: 12 };
+      PROP_COLLIDER_META.dry_bush = { mode: 'solid', r: 5.5, h: 12, shadowR: 7 };
       PROP_COLLIDER_META.pine_tree_dry = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
       PROP_COLLIDER_META.pine_tree_fruit = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
       PROP_COLLIDER_META.bush_green = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
@@ -986,6 +1233,8 @@
       if (DESTRUCTIBLE_META.pine_tree) {
         DESTRUCTIBLE_META.pine_tree.drops = 2;
       }
+      DESTRUCTIBLE_META.dead_tree = { mode: 'chop', hp: 2, zCut: 8, drops: 1, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#3A2618', '#593D28', '#75533A'] };
+      DESTRUCTIBLE_META.dry_bush = { mode: 'trim', hp: 1, drops: 0, bestTool: 'tool_hoe', colors: ['#593D28', '#75533A', '#916E52'] };
       DESTRUCTIBLE_META.pine_tree_dry = { mode: 'chop', hp: 2, zCut: 8, drops: 2, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#4A3525', '#6B4F35', '#8C6B4A'] };
       DESTRUCTIBLE_META.pine_tree_fruit = { mode: 'chop', hp: 3, zCut: 8, drops: 2, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#2D6A4F', '#40916C', '#F59E0B', '#6B4226'] };
       DESTRUCTIBLE_META.bush_green = { mode: 'trim', hp: 2, drops: 0, bestTool: 'tool_hoe', colors: ['#2D6A3E', '#40914C', '#6CC05E'] };
@@ -995,6 +1244,179 @@
   }
 
   initWave3ModelsAndMeta();
+
+  const CHIBI_PAL = [
+    'rgba(0,0,0,0)', // 0: transparente
+    '#F2C9A0',       // 1: pele quente
+    '#D9A77D',       // 2: sombra pele
+    '#E89882',       // 3: rubor bochechas
+    '#1B1B1B',       // 4: olho escuro
+    '#FFFFFF',       // 5: brilho olho
+    '#5B3A22',       // 6: cabelo castanho
+    '#784F30',       // 7: luz cabelo
+    '#2F6E7E',       // 8: túnica teal/azul viajante
+    '#22505C',       // 9: túnica sombra
+    '#D99338',       // 10: lenço/faixa ocre
+    '#4A2E1B',       // 11: bota marrom / cinto
+    '#3B425E'        // 12: calça índigo
+  ];
+
+  let chibiModels = null;
+
+  function buildChibiPart(w, h, count, fn) {
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    for (let z = 0; z < count; z++) {
+      const sl = vol[z];
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          sl[row + x] = fn(x, y, z) || 0;
+        }
+      }
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, CHIBI_PAL);
+  }
+
+  function getChibiModels() {
+    if (chibiModels) return chibiModels;
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+
+    // leg: 3x3x5 — bota marrom (z = 0..1) + calça índigo (z = 2..4)
+    const leg = buildChibiPart(3, 3, 5, (x, y, z) => (z <= 1 ? 11 : 12));
+
+    // torso: 7x5x6 — cinto/bainha (z = 0), túnica com detalhe frontal e ombreiras/lenço ocre (z = 4..5)
+    const torso = buildChibiPart(7, 5, 6, (x, y, z) => {
+      const isCorner = (x === 0 || x === 6) && (y === 0 || y === 4);
+      if (isCorner) return 0;
+      if (z === 0) {
+        if (y === 4 && x === 3) return 10;
+        return 11;
+      }
+      if (z === 5) {
+        if (x === 0 || x === 6 || y === 0 || y === 4) return 0;
+        if (x === 3 && y === 2) return 1;
+        return 10;
+      }
+      if (z === 4) {
+        if (x <= 1 || x >= 5) return 10;
+        if (y >= 3 && x >= 2 && x <= 4) return 10;
+        if (y === 0 && x >= 2 && x <= 4) return 10;
+        return 8;
+      }
+      if (y === 4 && x === 3) return z === 3 ? 10 : 9;
+      if (y === 0 || x === 0 || x === 6) return 9;
+      return 8;
+    });
+
+    // arm: 2x2x5 — mãozinha (z = 0..1 pele) + manga túnica (z = 2..4)
+    const arm = buildChibiPart(2, 2, 5, (x, y, z) => {
+      if (z <= 1) return (y === 0 && z === 0) ? 2 : 1;
+      return y === 0 ? 9 : 8;
+    });
+
+    // head: 12x10x10 — elipsoide arredondado (~11x9x9.5), rosto +y, olhos 2x3 chibi com brilho, rubor e cabelo fofo
+    const head = buildChibiPart(12, 10, 10, (x, y, z) => {
+      const dx = x - 5.5;
+      const dy = y - 5.0;
+      const dz = z - 4.5;
+      const inSkin = (dx * dx) / (5.5 * 5.5) + (dy * dy) / (4.85 * 4.85) + (dz * dz) / (4.75 * 4.75) <= 1.0;
+
+      const inHairShell = (dx * dx) / (5.85 * 5.85) + ((y - 4.6) * (y - 4.6)) / (5.05 * 5.05) + ((z - 4.8) * (z - 4.8)) / (4.95 * 4.95) <= 1.0;
+      const isCrown = z >= 7;
+      const isBangs = y >= 7 && z === 6;
+      const isSideBang = (y === 9 && z === 5 && x === 5) || (y === 8 && z >= 4 && z <= 6 && (x === 2 || x === 9));
+      const isSideHair = (x <= 1 || x >= 10 || (y <= 7 && (x === 2 || x === 9))) && z >= 3;
+      const isNape = (y <= 3 && z >= 2) || (y <= 1 && z >= 1);
+
+      if ((isCrown || isBangs || isSideBang || isSideHair || isNape) && (inHairShell || inSkin)) {
+        const light = dx * 0.25 + (y - 4.5) * 0.2 + (z - 4.5) * 0.55;
+        return light > 1.35 || z === 9 ? 7 : 6;
+      }
+
+      if (!inSkin) return 0;
+
+      const inLeftEye = (x === 3 || x === 4) && z >= 3 && z <= 5;
+      const inRightEye = (x === 7 || x === 8) && z >= 3 && z <= 5;
+      if (y === 9 && (inLeftEye || inRightEye)) {
+        if (z === 5 && (x === 3 || x === 7)) return 5;
+        return 4;
+      }
+
+      if (z === 2 && y === 8 && (x === 3 || x === 8)) {
+        return 3;
+      }
+
+      return (z === 0 || y <= 3 || (z === 1 && (x <= 3 || x >= 8))) ? 2 : 1;
+    });
+
+    chibiModels = { leg, torso, arm, head };
+    return chibiModels;
+  }
+
+  if (typeof registerAvatarRenderer === 'function') {
+    registerAvatarRenderer('chibi', (av) => {
+      const M = getChibiModels();
+      if (!M || !av || !av.player || typeof av.push !== 'function') return -Infinity;
+
+      const who = av.player;
+      const S = av.S || who.scale || 1;
+      const cosA = av.cosA;
+      const sinA = av.sinA;
+      const cosC = av.cosC !== undefined ? av.cosC : Math.cos(who.selfAngle || 0);
+      const sinC = av.sinC !== undefined ? av.sinC : Math.sin(who.selfAngle || 0);
+      const bob = av.bob || 0;
+      const t = av.t !== undefined ? av.t : (who.walkPhase || 0);
+      const inAir = av.inAir !== undefined ? av.inAir : !who.onGround;
+      const walking = !!who.isWalking;
+      const carrying = typeof carriedDrop !== 'undefined' && !!carriedDrop;
+      const swinging = typeof swingTimer !== 'undefined' && swingTimer > 0;
+      let maxTop = -Infinity;
+
+      const part = (model, lx, ly, zOff, depthBias) => {
+        const px = who.x + lx * S * cosC - ly * S * sinC;
+        const py = who.y + lx * S * sinC + ly * S * cosC;
+        const baseZ = Math.round(who.z + zOff * S);
+        const topZ = baseZ + Math.ceil(model.count * S);
+        const dp = (px - camX) * sinA + (py - camY) * cosA;
+        av.push({
+          baseZ,
+          topZ,
+          depth: dp + depthBias,
+          drawSlice: (z) => {
+            const sz = Math.min(model.count - 1, Math.floor((z - baseZ) / S));
+            stampModelSlice(entityCtx, model, sz, px, py, z, who.selfAngle, S, cosA, sinA);
+          }
+        });
+        if (topZ > maxTop) maxTop = topZ;
+      };
+
+      const swing = (phase) => (walking && !inAir ? Math.sin(t + phase) : 0);
+
+      // Pernas (3x3x5)
+      part(M.leg, -1.9, inAir ? -1.4 : swing(0) * 2.2, Math.max(0, swing(0)) * 1.6, 0.40);
+      part(M.leg, 1.9, inAir ? 1.4 : swing(Math.PI) * 2.2, Math.max(0, swing(Math.PI)) * 1.6, 0.40);
+
+      // Tronco (7x5x6) e cabeça chibi (12x10x10) -> ~20u altura total
+      part(M.torso, 0, 0, 5 + bob, 0.50);
+      part(M.head, 0, 0.4, 11 + bob, 0.60);
+
+      // Braços (2x2x5)
+      if (carrying) {
+        part(M.arm, -4.5, 0.5, 12.5 + bob, 0.55);
+        part(M.arm, 4.5, 0.5, 12.5 + bob, 0.55);
+      } else {
+        const rightSwing = swinging ? 3.5 : -swing(Math.PI) * 2.2;
+        part(M.arm, -4.5, -swing(0) * 2.2, 5.5 + bob, 0.55);
+        part(M.arm, 4.5, rightSwing, (swinging ? 7.5 : 5.5) + bob, 0.55);
+      }
+
+      if (swinging && typeof av.pushToolSwing === 'function') {
+        av.pushToolSwing(6, 3.5, 8.5);
+      }
+
+      return maxTop;
+    });
+  }
 
   function syncCellProp(simWorld, gx, gy) {
     const size = simWorld.size;
@@ -1014,16 +1436,16 @@
 
     if (st === 7) {
       const specs = [
-        { modelKey: 'stone_lantern', scale: 0.44, isFire: false, harvestKind: null }
+        { modelKey: 'stone_lantern', scale: 0.88, isFire: false, harvestKind: null }
       ];
       for (let b = 0; b < 4; b++) {
         const ang = b * Math.PI * 0.5;
         specs.push({
           modelKey: 'boulder_large',
-          scale: 0.22,
+          scale: 0.38,
           angle: ang,
-          ox: Math.cos(ang) * 2.8,
-          oy: Math.sin(ang) * 2.8,
+          ox: Math.cos(ang) * 5.0,
+          oy: Math.sin(ang) * 5.0,
           harvestKind: null
         });
       }
@@ -1031,22 +1453,22 @@
     } else if (st === 4) {
       const hutKey = (typeof propModels !== 'undefined' && propModels.desert_hut) ? 'desert_hut' : 'stone_lantern';
       spawnManaged(i, gx, gy, [
-        { modelKey: hutKey, scale: 1.08, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
+        { modelKey: hutKey, scale: 1.0, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'campfire', scale: 0.34, isFire: true }
+        { modelKey: 'campfire', scale: 0.62, isFire: true }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: 'campfire', scale: 0.34, isFire: true }];
+      const specs = [{ modelKey: 'campfire', scale: 0.62, isFire: true }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({
           modelKey: 'boulder_large',
-          scale: 0.13,
+          scale: 0.22,
           angle: ang,
-          ox: Math.cos(ang) * 1.9,
-          oy: Math.sin(ang) * 1.9
+          ox: Math.cos(ang) * 3.4,
+          oy: Math.sin(ang) * 3.4
         });
       }
       spawnManaged(i, gx, gy, specs);
@@ -1056,11 +1478,12 @@
       ]);
     } else if (st === 5) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'ruin_pillar', scale: 0.96, harvestKind: 'ruin', hp: 2 }
+        { modelKey: 'boulder_large', scale: 0.72, harvestKind: 'ruin', hp: 2 },
+        { modelKey: 'tree_stump', scale: 0.75, ox: 3.5, oy: 2.2, harvestKind: null }
       ]);
     } else if (st === 6) {
       spawnManaged(i, gx, gy, [
-        { modelKey: 'tree_stump', scale: 0.46 }
+        { modelKey: 'tree_stump', scale: 0.82 }
       ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
@@ -1071,46 +1494,46 @@
         if (fl === 3) {
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.20, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.32, harvestKind: null }]);
           } else if (stage === 1) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.42, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.65, harvestKind: null }]);
           } else {
             let modelKey = 'pine_tree';
-            let scale = 0.72;
+            let scale = 1.0;
             if ((flags & 4) !== 0) {
               modelKey = hasModel('pine_tree_fruit') ? 'pine_tree_fruit' : 'pine_tree';
-              scale = 0.74;
+              scale = 1.0;
             } else if ((flags & 2) !== 0) {
               modelKey = hasModel('sakura_oak') ? 'sakura_oak' : 'pine_tree';
-              scale = 0.68;
+              scale = 0.80;
             }
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
         } else if (fl === 6) {
-          const modelKey = hasModel('pine_tree_dry') ? 'pine_tree_dry' : 'pine_tree';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.68, harvestKind: 'dry_tree', hp: 1 }]);
+          const modelKey = hasModel('dead_tree') ? 'dead_tree' : 'pine_tree';
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 1.0, angle: (h % 360) * (Math.PI / 180), harvestKind: 'dry_tree', hp: 2, drops: 1, dropKey: 'wood_log' }]);
         } else if (fl === 2) {
           const stage = Math.max(rawStage, v >= 0.45 ? 1 : 0);
           if (stage === 0) {
             const modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
-            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.34, harvestKind: 'bush', hp: 1 }]);
+            spawnManaged(i, gx, gy, [{ modelKey, scale: 0.62, harvestKind: 'bush', hp: 1 }]);
           } else {
             let modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
-            let scale = 0.58;
+            let scale = 0.95;
             if ((flags & 4) !== 0) {
               modelKey = 'bush_berry';
-              scale = 0.65;
+              scale = 1.0;
             } else if ((flags & 2) !== 0) {
               modelKey = hasModel('bush_bloom') ? 'bush_bloom' : 'bush_berry';
-              scale = 0.62;
+              scale = 1.0;
             }
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'bush', hp: 1 }]);
           }
         } else if (fl === 5) {
-          const modelKey = hasModel('bush_dry') ? 'bush_dry' : 'bush_berry';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.56, harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
+          const modelKey = hasModel('dry_bush') ? 'dry_bush' : 'bush_berry';
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 1.0, angle: (h % 360) * (Math.PI / 180), harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
         } else if (fl === 4) {
-          spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.46, harvestKind: 'stump', hp: 1 }]);
+          spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.82, harvestKind: 'stump', hp: 1 }]);
         } else if (fl === 1) {
           if (v >= 0.72 && h % 2 === 0) {
             const modelKey = hasModel('grass_tuft_tall') ? 'grass_tuft_tall' : 'flower_tuft';
@@ -1122,9 +1545,9 @@
         }
       } else {
         if (v > 0.80 && h % 5 === 0) {
-          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.72, harvestKind: 'tree', hp: 2 }]);
+          spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 1.0, harvestKind: 'tree', hp: 2 }]);
         } else if (v > 0.52 && h % 3 === 0) {
-          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 0.65, harvestKind: 'bush', hp: 1 }]);
+          spawnManaged(i, gx, gy, [{ modelKey: 'bush_berry', scale: 1.0, harvestKind: 'bush', hp: 1 }]);
         } else if (v > 0.30 && h % 4 === 0) {
           spawnManaged(i, gx, gy, [{ modelKey: 'flower_tuft', scale: 0.85 }]);
         }
@@ -1247,46 +1670,11 @@
     if (signCell) {
       placed.push(signCell);
       spawnManaged(100000 + decorIdx++, signCell.gx, signCell.gy, [
-        { modelKey: 'wood_sign', scale: 0.52, angle: -Math.PI * 0.25, harvestKind: null }
+        { modelKey: 'wood_sign', scale: 0.90, angle: -Math.PI * 0.25, harvestKind: null }
       ]);
     }
 
-    // 2. 1-2 ruin_pillar on dry desert terrain
-    const ruinTargets = [
-      [Math.round(size * 0.28), Math.round(size * 0.44)],
-      [Math.round(size * 0.62), Math.round(size * 0.42)]
-    ];
-    for (let t = 0; t < ruinTargets.length; t++) {
-      const [tx, ty] = ruinTargets[t];
-      let chosen = null;
-      for (let r = 0; r <= 5 && !chosen; r++) {
-        for (let dy = -r; dy <= r && !chosen; dy++) {
-          for (let dx = -r; dx <= r && !chosen; dx++) {
-            const gx = tx + dx;
-            const gy = ty + dy;
-            if (!isEligible(gx, gy) || isTooClose(gx, gy, 6)) continue;
-            const mIdx = (gy * CELL_SUB + 2) * mw + (gx * CELL_SUB + 2);
-            if (baseMicroH[mIdx] < 18 && baseMicroMat[mIdx] !== MAT_PATH) {
-              chosen = { gx, gy };
-            }
-          }
-        }
-      }
-      if (chosen) {
-        placed.push(chosen);
-        spawnManaged(100000 + decorIdx++, chosen.gx, chosen.gy, [
-          {
-            modelKey: 'ruin_pillar',
-            scale: 0.96,
-            angle: hash2i(chosen.gx + 7, chosen.gy + 11) * Math.PI * 2,
-            harvestKind: 'ruin',
-            hp: 2
-          }
-        ]);
-      }
-    }
-
-    // 3. 2 driftwood tree_stump along dry desert terrain
+    // 2. 2 driftwood tree_stump along dry desert terrain
     const stumpTargets = [
       [Math.round(size * 0.54), Math.round(size * 0.56)],
       [Math.round(size * 0.44), Math.round(size * 0.68)]
@@ -1312,7 +1700,7 @@
         spawnManaged(100000 + decorIdx++, chosen.gx, chosen.gy, [
           {
             modelKey: 'tree_stump',
-            scale: 0.46,
+            scale: 0.82,
             angle: hash2i(chosen.gx + 23, chosen.gy + 41) * Math.PI * 2,
             harvestKind: 'stump',
             hp: 1
@@ -1453,8 +1841,10 @@
     minimapDirty = false;
     lastMinimapBakeMs = performance.now();
 
-    player.avatar = 'human';
-    player.scale = 0.48;
+    if (typeof player !== 'undefined') {
+      player.avatar = 'chibi';
+      player.scale = 1.0;
+    }
     const anchorX = simWorld.wellX !== undefined ? simWorld.wellX : simWorld.springX;
     const anchorY = simWorld.wellY !== undefined ? simWorld.wellY : simWorld.springY;
     const spawnGx = clampInt(anchorX - 2, 3, size - 4);
@@ -1466,7 +1856,7 @@
 
     turn = Math.PI * 0.25;
     targetTurn = Math.PI * 0.25;
-    setCamZoom(1.65);
+    setCamZoom(1.0);
 
     syncEnvironment(simWorld);
   }
@@ -1603,7 +1993,7 @@
     for (let i = debrisDrops.length - 1; i >= 0; i--) {
       const d = debrisDrops[i];
       if (!d || d.modelKey !== 'wood_log' || d._picked || d.carried) continue;
-      d.scale = Math.min(d.scale || 0.75, 0.48);
+      d.scale = Math.min(d.scale || 0.75, 0.75);
       d._age = (d._age || 0) + stepDt;
       if (d._age < 0.30) continue;
 
@@ -1761,8 +2151,11 @@
   }
 
   function resetCamera(simWorld) {
-    setCamZoom(1.65);
-    player.scale = 0.48;
+    setCamZoom(1.0);
+    if (typeof player !== 'undefined') {
+      player.avatar = 'chibi';
+      player.scale = 1.0;
+    }
     targetTurn = Math.PI * 0.25;
     if (simWorld) {
       const size = simWorld.size;
@@ -1806,12 +2199,12 @@
           if (
             tree &&
             !tree.destroyed &&
-            (tree.modelKey === 'pine_tree' ||
+            (tree.modelKey === 'dead_tree' ||
+              tree.modelKey === 'pine_tree' ||
               tree.modelKey === 'pine_tree_fruit' ||
-              tree.modelKey === 'sakura_oak' ||
-              tree.modelKey === 'pine_tree_dry')
+              tree.modelKey === 'sakura_oak')
           ) {
-            if ((tree.scale || 0) < 0.60) {
+            if ((tree.scale || 0) < 0.80) {
               if (particles.length < 220) {
                 spawnParticles(
                   tree.wx,
@@ -1830,8 +2223,8 @@
             const fdy = rawLen > 0.001 ? dy / rawLen : Math.cos(player.selfAngle || 0);
             const fallColors = tree.modelKey === 'sakura_oak'
               ? ['#F9A8D4', '#F472B6', '#FBCFE8', '#6B4226']
-              : (tree.modelKey === 'pine_tree_dry'
-                ? ['#6B4F35', '#8C6B4A', '#4A3525', '#BFA27A']
+              : (tree.modelKey === 'dead_tree'
+                ? ['#3A2618', '#593D28', '#75533A', '#916E52']
                 : (tree.modelKey === 'pine_tree_fruit'
                   ? ['#2D6A4F', '#40916C', '#F59E0B', '#6B4226']
                   : ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37']));
@@ -1848,7 +2241,7 @@
               phi: 0.08,
               omega: 0.55,
               colors: fallColors,
-              drops: 2,
+              drops: tree.modelKey === 'dead_tree' ? 1 : 2,
               dropKey: 'wood_log'
             });
             if (typeof sfxChop === 'function') sfxChop();
@@ -1983,10 +2376,10 @@
   }
 
   const GHOST_MODEL_SPECS = {
-    hut: { key: 'desert_hut', scale: 1.08 },
-    campfire: { key: 'campfire', scale: 0.34 },
-    tree: { key: 'pine_tree', scale: 0.68 },
-    seed: { key: 'bush_green', scale: 0.60 }
+    hut: { key: 'desert_hut', scale: 1.0 },
+    campfire: { key: 'campfire', scale: 0.62 },
+    tree: { key: 'pine_tree', scale: 1.0 },
+    seed: { key: 'bush_green', scale: 0.95 }
   };
 
   function drawRadiusHalo(cx, cy, radius, fillStyle, strokeStyle, opts) {

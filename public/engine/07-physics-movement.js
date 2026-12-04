@@ -705,8 +705,7 @@
       }
 
       const isSprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']);
-      const scaleSpeedMul = 0.55 + 0.45 * (player.scale || 1);
-      const baseSpeed = (isSprinting ? 205 : 124) * scaleSpeedMul;
+      const baseSpeed = isSprinting ? 205 : 124;
       const preCell = getCellAt(player.x, player.y);
       const preBr = getBridgeAt(player.x, player.y);
       const onPreBr = preBr && player.z >= getBridgeDeckZ(preBr, player.x, player.y) - AUTO_STEP_MAX - 1;
