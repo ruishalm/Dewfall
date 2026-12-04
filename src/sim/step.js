@@ -634,17 +634,8 @@ export function applyTool(world, tool, gx, gy) {
     }
 
     case 'campfire': {
-      if (struct[idx] === STRUCT.CAMPFIRE) {
-        if (world.stone < 1) {
-          return { ok: false, action: 'no_stone', message: 'Pedra insuficiente para cercar a fogueira (precisa 1).' };
-        }
-        world.stone -= 1;
-        struct[idx] = STRUCT.CAMPFIRE_RINGED;
-        recomputeStats(world);
-        return { ok: true, action: 'ring_campfire', message: 'Fogueira cercada com pedras! (Sem faíscas)' };
-      }
-      if (struct[idx] === STRUCT.CAMPFIRE_RINGED) {
-        return { ok: false, action: 'already_ringed', message: 'Fogueira já está cercada com pedras.' };
+      if (struct[idx] === STRUCT.CAMPFIRE || struct[idx] === STRUCT.CAMPFIRE_RINGED) {
+        return { ok: false, action: 'already_campfire', message: 'Já existe uma fogueira aqui.' };
       }
       if (world.wood < 2) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 2).' };
@@ -661,7 +652,7 @@ export function applyTool(world, tool, gx, gy) {
       dryFuel[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
-      return { ok: true, action: 'campfire', message: 'Fogueira montada! Reaplique com 1 pedra para cercá-la.' };
+      return { ok: true, action: 'campfire', message: 'Fogueira acesa! Aquece brotos à noite e gera cinzas férteis.' };
     }
 
     case 'hut': {
@@ -1354,7 +1345,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest) {
     for (let x = 0; x < size; x++) {
       const i = row + x;
       if (mat[i] === MAT.ROCK && hmap[i] > 2.2) continue;
-      if (fire[i] > 0.05 || struct[i] === STRUCT.CAMPFIRE || ash[i] > 0.005) {
+      if (fire[i] > 0.05 || ash[i] > 0.005) {
         needFirePass = true;
       }
 
@@ -1973,32 +1964,6 @@ function stepFireAndAsh(world, dt) {
     for (let x = 0; x < size; x++) {
       const i = row + x;
 
-      if (struct[i] === STRUCT.CAMPFIRE && world.windStrength >= 0.55) {
-        const w = sampleWind(x, y, world.simTime, world.windAngle, world.windStrength);
-        if (w.speed >= 0.50) {
-          const wLen = Math.max(0.001, w.speed);
-          for (let oy = -2; oy <= 2; oy++) {
-            for (let ox = -2; ox <= 2; ox++) {
-              if (ox === 0 && oy === 0) continue;
-              const nx = x + ox;
-              const ny = y + oy;
-              if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
-              const ni = ny * size + nx;
-              if (water[ni] > 0.08 || moisture[ni] > 0.35 || dryFuel[ni] <= 0.25) continue;
-
-              const dist = Math.hypot(ox, oy);
-              const dot = (ox * w.wx + oy * w.wy) / (dist * wLen);
-              if (dot > 0.35) {
-                const sparkProb = (0.35 + 0.45 * dot) * dt / dist;
-                if (hash2i(nx + timeBucket, ny - timeBucket, seed + 911) < sparkProb) {
-                  _fireDelta[ni] = Math.max(_fireDelta[ni], 0.65);
-                }
-              }
-            }
-          }
-        }
-      }
-
       const f = fire[i];
       if (f > 0.05) {
         if (water[i] > 0.08 || moisture[i] > 0.45) {
@@ -2177,10 +2142,13 @@ function stepCore(world, dt, batchRest = false) {
   if (!world.windOverride) {
     const rawWindAngle = seed * 0.73 + world.simTime * 0.0085 + 0.85 * Math.sin(world.simTime * 0.0031 + seed * 0.19);
     world.windAngle = ((rawWindAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    let targetWind = 0.42 + 0.14 * Math.sin(world.simTime * 0.04 + seed * 0.02);
-    if (weather === 'sandstorm') targetWind += 0.32;
-    else if (weather === 'dew') targetWind *= 0.82;
-    else if (weather === 'rain') targetWind *= 0.72;
+    const slowFront = 0.5 + 0.5 * Math.sin(world.simTime * 0.011 + seed * 0.31);
+    const medWave = 0.5 + 0.5 * Math.sin(world.simTime * 0.037 + seed * 0.13);
+    const calmDip = Math.pow(slowFront, 1.45);
+    let targetWind = 0.08 + calmDip * 0.34 + medWave * 0.14; // ~0.08..0.56 normally
+    if (weather === 'sandstorm') targetWind = 0.72 + medWave * 0.24; // ~0.72..0.96 gale
+    else if (weather === 'dew') targetWind *= 0.55; // calm misty dawn
+    else if (weather === 'rain') targetWind = 0.24 + medWave * 0.22; // steady rain breeze
     world.windStrength = Math.max(0.05, Math.min(1.0, targetWind));
   }
 

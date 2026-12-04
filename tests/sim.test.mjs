@@ -329,7 +329,7 @@ test('5. Spring awakening (manual & natural >= 75), canal drain (bare vs tree-sh
   assert.equal(wBare.bucketWater, wBare.bucketMax);
 });
 
-test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blocks sparks', () => {
+test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire is safe without accidental sparks', () => {
   const world = createWorld({ size: 32, seed: 42 });
   world.weatherOverride = 'dew';
   world.timeOfDay = 8.0;
@@ -365,7 +365,7 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blo
   }
   assert.ok(sprouted >= 1, 'FLORA.GRASS should sprout spontaneously on moist fertile soil');
 
-  // Campfire creation + stone ring upgrade via campfire tool
+  // Campfire creation + safe no-stone-ring re-application
   const cx = 10;
   const cy = 24;
   const cIdx = cy * world.size + cx;
@@ -379,15 +379,15 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blo
   assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE);
   assert.equal(world.wood, 2);
 
-  // Re-applying campfire with stone >= 1 builds protective stone ring (consumes 1 stone, not wood)
-  const ringRes = applyTool(world, 'campfire', cx, cy);
-  assert.equal(ringRes.ok, true);
-  assert.equal(ringRes.action, 'ring_campfire');
-  assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE_RINGED);
-  assert.equal(world.stone, 1);
+  // Re-applying campfire returns already_campfire and does NOT consume stone or wood
+  const reRes = applyTool(world, 'campfire', cx, cy);
+  assert.equal(reRes.ok, false);
+  assert.equal(reRes.action, 'already_campfire');
+  assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE);
+  assert.equal(world.stone, 2);
   assert.equal(world.wood, 2);
 
-  // Ringed campfire emits no sparks even under strong wind
+  // Campfire emits zero accidental sparks even under strong wind next to dryFuel = 1.0
   world.windOverride = true;
   world.windAngle = 0;
   world.windStrength = 0.95;
@@ -396,7 +396,7 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blo
   for (let s = 0; s < 20; s++) {
     stepWorld(world, 0.25);
   }
-  assert.equal(world.fire[cIdx + 1], 0, 'Ringed campfire must not emit sparks');
+  assert.equal(world.fire[cIdx + 1], 0, 'Campfire must emit zero accidental sparks');
 });
 
 test('7. Shelter protection, wind-advected fire & wet firebreak, and ash -> fertility composting', () => {
@@ -1332,22 +1332,38 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
   assert.equal(wGrow.plantStage[freeYoungIdx], 2, 'Unobstructed young tree >= 4 tiles away should mature to stage 2');
   assert.ok(wGrow.veg[freeYoungIdx] >= 0.78);
 
-  // 3. Over 2 simulated days (360s) without windOverride, windAngle rotates smoothly across days
+  // 3. Over 2 simulated days (360s) without windOverride, windAngle rotates smoothly and windStrength spans calm -> breeze -> gale
   const wWind = createWorld({ size: 32, seed: 1337 });
   assert.ok(!wWind.windOverride);
+  wWind.weatherOverride = 'dry';
   const dt = 0.25;
   const steps = Math.round(360 / dt); // 1440 steps = 360s simulated (2 full game days)
   let minAngle = wWind.windAngle;
   let maxAngle = wWind.windAngle;
+  let minStrength = wWind.windStrength;
+  let maxStrength = wWind.windStrength;
 
   for (let s = 0; s < steps; s++) {
     stepWorld(wWind, dt);
     assert.ok(wWind.windAngle >= 0 && wWind.windAngle < Math.PI * 2, `windAngle must stay normalized in [0, 2pi) (got ${wWind.windAngle})`);
     if (wWind.windAngle < minAngle) minAngle = wWind.windAngle;
     if (wWind.windAngle > maxAngle) maxAngle = wWind.windAngle;
+    if (wWind.windStrength < minStrength) minStrength = wWind.windStrength;
+    if (wWind.windStrength > maxStrength) maxStrength = wWind.windStrength;
   }
 
   assert.ok(maxAngle - minAngle > 0.5 || maxAngle > 5.0 || minAngle < 1.0, `Dynamic wind should vary angle across simulation (min: ${minAngle}, max: ${maxAngle})`);
+  assert.ok(minStrength < 0.22, `Dry wind should include calm spells < 0.22 (got minStrength=${minStrength})`);
+  assert.ok(maxStrength > 0.38, `Dry wind should include moderate breeze/gusts > 0.38 (got maxStrength=${maxStrength})`);
+
+  // Sandstorm gale should reach > 0.70
+  wWind.weatherOverride = 'sandstorm';
+  let maxSandstormWind = 0;
+  for (let s = 0; s < 40; s++) {
+    stepWorld(wWind, dt);
+    if (wWind.windStrength > maxSandstormWind) maxSandstormWind = wWind.windStrength;
+  }
+  assert.ok(maxSandstormWind > 0.70, `Sandstorm wind should reach strong gale > 0.70 (got ${maxSandstormWind})`);
 });
 
 test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural forest litter fertility, and save-store fallback', () => {

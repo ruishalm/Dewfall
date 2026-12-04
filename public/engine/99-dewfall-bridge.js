@@ -1491,16 +1491,19 @@
       },
       1.8
     );
-    ENGINE_TUNING.windMul = 0.6 + (simWorld.windStrength || 0.4) * 1.4;
-    const wx = Number.isFinite(simWorld.windX) ? simWorld.windX : 0.72;
-    const wy = Number.isFinite(simWorld.windY) ? simWorld.windY : 0.34;
+    const strength = Number.isFinite(simWorld.windStrength) ? simWorld.windStrength : 0.25;
+    ENGINE_TUNING.windMul = 0.10 + strength * 1.85;
+    const ang = Number.isFinite(simWorld.windAngle) ? simWorld.windAngle : 0.44;
+    const wx = Math.cos(ang);
+    const wy = Math.sin(ang);
     if (
       typeof customWindVx !== 'undefined' &&
       typeof customWindVy !== 'undefined' &&
-      (Number.isNaN(lastSyncedWindX) || Math.abs(wx - lastSyncedWindX) > 0.04 || Math.abs(wy - lastSyncedWindY) > 0.04)
+      (Number.isNaN(lastSyncedWindX) || Math.abs(wx - lastSyncedWindX) > 0.03 || Math.abs(wy - lastSyncedWindY) > 0.03)
     ) {
-      customWindVx.fill(wx * 1.45 - 0.95);
-      customWindVy.fill(wy * 1.45 - 0.45);
+      // Cancel 06-fluids-weather.js base ESE drift (~1.01, ~0.47) and steer cleanly in 360°
+      customWindVx.fill(wx * 1.35 - 1.01);
+      customWindVy.fill(wy * 1.35 - 0.47);
       lastSyncedWindX = wx;
       lastSyncedWindY = wy;
     }

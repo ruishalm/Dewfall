@@ -358,7 +358,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     day: 1,
     simTime: 0,
     windAngle: Math.PI * 0.35,
-    windStrength: 0.42,
+    windStrength: 0.24,
     weather: 'dry',
     weatherOverride: null,
     dewPulseActive: false,

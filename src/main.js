@@ -90,6 +90,9 @@ function buildHudSnapshot(w) {
     day: w.day,
     timeOfDay: w.timeOfDay,
     weather: w.weather,
+    windAngle: w.windAngle,
+    windStrength: w.windStrength,
+    cameraTurn: window.__DEWFALL_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
     greenRatio: w.stats?.greenRatio ?? 0,
     avgHumidity: w.stats?.avgMoisture ?? 0,
     fireCount: w.stats?.activeFires ?? 0,
@@ -177,10 +180,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'campfire': {
       const stoneCount = w.inventory?.stone ?? w.stone ?? 0;
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
-      if (st === STRUCT.CAMPFIRE) {
-        return stoneCount >= 1;
-      }
-      if (st === STRUCT.CAMPFIRE_RINGED) {
+      if (st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED) {
         return false;
       }
       return woodCount >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
