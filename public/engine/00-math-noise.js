@@ -114,12 +114,3 @@
       return h + (terraced - h) * strength;
     }
 
-    function segDistAndT(px, py, ax, ay, bx, by) {
-      const vx = bx - ax, vy = by - ay;
-      const wx = px - ax, wy = py - ay;
-      const lenSq = vx * vx + vy * vy;
-      const t = lenSq > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq)) : 0;
-      const cx = ax + vx * t, cy = ay + vy * t;
-      return { d: Math.hypot(px - cx, py - cy), t };
-    }
-

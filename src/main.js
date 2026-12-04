@@ -132,7 +132,12 @@ function canApplyToolPreview(w, tool, gx, gy) {
   const flags = w.plantFlags ? w.plantFlags[idx] : 0;
   const stage = w.plantStage ? w.plantStage[idx] : 0;
   const isFruiting = (fl === FLORA.BUSH || fl === FLORA.TREE) && (flags & 4) !== 0;
+  const inWellKeepOut =
+    w.wellX !== undefined &&
+    w.wellY !== undefined &&
+    Math.hypot(x - w.wellX, y - w.wellY) <= ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS;
   const canPlant =
+    !inWellKeepOut &&
     (w.inventory?.seeds ?? w.seeds ?? 0) > 0 &&
     m !== MAT.ROCK &&
     st !== STRUCT.WELL &&

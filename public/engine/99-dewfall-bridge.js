@@ -5,7 +5,7 @@
 (function () {
   const CELL_SUB = 4;
   if (typeof player !== 'undefined') {
-    player.avatar = 'chibi';
+    player.avatar = 'custom_char_chibi';
     player.scale = 1.0;
   }
 
@@ -23,6 +23,8 @@
   let lastMinimapBakeMs = 0;
   let minimapDirty = false;
   let lastWorldSize = 64;
+  let lastSyncedWindX = NaN;
+  let lastSyncedWindY = NaN;
   let onHarvestPropCallback = null;
   let onPickupLogCallback = null;
   const hoverPreview = {
@@ -103,8 +105,8 @@
 
   function sculptOrganicValeSeco(simWorld) {
     const size = simWorld.size || 64;
-    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.5);
-    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.30);
+    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
+    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const springX = simWorld.springX !== undefined ? simWorld.springX : Math.floor(size * 0.5);
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
 
@@ -193,10 +195,10 @@
     const wadiPts = [
       [springW.wx - 10, -248],
       [springW.wx, springW.wy],
-      [springW.wx + 18, (springW.wy + wellW.wy) * 0.5],
-      [wellW.wx + 24, wellW.wy + 4],
-      [wellW.wx + 8, wellW.wy + 72],
-      [-16, 68],
+      [springW.wx + 20, springW.wy + 46],
+      [springW.wx + 28, springW.wy + 102],
+      [springW.wx + 12, springW.wy + 165],
+      [-12, 68],
       [16, 152],
       [12, 248]
     ];
@@ -310,7 +312,7 @@
       }
     }
 
-    const wlPad = 13;
+    const wlPad = 18;
     const wlX0 = Math.max(0, Math.floor((wellW.wx - wlPad) / VOX + HALF_GRID));
     const wlX1 = Math.min(mw - 1, Math.ceil((wellW.wx + wlPad) / VOX + HALF_GRID));
     const wlY0 = Math.max(0, Math.floor((wellW.wy - wlPad) / VOX + HALF_GRID));
@@ -321,12 +323,17 @@
       for (let mx = wlX0; mx <= wlX1; mx++) {
         const wx = (mx - HALF_GRID + 0.5) * VOX;
         const r = Math.hypot(wx - wellW.wx, wy - wellW.wy);
-        if (r > 13) continue;
+        if (r > 18) continue;
         const idx = row + mx;
-        const t = Math.max(0, Math.min(1, (r - 7) / 6));
+        const t = Math.max(0, Math.min(1, (r - 11) / 7));
         const blend = 1 - t * t * (3 - 2 * t);
         hmap[idx] = clampInt(Math.round(hmap[idx] * (1 - blend) + 7 * blend), 7, TERRAIN_Z_MAX - 1);
         cliffMask[idx] = 0;
+        if (r <= 10.5 && !(wx > wellW.wx + 4 && Math.abs(wy - wellW.wy) <= 5)) {
+          matMap[idx] = MAT_PATH;
+          coverMap[idx] = 9;
+          noGrassMask[idx] = 1;
+        }
       }
     }
 
@@ -370,16 +377,15 @@
       }
     }
 
-    // Layer 8: Pebbles & Dry Desert Brush (coverMap)
+    // Layer 8: Pebbles & Clean Sand (coverMap)
     for (let my = 0; my < mh; my++) {
-      const wy = (my - HALF_GRID + 0.5) * VOX;
       const row = my * mw;
       for (let mx = 0; mx < mw; mx++) {
         const idx = row + mx;
         if (voidMask[idx]) continue;
         const m = matMap[idx];
         if (m === MAT_PATH) {
-          coverMap[idx] = 1;
+          if (coverMap[idx] !== 9) coverMap[idx] = 1;
           noGrassMask[idx] = 1;
           continue;
         }
@@ -388,7 +394,6 @@
           continue;
         }
 
-        const wx = (mx - HALF_GRID + 0.5) * VOX;
         let nearTrail = false;
         if (
           (mx > 0 && matMap[idx - 1] === MAT_PATH) ||
@@ -404,16 +409,10 @@
         }
 
         const nearFeature = wadiMask[idx] === 1 || (hmap[idx] >= 10 && hmap[idx] <= 15) || nearTrail;
-        if (nearFeature && hash2i(mx, my) < 0.20) {
+        if (nearFeature && hash2i(mx, my) < 0.18) {
           coverMap[idx] = 6;
         } else if (m === MAT_SAND) {
-          if (hash2i(mx + 41, my + 73) < 0.07) {
-            coverMap[idx] = 6;
-          } else if (fbm2dFast(wx * 0.045 + 7.3, wy * 0.045 - 3.1) > 0.20 && hash2i(mx + 19, my + 97) < 0.35) {
-            coverMap[idx] = 4;
-          } else {
-            coverMap[idx] = 1;
-          }
+          coverMap[idx] = hash2i(mx + 41, my + 73) < 0.08 ? 6 : 1;
         }
         noGrassMask[idx] = 0;
       }
@@ -427,8 +426,8 @@
   function syncSculptToSimWorld(simWorld) {
     if (!simWorld || simWorld._sculptSynced) return;
     const size = simWorld.size;
-    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.5);
-    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.30);
+    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
+    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const springX = simWorld.springX !== undefined ? simWorld.springX : Math.floor(size * 0.5);
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
 
@@ -554,13 +553,23 @@
     const simBaseH = simWorld.baseHmap ? simWorld.baseHmap[i] : simH;
     const simW = simWorld.water[i];
     const simVeg = simWorld.veg[i];
-    const simDryFuel = simWorld.dryFuel[i];
     const simMat = simWorld.mat[i];
     const st = simWorld.struct ? simWorld.struct[i] : 0;
     const fl = simWorld.flora ? simWorld.flora[i] : 0;
+    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
+    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
+    const nearWellCourtyard = Math.hypot(gx - wellX, gy - wellY) <= 1.5;
 
     const deltaZ = Math.round(((simH - simBaseH) || 0) * 4.8);
     const wetCell = isSimWater(simMat, simW);
+
+    let adjWater = false;
+    if (gx > 0 && isSimWater(simWorld.mat[i - 1], simWorld.water[i - 1])) adjWater = true;
+    else if (gx < size - 1 && isSimWater(simWorld.mat[i + 1], simWorld.water[i + 1])) adjWater = true;
+    else if (gy > 0 && isSimWater(simWorld.mat[i - size], simWorld.water[i - size])) adjWater = true;
+    else if (gy < size - 1 && isSimWater(simWorld.mat[i + size], simWorld.water[i + size])) adjWater = true;
+
+    const flowerSlot = (Math.floor(gx / 8) + Math.floor(gy / 8)) % 6;
 
     const baseMx = gx * CELL_SUB;
     const baseMy = gy * CELL_SUB;
@@ -614,43 +623,51 @@
           hmap[mIdx] = clampInt(bH + deltaZ, -2, TERRAIN_Z_MAX - 1);
           waterDepth[mIdx] = 0;
 
-          if (simMat === 4) {
-            matMap[mIdx] = MAT_STONE;
-            coverMap[mIdx] = 1;
-            noGrassMask[mIdx] = 1;
-            cliffMask[mIdx] = 0;
-          } else if (fl === 4) {
+          if (nearWellCourtyard && bMat === MAT_PATH && bCov === 9 && simMat !== 5 && fl === 0) {
             matMap[mIdx] = MAT_PATH;
-            coverMap[mIdx] = 1;
+            coverMap[mIdx] = 9;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
-          } else if (fl === 3 || fl === 2 || fl === 1 || simVeg > 0.14) {
+          } else if (simMat === 4) {
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 8;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
+          } else if (fl === 4 || fl === 3 || fl === 2) {
+            matMap[mIdx] = MAT_GRASS;
+            coverMap[mIdx] = 11;
+            noGrassMask[mIdx] = 0;
+            cliffMask[mIdx] = 0;
+          } else if (fl === 1) {
             matMap[mIdx] = MAT_GRASS;
             noGrassMask[mIdx] = 0;
-            coverMap[mIdx] = (fl === 1 && simVeg > 0.65) ? 5 : (fl === 1 && simVeg > 0.35 ? 3 : 2);
             cliffMask[mIdx] = 0;
+            if (adjWater && simVeg >= 0.30) coverMap[mIdx] = 4;
+            else if (simVeg >= 0.70) coverMap[mIdx] = 5 | (flowerSlot << 4);
+            else if (simVeg >= 0.36) coverMap[mIdx] = 3;
+            else coverMap[mIdx] = 2;
           } else if (simMat === 3) {
-            matMap[mIdx] = MAT_PATH;
+            matMap[mIdx] = MAT_GRASS;
+            coverMap[mIdx] = 11;
             noGrassMask[mIdx] = 0;
-            coverMap[mIdx] = 2;
             cliffMask[mIdx] = 0;
           } else if (simMat === 2) {
             matMap[mIdx] = MAT_PATH;
-            coverMap[mIdx] = 1;
+            coverMap[mIdx] = 7;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
           } else if (simMat === 0) {
             matMap[mIdx] = MAT_STONE;
             coverMap[mIdx] = hash2i(mx, my) < 0.06 ? 6 : 1;
             noGrassMask[mIdx] = 1;
-          } else if (simMat === 1 && simDryFuel > 0.18) {
+          } else if (simMat === 1) {
             matMap[mIdx] = MAT_SAND;
             noGrassMask[mIdx] = 0;
-            coverMap[mIdx] = 4;
+            coverMap[mIdx] = (bCov === 6 ? 6 : 1);
             cliffMask[mIdx] = 0;
           } else if (bMat === MAT_PATH) {
             matMap[mIdx] = MAT_PATH;
-            coverMap[mIdx] = 1;
+            coverMap[mIdx] = bCov === 9 ? 9 : 1;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
           } else if (bMat === MAT_STONE) {
@@ -661,7 +678,7 @@
           } else {
             matMap[mIdx] = MAT_SAND;
             noGrassMask[mIdx] = 0;
-            coverMap[mIdx] = bCov || 1;
+            coverMap[mIdx] = (bCov === 4 ? 1 : (bCov || 1));
             cliffMask[mIdx] = 0;
           }
         }
@@ -1000,253 +1017,6 @@
     return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
   }
 
-  function paintWoodBall(vol, w, h, count, px, py, pz, r, lightBias = 0) {
-    const rSq = r * r;
-    const z0 = Math.max(0, Math.floor(pz - r));
-    const z1 = Math.min(count - 1, Math.ceil(pz + r));
-    const y0 = Math.max(0, Math.floor(py - r));
-    const y1 = Math.min(h - 1, Math.ceil(py + r));
-    const x0 = Math.max(0, Math.floor(px - r));
-    const x1 = Math.min(w - 1, Math.ceil(px + r));
-    for (let z = z0; z <= z1; z++) {
-      const dz = z - pz;
-      const sl = vol[z];
-      for (let y = y0; y <= y1; y++) {
-        const dy = y - py;
-        const row = y * w;
-        for (let x = x0; x <= x1; x++) {
-          const dx = x - px;
-          if (dx * dx + dy * dy + dz * dz <= rSq) {
-            const hv = (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 3) * 0.25 - 0.25;
-            const shade = dx + dy + dz * 0.6 + lightBias + hv;
-            sl[row + x] = shade < -0.9 ? 1 : (shade < 0.35 ? 2 : (shade < 1.55 ? 3 : 4));
-          }
-        }
-      }
-    }
-    const cxI = Math.round(px);
-    const cyI = Math.round(py);
-    const czI = Math.round(pz);
-    if (cxI >= 0 && cxI < w && cyI >= 0 && cyI < h && czI >= 0 && czI < count) {
-      const idx = cyI * w + cxI;
-      if (vol[czI][idx] === 0) {
-        const shade = (cxI - px) + (cyI - py) + lightBias;
-        vol[czI][idx] = shade < -0.5 ? 2 : (shade < 0.7 ? 3 : 4);
-      }
-    }
-  }
-
-  function buildDeadTreeModel() {
-    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
-    const w = 42;
-    const h = 42;
-    const count = 66;
-    const pal = ['rgba(0,0,0,0)', '#3A2618', '#593D28', '#75533A', '#916E52'];
-    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
-    const cx0 = (w - 1) * 0.5;
-    const cy0 = (h - 1) * 0.5;
-
-    const trunkPosAt = (z) => {
-      const tz = Math.min(1, Math.max(0, z / 54));
-      return {
-        x: cx0 + Math.sin(tz * Math.PI * 1.45) * 1.8,
-        y: cy0 + (Math.cos(tz * Math.PI * 1.1) - 1.0) * 1.3
-      };
-    };
-
-    // 1. Flared roots (z = 0..6)
-    const rootAngles = [0.2, 1.45, 2.7, 3.95, 5.2];
-    for (let r = 0; r < rootAngles.length; r++) {
-      const ang = rootAngles[r];
-      const ca = Math.cos(ang);
-      const sa = Math.sin(ang);
-      for (let s = 0; s <= 12; s++) {
-        const u = s / 12;
-        const dist = 7.0 * (1 - u);
-        const rx = cx0 + ca * dist;
-        const ry = cy0 + sa * dist;
-        const rz = u * 6.0;
-        const rr = 1.55 * (1 - 0.35 * u);
-        paintWoodBall(vol, w, h, count, rx, ry, rz, rr, -0.3);
-      }
-    }
-
-    // 2. Sinuous vertical trunk (z = 0..54, tapering r = 3.5 -> 1.3)
-    for (let z = 0; z <= 54; z++) {
-      const tz = z / 54;
-      const tp = trunkPosAt(z);
-      const rad = 3.5 * (1 - tz) + 1.3 * tz;
-      const radSq = rad * rad;
-      const sl = vol[z];
-      const y0 = Math.max(0, Math.floor(tp.y - rad - 1));
-      const y1 = Math.min(h - 1, Math.ceil(tp.y + rad + 1));
-      const x0 = Math.max(0, Math.floor(tp.x - rad - 1));
-      const x1 = Math.min(w - 1, Math.ceil(tp.x + rad + 1));
-      for (let y = y0; y <= y1; y++) {
-        const dy = y - tp.y;
-        const row = y * w;
-        for (let x = x0; x <= x1; x++) {
-          const dx = x - tp.x;
-          if (dx * dx + dy * dy <= radSq) {
-            const hv = (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 3) * 0.25 - 0.25;
-            const shade = (dx + dy) * 0.65 + tz * 0.4 + hv;
-            sl[row + x] = shade < -0.9 ? 1 : (shade < 0.35 ? 2 : (shade < 1.55 ? 3 : 4));
-          }
-        }
-      }
-    }
-
-    // Crown apical prongs (z = 54..63), zero foliage cone
-    const topP = trunkPosAt(54);
-    for (let s = 0; s <= 10; s++) {
-      const u = s / 10;
-      paintWoodBall(vol, w, h, count, topP.x + u * 2.4, topP.y - u * 1.2, 54 + u * 9.0, 1.25 * (1 - 0.48 * u), 0.5);
-      paintWoodBall(vol, w, h, count, topP.x - u * 2.8, topP.y + u * 1.8, 54 + u * 6.5, 1.05 * (1 - 0.45 * u), 0.3);
-    }
-
-    // 3. 5 gnarled bifurcated branches at z = 22, 30, 38, 44, 50
-    const branches = [
-      { bz: 22, ang: 0.45, len: 12.5, lift: 10.0, r0: 1.55, splitU: 0.48, forkAng: -0.68, forkLen: 6.5, forkLift: 6.0 },
-      { bz: 30, ang: 2.55, len: 13.0, lift: 11.0, r0: 1.45, splitU: 0.50, forkAng: 0.65, forkLen: 6.2, forkLift: 6.5 },
-      { bz: 38, ang: 4.55, len: 11.5, lift: 10.0, r0: 1.35, splitU: 0.45, forkAng: -0.60, forkLen: 5.8, forkLift: 6.0 },
-      { bz: 44, ang: 1.45, len: 10.0, lift: 10.0, r0: 1.25, splitU: 0.52, forkAng: 0.58, forkLen: 5.2, forkLift: 5.5 },
-      { bz: 50, ang: 3.55, len: 8.8, lift: 9.0, r0: 1.10, splitU: 0.50, forkAng: -0.55, forkLen: 4.5, forkLift: 5.0 }
-    ];
-
-    for (let b = 0; b < branches.length; b++) {
-      const br = branches[b];
-      const base = trunkPosAt(br.bz);
-      const ca = Math.cos(br.ang);
-      const sa = Math.sin(br.ang);
-      const pxPerp = -sa;
-      const pyPerp = ca;
-
-      let splitPos = null;
-      for (let s = 0; s <= 18; s++) {
-        const u = s / 18;
-        const elbow = Math.sin(u * Math.PI) * 1.6;
-        const bx = base.x + ca * br.len * u + pxPerp * elbow;
-        const by = base.y + sa * br.len * u + pyPerp * elbow;
-        const bz = br.bz + br.lift * (u * 0.65 + u * u * 0.35);
-        const rad = br.r0 * (1 - 0.56 * u);
-        paintWoodBall(vol, w, h, count, bx, by, bz, rad, 0.35 * u);
-        if (!splitPos && u >= br.splitU) {
-          splitPos = { x: bx, y: by, z: bz };
-        }
-      }
-
-      if (splitPos) {
-        const fa = br.ang + br.forkAng;
-        const fca = Math.cos(fa);
-        const fsa = Math.sin(fa);
-        for (let s = 0; s <= 10; s++) {
-          const fu = s / 10;
-          const fx = splitPos.x + fca * br.forkLen * fu;
-          const fy = splitPos.y + fsa * br.forkLen * fu;
-          const fz = splitPos.z + br.forkLift * (fu * 0.6 + fu * fu * 0.4);
-          const fr = br.r0 * 0.68 * (1 - 0.52 * fu);
-          paintWoodBall(vol, w, h, count, fx, fy, fz, fr, 0.55 * fu);
-        }
-      }
-    }
-
-    return buildSliceSheetFromVoxels(vol, w, h, count, pal);
-  }
-
-  function buildDryBushModel() {
-    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
-    const w = 18;
-    const h = 18;
-    const count = 15;
-    const pal = ['rgba(0,0,0,0)', '#3A2618', '#593D28', '#75533A', '#916E52'];
-    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
-    const cx0 = (w - 1) * 0.5;
-    const cy0 = (h - 1) * 0.5;
-
-    // Small basal root knot (zero solid dome)
-    paintWoodBall(vol, w, h, count, cx0, cy0, 0.8, 1.55, -0.3);
-    paintWoodBall(vol, w, h, count, cx0, cy0, 2.0, 1.15, 0.0);
-
-    // 7 thin crooked twigs fanning outward from base
-    const twigs = [
-      { ang: 0.15, len: 6.5, lift: 11.0, spur: true, spurAng: 0.55 },
-      { ang: 1.05, len: 5.8, lift: 13.0, spur: false, spurAng: 0 },
-      { ang: 1.95, len: 6.8, lift: 10.0, spur: true, spurAng: -0.52 },
-      { ang: 2.85, len: 5.4, lift: 13.5, spur: false, spurAng: 0 },
-      { ang: 3.75, len: 6.4, lift: 12.0, spur: true, spurAng: 0.50 },
-      { ang: 4.65, len: 6.0, lift: 12.5, spur: true, spurAng: -0.48 },
-      { ang: 5.55, len: 5.6, lift: 10.5, spur: false, spurAng: 0 }
-    ];
-
-    for (let t = 0; t < twigs.length; t++) {
-      const tw = twigs[t];
-      const ca = Math.cos(tw.ang);
-      const sa = Math.sin(tw.ang);
-      const pxPerp = -sa;
-      const pyPerp = ca;
-      let spurBase = null;
-
-      for (let s = 0; s <= 18; s++) {
-        const u = s / 18;
-        const bend = Math.sin(u * Math.PI * 1.4) * 0.85;
-        const tx = cx0 + ca * tw.len * u + pxPerp * bend;
-        const ty = cy0 + sa * tw.len * u + pyPerp * bend;
-        const tz = 0.8 + tw.lift * (u * 0.72 + u * u * 0.28);
-        const tr = 0.92 - 0.30 * u;
-        paintWoodBall(vol, w, h, count, tx, ty, tz, tr, 0.55 * u);
-        if (tw.spur && !spurBase && u >= 0.48) {
-          spurBase = { x: tx, y: ty, z: tz };
-        }
-      }
-
-      if (spurBase) {
-        const sa2 = tw.ang + tw.spurAng;
-        const sca = Math.cos(sa2);
-        const ssa = Math.sin(sa2);
-        for (let s = 0; s <= 8; s++) {
-          const fu = s / 8;
-          const fx = spurBase.x + sca * 2.8 * fu;
-          const fy = spurBase.y + ssa * 2.8 * fu;
-          const fz = spurBase.z + 3.0 * fu;
-          paintWoodBall(vol, w, h, count, fx, fy, fz, 0.72 - 0.16 * fu, 0.75 * fu);
-        }
-      }
-    }
-
-    return buildSliceSheetFromVoxels(vol, w, h, count, pal);
-  }
-
-  function decodeRleRowLocal(row) {
-    return row.indexOf('*') !== -1
-      ? row.replace(/\*([0-9a-z])(\d+);/g, (_, ch, n) => ch.repeat(+n))
-      : row;
-  }
-
-  function buildFruitingPineSlices(slices) {
-    const out = new Array(slices.length);
-    for (let z = 0; z < slices.length; z++) {
-      const rows = slices[z];
-      const nextRows = new Array(rows.length);
-      for (let y = 0; y < rows.length; y++) {
-        const raw = decodeRleRowLocal(rows[y]);
-        let chars = null;
-        for (let x = 0; x < raw.length; x++) {
-          const ch = raw[x];
-          if ((ch === '7' || ch === '8') && z >= 18) {
-            const hv = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
-            if (hv % 8 === 0) {
-              if (!chars) chars = raw.split('');
-              chars[x] = (hv % 16 === 0) ? 'a' : '9';
-            }
-          }
-        }
-        nextRows[y] = chars ? chars.join('') : rows[y];
-      }
-      out[z] = nextRows;
-    }
-    return out;
-  }
-
   function initWave3ModelsAndMeta() {
     if (typeof propModels === 'undefined') return;
 
@@ -1255,267 +1025,106 @@
       propModels.desert_hut = hutModel;
     }
 
-    const deadTreeModel = buildDeadTreeModel();
-    if (deadTreeModel) {
-      propModels.dead_tree = deadTreeModel;
-    }
-
-    const dryBushModel = buildDryBushModel();
-    if (dryBushModel) {
-      propModels.dry_bush = dryBushModel;
-    }
-
-    const pack = window.__VOXEL_PACKS__?.PROPS_DATA;
-    if (pack && typeof buildSliceSheet === 'function') {
-      const pine = pack.pine_tree;
-      if (pine && Array.isArray(pine.slices) && Array.isArray(pine.palette)) {
-        const dryPal = pine.palette.slice();
-        dryPal[4] = '#4A3525';
-        dryPal[5] = '#6B4F35';
-        dryPal[6] = '#8C6B4A';
-        dryPal[7] = '#A4845E';
-        dryPal[8] = '#BFA27A';
-        propModels.pine_tree_dry = buildSliceSheet(pine.slices, dryPal);
-
-        const fruitPal = pine.palette.slice();
-        fruitPal[9] = '#F59E0B';
-        fruitPal[10] = '#FBBF24';
-        propModels.pine_tree_fruit = buildSliceSheet(buildFruitingPineSlices(pine.slices), fruitPal);
+    const studio = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.DEWFALL_STUDIO;
+    if (studio && typeof buildSliceSheet === 'function') {
+      if (studio.char_chibi && Array.isArray(studio.char_chibi.slices) && Array.isArray(studio.char_chibi.palette)) {
+        const chibiModel = buildSliceSheet(studio.char_chibi.slices, studio.char_chibi.palette);
+        window.customAvatarModels = window.customAvatarModels || {};
+        window.customAvatarModels.custom_char_chibi = chibiModel;
+        if (typeof customAvatarModels !== 'undefined') {
+          customAvatarModels.custom_char_chibi = window.customAvatarModels.custom_char_chibi;
+        }
       }
 
-      const bush = pack.bush_berry;
-      if (bush && Array.isArray(bush.slices) && Array.isArray(bush.palette)) {
-        const greenPal = bush.palette.slice();
-        greenPal[5] = '#2D6A3E';
-        greenPal[6] = '#40914C';
-        greenPal[7] = '#6CC05E';
-        propModels.bush_green = buildSliceSheet(bush.slices, greenPal);
+      const studioFlora = [
+        { propKey: 'dead_tree', studioKey: 'flora_seca', kind: 'dead_tree' },
+        { propKey: 'dry_bush', studioKey: 'flora_arbusto_seco', kind: 'dry_bush' },
+        { propKey: 'bush_green', studioKey: 'flora_arbusto', kind: 'bush' },
+        { propKey: 'bush_bloom', studioKey: 'flora_arbusto_flor', kind: 'bush' },
+        { propKey: 'bush_fruit', studioKey: 'flora_arbusto_frut', kind: 'bush' },
+        { propKey: 'pine_tree_fruit', studioKey: 'flora_pinheiro_frut', kind: 'pine_tree_fruit' }
+      ];
 
-        const bloomPal = bush.palette.slice();
-        bloomPal[5] = '#F472B6';
-        bloomPal[6] = '#F9A8D4';
-        bloomPal[7] = '#FDE047';
-        propModels.bush_bloom = buildSliceSheet(bush.slices, bloomPal);
+      for (let idx = 0; idx < studioFlora.length; idx++) {
+        const spec = studioFlora[idx];
+        const e = studio[spec.studioKey];
+        if (!e || !Array.isArray(e.slices) || !Array.isArray(e.palette)) continue;
 
-        const dryBushPal = bush.palette.slice();
-        dryBushPal[1] = '#543C25';
-        dryBushPal[2] = '#6B4E31';
-        dryBushPal[3] = '#8B6B43';
-        dryBushPal[4] = '#B39262';
-        dryBushPal[5] = '#6B4E31';
-        dryBushPal[6] = '#8B6B43';
-        dryBushPal[7] = '#B39262';
-        propModels.bush_dry = buildSliceSheet(bush.slices, dryBushPal);
+        propModels[spec.propKey] = buildSliceSheet(e.slices, e.palette);
+
+        if (typeof PROP_COLLIDER_META !== 'undefined') {
+          PROP_COLLIDER_META[spec.propKey] = {
+            mode: 'solid',
+            r: Math.max(2.5, e.trunkR || 4),
+            h: e.count,
+            shadowR: Math.max(6, (e.crownR || 8) * 0.75)
+          };
+        }
+
+        if (typeof FOLIAGE_META !== 'undefined' && (spec.kind === 'bush' || spec.kind === 'pine_tree_fruit')) {
+          const isTree = spec.kind === 'pine_tree_fruit';
+          FOLIAGE_META[spec.propKey] = {
+            isFoliage: true,
+            rigidity: isTree ? 0.62 : 0.25,
+            windScale: isTree ? 3.2 : 2.6,
+            pushRadius: Math.max(10, (e.crownR || 8) * 0.7),
+            pushStrength: isTree ? 3.5 : 6.5,
+            leafColors: e.palette.slice(4, 8).filter(Boolean)
+          };
+        }
+
+        if (typeof DESTRUCTIBLE_META !== 'undefined') {
+          if (spec.kind === 'dead_tree') {
+            DESTRUCTIBLE_META[spec.propKey] = {
+              mode: 'chop',
+              hp: 2,
+              zCut: Math.max(4, Math.round(e.count * 0.12)),
+              drops: 1,
+              dropKey: 'wood_log',
+              bestTool: 'tool_axe',
+              colors: e.palette.slice(1, 4)
+            };
+          } else if (spec.kind === 'dry_bush') {
+            DESTRUCTIBLE_META[spec.propKey] = {
+              mode: 'trim',
+              hp: 1,
+              drops: 0,
+              bestTool: 'tool_hoe',
+              colors: e.palette.slice(1, 4)
+            };
+          } else if (spec.kind === 'bush') {
+            DESTRUCTIBLE_META[spec.propKey] = {
+              mode: 'trim',
+              hp: 2,
+              drops: 0,
+              bestTool: 'tool_hoe',
+              colors: e.palette.slice(4, 9).filter(Boolean)
+            };
+          } else if (spec.kind === 'pine_tree_fruit') {
+            DESTRUCTIBLE_META[spec.propKey] = {
+              mode: 'chop',
+              hp: 3,
+              zCut: Math.max(4, Math.round(e.count * 0.12)),
+              drops: 2,
+              dropKey: 'wood_log',
+              bestTool: 'tool_axe',
+              colors: e.palette.slice(1, 12).filter(Boolean)
+            };
+          }
+        }
       }
     }
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
       PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 15.5, halfD: 15.5, h: 45, shadowR: 22 };
-      PROP_COLLIDER_META.dead_tree = { mode: 'solid', r: 6.5, h: 64, shadowR: 12 };
-      PROP_COLLIDER_META.dry_bush = { mode: 'solid', r: 5.5, h: 12, shadowR: 7 };
-      PROP_COLLIDER_META.pine_tree_dry = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
-      PROP_COLLIDER_META.pine_tree_fruit = { mode: 'solid', r: 7.5, h: 72, shadowR: 19 };
-      PROP_COLLIDER_META.bush_green = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
-      PROP_COLLIDER_META.bush_bloom = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
-      PROP_COLLIDER_META.bush_dry = { mode: 'solid', r: 6.8, h: 13, shadowR: 9 };
     }
 
-    if (typeof FOLIAGE_META !== 'undefined') {
-      FOLIAGE_META.pine_tree_dry = { isFoliage: true, rigidity: 0.78, windScale: 1.5, pushRadius: 14, pushStrength: 2.5, leafColors: ['#6B4F35', '#8C6B4A', '#BFA27A'] };
-      FOLIAGE_META.pine_tree_fruit = { isFoliage: true, rigidity: 0.62, windScale: 3.2, pushRadius: 16, pushStrength: 3.5, leafColors: ['#2D6A4F', '#40916C', '#FBBF24'] };
-      FOLIAGE_META.bush_green = { isFoliage: true, rigidity: 0.25, windScale: 2.6, pushRadius: 14, pushStrength: 6.5, leafColors: ['#2D6A3E', '#40914C', '#6CC05E'] };
-      FOLIAGE_META.bush_bloom = { isFoliage: true, rigidity: 0.25, windScale: 2.6, pushRadius: 14, pushStrength: 6.5, leafColors: ['#3A7D44', '#F472B6', '#FDE047'] };
-      FOLIAGE_META.bush_dry = { isFoliage: true, rigidity: 0.35, windScale: 1.8, pushRadius: 12, pushStrength: 4.5, leafColors: ['#6B4E31', '#8B6B43', '#B39262'] };
-    }
-
-    if (typeof DESTRUCTIBLE_META !== 'undefined') {
-      if (DESTRUCTIBLE_META.pine_tree) {
-        DESTRUCTIBLE_META.pine_tree.drops = 2;
-      }
-      DESTRUCTIBLE_META.dead_tree = { mode: 'chop', hp: 2, zCut: 8, drops: 1, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#3A2618', '#593D28', '#75533A'] };
-      DESTRUCTIBLE_META.dry_bush = { mode: 'trim', hp: 1, drops: 0, bestTool: 'tool_hoe', colors: ['#593D28', '#75533A', '#916E52'] };
-      DESTRUCTIBLE_META.pine_tree_dry = { mode: 'chop', hp: 2, zCut: 8, drops: 2, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#4A3525', '#6B4F35', '#8C6B4A'] };
-      DESTRUCTIBLE_META.pine_tree_fruit = { mode: 'chop', hp: 3, zCut: 8, drops: 2, dropKey: 'wood_log', bestTool: 'tool_axe', colors: ['#2D6A4F', '#40916C', '#F59E0B', '#6B4226'] };
-      DESTRUCTIBLE_META.bush_green = { mode: 'trim', hp: 2, drops: 0, bestTool: 'tool_hoe', colors: ['#2D6A3E', '#40914C', '#6CC05E'] };
-      DESTRUCTIBLE_META.bush_bloom = { mode: 'trim', hp: 2, drops: 0, bestTool: 'tool_hoe', colors: ['#3A7D44', '#F472B6', '#FDE047'] };
-      DESTRUCTIBLE_META.bush_dry = { mode: 'trim', hp: 1, drops: 0, bestTool: 'tool_hoe', colors: ['#6B4E31', '#8B6B43', '#B39262'] };
+    if (typeof DESTRUCTIBLE_META !== 'undefined' && DESTRUCTIBLE_META.pine_tree) {
+      DESTRUCTIBLE_META.pine_tree.drops = 2;
     }
   }
 
   initWave3ModelsAndMeta();
-
-  const CHIBI_PAL = [
-    'rgba(0,0,0,0)', // 0: transparente
-    '#F2C9A0',       // 1: pele quente
-    '#D9A77D',       // 2: sombra pele
-    '#E89882',       // 3: rubor bochechas
-    '#1B1B1B',       // 4: olho escuro
-    '#FFFFFF',       // 5: brilho olho
-    '#5B3A22',       // 6: cabelo castanho
-    '#784F30',       // 7: luz cabelo
-    '#2F6E7E',       // 8: túnica teal/azul viajante
-    '#22505C',       // 9: túnica sombra
-    '#D99338',       // 10: lenço/faixa ocre
-    '#4A2E1B',       // 11: bota marrom / cinto
-    '#3B425E'        // 12: calça índigo
-  ];
-
-  let chibiModels = null;
-
-  function buildChibiPart(w, h, count, fn) {
-    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
-    for (let z = 0; z < count; z++) {
-      const sl = vol[z];
-      for (let y = 0; y < h; y++) {
-        const row = y * w;
-        for (let x = 0; x < w; x++) {
-          sl[row + x] = fn(x, y, z) || 0;
-        }
-      }
-    }
-    return buildSliceSheetFromVoxels(vol, w, h, count, CHIBI_PAL);
-  }
-
-  function getChibiModels() {
-    if (chibiModels) return chibiModels;
-    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
-
-    // leg: 3x3x5 — bota marrom (z = 0..1) + calça índigo (z = 2..4)
-    const leg = buildChibiPart(3, 3, 5, (x, y, z) => (z <= 1 ? 11 : 12));
-
-    // torso: 7x5x6 — cinto/bainha (z = 0), túnica com detalhe frontal e ombreiras/lenço ocre (z = 4..5)
-    const torso = buildChibiPart(7, 5, 6, (x, y, z) => {
-      const isCorner = (x === 0 || x === 6) && (y === 0 || y === 4);
-      if (isCorner) return 0;
-      if (z === 0) {
-        if (y === 4 && x === 3) return 10;
-        return 11;
-      }
-      if (z === 5) {
-        if (x === 0 || x === 6 || y === 0 || y === 4) return 0;
-        if (x === 3 && y === 2) return 1;
-        return 10;
-      }
-      if (z === 4) {
-        if (x <= 1 || x >= 5) return 10;
-        if (y >= 3 && x >= 2 && x <= 4) return 10;
-        if (y === 0 && x >= 2 && x <= 4) return 10;
-        return 8;
-      }
-      if (y === 4 && x === 3) return z === 3 ? 10 : 9;
-      if (y === 0 || x === 0 || x === 6) return 9;
-      return 8;
-    });
-
-    // arm: 2x2x5 — mãozinha (z = 0..1 pele) + manga túnica (z = 2..4)
-    const arm = buildChibiPart(2, 2, 5, (x, y, z) => {
-      if (z <= 1) return (y === 0 && z === 0) ? 2 : 1;
-      return y === 0 ? 9 : 8;
-    });
-
-    // head: 12x10x10 — elipsoide arredondado (~11x9x9.5), rosto +y, olhos 2x3 chibi com brilho, rubor e cabelo fofo
-    const head = buildChibiPart(12, 10, 10, (x, y, z) => {
-      const dx = x - 5.5;
-      const dy = y - 5.0;
-      const dz = z - 4.5;
-      const inSkin = (dx * dx) / (5.5 * 5.5) + (dy * dy) / (4.85 * 4.85) + (dz * dz) / (4.75 * 4.75) <= 1.0;
-
-      const inHairShell = (dx * dx) / (5.85 * 5.85) + ((y - 4.6) * (y - 4.6)) / (5.05 * 5.05) + ((z - 4.8) * (z - 4.8)) / (4.95 * 4.95) <= 1.0;
-      const isCrown = z >= 7;
-      const isBangs = y >= 7 && z === 6;
-      const isSideBang = (y === 9 && z === 5 && x === 5) || (y === 8 && z >= 4 && z <= 6 && (x === 2 || x === 9));
-      const isSideHair = (x <= 1 || x >= 10 || (y <= 7 && (x === 2 || x === 9))) && z >= 3;
-      const isNape = (y <= 3 && z >= 2) || (y <= 1 && z >= 1);
-
-      if ((isCrown || isBangs || isSideBang || isSideHair || isNape) && (inHairShell || inSkin)) {
-        const light = dx * 0.25 + (y - 4.5) * 0.2 + (z - 4.5) * 0.55;
-        return light > 1.35 || z === 9 ? 7 : 6;
-      }
-
-      if (!inSkin) return 0;
-
-      const inLeftEye = (x === 3 || x === 4) && z >= 3 && z <= 5;
-      const inRightEye = (x === 7 || x === 8) && z >= 3 && z <= 5;
-      if (y === 9 && (inLeftEye || inRightEye)) {
-        if (z === 5 && (x === 3 || x === 7)) return 5;
-        return 4;
-      }
-
-      if (z === 2 && y === 8 && (x === 3 || x === 8)) {
-        return 3;
-      }
-
-      return (z === 0 || y <= 3 || (z === 1 && (x <= 3 || x >= 8))) ? 2 : 1;
-    });
-
-    chibiModels = { leg, torso, arm, head };
-    return chibiModels;
-  }
-
-  if (typeof registerAvatarRenderer === 'function') {
-    registerAvatarRenderer('chibi', (av) => {
-      const M = getChibiModels();
-      if (!M || !av || !av.player || typeof av.push !== 'function') return -Infinity;
-
-      const who = av.player;
-      const S = av.S || who.scale || 1;
-      const cosA = av.cosA;
-      const sinA = av.sinA;
-      const cosC = av.cosC !== undefined ? av.cosC : Math.cos(who.selfAngle || 0);
-      const sinC = av.sinC !== undefined ? av.sinC : Math.sin(who.selfAngle || 0);
-      const bob = av.bob || 0;
-      const t = av.t !== undefined ? av.t : (who.walkPhase || 0);
-      const inAir = av.inAir !== undefined ? av.inAir : !who.onGround;
-      const walking = !!who.isWalking;
-      const carrying = typeof carriedDrop !== 'undefined' && !!carriedDrop;
-      const swinging = typeof swingTimer !== 'undefined' && swingTimer > 0;
-      let maxTop = -Infinity;
-
-      const part = (model, lx, ly, zOff, depthBias) => {
-        const px = who.x + lx * S * cosC - ly * S * sinC;
-        const py = who.y + lx * S * sinC + ly * S * cosC;
-        const baseZ = Math.round(who.z + zOff * S);
-        const topZ = baseZ + Math.ceil(model.count * S);
-        const dp = (px - camX) * sinA + (py - camY) * cosA;
-        av.push({
-          baseZ,
-          topZ,
-          depth: dp + depthBias,
-          drawSlice: (z) => {
-            const sz = Math.min(model.count - 1, Math.floor((z - baseZ) / S));
-            stampModelSlice(entityCtx, model, sz, px, py, z, who.selfAngle, S, cosA, sinA);
-          }
-        });
-        if (topZ > maxTop) maxTop = topZ;
-      };
-
-      const swing = (phase) => (walking && !inAir ? Math.sin(t + phase) : 0);
-
-      // Pernas (3x3x5)
-      part(M.leg, -1.9, inAir ? -1.4 : swing(0) * 2.2, Math.max(0, swing(0)) * 1.6, 0.40);
-      part(M.leg, 1.9, inAir ? 1.4 : swing(Math.PI) * 2.2, Math.max(0, swing(Math.PI)) * 1.6, 0.40);
-
-      // Tronco (7x5x6) e cabeça chibi (12x10x10) -> ~20u altura total
-      part(M.torso, 0, 0, 5 + bob, 0.50);
-      part(M.head, 0, 0.4, 11 + bob, 0.60);
-
-      // Braços (2x2x5)
-      if (carrying) {
-        part(M.arm, -4.5, 0.5, 12.5 + bob, 0.55);
-        part(M.arm, 4.5, 0.5, 12.5 + bob, 0.55);
-      } else {
-        const rightSwing = swinging ? 3.5 : -swing(Math.PI) * 2.2;
-        part(M.arm, -4.5, -swing(0) * 2.2, 5.5 + bob, 0.55);
-        part(M.arm, 4.5, rightSwing, (swinging ? 7.5 : 5.5) + bob, 0.55);
-      }
-
-      if (swinging && typeof av.pushToolSwing === 'function') {
-        av.pushToolSwing(6, 3.5, 8.5);
-      }
-
-      return maxTop;
-    });
-  }
 
   function syncCellProp(simWorld, gx, gy) {
     const size = simWorld.size;
@@ -1620,7 +1229,7 @@
             let modelKey = hasModel('bush_green') ? 'bush_green' : 'bush_berry';
             let scale = 0.95;
             if ((flags & 4) !== 0) {
-              modelKey = 'bush_berry';
+              modelKey = hasModel('bush_fruit') ? 'bush_fruit' : 'bush_berry';
               scale = 1.0;
             } else if ((flags & 2) !== 0) {
               modelKey = hasModel('bush_bloom') ? 'bush_bloom' : 'bush_berry';
@@ -1708,8 +1317,8 @@
 
   function scatterDesertDecor(simWorld) {
     const size = simWorld.size;
-    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.5);
-    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.30);
+    const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
+    const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const springX = simWorld.springX !== undefined ? simWorld.springX : Math.floor(size * 0.5);
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
 
@@ -1883,6 +1492,18 @@
       1.8
     );
     ENGINE_TUNING.windMul = 0.6 + (simWorld.windStrength || 0.4) * 1.4;
+    const wx = Number.isFinite(simWorld.windX) ? simWorld.windX : 0.72;
+    const wy = Number.isFinite(simWorld.windY) ? simWorld.windY : 0.34;
+    if (
+      typeof customWindVx !== 'undefined' &&
+      typeof customWindVy !== 'undefined' &&
+      (Number.isNaN(lastSyncedWindX) || Math.abs(wx - lastSyncedWindX) > 0.04 || Math.abs(wy - lastSyncedWindY) > 0.04)
+    ) {
+      customWindVx.fill(wx * 1.45 - 0.95);
+      customWindVy.fill(wy * 1.45 - 0.45);
+      lastSyncedWindX = wx;
+      lastSyncedWindY = wy;
+    }
   }
 
   function syncFullWorld(simWorld) {
@@ -1941,7 +1562,7 @@
     lastMinimapBakeMs = performance.now();
 
     if (typeof player !== 'undefined') {
-      player.avatar = 'chibi';
+      player.avatar = 'custom_char_chibi';
       player.scale = 1.0;
     }
     const anchorX = simWorld.wellX !== undefined ? simWorld.wellX : simWorld.springX;
@@ -2252,7 +1873,7 @@
   function resetCamera(simWorld) {
     setCamZoom(1.0);
     if (typeof player !== 'undefined') {
-      player.avatar = 'chibi';
+      player.avatar = 'custom_char_chibi';
       player.scale = 1.0;
     }
     targetTurn = Math.PI * 0.25;

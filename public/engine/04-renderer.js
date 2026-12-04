@@ -100,7 +100,6 @@
     const IMPOSTOR_TOL_LOOSE = 16; // ~22°: props pequenos ou longe
     const IMPOSTOR_PREFETCH_MAX = 400;
     let impostorPrefetch = [];
-    function clearImpostorCache() { impostorCache.clear(); impostorAngles.clear(); impostorBytes = 0; impostorPrefetch = []; }
     function impostorTurnDir() {
       if (typeof targetTurn === 'undefined') return 0;
       const d = targetTurn - turn;

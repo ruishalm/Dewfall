@@ -680,22 +680,6 @@
       }
     }
 
-    function setBridgeRect(xMin, xMax, yMin, yMax, z, mat = MAT_BRIDGE, biome = 5) {
-      const gx0 = Math.max(0, Math.floor(xMin / VOX + HALF_GRID));
-      const gx1 = Math.min(mw - 1, Math.floor(xMax / VOX + HALF_GRID));
-      const gy0 = Math.max(0, Math.floor(yMin / VOX + HALF_GRID));
-      const gy1 = Math.min(mh - 1, Math.floor(yMax / VOX + HALF_GRID));
-      for (let my = gy0; my <= gy1; my++) {
-        for (let mx = gx0; mx <= gx1; mx++) {
-          const idx = my * mw + mx;
-          hmap[idx] = z;
-          matMap[idx] = mat;
-          biomeMap[idx] = biome;
-          cliffMask[idx] = 1;
-        }
-      }
-    }
-
     const bridges = [];
 
     function addArchBridge(cfg) {
