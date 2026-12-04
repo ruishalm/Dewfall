@@ -707,7 +707,10 @@
             colors: ['#2D6A4F', '#6B4226']
           };
           const hp = spec.hp || dMeta.hp || 2;
-          item.destr = { ...dMeta, maxHp: hp, hp, hitFlash: 0, chopped: false };
+          const drops = spec.drops !== undefined ? spec.drops : (dMeta.drops ?? 0);
+          const dropKey = drops > 0 ? (spec.dropKey !== undefined ? spec.dropKey : dMeta.dropKey) : undefined;
+          item.destr = { ...dMeta, maxHp: hp, hp, drops, dropKey, hitFlash: 0, chopped: false };
+          if (!dropKey) delete item.destr.dropKey;
           item._dewfallHarvest = { kind: spec.harvestKind, gx, gy, key };
           if (spec.shatterOnCrumble) {
             item.shatterOnCrumble = true;
@@ -1056,9 +1059,9 @@
         if (fl === 3) {
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.24, harvestKind: 'bush', hp: 1 }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.24, harvestKind: null }]);
           } else if (stage === 1) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.42, harvestKind: 'tree', hp: 2 }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.42, harvestKind: null }]);
           } else {
             let modelKey = 'pine_tree';
             let scale = 0.58;
@@ -1069,7 +1072,7 @@
               modelKey = hasModel('sakura_oak') ? 'sakura_oak' : 'pine_tree';
               scale = 0.56;
             }
-            spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2 }]);
+            spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
         } else if (fl === 6) {
           const modelKey = hasModel('pine_tree_dry') ? 'pine_tree_dry' : 'pine_tree';
@@ -1093,7 +1096,7 @@
           }
         } else if (fl === 5) {
           const modelKey = hasModel('bush_dry') ? 'bush_dry' : 'bush_berry';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.58, harvestKind: 'dry_bush', hp: 1 }]);
+          spawnManaged(i, gx, gy, [{ modelKey, scale: 0.58, harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
         } else if (fl === 4) {
           spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.58, harvestKind: 'stump', hp: 1 }]);
         } else if (fl === 1) {
@@ -1778,6 +1781,20 @@
               tree.modelKey === 'sakura_oak' ||
               tree.modelKey === 'pine_tree_dry')
           ) {
+            if ((tree.scale || 0) < 0.54) {
+              if (particles.length < 220) {
+                spawnParticles(
+                  tree.wx,
+                  tree.wy,
+                  (tree.wz || player.z) + 4,
+                  8,
+                  ['#40916C', '#74C69D', '#6B4226'],
+                  24,
+                  { isLeaf: true, grav: 60, vz: 22, life: 0.5 }
+                );
+              }
+              break;
+            }
             const rawLen = Math.hypot(dx, dy);
             const fdx = rawLen > 0.001 ? dx / rawLen : -Math.sin(player.selfAngle || 0);
             const fdy = rawLen > 0.001 ? dy / rawLen : Math.cos(player.selfAngle || 0);
@@ -1943,17 +1960,33 @@
   };
 
   function drawRadiusHalo(cx, cy, radius, fillStyle, strokeStyle) {
-    const rCeil = Math.ceil(radius);
-    for (let oy = -rCeil; oy <= rCeil; oy++) {
-      for (let ox = -rCeil; ox <= rCeil; ox++) {
-        if (ox === 0 && oy === 0) continue;
-        if (Math.hypot(ox, oy) > radius) continue;
-        const tx = cx + ox;
-        const ty = cy + oy;
-        if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
-        const d = projectCellDiamond(tx, ty);
-        strokeFillDiamond(d.corners, fillStyle, strokeStyle, 1);
-      }
+    if (!Number.isFinite(radius) || radius <= 0) return;
+    const cWx = ((cx + 0.5) * CELL_SUB - HALF_GRID) * VOX;
+    const cWy = ((cy + 0.5) * CELL_SUB - HALF_GRID) * VOX;
+    const gz = getHeightAt(cWx, cWy);
+    const surfZ = gz !== null && gz !== undefined ? gz : 6;
+    const z = surfZ + 0.45;
+    const radiusWorld = radius * CELL_SUB * VOX;
+    const segments = 40;
+
+    ctx.beginPath();
+    for (let k = 0; k <= segments; k++) {
+      const a = (k / segments) * Math.PI * 2;
+      const p = project(cWx + Math.cos(a) * radiusWorld, cWy + Math.sin(a) * radiusWorld, z);
+      const sx = p.x * pixelScale;
+      const sy = p.y * pixelScale;
+      if (k === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    if (fillStyle) {
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    }
+    if (strokeStyle) {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
     }
   }
 
@@ -1994,35 +2027,21 @@
     const { gx, gy, tool, valid, windAngle, network } = hoverPreview;
     ctx.save();
     try {
-      // 1. Ecological radius halo & downwind shelter corridor for tree / seed
+      // 1. Ecological radius ring for tree / seed / hut / campfire
       if (tool === 'tree' || tool === 'seed') {
         const netRadius = network?.radius ?? (tool === 'tree' ? 4 : 2);
-        drawRadiusHalo(gx, gy, netRadius, 'rgba(16, 185, 129, 0.07)', 'rgba(52, 211, 153, 0.18)');
-
-        const reach = tool === 'tree' ? 5 : 2;
-        const wxDir = Math.cos(windAngle);
-        const wyDir = Math.sin(windAngle);
-        const seen = new Set([`${gx},${gy}`]);
-        for (let step = 1; step <= reach; step++) {
-          const tx = Math.round(gx + wxDir * step);
-          const ty = Math.round(gy + wyDir * step);
-          if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
-          const cellId = `${tx},${ty}`;
-          if (seen.has(cellId)) continue;
-          seen.add(cellId);
-          const d = projectCellDiamond(tx, ty);
-          const fade = 1 - (step - 1) / (reach + 1.5);
-          strokeFillDiamond(
-            d.corners,
-            `rgba(16, 185, 129, ${(0.20 * fade).toFixed(3)})`,
-            `rgba(52, 211, 153, ${(0.48 * fade).toFixed(3)})`,
-            1.5
-          );
-        }
+        const stable = Boolean(network?.stable);
+        drawRadiusHalo(
+          gx,
+          gy,
+          netRadius,
+          stable ? 'rgba(52, 211, 153, 0.13)' : 'rgba(251, 191, 36, 0.12)',
+          stable ? 'rgba(52, 211, 153, 0.85)' : 'rgba(251, 191, 36, 0.85)'
+        );
       } else if (tool === 'hut') {
-        drawRadiusHalo(gx, gy, 3, 'rgba(217, 119, 6, 0.09)', 'rgba(245, 158, 11, 0.24)');
+        drawRadiusHalo(gx, gy, 3, 'rgba(245, 158, 11, 0.13)', 'rgba(245, 158, 11, 0.85)');
       } else if (tool === 'campfire') {
-        drawRadiusHalo(gx, gy, 3.5, 'rgba(245, 158, 11, 0.08)', 'rgba(251, 146, 60, 0.22)');
+        drawRadiusHalo(gx, gy, 3.5, 'rgba(251, 146, 60, 0.12)', 'rgba(251, 146, 60, 0.82)');
       }
 
       // 2. Primary hovered tile diamond (gx, gy) — water is strictly 1-tile in v0.5

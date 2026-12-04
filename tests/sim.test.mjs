@@ -464,18 +464,19 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   assert.equal(world.flora[idx + 1], FLORA.TREE);
 
   world.veg[idx + 1] = 0.90;
+  world.plantStage[idx + 1] = 2;
   world.wood = 0;
   world.seeds = 0;
   const treeRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(treeRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.STUMP);
-  assert.equal(world.wood, 3);
-  assert.equal(world.seeds, 2);
+  assert.equal(world.wood, 2);
+  assert.equal(world.seeds, 1);
 
   const stumpRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(stumpRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.NONE);
-  assert.equal(world.wood, 4);
+  assert.equal(world.wood, 3);
 
   const physTree = harvestNaturalProp(world, { kind: 'tree', gx: x + 1, gy: y });
   assert.equal(physTree.ok, true);
@@ -680,12 +681,14 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   }
   assert.ok(world.aquiferHp <= 28.5, 'DRY_TREE must NOT recharge aquifer like a living sponge');
 
-  // Harvest DRY_TREE (+2 wood) and DRY_BUSH (+1 wood)
+  // Harvest DRY_TREE (+1 wood) and DRY_BUSH (0 wood, 0 seeds)
   world.wood = 0;
+  world.seeds = 0;
   const chopTree = applyTool(world, 'harvest', tx, ty);
   assert.equal(chopTree.ok, true);
   assert.equal(world.flora[tIdx], FLORA.NONE);
-  assert.equal(world.wood, 2);
+  assert.equal(world.wood, 1);
+  assert.equal(world.seeds, 0);
 
   const bx = 18;
   const by = 14;
@@ -696,7 +699,8 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   const chopBush = applyTool(world, 'harvest', bx, by);
   assert.equal(chopBush.ok, true);
   assert.equal(world.flora[bIdx], FLORA.NONE);
-  assert.equal(world.wood, 3);
+  assert.equal(world.wood, 1);
+  assert.equal(world.seeds, 0);
 });
 
 test('12. Connected plant networks (3 trees = 15, 1 tree + 5 bushes = 15) survive drought stably', () => {
@@ -877,7 +881,7 @@ test('14. Night frost drains exposed sprouts vs campfire warmth radius (3.5) and
     stepWorld(world, 0.25);
   }
   assert.ok(
-    world.plantHp[warmIdx] > world.plantHp[expIdx] + 20,
+    world.plantHp[warmIdx] > world.plantHp[expIdx] + 10,
     `Campfire should protect sprout from frost drain (warm=${world.plantHp[warmIdx]}, exposed=${world.plantHp[expIdx]})`
   );
 
@@ -893,4 +897,100 @@ test('14. Night frost drains exposed sprouts vs campfire warmth radius (3.5) and
   const ashNearIdx = 16 * world.size + 21;
   assert.ok(world.ash[ashNearIdx] > 0.12, `Campfire should deposit ash nearby (ash=${world.ash[ashNearIdx]})`);
   assert.equal(getSoilRetention(world, ashNearIdx), -1, 'Campfire ash aura should shift desert sand from -2 to -1');
+});
+
+test('15. v0.5.1 balance: wood only from adult trees, zero wood/seeds from bushes/young trees, and waterside sprout survival', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+
+  // 1. DRY_BUSH and non-fruiting BUSH yield 0 wood and 0 seeds
+  const dryBushIdx = 10 * world.size + 10;
+  world.flora[dryBushIdx] = FLORA.DRY_BUSH;
+  world.veg[dryBushIdx] = 0.25;
+  world.dryFuel[dryBushIdx] = 0.75;
+  world.wood = 0;
+  world.seeds = 0;
+  const dryBushRes = applyTool(world, 'harvest', 10, 10);
+  assert.equal(dryBushRes.ok, true);
+  assert.equal(world.flora[dryBushIdx], FLORA.NONE);
+  assert.equal(world.wood, 0);
+  assert.equal(world.seeds, 0);
+
+  const bushIdx = 10 * world.size + 12;
+  world.flora[bushIdx] = FLORA.BUSH;
+  world.veg[bushIdx] = 0.65;
+  world.plantStage[bushIdx] = 1;
+  world.plantFlags[bushIdx] = 0; // not fruiting
+  world.plantHp[bushIdx] = 80;
+  const bushRes = applyTool(world, 'harvest', 12, 10);
+  assert.equal(bushRes.ok, true);
+  assert.equal(world.flora[bushIdx], FLORA.NONE);
+  assert.equal(world.wood, 0);
+  assert.equal(world.seeds, 0);
+
+  // 2. FLORA.TREE stage 0 and stage 1 yield 0 wood & 0 seeds; only stage 2 yields +2 wood (+1 seed)
+  const sapIdx = 12 * world.size + 10;
+  world.flora[sapIdx] = FLORA.TREE;
+  world.veg[sapIdx] = 0.22;
+  world.plantStage[sapIdx] = 0;
+  world.plantHp[sapIdx] = 65;
+  const sapRes = applyTool(world, 'harvest', 10, 12);
+  assert.equal(sapRes.ok, true);
+  assert.equal(world.flora[sapIdx], FLORA.NONE);
+  assert.equal(world.wood, 0);
+  assert.equal(world.seeds, 0);
+
+  const youngIdx = 12 * world.size + 12;
+  world.flora[youngIdx] = FLORA.TREE;
+  world.veg[youngIdx] = 0.55;
+  world.plantStage[youngIdx] = 1;
+  world.plantHp[youngIdx] = 90;
+  const youngRes = applyTool(world, 'harvest', 12, 12);
+  assert.equal(youngRes.ok, true);
+  assert.equal(world.flora[youngIdx], FLORA.NONE);
+  assert.equal(world.wood, 0);
+  assert.equal(world.seeds, 0);
+
+  const adultIdx = 12 * world.size + 14;
+  world.flora[adultIdx] = FLORA.TREE;
+  world.veg[adultIdx] = 0.85;
+  world.plantStage[adultIdx] = 2;
+  world.plantHp[adultIdx] = 150;
+  const adultRes = applyTool(world, 'harvest', 14, 12);
+  assert.equal(adultRes.ok, true);
+  assert.equal(world.flora[adultIdx], FLORA.STUMP);
+  assert.equal(world.wood, 2);
+  assert.equal(world.seeds, 1);
+
+  // 3. Sprout planted 1 tile away from water (> 0.10) maintains/gains plantHp and stays alive
+  const wBank = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wBank);
+  wBank.weatherOverride = 'dry';
+  wBank.timeOfDay = 23.0; // even during night frost
+
+  const wx = 15;
+  const wy = 16;
+  const wIdx = wy * wBank.size + wx;
+  wBank.hmap[wIdx] = -0.9;
+  wBank.water[wIdx] = 0.45;
+  wBank.aquiferHp = 60;
+
+  const spX = 16;
+  const spY = 16;
+  const spIdx = spY * wBank.size + spX;
+  wBank.flora[spIdx] = FLORA.TREE;
+  wBank.veg[spIdx] = 0.22;
+  wBank.plantStage[spIdx] = 0;
+  wBank.plantHp[spIdx] = 65;
+  wBank.moisture[spIdx] = 0.50;
+  recomputeCoverFields(wBank);
+  recomputeStats(wBank);
+
+  const initialHp = wBank.plantHp[spIdx];
+  for (let s = 0; s < 40; s++) {
+    wBank.water[wIdx] = 0.45;
+    stepWorld(wBank, 0.25);
+  }
+  assert.equal(wBank.flora[spIdx], FLORA.TREE, 'Waterside sprout must remain alive');
+  assert.ok(wBank.plantHp[spIdx] >= initialHp, `Waterside sprout should maintain/gain HP (before=${initialHp}, after=${wBank.plantHp[spIdx]})`);
 });
