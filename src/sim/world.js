@@ -42,9 +42,14 @@ export const ECOLOGY_CONFIG = {
   YOUNG_TREE_WEIGHT: 3,
   BUSH_WEIGHT: 2,
   SPROUT_WEIGHT: 0.5,
-  TREE_RADIUS: 4,
-  YOUNG_TREE_RADIUS: 2,
-  BUSH_RADIUS: 2,
+  TREE_RADIUS: 6,
+  TREE_NO_SPREAD_RADIUS: 4,
+  YOUNG_TREE_RADIUS: 3.5,
+  BUSH_RADIUS: 3.5,
+  BUSH_NO_SPREAD_RADIUS: 2.5,
+  TREE_EDGE_NEIGHBOR_LIMIT: 3,
+  BUSH_LIFESPAN: 420,
+  CLEARING_KEEP_OUT_RADIUS: 2,
   DRY_WINDBREAK_RADIUS: 1,
   HUT_STABILIZE_RADIUS: 3,
   CAMPFIRE_WARMTH_RADIUS: 3.5,
@@ -98,6 +103,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   const plantHp = new Float32Array(n);
   const plantStage = new Uint8Array(n);
   const plantFlags = new Uint8Array(n);
+  const plantAge = new Float32Array(n);
+  const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
   const mat = new Uint8Array(n);
@@ -384,6 +391,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     plantHp,
     plantStage,
     plantFlags,
+    plantAge,
+    pathMask,
     networkScore,
     struct,
     mat,
@@ -613,13 +622,14 @@ export function recomputePlantNetworks(world) {
  * @param {number} gx
  * @param {number} gy
  * @param {string} tool
- * @returns {{ radius: number, score: number, target: number, stable: boolean, links: Array<{ x: number, y: number, flora: number, stage: number }> }}
+ * @returns {{ radius: number, noSpreadRadius: number, score: number, target: number, stable: boolean, links: Array<{ x: number, y: number, flora: number, stage: number }> }}
  */
 export function previewPlantNetwork(world, gx, gy, tool) {
   const x = Math.floor(gx);
   const y = Math.floor(gy);
   const isTree = tool === 'tree';
   const rNew = isTree ? ECOLOGY_CONFIG.TREE_RADIUS : ECOLOGY_CONFIG.BUSH_RADIUS;
+  const noSpreadRadius = isTree ? ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS : ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS;
   const wNew = isTree ? ECOLOGY_CONFIG.TREE_WEIGHT : ECOLOGY_CONFIG.BUSH_WEIGHT;
   const idx = (x >= 0 && x < world.size && y >= 0 && y < world.size) ? (y * world.size + x) : -1;
 
@@ -643,6 +653,7 @@ export function previewPlantNetwork(world, gx, gy, tool) {
 
   return {
     radius: rNew,
+    noSpreadRadius,
     score,
     target: ECOLOGY_CONFIG.GROVE_STABILITY_TARGET,
     stable: score >= ECOLOGY_CONFIG.GROVE_STABILITY_TARGET,

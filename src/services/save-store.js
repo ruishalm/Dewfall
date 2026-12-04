@@ -22,12 +22,21 @@ const FLOAT_FIELDS = [
   'shade',
   'windShelter',
   'plantHp',
+  'plantAge',
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'plantStage', 'plantFlags'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'plantStage', 'plantFlags', 'pathMask'];
 
-const OPTIONAL_ECOLOGY_FIELDS = new Set(['flora', 'plantHp', 'networkScore', 'plantStage', 'plantFlags']);
+const OPTIONAL_ECOLOGY_FIELDS = new Set([
+  'flora',
+  'plantHp',
+  'plantAge',
+  'networkScore',
+  'plantStage',
+  'plantFlags',
+  'pathMask'
+]);
 
 function serializeFloatArray(arr) {
   const out = new Array(arr.length);
@@ -266,6 +275,18 @@ function rehydrateWorld(data) {
     world.plantFlags = rehydrateUint8Array(data.plantFlags, n);
   } else {
     world.plantFlags = new Uint8Array(n);
+  }
+
+  if (Array.isArray(data.plantAge) && data.plantAge.length === n) {
+    world.plantAge = rehydrateFloatArray(data.plantAge, n);
+  } else {
+    world.plantAge = new Float32Array(n);
+  }
+
+  if (Array.isArray(data.pathMask) && data.pathMask.length === n) {
+    world.pathMask = rehydrateUint8Array(data.pathMask, n);
+  } else {
+    world.pathMask = new Uint8Array(n);
   }
 
   if (Array.isArray(data.networkScore) && data.networkScore.length === n) {
