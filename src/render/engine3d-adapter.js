@@ -7,11 +7,12 @@
  * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
  * @param {HTMLCanvasElement} canvas
  * @param {() => object|null} getWorld
- * @param {{ onCellTap?: (gx: number, gy: number) => void, onCellHover?: (gx: number, gy: number) => void, onHarvestProp?: (info: object) => void }} [options]
+ * @param {{ onCellTap?: (gx: number, gy: number) => void, onCellHover?: (gx: number, gy: number) => void, onHarvestProp?: (info: object) => void, onPickupLog?: (info: object) => void }} [options]
  */
-export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp } = {}) {
+export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp, onPickupLog: initialOnPickupLog } = {}) {
   let panMode = false;
   let fullSynced = false;
+  let pickupLogCb = typeof initialOnPickupLog === 'function' ? initialOnPickupLog : null;
   const pointers = new Map();
 
   function getBridge() {
@@ -21,6 +22,9 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   }
 
   getBridge()?.setOnHarvestProp?.(onHarvestProp);
+  if (pickupLogCb) {
+    getBridge()?.setOnPickupLog?.(pickupLogCb);
+  }
 
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -103,6 +107,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     const bridge = getBridge();
     if (!bridge || !world) return;
     bridge.setOnHarvestProp?.(onHarvestProp);
+    bridge.setOnPickupLog?.(pickupLogCb);
     bridge.syncFullWorld(world);
     fullSynced = true;
   }
@@ -150,11 +155,22 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   }
 
   function setHoverPreview(info) {
-    getBridge()?.setHoverPreview?.(info);
+    const bridge = getBridge();
+    if (!bridge?.setHoverPreview) return;
+    bridge.setHoverPreview(info ? { ...info, network: info.network ?? null } : info);
   }
 
   function clearHoverPreview() {
     getBridge()?.clearHoverPreview?.();
+  }
+
+  function setOnPickupLog(cb) {
+    pickupLogCb = typeof cb === 'function' ? cb : null;
+    getBridge()?.setOnPickupLog?.(pickupLogCb);
+  }
+
+  function collectLogsNearCell(gx, gy, radiusWorld = 24) {
+    return getBridge()?.collectLogsNearCell?.(gx, gy, radiusWorld) ?? { count: 0 };
   }
 
   function getPlayerSimCell() {
@@ -172,6 +188,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     }
     getBridge()?.clearHoverPreview?.();
     getBridge()?.setOnHarvestProp?.(null);
+    getBridge()?.setOnPickupLog?.(null);
+    pickupLogCb = null;
     pointers.clear();
   }
 
@@ -186,6 +204,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     triggerJump,
     setHoverPreview,
     clearHoverPreview,
+    setOnPickupLog,
+    collectLogsNearCell,
     getPlayerSimCell,
     getDebugSnapshot,
     destroy

@@ -4,7 +4,7 @@
  */
 
 import './ui/styles.css';
-import { createWorld, FLORA, MAT, STRUCT, TOOLS, recomputeCoverFields, recomputeStats } from './sim/world.js';
+import { createWorld, FLORA, MAT, STRUCT, TOOLS, previewPlantNetwork, getSoilRetention, recomputeCoverFields, recomputeStats } from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
 import {
   applyTool,
@@ -30,6 +30,7 @@ const ACTION_SFX = {
   seed: 'seed',
   tree: 'seed',
   harvest: 'build',
+  harvest_fruit: 'seed',
   campfire: 'build',
   hut: 'build',
   ring_campfire: 'build'
@@ -116,6 +117,9 @@ function canApplyToolPreview(w, tool, gx, gy) {
   const m = w.mat[idx];
   const wat = w.water[idx];
   const moist = w.moisture[idx];
+  const flags = w.plantFlags ? w.plantFlags[idx] : 0;
+  const stage = w.plantStage ? w.plantStage[idx] : 0;
+  const isFruiting = (fl === FLORA.BUSH || fl === FLORA.TREE) && (flags & 4) !== 0;
   const canPlant =
     (w.inventory?.seeds ?? w.seeds ?? 0) > 0 &&
     m !== MAT.ROCK &&
@@ -135,14 +139,17 @@ function canApplyToolPreview(w, tool, gx, gy) {
       return canRefillAtWell || isNaturalWater || canIrrigate;
     }
     case 'seed':
-      return canPlant || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
+      return canPlant || isFruiting || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
     case 'tree':
-      return canPlant;
+      return canPlant || isFruiting;
     case 'harvest':
       return (
-        (fl === FLORA.TREE && w.veg[idx] >= 0.55) ||
-        fl === FLORA.STUMP ||
+        fl === FLORA.DRY_TREE ||
+        fl === FLORA.DRY_BUSH ||
+        isFruiting ||
+        (fl === FLORA.TREE && (stage >= 1 || w.veg[idx] >= 0.42)) ||
         (fl === FLORA.BUSH && w.veg[idx] >= 0.40) ||
+        fl === FLORA.STUMP ||
         (fl === FLORA.GRASS && w.veg[idx] >= 0.35) ||
         st === STRUCT.RUIN_HUT ||
         st === STRUCT.RUIN_FIRE ||
@@ -162,7 +169,8 @@ function canApplyToolPreview(w, tool, gx, gy) {
     }
     case 'hut': {
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
-      return woodCount >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+      const soilOk = getSoilRetention(w, idx) >= -2;
+      return soilOk && woodCount >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
     }
     default:
       return true;
@@ -173,12 +181,19 @@ function refreshHoverPreview() {
   if (uiState.panMode) {
     renderer?.clearHoverPreview();
   } else if (lastHoverCell) {
+    const { gx, gy } = lastHoverCell;
+    const tool = uiState.activeTool;
+    const valid = canApplyToolPreview(world, tool, gx, gy);
+    const network = (tool === 'tree' || tool === 'seed')
+      ? previewPlantNetwork(world, gx, gy, tool)
+      : null;
     renderer?.setHoverPreview({
-      gx: lastHoverCell.gx,
-      gy: lastHoverCell.gy,
-      tool: uiState.activeTool,
-      valid: canApplyToolPreview(world, uiState.activeTool, lastHoverCell.gx, lastHoverCell.gy),
-      windAngle: world.windAngle
+      gx,
+      gy,
+      tool,
+      valid,
+      windAngle: world.windAngle,
+      network
     });
   }
 }
@@ -371,6 +386,15 @@ renderer = createEngine3dAdapter(canvas, () => world, {
     if (uiState.audioEnabled) {
       audio.unlock();
     }
+    let pickedLogs = 0;
+    if (uiState.activeTool === 'harvest') {
+      const picked = renderer?.collectLogsNearCell?.(gx, gy);
+      if (picked?.count > 0) {
+        pickedLogs = picked.count;
+        world.wood += pickedLogs;
+        syncHud();
+      }
+    }
     const res = applyTool(world, uiState.activeTool, gx, gy);
     if (res.ok) {
       renderer?.triggerToolFx(gx, gy, res.action || uiState.activeTool);
@@ -380,24 +404,26 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       refreshHoverPreview();
       syncHud();
       if (res.message) {
-        hud.showToast(res.message);
+        hud.showToast(pickedLogs > 0 ? `${res.message} (+${pickedLogs} 🪵 no chão)` : res.message);
       }
+    } else if (pickedLogs > 0) {
+      renderer?.triggerToolFx(gx, gy, 'harvest');
+      audio.playSfx('build');
+      refreshHoverPreview();
+      syncHud();
+      hud.showToast(`+${pickedLogs} 🪵 Tronco(s) recolhido(s)!`);
     } else if (res.message) {
       hud.showToast(res.message);
     }
   },
   onCellHover(gx, gy) {
     lastHoverCell = { gx, gy };
-    renderer?.setHoverPreview({
-      gx,
-      gy,
-      tool: uiState.activeTool,
-      valid: !uiState.panMode && canApplyToolPreview(world, uiState.activeTool, gx, gy),
-      windAngle: world.windAngle
-    });
+    refreshHoverPreview();
   },
   onHarvestProp(info) {
-    const res = harvestNaturalProp(world, info);
+    const res = (info?.kind === 'dry_tree' || info?.kind === 'dry_bush')
+      ? applyTool(world, 'harvest', info.gx, info.gy)
+      : harvestNaturalProp(world, info);
     if (res.ok) {
       audio.playSfx('build');
       syncHud();
@@ -406,6 +432,15 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       store.saveCheckpoint(world);
     }
   }
+});
+
+renderer.setOnPickupLog?.(({ amount = 1 } = {}) => {
+  const gain = Math.max(1, Number(amount) || 1);
+  world.wood += gain;
+  audio.playSfx('build');
+  hud.showToast(gain === 1 ? '+1 🪵 Tronco coletado!' : `+${gain} 🪵 Troncos coletados!`);
+  syncHud();
+  store.saveCheckpoint(world);
 });
 
 renderer.syncFull(world);
