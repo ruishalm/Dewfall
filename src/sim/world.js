@@ -50,12 +50,17 @@ export const ECOLOGY_CONFIG = {
   TREE_EDGE_NEIGHBOR_LIMIT: 3,
   BUSH_LIFESPAN: 420,
   CLEARING_KEEP_OUT_RADIUS: 2,
+  WELL_KEEP_OUT_RADIUS: 3.5,
   DRY_WINDBREAK_RADIUS: 1,
   HUT_STABILIZE_RADIUS: 3,
   CAMPFIRE_WARMTH_RADIUS: 3.5,
   WATER_POUR_AMOUNT: 3.0,
   BUSH_MAX_HP: 100,
-  TREE_MAX_HP: 150
+  TREE_MAX_HP: 150,
+  DRY_BUSH_DECAY: 270,
+  DRY_TREE_DECAY: 540,
+  DORMANT_SEED_LIFESPAN: 540,
+  DORMANT_GERMINATE_MOISTURE: 0.32
 };
 
 export const TOOLS = ['water', 'seed', 'tree', 'harvest', 'campfire', 'hut'];
@@ -104,13 +109,15 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   const plantStage = new Uint8Array(n);
   const plantFlags = new Uint8Array(n);
   const plantAge = new Float32Array(n);
+  const dormantSeed = new Uint8Array(n);
+  const dormantTimer = new Float32Array(n);
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
   const mat = new Uint8Array(n);
 
-  const wellX = Math.floor(size * 0.5);
-  const wellY = Math.floor(size * 0.30);
+  const wellX = Math.floor(size * 0.36);
+  const wellY = Math.floor(size * 0.32);
   const springX = Math.floor(size * 0.5);
   const springY = Math.floor(size * 0.16);
 
@@ -152,10 +159,10 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   // 1b. Carve natural dry wadi riverbed (north-to-south/diagonal) with 4 deep pools & connecting riffles
   const wadiPts = [
     [springX, springY],
-    [springX + Math.max(3.5, size * 0.08), (springY + wellY) * 0.5],
-    [wellX + Math.max(4.0, size * 0.10), wellY + Math.max(1.0, size * 0.03)],
-    [wellX + Math.max(1.5, size * 0.04), size * 0.48],
-    [size * 0.44, size * 0.65],
+    [springX + Math.max(3.5, size * 0.08), size * 0.25],
+    [springX + Math.max(4.5, size * 0.10), size * 0.36],
+    [springX + Math.max(1.5, size * 0.04), size * 0.49],
+    [size * 0.46, size * 0.66],
     [size * 0.56, size * 0.83]
   ];
   const segLens = [];
@@ -268,8 +275,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       }
 
       // Starter damp FLORA.GRASS patches around the well rim
-      if (!isWell && !isTrickleWater && r > 1.0 && r <= 4.2 && water[idx] <= 0.1) {
-        const isAnchorGrass = (x === wellX - 1 && y === wellY) || (x === wellX - 1 && y === wellY + 1);
+      if (!isWell && !isTrickleWater && r > 1.8 && r <= 4.2 && water[idx] <= 0.1) {
+        const isAnchorGrass = (x === wellX - 2 && y === wellY) || (x === wellX - 2 && y === wellY + 1);
         if (isAnchorGrass || hash2i(x, y, seed + 77) < 0.28) {
           flora[idx] = FLORA.GRASS;
           veg[idx] = 0.45;
@@ -289,7 +296,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   }
 
   // Deterministic starter BUSH and adult TREE on the well rim
-  const bushX = wellX - 2;
+  const bushX = wellX - 4;
   const bushY = wellY + 1;
   if (bushX >= 0 && bushX < size && bushY >= 0 && bushY < size) {
     const bIdx = bushY * size + bushX;
@@ -306,7 +313,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     }
   }
 
-  const treeX = wellX + 2;
+  const treeX = wellX + 4;
   const treeY = wellY - 1;
   if (treeX >= 0 && treeX < size && treeY >= 0 && treeY < size) {
     const tIdx = treeY * size + treeX;
@@ -351,7 +358,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     day: 1,
     simTime: 0,
     windAngle: Math.PI * 0.35,
-    windStrength: 0.42,
+    windStrength: 0.24,
     weather: 'dry',
     weatherOverride: null,
     dewPulseActive: false,
@@ -392,6 +399,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     plantStage,
     plantFlags,
     plantAge,
+    dormantSeed,
+    dormantTimer,
     pathMask,
     networkScore,
     struct,

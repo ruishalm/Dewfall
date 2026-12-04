@@ -90,6 +90,9 @@ function buildHudSnapshot(w) {
     day: w.day,
     timeOfDay: w.timeOfDay,
     weather: w.weather,
+    windAngle: w.windAngle,
+    windStrength: w.windStrength,
+    cameraTurn: window.__DEWFALL_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
     greenRatio: w.stats?.greenRatio ?? 0,
     avgHumidity: w.stats?.avgMoisture ?? 0,
     fireCount: w.stats?.activeFires ?? 0,
@@ -132,7 +135,12 @@ function canApplyToolPreview(w, tool, gx, gy) {
   const flags = w.plantFlags ? w.plantFlags[idx] : 0;
   const stage = w.plantStage ? w.plantStage[idx] : 0;
   const isFruiting = (fl === FLORA.BUSH || fl === FLORA.TREE) && (flags & 4) !== 0;
+  const inWellKeepOut =
+    w.wellX !== undefined &&
+    w.wellY !== undefined &&
+    Math.hypot(x - w.wellX, y - w.wellY) <= ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS;
   const canPlant =
+    !inWellKeepOut &&
     (w.inventory?.seeds ?? w.seeds ?? 0) > 0 &&
     m !== MAT.ROCK &&
     st !== STRUCT.WELL &&
@@ -172,10 +180,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'campfire': {
       const stoneCount = w.inventory?.stone ?? w.stone ?? 0;
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
-      if (st === STRUCT.CAMPFIRE) {
-        return stoneCount >= 1;
-      }
-      if (st === STRUCT.CAMPFIRE_RINGED) {
+      if (st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED) {
         return false;
       }
       return woodCount >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;

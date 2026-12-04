@@ -23,15 +23,18 @@ const FLOAT_FIELDS = [
   'windShelter',
   'plantHp',
   'plantAge',
+  'dormantTimer',
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'plantStage', 'plantFlags', 'pathMask'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'plantStage', 'plantFlags', 'dormantSeed', 'pathMask'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
   'plantHp',
   'plantAge',
+  'dormantTimer',
+  'dormantSeed',
   'networkScore',
   'plantStage',
   'plantFlags',
@@ -166,8 +169,8 @@ function rehydrateWorld(data) {
     springAwakened: Boolean(data.springAwakened),
     springActive: data.springAwakened !== undefined ? Boolean(data.springActive) : data.springActive !== false,
     springFlowRate: Number.isFinite(data.springFlowRate) ? data.springFlowRate : 1.6,
-    wellX: Number.isFinite(data.wellX) ? data.wellX : Math.floor(size * 0.5),
-    wellY: Number.isFinite(data.wellY) ? data.wellY : Math.floor(size * 0.30),
+    wellX: Number.isFinite(data.wellX) ? data.wellX : Math.floor(size * 0.36),
+    wellY: Number.isFinite(data.wellY) ? data.wellY : Math.floor(size * 0.32),
     springX: Number.isFinite(data.springX) ? data.springX : Math.floor(size * 0.5),
     springY: Number.isFinite(data.springY) ? data.springY : Math.floor(size * 0.16),
     aquiferHp,
@@ -281,6 +284,18 @@ function rehydrateWorld(data) {
     world.plantAge = rehydrateFloatArray(data.plantAge, n);
   } else {
     world.plantAge = new Float32Array(n);
+  }
+
+  if (Array.isArray(data.dormantSeed) && data.dormantSeed.length === n) {
+    world.dormantSeed = rehydrateUint8Array(data.dormantSeed, n);
+  } else {
+    world.dormantSeed = new Uint8Array(n);
+  }
+
+  if (Array.isArray(data.dormantTimer) && data.dormantTimer.length === n) {
+    world.dormantTimer = rehydrateFloatArray(data.dormantTimer, n);
+  } else {
+    world.dormantTimer = new Float32Array(n);
   }
 
   if (Array.isArray(data.pathMask) && data.pathMask.length === n) {

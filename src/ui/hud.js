@@ -20,6 +20,10 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-era" id="pillEra">Era 1 · Dia 1</span>
           <span class="pill pill-clock" id="pillClock">☀️ 06:00</span>
           <span class="pill pill-weather" id="pillWeather">☀️ Seca</span>
+          <span class="pill pill-wind" id="pillWind" title="Direção e intensidade do vento">
+            <span class="wind-arrow" id="windArrow">➤</span>
+            <span id="windLabel">Brisa</span>
+          </span>
           <span class="pill pill-green" id="pillGreen">🌿 0%</span>
           <span class="pill pill-aquifer" id="pillAquifer" title="HP do Lençol Freático">💧 Poço 30%</span>
         </div>
@@ -110,7 +114,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">🪓</span>
           <span class="tool-label">Cortar</span>
         </button>
-        <button class="tool-btn" data-tool="campfire" title="Aquece brotos à noite e gera cinzas férteis (use com pedra para cercar)">
+        <button class="tool-btn" data-tool="campfire" title="Aquece brotos à noite e gera cinzas férteis (2 madeira)">
           <span class="tool-icon">🔥</span>
           <span class="tool-label">Fogueira</span>
         </button>
@@ -150,6 +154,9 @@ export function createHud(rootEl, handlers = {}) {
     pillEra: rootEl.querySelector('#pillEra'),
     pillClock: rootEl.querySelector('#pillClock'),
     pillWeather: rootEl.querySelector('#pillWeather'),
+    pillWind: rootEl.querySelector('#pillWind'),
+    windArrow: rootEl.querySelector('#windArrow'),
+    windLabel: rootEl.querySelector('#windLabel'),
     pillGreen: rootEl.querySelector('#pillGreen'),
     pillAquifer: rootEl.querySelector('#pillAquifer'),
     resWater: rootEl.querySelector('#resWater'),
@@ -401,6 +408,28 @@ export function createHud(rootEl, handlers = {}) {
 
       if (refs.pillWeather) {
         refs.pillWeather.textContent = formatWeather(world.weather);
+      }
+
+      if (refs.pillWind) {
+        const windAngle = Number.isFinite(world.windAngle) ? world.windAngle : 0;
+        const windStrength = Number.isFinite(world.windStrength) ? world.windStrength : 0.25;
+        const camTurn = Number.isFinite(world.cameraTurn) ? world.cameraTurn : Math.PI * 0.25;
+        const wx = Math.cos(windAngle);
+        const wy = Math.sin(windAngle);
+        const sdx = wx * Math.cos(camTurn) - wy * Math.sin(camTurn);
+        const sdy = (wx * Math.sin(camTurn) + wy * Math.cos(camTurn)) * 0.55;
+        const deg = Math.round(Math.atan2(sdy, sdx) * (180 / Math.PI));
+        if (refs.windArrow) {
+          refs.windArrow.style.transform = `rotate(${deg}deg)`;
+        }
+        if (refs.windLabel) {
+          refs.windLabel.textContent =
+            windStrength < 0.20 ? 'Calmo'
+              : windStrength < 0.44 ? 'Brisa'
+                : windStrength < 0.68 ? 'Vento'
+                  : 'Vendaval';
+        }
+        refs.pillWind.classList.toggle('gale', windStrength >= 0.68);
       }
 
       const greenRatio = typeof world.greenRatio === 'number' ? world.greenRatio : 0;

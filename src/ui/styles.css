@@ -192,6 +192,28 @@ html, body, #app {
   border-color: rgba(125, 211, 252, 0.3);
 }
 
+.pill-wind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #FCD34D;
+  border-color: rgba(252, 211, 77, 0.3);
+}
+
+.wind-arrow {
+  display: inline-block;
+  transition: transform 0.25s ease;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.pill-wind.gale {
+  color: #FBBF24;
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.15);
+  font-weight: 600;
+}
+
 .pill-aquifer.awakened {
   color: #38BDF8;
   border-color: rgba(56, 189, 248, 0.65);

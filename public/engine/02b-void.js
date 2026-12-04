@@ -44,15 +44,6 @@
       }
     }
 
-    // versão para o re-bake por retângulo: buf cobre [rx0..rx0+rw) × [ry0..)
-    function clearVoidInRect(buf, rx0, ry0, rw, rh) {
-      if (typeof voidMask === 'undefined') return;
-      for (let y = 0; y < rh; y++) {
-        const row = (ry0 + y) * mw;
-        for (let x = 0; x < rw; x++) if (voidMask[row + rx0 + x]) buf[y * rw + x] = 0;
-      }
-    }
-
     function makeVoidSlice(buf, x0, y0, w, h, scale) {
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;
