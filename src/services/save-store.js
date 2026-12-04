@@ -4,7 +4,7 @@
  * can plug into the same interface later.
  */
 
-import { FLORA, recomputeCoverFields, recomputeStats } from '../sim/world.js';
+import { FLORA, computeWaterTableH, recomputeCoverFields, recomputeStats } from '../sim/world.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
@@ -80,6 +80,12 @@ function serializeWorld(world) {
     springY: world.springY,
     aquiferHp: world.aquiferHp ?? 30,
     aquiferMax: world.aquiferMax ?? 100,
+    aquiferRatio: Number.isFinite(world.aquiferRatio)
+      ? world.aquiferRatio
+      : ((world.aquiferMax ?? 100) > 0 ? Math.max(0, Math.min(1, (world.aquiferHp ?? 30) / (world.aquiferMax ?? 100))) : 0),
+    waterTableH: Number.isFinite(world.waterTableH)
+      ? world.waterTableH
+      : computeWaterTableH((world.aquiferMax ?? 100) > 0 ? (world.aquiferHp ?? 30) / (world.aquiferMax ?? 100) : 0),
     aquiferRegenRate: world.aquiferRegenRate ?? 0,
     aquiferDrainRate: world.aquiferDrainRate ?? 0,
     bucketWater: world.bucketWater ?? 0,
@@ -122,6 +128,15 @@ function rehydrateWorld(data) {
     if (!Array.isArray(data[key]) || data[key].length !== n) return null;
   }
 
+  const aquiferHp = Number.isFinite(data.aquiferHp) ? data.aquiferHp : 30;
+  const aquiferMax = Number.isFinite(data.aquiferMax) ? data.aquiferMax : 100;
+  const aquiferRatio = Number.isFinite(data.aquiferRatio)
+    ? Math.max(0, Math.min(1, data.aquiferRatio))
+    : (aquiferMax > 0 ? Math.max(0, Math.min(1, aquiferHp / aquiferMax)) : 0);
+  const waterTableH = Number.isFinite(data.waterTableH)
+    ? data.waterTableH
+    : computeWaterTableH(aquiferRatio);
+
   const world = {
     size,
     seed: Number.isFinite(data.seed) ? data.seed : 1337,
@@ -141,8 +156,10 @@ function rehydrateWorld(data) {
     wellY: Number.isFinite(data.wellY) ? data.wellY : Math.floor(size * 0.30),
     springX: Number.isFinite(data.springX) ? data.springX : Math.floor(size * 0.5),
     springY: Number.isFinite(data.springY) ? data.springY : Math.floor(size * 0.16),
-    aquiferHp: Number.isFinite(data.aquiferHp) ? data.aquiferHp : 30,
-    aquiferMax: Number.isFinite(data.aquiferMax) ? data.aquiferMax : 100,
+    aquiferHp,
+    aquiferMax,
+    aquiferRatio,
+    waterTableH,
     aquiferRegenRate: Number.isFinite(data.aquiferRegenRate) ? data.aquiferRegenRate : 0,
     aquiferDrainRate: Number.isFinite(data.aquiferDrainRate) ? data.aquiferDrainRate : 0,
     bucketWater: Number.isFinite(data.bucketWater) ? data.bucketWater : 0,
@@ -165,7 +182,8 @@ function rehydrateWorld(data) {
       bushCount: 0,
       grassCount: 0,
       swaleWaterCells: 0,
-      aquiferRatio: 0,
+      spongeCells: 0,
+      aquiferRatio,
       ...(data.stats && typeof data.stats === 'object' ? data.stats : {})
     },
     worldFacts: Array.isArray(data.worldFacts) ? [...data.worldFacts] : [],

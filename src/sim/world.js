@@ -34,10 +34,21 @@ export const FLORA = {
   STUMP: 4
 };
 
-export const TOOLS = ['dig', 'fill', 'water', 'seed', 'tree', 'harvest', 'campfire', 'hut'];
+export const TOOLS = ['water', 'seed', 'tree', 'harvest', 'campfire', 'hut'];
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/**
+ * Compute living water table elevation from aquifer ratio [0..1].
+ * Ranges from -1.08 (empty) to -0.05 (full), always below >= +0.20 desert dunes.
+ * @param {number} aquiferRatio
+ * @returns {number}
+ */
+export function computeWaterTableH(aquiferRatio) {
+  const r = Number.isFinite(aquiferRatio) ? clamp01(aquiferRatio) : 0;
+  return -1.08 + r * 1.03;
 }
 
 function smoothstep(edge0, edge1, x) {
@@ -93,7 +104,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       } else if (radial > 0.72) {
         // Rocky talus transition between interior sand and outer cliffs
         const t = smoothstep(0.72, 0.80, radial);
-        const valleyH = -0.1 + fbm2d(x * 0.07, y * 0.07, seed + 11) * 1.1;
+        const valleyH = 0.25 + fbm2d(x * 0.07, y * 0.07, seed + 11) * 1.05;
         const cliffH = 3.5 + fbm2d(x * 0.11, y * 0.11, seed + 17) * 1.4;
         const h = valleyH + (cliffH - valleyH) * t;
         hmap[idx] = h;
@@ -101,9 +112,86 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       } else {
         const n1 = fbm2d(x * 0.07, y * 0.07, seed + 11);
         const n2 = fbm2d(x * 0.16, y * 0.16, seed + 29);
-        const h = -0.15 + n1 * 1.15 + (n2 - 0.5) * 0.45;
-        hmap[idx] = Math.max(-0.2, Math.min(1.4, h));
+        const h = 0.24 + n1 * 0.92 + (n2 - 0.5) * 0.34;
+        hmap[idx] = Math.max(0.20, Math.min(1.35, h));
         mat[idx] = MAT.SAND;
+      }
+    }
+  }
+
+  // 1b. Carve natural dry wadi riverbed (north-to-south/diagonal) with 4 deep pools & connecting riffles
+  const wadiPts = [
+    [springX, springY],
+    [springX + Math.max(3.5, size * 0.08), (springY + wellY) * 0.5],
+    [wellX + Math.max(4.0, size * 0.10), wellY + Math.max(1.0, size * 0.03)],
+    [wellX + Math.max(1.5, size * 0.04), size * 0.48],
+    [size * 0.44, size * 0.65],
+    [size * 0.56, size * 0.83]
+  ];
+  const segLens = [];
+  const cumLens = [0];
+  let totalWadiLen = 0;
+  for (let k = 0; k < wadiPts.length - 1; k++) {
+    const slen = Math.hypot(wadiPts[k + 1][0] - wadiPts[k][0], wadiPts[k + 1][1] - wadiPts[k][1]) || 1;
+    segLens.push(slen);
+    totalWadiLen += slen;
+    cumLens.push(totalWadiLen);
+  }
+  const poolCenters = [0.14, 0.39, 0.64, 0.88];
+  const coreHalfW = Math.max(1.05, size * 0.024);
+  const bankHalfW = Math.max(2.2, size * 0.055);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x;
+      if (mat[idx] === MAT.ROCK) continue;
+      if (Math.hypot(x - wellX, y - wellY) <= 2.5) continue;
+
+      let minDSq = Infinity;
+      let bestS = 0;
+      let bestT = 0;
+      for (let s = 0; s < wadiPts.length - 1; s++) {
+        const ax = wadiPts[s][0];
+        const ay = wadiPts[s][1];
+        const vx = wadiPts[s + 1][0] - ax;
+        const vy = wadiPts[s + 1][1] - ay;
+        const lenSq = vx * vx + vy * vy || 1;
+        const t = clamp01(((x - ax) * vx + (y - ay) * vy) / lenSq);
+        const dx = ax + vx * t - x;
+        const dy = ay + vy * t - y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < minDSq) {
+          minDSq = dSq;
+          bestS = s;
+          bestT = t;
+        }
+      }
+
+      const d = Math.sqrt(minDSq);
+      const wobble = (fbm2d(x * 0.14, y * 0.14, seed + 41) - 0.5) * 0.30;
+      const effD = d + wobble;
+      if (effD > bankHalfW) continue;
+
+      const sProg = (cumLens[bestS] + bestT * segLens[bestS]) / Math.max(1, totalWadiLen);
+      let poolBlend = 0;
+      for (let k = 0; k < poolCenters.length; k++) {
+        const uPool = (sProg - poolCenters[k]) / 0.055;
+        const w = Math.exp(-uPool * uPool);
+        if (w > poolBlend) poolBlend = w;
+      }
+
+      const noiseOffset = (fbm2d(x * 0.18, y * 0.18, seed + 53) - 0.5) * 0.08;
+      const riffleH = -0.43 + noiseOffset;
+      const poolH = -0.87 + noiseOffset;
+      const coreH = riffleH + (poolH - riffleH) * poolBlend;
+
+      if (effD <= coreHalfW) {
+        hmap[idx] = Math.min(hmap[idx], coreH);
+      } else {
+        const u = clamp01((effD - coreHalfW) / (bankHalfW - coreHalfW));
+        const sm = u * u * (3 - 2 * u);
+        const wadiH = coreH + (hmap[idx] - coreH) * sm;
+        if (wadiH < hmap[idx]) hmap[idx] = wadiH;
       }
     }
   }
@@ -199,8 +287,25 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     }
   }
 
-  // Record base terrain height after initial ground + well trickle carving, before era remains
+  // Record base terrain height after initial ground + wadi + well trickle carving, before era remains
   baseHmap.set(hmap);
+
+  const initialAquiferHp = 30;
+  const initialAquiferMax = 100;
+  const initialAquiferRatio = initialAquiferHp / initialAquiferMax;
+  const initialWaterTableH = computeWaterTableH(initialAquiferRatio);
+
+  // Initialize deepest wadi pockets below the initial water table
+  for (let i = 0; i < n; i++) {
+    if (mat[i] !== MAT.ROCK && struct[i] !== STRUCT.WELL && hmap[i] < initialWaterTableH) {
+      const depth = Math.min(0.85, (initialWaterTableH - hmap[i]) + 0.06);
+      if (depth > water[i]) {
+        water[i] = depth;
+        moisture[i] = Math.max(moisture[i], Math.min(1, 0.72 + depth * 0.35));
+        if (depth > 0.12) mat[i] = MAT.WATER;
+      }
+    }
+  }
 
   const world = {
     size,
@@ -221,8 +326,10 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     wellY,
     springX,
     springY,
-    aquiferHp: 30,
-    aquiferMax: 100,
+    aquiferHp: initialAquiferHp,
+    aquiferMax: initialAquiferMax,
+    aquiferRatio: initialAquiferRatio,
+    waterTableH: initialWaterTableH,
     aquiferRegenRate: 0,
     aquiferDrainRate: 0,
     bucketWater: 4,
@@ -259,13 +366,16 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       bushCount: 0,
       grassCount: 0,
       swaleWaterCells: 0,
-      aquiferRatio: 0.3
+      spongeCells: 0,
+      aquiferRatio: initialAquiferRatio
     },
     worldFacts: [],
     _stepCount: 0,
     _waterDelta: new Float32Array(n),
     _moistDelta: new Float32Array(n),
-    _fireDelta: new Float32Array(n)
+    _fireDelta: new Float32Array(n),
+    _rockShelter: new Float32Array(n),
+    _bioShelter: new Float32Array(n)
   };
 
   if (remains) {
@@ -285,8 +395,19 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
 export function recomputeCoverFields(world) {
   const { size, shade, windShelter, struct, veg, mat, hmap, windAngle, timeOfDay } = world;
   const flora = world.flora;
+  const n = size * size;
+  if (!world._rockShelter || world._rockShelter.length !== n) {
+    world._rockShelter = new Float32Array(n);
+  }
+  if (!world._bioShelter || world._bioShelter.length !== n) {
+    world._bioShelter = new Float32Array(n);
+  }
+  const rockShelter = world._rockShelter;
+  const bioShelter = world._bioShelter;
   shade.fill(0);
   windShelter.fill(0);
+  rockShelter.fill(0);
+  bioShelter.fill(0);
 
   // Sun casts directional shade during daylight; canopy shade always applies under/around cover
   const isDay = timeOfDay >= 5.0 && timeOfDay <= 19.5;
@@ -380,8 +501,10 @@ export function recomputeCoverFields(world) {
       }
 
       if (shelterReach > 0) {
-        if (!isRock && shelterStrength * 0.75 > windShelter[idx]) {
-          windShelter[idx] = shelterStrength * 0.75;
+        if (!isRock) {
+          const selfVal = shelterStrength * 0.75;
+          if (selfVal > windShelter[idx]) windShelter[idx] = selfVal;
+          if (selfVal > bioShelter[idx]) bioShelter[idx] = selfVal;
         }
         const perpX = -wy;
         const perpY = wx;
@@ -401,6 +524,11 @@ export function recomputeCoverFields(world) {
           if (gx >= 0 && gx < size && gy >= 0 && gy < size) {
             const ni = gy * size + gx;
             if (coreVal > windShelter[ni]) windShelter[ni] = coreVal;
+            if (isRock) {
+              if (coreVal > rockShelter[ni]) rockShelter[ni] = coreVal;
+            } else if (coreVal > bioShelter[ni]) {
+              bioShelter[ni] = coreVal;
+            }
           }
 
           // Subtle lateral shelter cone behind huts, windbreaks, and mature trees
@@ -412,6 +540,7 @@ export function recomputeCoverFields(world) {
                 const li = ly * size + lx;
                 const sideVal = coreVal * 0.55;
                 if (sideVal > windShelter[li]) windShelter[li] = sideVal;
+                if (sideVal > bioShelter[li]) bioShelter[li] = sideVal;
               }
             }
           }
@@ -426,7 +555,7 @@ export function recomputeCoverFields(world) {
  * @param {object} world
  */
 export function recomputeStats(world) {
-  const { size, mat, hmap, baseHmap, water, moisture, veg, dryFuel, fire, struct, flora, stats } = world;
+  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, stats } = world;
   const n = size * size;
 
   let valleyCount = 0;
@@ -440,6 +569,7 @@ export function recomputeStats(world) {
   let bushCount = 0;
   let grassCount = 0;
   let swaleWaterCells = 0;
+  let spongeCells = 0;
 
   for (let i = 0; i < n; i++) {
     const isValley = mat[i] !== MAT.ROCK || baseHmap[i] <= 2.2;
@@ -452,10 +582,21 @@ export function recomputeStats(world) {
           swaleWaterCells++;
         }
       }
+      const fl = flora ? flora[i] : FLORA.NONE;
+      const rockSh = world._rockShelter ? world._rockShelter[i] : 0;
+      const bioSh = world._bioShelter ? world._bioShelter[i] : 0;
+      const bioWindbreak = windShelter ? Math.max(bioSh, windShelter[i] - rockSh) : bioSh;
+      if (
+        fl > 0 ||
+        (fertility && fertility[i] >= 0.15) ||
+        (shade && shade[i] > 0.12) ||
+        bioWindbreak > 0.12
+      ) {
+        spongeCells++;
+      }
       if (veg[i] >= 0.15) {
         vegCount++;
         if (flora) {
-          const fl = flora[i];
           if (fl === FLORA.TREE) treeCount++;
           else if (fl === FLORA.BUSH) bushCount++;
           else if (fl === FLORA.GRASS) grassCount++;
@@ -468,6 +609,7 @@ export function recomputeStats(world) {
   }
 
   const denom = valleyCount > 0 ? valleyCount : n;
+  const aquiferRatio = world.aquiferMax > 0 ? clamp01((world.aquiferHp ?? 0) / world.aquiferMax) : 0;
   stats.greenRatio = vegCount / denom;
   stats.waterRatio = waterCells / denom;
   stats.dryFuelRatio = dryFuelCells / denom;
@@ -479,5 +621,8 @@ export function recomputeStats(world) {
   stats.bushCount = bushCount;
   stats.grassCount = grassCount;
   stats.swaleWaterCells = swaleWaterCells;
-  stats.aquiferRatio = world.aquiferMax > 0 ? world.aquiferHp / world.aquiferMax : 0;
+  stats.spongeCells = spongeCells;
+  stats.aquiferRatio = aquiferRatio;
+  world.aquiferRatio = aquiferRatio;
+  world.waterTableH = computeWaterTableH(aquiferRatio);
 }
