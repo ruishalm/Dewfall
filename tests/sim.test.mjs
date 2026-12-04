@@ -83,6 +83,8 @@ test('1. Basin creation + wadi 4 deep pools & riffles + dunes >= +0.20 + Stone W
   assert.equal(w1.aquiferHp, 26);
   assert.ok(Math.abs(w1.waterTableH - computeWaterTableH(0.26)) < 1e-6);
   assert.equal(w1.struct[w1.wellY * w1.size + w1.wellX], STRUCT.WELL);
+  assert.ok(Math.abs(w1.wellX - w1.springX) >= 5, 'Well should sit on the west bank plateau off the river channel');
+  assert.ok(w1.hmap[w1.wellY * w1.size + w1.wellX] >= 0.25, 'Well should sit on dry elevated bank');
   assert.ok(w1.water[w1.wellY * w1.size + (w1.wellX + 1)] > 0.2, 'Well trickle should start damp');
   assert.ok(w1.stats.treeCount >= 1 && w1.stats.bushCount >= 1 && w1.stats.grassCount >= 1, 'Well rim should seed all 3 flora layers');
   assert.ok(w1.stats.spongeCells > 0, 'Starter oasis should populate spongeCells');
@@ -327,7 +329,7 @@ test('5. Spring awakening (manual & natural >= 75), canal drain (bare vs tree-sh
   assert.equal(wBare.bucketWater, wBare.bucketMax);
 });
 
-test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blocks sparks', () => {
+test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire is safe without accidental sparks', () => {
   const world = createWorld({ size: 32, seed: 42 });
   world.weatherOverride = 'dew';
   world.timeOfDay = 8.0;
@@ -363,7 +365,7 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blo
   }
   assert.ok(sprouted >= 1, 'FLORA.GRASS should sprout spontaneously on moist fertile soil');
 
-  // Campfire creation + stone ring upgrade via campfire tool
+  // Campfire creation + safe no-stone-ring re-application
   const cx = 10;
   const cy = 24;
   const cIdx = cy * world.size + cx;
@@ -377,15 +379,15 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blo
   assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE);
   assert.equal(world.wood, 2);
 
-  // Re-applying campfire with stone >= 1 builds protective stone ring (consumes 1 stone, not wood)
-  const ringRes = applyTool(world, 'campfire', cx, cy);
-  assert.equal(ringRes.ok, true);
-  assert.equal(ringRes.action, 'ring_campfire');
-  assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE_RINGED);
-  assert.equal(world.stone, 1);
+  // Re-applying campfire returns already_campfire and does NOT consume stone or wood
+  const reRes = applyTool(world, 'campfire', cx, cy);
+  assert.equal(reRes.ok, false);
+  assert.equal(reRes.action, 'already_campfire');
+  assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE);
+  assert.equal(world.stone, 2);
   assert.equal(world.wood, 2);
 
-  // Ringed campfire emits no sparks even under strong wind
+  // Campfire emits zero accidental sparks even under strong wind next to dryFuel = 1.0
   world.windOverride = true;
   world.windAngle = 0;
   world.windStrength = 0.95;
@@ -394,7 +396,7 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire stone ring blo
   for (let s = 0; s < 20; s++) {
     stepWorld(world, 0.25);
   }
-  assert.equal(world.fire[cIdx + 1], 0, 'Ringed campfire must not emit sparks');
+  assert.equal(world.fire[cIdx + 1], 0, 'Campfire must emit zero accidental sparks');
 });
 
 test('7. Shelter protection, wind-advected fire & wet firebreak, and ash -> fertility composting', () => {
@@ -593,9 +595,9 @@ test('10. 1-tile water pour (3.0): isolated on -2 desert sand vs lateral dispers
   clearAllSponge(world);
   world.bucketWater = 6;
 
-  // Case A: Bare desert (-2) around (10, 10)
-  const cx = 10;
-  const cy = 10;
+  // Case A: Bare desert (-2) around (8, 22)
+  const cx = 8;
+  const cy = 22;
   const cIdx = cy * world.size + cx;
   const resSand = applyTool(world, 'water', cx, cy);
   assert.equal(resSand.ok, true);
@@ -1007,6 +1009,7 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
   assert.equal(ECOLOGY_CONFIG.TREE_EDGE_NEIGHBOR_LIMIT, 3);
   assert.equal(ECOLOGY_CONFIG.BUSH_LIFESPAN, 420);
   assert.equal(ECOLOGY_CONFIG.CLEARING_KEEP_OUT_RADIUS, 2);
+  assert.equal(ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS, 3.5);
 
   assert.equal(getPlantRadius(FLORA.TREE, 2), 6);
   assert.equal(getPlantRadius(FLORA.TREE, 1), 3.5);
@@ -1040,9 +1043,27 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
   assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.TREE), false, 'pathMask=1 must block TREE sprout');
   assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.BUSH), false, 'pathMask=1 must block BUSH sprout');
 
-  // WELL is at (wellX, wellY) -> radius <= 2 blocked, > 2 allowed (on clear dry cell)
-  assert.equal(canNaturallySproutAt(world, world.wellX + 2, world.wellY, FLORA.BUSH), false, 'Within CLEARING_KEEP_OUT_RADIUS of WELL must block');
-  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY - 2, FLORA.BUSH), false, 'Within CLEARING_KEEP_OUT_RADIUS of WELL must block');
+  // WELL is at (wellX, wellY) -> WELL_KEEP_OUT_RADIUS (3.5) blocks both natural sprouting and manual planting, while >= 4 is allowed
+  assert.equal(canNaturallySproutAt(world, world.wellX + 2, world.wellY, FLORA.BUSH), false, 'Within WELL_KEEP_OUT_RADIUS of WELL must block');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY - 3, FLORA.BUSH), false, 'Distance 3 <= WELL_KEEP_OUT_RADIUS (3.5) of WELL must block');
+  assert.equal(canNaturallySproutAt(world, world.wellX + 3, world.wellY + 1, FLORA.TREE), false, 'Distance ~3.16 <= WELL_KEEP_OUT_RADIUS (3.5) of WELL must block');
+  assert.equal(canNaturallySproutAt(world, world.wellX - 4, world.wellY, FLORA.BUSH), true, 'Distance 4 > WELL_KEEP_OUT_RADIUS (3.5) of WELL is allowed');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY + 4, FLORA.TREE), true, 'Distance 4 > WELL_KEEP_OUT_RADIUS (3.5) of WELL is allowed');
+
+  world.seeds = 5;
+  world.moisture[world.wellY * world.size + (world.wellX - 3)] = 0.5;
+  world.moisture[(world.wellY + 3) * world.size + world.wellX] = 0.5;
+  world.moisture[world.wellY * world.size + (world.wellX - 4)] = 0.5;
+  world.moisture[(world.wellY + 4) * world.size + world.wellX] = 0.5;
+  const blockedSeedWell = applyTool(world, 'seed', world.wellX - 3, world.wellY);
+  assert.equal(blockedSeedWell.ok, false);
+  assert.equal(blockedSeedWell.action, 'well_clearing');
+  const blockedTreeWell = applyTool(world, 'tree', world.wellX, world.wellY + 3);
+  assert.equal(blockedTreeWell.ok, false);
+  assert.equal(blockedTreeWell.action, 'well_clearing');
+  assert.equal(world.seeds, 5, 'Blocked well-clearing planting must not spend seeds');
+  assert.equal(applyTool(world, 'seed', world.wellX - 4, world.wellY).ok, true, 'Manual seed at >= 4 tiles from WELL should succeed');
+  assert.equal(applyTool(world, 'tree', world.wellX, world.wellY + 4).ok, true, 'Manual tree at >= 4 tiles from WELL should succeed');
 
   world.wood = 10;
   assert.equal(applyTool(world, 'hut', 20, 20).ok, true);
@@ -1311,20 +1332,233 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
   assert.equal(wGrow.plantStage[freeYoungIdx], 2, 'Unobstructed young tree >= 4 tiles away should mature to stage 2');
   assert.ok(wGrow.veg[freeYoungIdx] >= 0.78);
 
-  // 3. Over 2 simulated days (360s) without windOverride, windAngle rotates smoothly across days
+  // 3. Over 2 simulated days (360s) without windOverride, windAngle rotates smoothly and windStrength spans calm -> breeze -> gale
   const wWind = createWorld({ size: 32, seed: 1337 });
   assert.ok(!wWind.windOverride);
+  wWind.weatherOverride = 'dry';
   const dt = 0.25;
   const steps = Math.round(360 / dt); // 1440 steps = 360s simulated (2 full game days)
   let minAngle = wWind.windAngle;
   let maxAngle = wWind.windAngle;
+  let minStrength = wWind.windStrength;
+  let maxStrength = wWind.windStrength;
 
   for (let s = 0; s < steps; s++) {
     stepWorld(wWind, dt);
     assert.ok(wWind.windAngle >= 0 && wWind.windAngle < Math.PI * 2, `windAngle must stay normalized in [0, 2pi) (got ${wWind.windAngle})`);
     if (wWind.windAngle < minAngle) minAngle = wWind.windAngle;
     if (wWind.windAngle > maxAngle) maxAngle = wWind.windAngle;
+    if (wWind.windStrength < minStrength) minStrength = wWind.windStrength;
+    if (wWind.windStrength > maxStrength) maxStrength = wWind.windStrength;
   }
 
   assert.ok(maxAngle - minAngle > 0.5 || maxAngle > 5.0 || minAngle < 1.0, `Dynamic wind should vary angle across simulation (min: ${minAngle}, max: ${maxAngle})`);
+  assert.ok(minStrength < 0.22, `Dry wind should include calm spells < 0.22 (got minStrength=${minStrength})`);
+  assert.ok(maxStrength > 0.38, `Dry wind should include moderate breeze/gusts > 0.38 (got maxStrength=${maxStrength})`);
+
+  // Sandstorm gale should reach > 0.70
+  wWind.weatherOverride = 'sandstorm';
+  let maxSandstormWind = 0;
+  for (let s = 0; s < 40; s++) {
+    stepWorld(wWind, dt);
+    if (wWind.windStrength > maxSandstormWind) maxSandstormWind = wWind.windStrength;
+  }
+  assert.ok(maxSandstormWind > 0.70, `Sandstorm wind should reach strong gale > 0.70 (got ${maxSandstormWind})`);
+});
+
+test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural forest litter fertility, and save-store fallback', () => {
+  assert.equal(ECOLOGY_CONFIG.DRY_BUSH_DECAY, 270);
+  assert.equal(ECOLOGY_CONFIG.DRY_TREE_DECAY, 540);
+  assert.equal(ECOLOGY_CONFIG.DORMANT_SEED_LIFESPAN, 540);
+  assert.equal(ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE, 0.32);
+
+  // 1. DRY_BUSH decay in dry vs sandstorm (2.5x faster), fertility boost (+0.16), dormant germination & expiry
+  const wBush = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wBush);
+  wBush.weatherOverride = 'dry';
+  wBush.timeOfDay = 12.0;
+
+  const dryIdx = 20 * wBush.size + 8;
+  wBush.flora[dryIdx] = FLORA.DRY_BUSH;
+  wBush.veg[dryIdx] = 0.25;
+  wBush.dryFuel[dryIdx] = 0.75;
+  wBush.plantAge[dryIdx] = 0;
+
+  const stormIdx = 10 * wBush.size + 20;
+  wBush.flora[stormIdx] = FLORA.DRY_BUSH;
+  wBush.veg[stormIdx] = 0.25;
+  wBush.dryFuel[stormIdx] = 0.75;
+  wBush.plantAge[stormIdx] = 0;
+
+  // Step 10s in dry weather: plantAge increases by 10
+  for (let s = 0; s < 40; s++) stepWorld(wBush, 0.25);
+  assert.ok(Math.abs(wBush.plantAge[dryIdx] - 10) < 0.01);
+
+  // Step 10s in sandstorm: plantAge increases 2.5x faster (+25)
+  wBush.weatherOverride = 'sandstorm';
+  for (let s = 0; s < 40; s++) stepWorld(wBush, 0.25);
+  assert.ok(Math.abs(wBush.plantAge[stormIdx] - 35) < 0.01, `Sandstorm should decay 2.5x faster (got ${wBush.plantAge[stormIdx]})`);
+
+  // Advance stormIdx past DRY_BUSH_DECAY (270)
+  wBush.plantAge[stormIdx] = ECOLOGY_CONFIG.DRY_BUSH_DECAY - 0.5;
+  stepWorld(wBush, 0.25); // +0.625 in sandstorm -> decays!
+  assert.equal(wBush.flora[stormIdx], FLORA.NONE);
+  assert.equal(wBush.veg[stormIdx], 0);
+  assert.equal(wBush.dryFuel[stormIdx], 0);
+  assert.equal(wBush.plantAge[stormIdx], 0);
+  assert.ok(Math.abs(wBush.fertility[stormIdx] - 0.16) < 0.01, `DRY_BUSH decay should add +0.16 fertility (got ${wBush.fertility[stormIdx]})`);
+  assert.equal(wBush.dormantSeed[stormIdx], FLORA.BUSH);
+  assert.equal(wBush.dormantTimer[stormIdx], ECOLOGY_CONFIG.DORMANT_SEED_LIFESPAN);
+
+  // While dry (moisture < 0.32), dormant seed counts down and expires cleanly at 0
+  wBush.weatherOverride = 'dry';
+  wBush.moisture[stormIdx] = 0.05;
+  wBush.dormantTimer[stormIdx] = 0.20;
+  stepWorld(wBush, 0.25);
+  assert.equal(wBush.dormantSeed[stormIdx], 0, 'Expired dormant seed should clear');
+  assert.equal(wBush.dormantTimer[stormIdx], 0);
+  assert.equal(wBush.flora[stormIdx], FLORA.NONE);
+
+  // When moisture >= DORMANT_GERMINATE_MOISTURE (0.32), dormant BUSH germinates
+  wBush.plantAge[dryIdx] = ECOLOGY_CONFIG.DRY_BUSH_DECAY - 0.1;
+  stepWorld(wBush, 0.25);
+  assert.equal(wBush.flora[dryIdx], FLORA.NONE);
+  assert.equal(wBush.dormantSeed[dryIdx], FLORA.BUSH);
+
+  wBush.weatherOverride = 'rain';
+  wBush.moisture[dryIdx] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.05;
+  stepWorld(wBush, 0.25);
+  assert.equal(wBush.flora[dryIdx], FLORA.BUSH, 'Moist dormant bush seed should bloom into FLORA.BUSH');
+  assert.equal(wBush.plantStage[dryIdx], 0);
+  assert.ok(Math.abs(wBush.veg[dryIdx] - 0.20) < 0.01);
+  assert.ok(wBush.plantHp[dryIdx] >= 40);
+  assert.equal(wBush.plantFlags[dryIdx], 1);
+  assert.equal(wBush.dormantSeed[dryIdx], 0);
+  assert.equal(wBush.dormantTimer[dryIdx], 0);
+
+  // 2. DRY_TREE decay after DRY_TREE_DECAY, fertility +0.22, dormant TREE seed respecting TREE_NO_SPREAD_RADIUS
+  const wTree = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wTree);
+  wTree.weatherOverride = 'dry';
+  wTree.timeOfDay = 12.0;
+
+  const isoDryTreeIdx = 14 * wTree.size + 6;
+  wTree.flora[isoDryTreeIdx] = FLORA.DRY_TREE;
+  wTree.veg[isoDryTreeIdx] = 0.35;
+  wTree.dryFuel[isoDryTreeIdx] = 0.85;
+  wTree.plantAge[isoDryTreeIdx] = ECOLOGY_CONFIG.DRY_TREE_DECAY - 0.1;
+
+  // Crowded DRY_TREE within < TREE_NO_SPREAD_RADIUS (dist = 3) of a living tree
+  const livingNeighborIdx = 20 * wTree.size + 10;
+  wTree.flora[livingNeighborIdx] = FLORA.TREE;
+  wTree.veg[livingNeighborIdx] = 0.85;
+  wTree.plantStage[livingNeighborIdx] = 2;
+  wTree.plantHp[livingNeighborIdx] = 150;
+
+  const crowdedDryTreeIdx = 20 * wTree.size + 13;
+  wTree.flora[crowdedDryTreeIdx] = FLORA.DRY_TREE;
+  wTree.veg[crowdedDryTreeIdx] = 0.35;
+  wTree.dryFuel[crowdedDryTreeIdx] = 0.85;
+  wTree.plantAge[crowdedDryTreeIdx] = ECOLOGY_CONFIG.DRY_TREE_DECAY - 0.1;
+
+  stepWorld(wTree, 0.25);
+
+  assert.equal(wTree.flora[isoDryTreeIdx], FLORA.NONE);
+  assert.ok(Math.abs(wTree.fertility[isoDryTreeIdx] - 0.22) < 0.01);
+  assert.equal(wTree.dormantSeed[isoDryTreeIdx], FLORA.TREE);
+
+  assert.equal(wTree.flora[crowdedDryTreeIdx], FLORA.NONE);
+  assert.ok(Math.abs(wTree.fertility[crowdedDryTreeIdx] - 0.22) < 0.01);
+  assert.equal(wTree.dormantSeed[crowdedDryTreeIdx], 0, 'Crowded DRY_TREE inside TREE_NO_SPREAD_RADIUS must not leave dormant TREE seed');
+
+  // Germinate isolated dormant TREE seed on rain/moisture
+  wTree.weatherOverride = 'rain';
+  wTree.moisture[isoDryTreeIdx] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.08;
+  const wellDormantIdx = (wTree.wellY - 3) * wTree.size + wTree.wellX;
+  wTree.dormantSeed[wellDormantIdx] = FLORA.BUSH;
+  wTree.dormantTimer[wellDormantIdx] = 100;
+  wTree.moisture[wellDormantIdx] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.08;
+  stepWorld(wTree, 0.25);
+  assert.equal(wTree.flora[isoDryTreeIdx], FLORA.TREE, 'Isolated dormant tree seed should germinate when moist');
+  assert.equal(wTree.plantStage[isoDryTreeIdx], 0);
+  assert.ok(Math.abs(wTree.veg[isoDryTreeIdx] - 0.22) < 0.01);
+  assert.equal(wTree.dormantSeed[isoDryTreeIdx], 0);
+  assert.equal(wTree.dormantTimer[isoDryTreeIdx], 0);
+  assert.equal(wTree.flora[wellDormantIdx], FLORA.NONE, 'Dormant seed inside WELL_KEEP_OUT_RADIUS must not germinate');
+
+  // Save-store roundtrip & legacy fallback for dormantSeed / dormantTimer
+  const checkIdx = 6 * wTree.size + 6;
+  wTree.dormantSeed[checkIdx] = FLORA.BUSH;
+  wTree.dormantTimer[checkIdx] = 321.5;
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(wTree), true);
+  const loaded = store.loadCheckpoint();
+  assert.ok(loaded);
+  assert.equal(loaded.dormantSeed[checkIdx], FLORA.BUSH);
+  assert.ok(Math.abs(loaded.dormantTimer[checkIdx] - 321.5) < 0.01);
+
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.dormantSeed;
+  delete raw.dormantTimer;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacyLoaded = store.loadCheckpoint();
+  assert.ok(legacyLoaded, 'Legacy checkpoint missing dormantSeed/dormantTimer should still load');
+  assert.equal(legacyLoaded.dormantSeed[checkIdx], 0);
+  assert.equal(legacyLoaded.dormantTimer[checkIdx], 0);
+
+  // 3. Natural forest litter fertility: hydrated living tree/bush enriches adjacent fertility toward 0.36 so FLORA.GRASS can sprout
+  const wLitter = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(wLitter);
+  wLitter.weatherOverride = 'rain';
+  wLitter.timeOfDay = 12.0;
+
+  const tX = 16;
+  const tY = 16;
+  const tIdx = tY * wLitter.size + tX;
+  wLitter.flora[tIdx] = FLORA.TREE;
+  wLitter.veg[tIdx] = 0.85;
+  wLitter.plantStage[tIdx] = 2;
+  wLitter.plantHp[tIdx] = 130;
+
+  const bX = 24;
+  const bY = 16;
+  const bIdx = bY * wLitter.size + bX;
+  wLitter.flora[bIdx] = FLORA.BUSH;
+  wLitter.veg[bIdx] = 0.65;
+  wLitter.plantStage[bIdx] = 1;
+  wLitter.plantHp[bIdx] = 80;
+
+  recomputeCoverFields(wLitter);
+  recomputeStats(wLitter);
+
+  const treeNeighbor2Idx = tY * wLitter.size + (tX + 2);
+  const bushNeighbor1Idx = bY * wLitter.size + (bX + 1);
+
+  for (let s = 0; s < 240; s++) {
+    wLitter.plantHp[tIdx] = 130;
+    wLitter.plantHp[bIdx] = 80;
+    for (let oy = -2; oy <= 2; oy++) {
+      for (let ox = -2; ox <= 2; ox++) {
+        wLitter.moisture[(tY + oy) * wLitter.size + (tX + ox)] = 0.65;
+        wLitter.moisture[(bY + oy) * wLitter.size + (bX + ox)] = 0.65;
+      }
+    }
+    stepWorld(wLitter, 0.25);
+  }
+
+  // Note: 240 * 0.25 = 60s -> +0.24 fertility (or grass may already have sprouted and consumed a tiny bit)
+  assert.ok(wLitter.fertility[treeNeighbor2Idx] >= 0.18 && wLitter.fertility[treeNeighbor2Idx] <= 0.36, `Tree litter should enrich radius-2 fertility toward 0.36 (got ${wLitter.fertility[treeNeighbor2Idx]})`);
+  assert.ok(wLitter.fertility[bushNeighbor1Idx] >= 0.18 && wLitter.fertility[bushNeighbor1Idx] <= 0.36, `Bush litter should enrich radius-1 fertility toward 0.36 (got ${wLitter.fertility[bushNeighbor1Idx]})`);
+
+  let grassAroundTree = 0;
+  for (let oy = -2; oy <= 2; oy++) {
+    for (let ox = -2; ox <= 2; ox++) {
+      if (ox === 0 && oy === 0) continue;
+      if (wLitter.flora[(tY + oy) * wLitter.size + (tX + ox)] === FLORA.GRASS) {
+        grassAroundTree++;
+      }
+    }
+  }
+  assert.ok(grassAroundTree > 0, 'Natural forest litter fertility should allow FLORA.GRASS to sprout naturally around hydrated grove');
 });

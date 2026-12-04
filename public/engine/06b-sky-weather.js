@@ -213,6 +213,8 @@
           const { x, y } = sp;
           const c = getCellAt(x, y);
           if (!c) continue;
+          const room = roofAt(x, y, surfaceAt(c));
+          if (room && room.cover >= 1) continue; // dentro de casa não nasce areia
           const w = sampleWind(x, y, fluidTime);
           sandGrains.push({
             x, y, z: surfaceAt(c) + 2 + Math.random() * Math.random() * 46, // mais grãos rente ao chão
@@ -240,7 +242,9 @@
           if (g.z < surf + 0.5) { g.z = surf + 0.5; g.vz = Math.abs(g.vz) * 0.45 + Math.random() * 8; } // saltação
         }
         g.life -= dt;
-        if (g.life <= 0 || !c) { sandGrains[i] = sandGrains[sandGrains.length - 1]; sandGrains.pop(); }
+        // bateu na parede de uma casa (abaixo do telhado): o grão para ali
+        const wall = c ? roofAt(g.x, g.y, g.z) : null;
+        if (g.life <= 0 || !c || (wall && wall.cover >= 1)) { sandGrains[i] = sandGrains[sandGrains.length - 1]; sandGrains.pop(); }
       }
     }
 

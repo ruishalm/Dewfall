@@ -75,10 +75,12 @@
 
     // Sol com que os blocos estão sendo assados (a página atualiza por quadro; o Worker recebe junto do pedido)
     let BAKE_SUN = null;
+    let sunShadeRev = 0; // muda quando terreno ou oclusores mudam: invalida a sombra guardada nos props
 
     // Algo mudou no retângulo (pincel, prop novo/quebrado): a sombra dele cai do lado oposto ao sol,
     // até SUN_MARCH_MAX células. Marca esses blocos para serem refeitos (continuam na tela até lá).
     function markSunShadowStale(x0, y0, x1, y1) {
+      sunShadeRev++;
       if (typeof markTilesSunStale !== 'function') return;
       const sun = BAKE_SUN;
       let ex0 = x0, ey0 = y0, ex1 = x1, ey1 = y1;
@@ -120,15 +122,15 @@
     }
 
     // Escurecimento (alpha 0..~0.46) de um objeto na sombra: âncora { x, y, z, r, h, prop? }.
-    // Props parados guardam o resultado até o sol (chave) mudar.
+    // Props parados guardam o resultado até o sol (chave), o terreno ou os oclusores mudarem.
     function objectSunShade(a) {
       const sun = BAKE_SUN;
       if (!sun) return 0;
-      if (a.prop && a.prop._sunKey === sun.key && a.prop._sunOccTop === sunOccTop) return a.prop._sunShade;
+      if (a.prop && a.prop._sunKey === sun.key && a.prop._sunRev === sunShadeRev) return a.prop._sunShade;
       // pula a própria coluna de oclusão do prop (caixa da casa, copa da árvore)
       const own = a.prop && typeof sunOccShapes !== 'undefined' ? sunOccShapes.get(a.prop) : null;
       const skip = Math.max(a.r * 0.8, own ? own.r + VOX : 0);
       const v = sunBlockAt(a.x, a.y, a.z + a.h * 0.35, sun, skip) * SUN_CAST_PCT * 0.01 * sun.strength;
-      if (a.prop) { a.prop._sunKey = sun.key; a.prop._sunOccTop = sunOccTop; a.prop._sunShade = v; }
+      if (a.prop) { a.prop._sunKey = sun.key; a.prop._sunRev = sunShadeRev; a.prop._sunShade = v; }
       return v;
     }
