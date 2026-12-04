@@ -4,7 +4,7 @@
  */
 
 import './ui/styles.css';
-import { createWorld, FLORA, MAT, STRUCT, recomputeCoverFields, recomputeStats } from './sim/world.js';
+import { createWorld, FLORA, MAT, STRUCT, TOOLS, recomputeCoverFields, recomputeStats } from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
 import {
   applyTool,
@@ -25,14 +25,11 @@ const WORLD_SIZE = 64;
 const DEFAULT_SEED = 1337;
 
 const ACTION_SFX = {
-  dig: 'dig',
-  fill: 'dig',
   water: 'water',
   refill: 'water',
   seed: 'seed',
   tree: 'seed',
   harvest: 'build',
-  windbreak: 'build',
   campfire: 'build',
   hut: 'build',
   ring_campfire: 'build'
@@ -56,7 +53,7 @@ if (!world) {
 }
 
 const uiState = {
-  activeTool: 'dig',
+  activeTool: 'water',
   panMode: false,
   speed: 1,
   audioEnabled: false
@@ -120,7 +117,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
   const wat = w.water[idx];
   const moist = w.moisture[idx];
   const canPlant =
-    w.seeds > 0 &&
+    (w.inventory?.seeds ?? w.seeds ?? 0) > 0 &&
     m !== MAT.ROCK &&
     st !== STRUCT.WELL &&
     st !== STRUCT.HUT &&
@@ -129,16 +126,14 @@ function canApplyToolPreview(w, tool, gx, gy) {
     moist >= 0.15;
 
   switch (tool) {
-    case 'dig':
-    case 'fill':
-      return !(m === MAT.ROCK && w.hmap[idx] > 2.2) && st !== STRUCT.WELL;
-    case 'water':
-      return (
-        st === STRUCT.WELL ||
-        Math.hypot(x - (w.wellX ?? -99), y - (w.wellY ?? -99)) <= 1.5 ||
-        wat > 0.15 ||
-        (w.bucketWater > 0 && !(m === MAT.ROCK && w.hmap[idx] > 2.2))
-      );
+    case 'water': {
+      const distWell = Math.hypot(x - (w.wellX ?? -99), y - (w.wellY ?? -99));
+      const isWellTap = st === STRUCT.WELL || distWell <= 1.5;
+      const isNaturalWater = wat > 0.10;
+      const canRefillAtWell = isWellTap && ((w.aquiferHp ?? 0) >= 1 || isNaturalWater);
+      const canIrrigate = (w.bucketWater ?? 0) > 0 && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
+      return canRefillAtWell || isNaturalWater || canIrrigate;
+    }
     case 'seed':
       return canPlant || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
     case 'tree':
@@ -154,10 +149,21 @@ function canApplyToolPreview(w, tool, gx, gy) {
         st === STRUCT.WINDBREAK ||
         m === MAT.ROCK
       );
-    case 'campfire':
-      return w.wood >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
-    case 'hut':
-      return w.wood >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+    case 'campfire': {
+      const stoneCount = w.inventory?.stone ?? w.stone ?? 0;
+      const woodCount = w.inventory?.wood ?? w.wood ?? 0;
+      if (st === STRUCT.CAMPFIRE) {
+        return stoneCount >= 1;
+      }
+      if (st === STRUCT.CAMPFIRE_RINGED) {
+        return false;
+      }
+      return woodCount >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
+    }
+    case 'hut': {
+      const woodCount = w.inventory?.wood ?? w.wood ?? 0;
+      return woodCount >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+    }
     default:
       return true;
   }
@@ -371,8 +377,9 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       renderer?.syncStep(world, 0);
       const sfx = ACTION_SFX[res.action];
       if (sfx) audio.playSfx(sfx);
+      refreshHoverPreview();
       syncHud();
-      if (res.action !== 'dig' && res.action !== 'fill' && res.message) {
+      if (res.message) {
         hud.showToast(res.message);
       }
     } else if (res.message) {
@@ -434,7 +441,7 @@ function frame(now) {
     if (world.lastEvent === 'spring_awakened') {
       world.lastEvent = null;
       audio.playSfx('dew');
-      hud.showToast("🌊 O lençol freático transbordou! Um Olho d'Água brotou no vale!");
+      hud.showToast("🌊 A nascente despertou! O lençol freático encheu os poços e conectou o rio de ponta a ponta!");
       store.saveCheckpoint(world);
     }
 
@@ -450,7 +457,7 @@ function frame(now) {
             audio.playSfx('water');
           }
           if (wasEmpty) {
-            hud.showToast('💧 Balde reabastecido no poço!');
+            hud.showToast('💧 Balde reabastecido!');
           }
           syncHud();
         }
@@ -466,6 +473,31 @@ function frame(now) {
 }
 
 requestAnimationFrame(frame);
+
+const KEY_TOOL_MAP = {
+  Digit1: TOOLS[0],
+  Digit2: TOOLS[1],
+  Digit3: TOOLS[2],
+  Digit4: TOOLS[3],
+  Digit5: TOOLS[4],
+  Digit6: TOOLS[5],
+  Numpad1: TOOLS[0],
+  Numpad2: TOOLS[1],
+  Numpad3: TOOLS[2],
+  Numpad4: TOOLS[3],
+  Numpad5: TOOLS[4],
+  Numpad6: TOOLS[5]
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = e.target?.tagName || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  const tool = KEY_TOOL_MAP[e.code] || (e.key >= '1' && e.key <= '6' ? TOOLS[Number(e.key) - 1] : null);
+  if (tool) {
+    handlers.onSelectTool(tool);
+  }
+});
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

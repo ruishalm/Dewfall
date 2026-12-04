@@ -94,14 +94,6 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="dig" title="Cavar">
-          <span class="tool-icon">⛏️</span>
-          <span class="tool-label">Cavar</span>
-        </button>
-        <button class="tool-btn" data-tool="fill" title="Aterrar">
-          <span class="tool-icon">🪨</span>
-          <span class="tool-label">Aterrar</span>
-        </button>
         <button class="tool-btn" data-tool="water" title="Água">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
@@ -419,12 +411,17 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.pillAquifer) {
         const aquiferHp = world.aquiferHp ?? 30;
         const aquiferMax = world.aquiferMax ?? 100;
-        const pct = Math.round((aquiferHp / Math.max(1, aquiferMax)) * 100);
-        const net = (world.aquiferRegenRate ?? 0) - (world.aquiferDrainRate ?? 0);
-        const arrow = net > 0.05 ? ' ↑' : (net < -0.05 ? ' ↓' : '');
-        const icon = world.springAwakened ? '🌊 Fonte' : '💧 Poço';
-        refs.pillAquifer.textContent = `${icon} ${pct}%${arrow}`;
-        refs.pillAquifer.classList.toggle('awakened', Boolean(world.springAwakened));
+        const aquiferRatio = aquiferHp / Math.max(1, aquiferMax);
+        const pct = Math.round(aquiferRatio * 100);
+        let aquiferLabel = `💧 Poço ${pct}%`;
+        if (world.springAwakened || aquiferRatio >= 0.72) {
+          aquiferLabel = `🌊 Rio ${pct}%`;
+        } else if (aquiferRatio >= 0.32) {
+          aquiferLabel = `💧 Poços ${pct}%`;
+        }
+        refs.pillAquifer.textContent = aquiferLabel;
+        refs.pillAquifer.classList.toggle('awakened', Boolean(world.springAwakened || aquiferRatio >= 0.72));
+        refs.pillAquifer.classList.toggle('critical', aquiferRatio < 0.32);
       }
 
       // 2. Resources

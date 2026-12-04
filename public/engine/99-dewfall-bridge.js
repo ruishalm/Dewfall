@@ -24,7 +24,7 @@
     active: false,
     gx: 0,
     gy: 0,
-    tool: 'dig',
+    tool: 'water',
     valid: true,
     windAngle: 1.1
   };
@@ -76,7 +76,16 @@
   }
 
   function isSimWater(matVal, waterVal) {
-    return matVal === 5 || waterVal > 0.08;
+    return waterVal > 0.08;
+  }
+
+  function voxelHeightToSimH(avgH) {
+    if (avgH <= 1.0) return -0.94;
+    if (avgH <= 2.0) return -0.94 + (avgH - 1.0) * 0.12;
+    if (avgH <= 3.0) return -0.82 + (avgH - 2.0) * 0.32;
+    if (avgH <= 4.0) return -0.50 + (avgH - 3.0) * 0.12;
+    if (avgH < 7.0) return -0.38 + ((avgH - 4.0) / 3.0) * (0.20833333333333334 - (-0.38));
+    return Math.min(6.0, (avgH - 6) / 4.8);
   }
 
   function sculptOrganicValeSeco(simWorld) {
@@ -102,17 +111,17 @@
     const wellW = simCellToWorld(wellX, wellY);
     const springW = simCellToWorld(springX, springY);
 
-    // Layer 1: Watershed Sloped Floor + Rolling Desert Dunes
+    // Layer 1: Watershed Sloped Floor + Rolling Desert Dunes (all >= 7 so max waterTableH -0.05 never floods dunes)
     for (let my = 0; my < mh; my++) {
       const wy = (my - HALF_GRID + 0.5) * VOX;
       const row = my * mw;
-      const nsSlope = (1 - (wy + 220) / 440) * 3.2;
+      const nsSlope = (1 - (wy + 220) / 440) * 3.0;
       for (let mx = 0; mx < mw; mx++) {
         const wx = (mx - HALF_GRID + 0.5) * VOX;
         const ewBowl = Math.min(3.5, Math.abs(wx) / 68);
         hmap[row + mx] = clampInt(
-          Math.round(5.5 + nsSlope + ewBowl + fbm2dFast(wx * 0.012, wy * 0.012) * 2.6 + valueNoise2d(wx * 0.032, wy * 0.032) * 1.2),
-          3,
+          Math.round(7.5 + nsSlope + ewBowl + fbm2dFast(wx * 0.012, wy * 0.012) * 2.2 + valueNoise2d(wx * 0.032, wy * 0.032) * 1.0),
+          7,
           16
         );
       }
@@ -154,7 +163,20 @@
     pullHill(-62, 115, 58, 9.0, 1.3, 0.20, MAT_SAND, null, false);
     pullHill(92, 138, 44, 7.5, 1.3, 0.20, MAT_SAND, null, false);
 
-    // Layer 3: Corner-to-Corner Varied-Depth Wadi Riverbed
+    // Layer 3: Beaten Caravan Dirt Trail + Natural Thermal & Hydraulic Erosion on Ridges/Dunes
+    paintOrganicPath(
+      [[155, 115], [78, 58], [wellW.wx - 10, wellW.wy + 16], [springW.wx - 10, springW.wy + 16]],
+      7.5,
+      MAT_PATH
+    );
+
+    thermalAndHydraulicErosion(4, 180);
+
+    for (let idx = 0; idx < mw * mh; idx++) {
+      if (hmap[idx] < 7) hmap[idx] = 7;
+    }
+
+    // Layer 4: Corner-to-Corner Wadi Riverbed with 4 Deep Pools (h=1..2) & Alternating Riffles (h=3..4)
     const wadiPts = [
       [springW.wx - 10, -248],
       [springW.wx, springW.wy],
@@ -182,6 +204,7 @@
         cumLens.push(totalWadiLen);
       }
     }
+    const poolCenters = [0.22, 0.43, 0.64, 0.84];
     const wPad = 24;
     const wx0 = Math.max(0, Math.floor((wMinX - wPad) / VOX + HALF_GRID));
     const wx1 = Math.min(mw - 1, Math.ceil((wMaxX + wPad) / VOX + HALF_GRID));
@@ -213,40 +236,38 @@
         const idx = row + mx;
         wadiMask[idx] = 1;
         const sProgress = (cumLens[bestS] + bestT * segLens[bestS]) / Math.max(1, totalWadiLen);
-        const baseBed = 5.2 - 3.2 * sProgress;
-        const poolWave = Math.sin(sProgress * Math.PI * 7.5 + 0.4);
-        const poolDrop = poolWave > 0.35 ? Math.round((poolWave - 0.35) * 4.5) : 0;
-        const coreH = clampInt(Math.round(baseBed - poolDrop), 0, 6);
+        let poolBlend = 0;
+        for (let k = 0; k < poolCenters.length; k++) {
+          const uPool = (sProgress - poolCenters[k]) / 0.058;
+          const w = Math.exp(-uPool * uPool);
+          if (w > poolBlend) poolBlend = w;
+        }
+        const microVar = fbm2dFast(wx * 0.04, wy * 0.04) * 0.35;
+        const riffleH = 3.6 + microVar;
+        const poolH = 1.4 + microVar;
+        const coreH = clampInt(Math.round(riffleH + (poolH - riffleH) * poolBlend), 1, 4);
 
         const d = Math.sqrt(minDSq);
         const wobble = fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) * 2.5;
         const effD = d + wobble;
         const coreHalfW = 9.0;
         if (effD <= coreHalfW) {
-          const bankH = effD <= coreHalfW * 0.55 ? coreH : Math.min(6, coreH + 1);
+          const rimH = poolBlend > 0.45 ? clampInt(coreH + (coreH === 1 ? 1 : 0), 1, 2) : clampInt(coreH, 3, 4);
+          const bankH = effD <= coreHalfW * 0.65 ? coreH : rimH;
           if (hmap[idx] > bankH) hmap[idx] = bankH;
           matMap[idx] = MAT_SAND;
           cliffMask[idx] = 0;
         } else if (effD <= 18) {
           const t = (effD - coreHalfW) / (18 - coreHalfW);
           const s = t * t * (3 - 2 * t);
-          const targetH = Math.round((coreH + 1) * (1 - s) + hmap[idx] * s);
+          const rimStart = poolBlend > 0.45 ? 2 : 4;
+          const targetH = Math.round(rimStart * (1 - s) + Math.max(7, hmap[idx]) * s);
           if (targetH < hmap[idx]) hmap[idx] = targetH;
           if (hmap[idx] < 10 && matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
           cliffMask[idx] = 0;
         }
       }
     }
-
-    // Layer 4: Beaten Caravan Dirt Trail
-    paintOrganicPath(
-      [[155, 115], [78, 58], [wellW.wx - 10, wellW.wy + 16], [springW.wx - 10, springW.wy + 16]],
-      7.5,
-      MAT_PATH
-    );
-
-    // Layer 5: Natural Thermal & Hydraulic Erosion
-    thermalAndHydraulicErosion(4, 180);
 
     // Layer 6: Spring Alcove & Well Clearing
     const spPad = 18;
@@ -265,7 +286,7 @@
         cliffMask[idx] = 0;
         if (r <= 12) {
           const targetH = clampInt(Math.round(4 + (r / 12) * 2), 4, 6);
-          hmap[idx] = clampInt(Math.min(hmap[idx], targetH), 4, 6);
+          if (hmap[idx] > targetH) hmap[idx] = targetH;
           if (r <= 10 && matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
         } else {
           const t = (r - 12) / 6;
@@ -291,7 +312,7 @@
         const idx = row + mx;
         const t = Math.max(0, Math.min(1, (r - 7) / 6));
         const blend = 1 - t * t * (3 - 2 * t);
-        hmap[idx] = clampInt(Math.round(hmap[idx] * (1 - blend) + 7 * blend), 3, TERRAIN_Z_MAX - 1);
+        hmap[idx] = clampInt(Math.round(hmap[idx] * (1 - blend) + 7 * blend), 7, TERRAIN_Z_MAX - 1);
         cliffMask[idx] = 0;
       }
     }
@@ -403,6 +424,9 @@
     }
     simWorld.outflowMask.fill(0);
 
+    const isFreshWorld = !simWorld.simTime && !simWorld._stepCount;
+    const wt = Number.isFinite(simWorld.waterTableH) ? simWorld.waterTableH : -0.771;
+
     for (let gy = 0; gy < size; gy++) {
       const baseMy = gy * CELL_SUB;
       for (let gx = 0; gx < size; gx++) {
@@ -474,9 +498,25 @@
 
         if (nonVoidCount > 0) {
           const oldDelta = simWorld.hmap[i] - (simWorld.baseHmap ? simWorld.baseHmap[i] : simWorld.hmap[i]);
-          const nextBaseH = Math.max(-1.0, Math.min(6.0, (avgH - 6) / 4.8));
+          const nextBaseH = voxelHeightToSimH(avgH);
           if (simWorld.baseHmap) simWorld.baseHmap[i] = nextBaseH;
           simWorld.hmap[i] = nextBaseH + oldDelta;
+
+          if (isFreshWorld) {
+            if (simWorld.mat[i] !== 0 && simWorld.hmap[i] < wt) {
+              const depth = Math.min(0.85, (wt - simWorld.hmap[i]) + 0.06);
+              if (depth > simWorld.water[i]) {
+                simWorld.water[i] = depth;
+                simWorld.moisture[i] = Math.max(simWorld.moisture[i], Math.min(1, 0.72 + depth * 0.35));
+                if (depth > 0.12) simWorld.mat[i] = 5;
+              }
+            } else if (simWorld.hmap[i] >= 0.05 && simWorld.water[i] > 0) {
+              simWorld.water[i] = 0;
+              if (simWorld.mat[i] === 5) {
+                simWorld.mat[i] = simWorld.moisture[i] > 0.18 ? 2 : 1;
+              }
+            }
+          }
         }
       }
     }
@@ -534,11 +574,17 @@
           noGrassMask[mIdx] = 1;
           waterDepth[mIdx] = 0;
         } else if (wetCell) {
-          const surfZ = Math.max(-2, bH + Math.min(0, deltaZ) + Math.round(simW * 1.8));
-          const wd = Math.max(2, Math.min(12, Math.round(simW * 5 + 2)));
+          const isDeepWater = simW > 0.35;
+          const surfLift = isDeepWater
+            ? Math.round(simW * 2.2)
+            : Math.max(0, Math.round((simW - 0.08) * 2.5));
+          const surfZ = Math.max(-2, bH + Math.min(0, deltaZ) + surfLift);
+          const wd = isDeepWater
+            ? Math.max(3, Math.min(12, Math.round(simW * 6 + 2)))
+            : Math.max(1, Math.min(4, Math.round(simW * 6 + 1)));
           hmap[mIdx] = surfZ;
           waterDepth[mIdx] = wd;
-          matMap[mIdx] = simW > 0.55 ? MAT_WATER : MAT_SHALLOW;
+          matMap[mIdx] = isDeepWater ? MAT_WATER : MAT_SHALLOW;
           cliffMask[mIdx] = 0;
           coverMap[mIdx] = 1;
           noGrassMask[mIdx] = 1;
@@ -763,11 +809,18 @@
     }
   }
 
+  function encodeWaterSig(w) {
+    if (w <= 0.08) return 0;
+    if (w <= 0.22) return 1;
+    if (w <= 0.35) return 2;
+    return Math.min(15, 3 + Math.floor((w - 0.35) * 12));
+  }
+
   function cellSignature(simWorld, i) {
     const matVal = simWorld.mat[i] & 7;
     const structVal = simWorld.struct[i] & 15;
     const hVal = clampInt(Math.round(simWorld.hmap[i] * 4), -8, 32) + 8;
-    const waterVal = Math.min(15, Math.round(simWorld.water[i] * 4));
+    const waterVal = encodeWaterSig(simWorld.water[i]);
     const vegVal = Math.min(7, Math.round(simWorld.veg[i] * 5));
     const fuelVal = Math.min(3, Math.round(simWorld.dryFuel[i] * 3));
     const fireVal = simWorld.fire[i] > 0.05 ? 1 : 0;
@@ -1347,11 +1400,8 @@
       player.selfAngle = Math.atan2(-dx, dy);
     }
 
-    if (tool === 'dig' || tool === 'fill') {
-      equipTool('tool_pickaxe', true);
-    } else if (
+    if (
       tool === 'harvest' ||
-      tool === 'windbreak' ||
       tool === 'campfire' ||
       tool === 'ring_campfire' ||
       tool === 'hut'
@@ -1411,18 +1461,16 @@
     let colors = ['#FFFDF8', '#FDE68A', '#CBD5E1'];
     let opts = { grav: 160, vz: 28, life: 0.42 };
 
-    if (tool === 'dig' || tool === 'fill') {
-      colors = ['#F3DDA9', '#D6A960', '#A8743A'];
-    } else if (tool === 'water' || tool === 'refill') {
+    if (tool === 'water' || tool === 'refill') {
       colors = ['#7DD3FC', '#E0F2FE', '#38BDF8'];
       injectWaterRipple(wx, wy, 0.8, 2);
     } else if (tool === 'harvest') {
       colors = ['#6B4226', '#8C5A37', '#40916C', '#74C69D'];
       opts = { isLeaf: true, grav: 56, vz: 26, life: 0.72 };
-    } else if (tool === 'seed') {
+    } else if (tool === 'seed' || tool === 'tree') {
       colors = ['#4ADE80', '#22C55E', '#FACC15'];
       opts = { isLeaf: true, grav: 48, vz: 22, life: 0.65 };
-    } else if (tool === 'windbreak' || tool === 'hut') {
+    } else if (tool === 'hut') {
       colors = ['#D97706', '#B45309', '#FDE68A'];
     } else if (tool === 'campfire' || tool === 'ring_campfire') {
       colors = ['#F97316', '#FACC15', '#94A3B8'];
