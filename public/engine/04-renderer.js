@@ -51,7 +51,9 @@
       targetCtx.restore();
     }
 
+    let _stampCtxOverride = null;
     function stampModelSlice(targetCtx, model, sz, wx, wy, wz, selfAngle, scale, cosA, sinA, bendX = 0, bendY = 0) {
+      const outCtx = _stampCtxOverride || targetCtx;
       if (bendX !== 0 || bendY !== 0) {
         const bf = model.count > 1 ? Math.pow(sz / (model.count - 1), 2) : 0;
         wx += bendX * bf;
@@ -66,12 +68,12 @@
       const ox = Math.floor(model.w / 2);
       const oy = Math.floor(model.h / 2);
 
-      targetCtx.save();
-      targetCtx.translate(sx, sy);
-      targetCtx.scale(scale, squash * scale);
-      targetCtx.rotate(turn + selfAngle);
-      drawSlice(targetCtx, model, sz, -ox, -oy);
-      targetCtx.restore();
+      outCtx.save();
+      outCtx.translate(sx, sy);
+      outCtx.scale(scale, squash * scale);
+      outCtx.rotate(turn + selfAngle);
+      drawSlice(outCtx, model, sz, -ox, -oy);
+      outCtx.restore();
     }
 
     // ---- Impostores: a pilha inteira de um prop renderizada uma vez por (modelo, ângulo, escala) ----
@@ -339,14 +341,15 @@
         baseZ: tBaseZ,
         topZ: tTopZ,
         depth: (tx - camX) * sinA + (ty - camY) * cosA + 0.65,
-        drawSlice: (z) => {
+        drawSlice: (z, outCtx = entityCtx) => {
           const sz = Math.min(tModel.count - 1, Math.floor((z - tBaseZ) / tScale));
-          stampModelSlice(entityCtx, tModel, sz, tx, ty, z, swAngle, tScale, cosA, sinA);
+          stampModelSlice(outCtx, tModel, sz, tx, ty, z, swAngle, tScale, cosA, sinA);
         }
       });
     }
 
     let tintCanvas = null, tintCtx = null; // rascunho da tinta por objeto (sombra do sol, névoa)
+    let canopyCanvas = null, canopyCtx = null; // camada temporária para fade uniforme de copa e silhueta do jogador
     function renderScene() {
       const prevCamX = camX;
       const prevCamY = camY;
@@ -439,6 +442,15 @@
         pushShadow({ owner: ++shadowOwner, x, y, groundZ, radiusX, radiusY, alpha: a, height });
       };
 
+      // Caixa de oclusão do jogador por quadro (usada para fade de copas e silhueta por cima)
+      const plS = player.scale || 1;
+      const plDepth = (player.x - camX) * sinA + (player.y - camY) * cosA;
+      const plFoot = project(player.x, player.y, player.z);
+      const plHead = project(player.x, player.y, player.z + 20 * plS);
+      const plMidY = (plFoot.y + plHead.y) * 0.5;
+      const plHalfW = 7 * plS;
+      let playerOccludedByCanopy = false;
+
       // Props estáticos visíveis
       let playerPoseProp = -1;
       for (const p of props) {
@@ -451,6 +463,24 @@
           ? Math.min(p.model.count - 1, p.renderMaxSlice - 1)
           : (p.model.count - 1);
         const dp = (p.wx - camX) * sinA + (p.wy - camY) * cosA;
+        const propH = maxDrawZ - p.baseZ;
+        const isFoliageProp = typeof FOLIAGE_META !== 'undefined' && Boolean(FOLIAGE_META[p.modelKey]?.isFoliage);
+        const isCanopyTree = propH >= 28 && (isFoliageProp || p.modelKey === 'dead_tree');
+        if (isCanopyTree) {
+          const pFoot = project(p.wx, p.wy, p.baseZ);
+          const pTop = project(p.wx, p.wy, maxDrawZ);
+          const pHalfW = p.model.w * p.scale * 0.48;
+          const screenOverlap = dp > plDepth - 4 && Math.abs(pFoot.x - plFoot.x) <= pHalfW + plHalfW + 3 && plMidY <= pFoot.y + 4 && plMidY >= pTop.y - 4;
+          const underCanopy = Math.hypot(p.wx - player.x, p.wy - player.y) <= pHalfW * 1.15 && Math.abs(player.z - p.baseZ) <= propH;
+          const targetFade = (screenOverlap || underCanopy) ? 1 : 0;
+          p._canopyFade = (p._canopyFade || 0) + (targetFade - (p._canopyFade || 0)) * 0.22;
+          if (p._canopyFade < 0.01) p._canopyFade = 0;
+          if (p._canopyFade > 0.05 && (screenOverlap || dp > plDepth - 2)) {
+            playerOccludedByCanopy = true;
+          }
+        } else {
+          p._canopyFade = 0;
+        }
         // móvel em que o jogador está sentado/deitado: entra no grupo do jogador (fatias intercaladas por z)
         const posedOn = !!(player.pose && player.pose.prop === p);
         if (posedOn) playerPoseProp = activeDrawables.length;
@@ -458,13 +488,15 @@
           baseZ: p.baseZ,
           topZ: maxDrawZ,
           depth: dp,
-          anchor: { x: p.wx, y: p.wy, z: p.baseZ, r: Math.hypot(p.model.w, p.model.h) * 0.5 * p.scale + 2, h: maxDrawZ - p.baseZ, prop: p },
-          drawSlice: (z) => {
+          canopyFade: isCanopyTree ? (p._canopyFade || 0) : 0,
+          canopyCutZ: p.baseZ + Math.round((p.destr?.zCut || 10) * p.scale),
+          anchor: { x: p.wx, y: p.wy, z: p.baseZ, r: Math.hypot(p.model.w, p.model.h) * 0.5 * p.scale + 2, h: propH, prop: p },
+          drawSlice: (z, outCtx = entityCtx) => {
             const sz = Math.min(maxSliceIdx, Math.floor((z - p.baseZ) / p.scale));
             const flashOff = (p.destr && p.destr.hitFlash > 0) ? Math.sin(fluidTime * 75) * 1.4 : 0;
-            stampModelSlice(entityCtx, p.model, sz, p.wx, p.wy, z, p.selfAngle, p.scale, cosA, sinA, (p.bx || 0) + flashOff, p.by || 0);
+            stampModelSlice(outCtx, p.model, sz, p.wx, p.wy, z, p.selfAngle, p.scale, cosA, sinA, (p.bx || 0) + flashOff, p.by || 0);
           },
-          drawWhole: ((p.destr && p.destr.hitFlash > 0) || posedOn || window.__NO_IMPOSTORS__) ? null : () => {
+          drawWhole: ((p.destr && p.destr.hitFlash > 0) || posedOn || (p._canopyFade > 0.01) || window.__NO_IMPOSTORS__) ? null : () => {
             // grande e perto da câmera: tolerância de ângulo pequena (senão fatias, exato)
             const strict = p.model.w * p.scale >= 48 && Math.hypot(p.wx - camX, p.wy - camY) < 320;
             const imp = getPropImpostor(p.model, p.selfAngle, p.scale, maxDrawZ - p.baseZ, maxSliceIdx, strict);
@@ -477,7 +509,6 @@
           }
         });
         if (maxDrawZ > maxEntityTopZ) maxEntityTopZ = maxDrawZ;
-        const propH = maxDrawZ - p.baseZ;
         // a sombra do prop no chão vem assada no terreno (sunOccH, 02e-sun-shade.js); props pequenos sem oclusor ganham uma mancha
         if (propH >= 6 && !p.noShadow && p.model && !(BAKE_SUN && sunOccShapes.has(p))) {
           const r = Math.max(3, p.model.w * p.scale * 0.32);
@@ -618,6 +649,7 @@
 
       // Jogador: avatar registrado pelo jogo (registerAvatarRenderer), 'custom_*' do Studio ou humanoide (padrão)
       const playerDrawStart = activeDrawables.length;
+      let playerBlinkHidden = false;
       {
         const cosC = Math.cos(player.selfAngle);
         const sinC = Math.sin(player.selfAngle);
@@ -629,7 +661,7 @@
         const shrink = Math.max(0.45, 1.0 - hAbove / 55);
         registerShadow(player.x, player.y, player.groundZ, player.z, 6.2 * shrink * (player.scale || 1), 4.0 * shrink * (player.scale || 1), 0.32 * shrink, 16 * (player.scale || 1));
 
-        const playerBlinkHidden = player.hurtTimer > 0 && (Math.floor((1.0 - player.hurtTimer) * 6) % 2 === 0);
+        playerBlinkHidden = player.hurtTimer > 0 && (Math.floor((1.0 - player.hurtTimer) * 6) % 2 === 0);
         const bob = inAir ? 0 : (player.isWalking ? Math.abs(Math.sin(t * 2)) * 0.7 : Math.sin(player.idleTimer * 2.4) * 0.35);
         const resolveEquipModel = (key) => {
           if (!key) return null;
@@ -703,9 +735,9 @@
                 baseZ: eqBaseZ,
                 topZ: eqTopZ,
                 depth: dpPlayer + (slot === 'back' ? 0.45 : 0.55),
-                drawSlice: (z) => {
+                drawSlice: (z, outCtx = entityCtx) => {
                   const sz = Math.min(eqModel.count - 1, Math.floor((z - eqBaseZ) / S));
-                  stampModelSlice(entityCtx, eqModel, sz, player.x, player.y, z, player.selfAngle, S, cosA, sinA);
+                  stampModelSlice(outCtx, eqModel, sz, player.x, player.y, z, player.selfAngle, S, cosA, sinA);
                 }
               });
               if (eqTopZ > maxEntityTopZ) maxEntityTopZ = eqTopZ;
@@ -723,12 +755,12 @@
             baseZ: avBaseZ,
             topZ: avTopZ,
             depth: dpPlayer + 0.5,
-            drawSlice: (z) => {
+            drawSlice: (z, outCtx = entityCtx) => {
               const sz = Math.min(customAvModel.count - 1, Math.floor((z - avBaseZ) / S));
               const isLeg = sz < legCut;
               const wx = isLeg ? player.x + swayWx : player.x;
               const wy = isLeg ? player.y + swayWy : player.y;
-              stampModelSlice(entityCtx, customAvModel, sz, wx, wy, z, player.selfAngle, S, cosA, sinA);
+              stampModelSlice(outCtx, customAvModel, sz, wx, wy, z, player.selfAngle, S, cosA, sinA);
             }
           });
           if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
@@ -1073,6 +1105,7 @@
 
       // 4d. Entidades (canvas próprio): de trás para frente por objeto. Props estáticos = 1 impostor;
       // grupos (jogador: pernas/corpo/ferramenta) intercalam suas fatias por z entre si.
+      let playerGroup = null;
       {
         const groups = [];
         const byGrp = new Map();
@@ -1102,14 +1135,62 @@
           tintCanvas.width = LOW_W; tintCanvas.height = LOW_H;
           tintCtx = tintCanvas.getContext('2d');
         }
+        if (!canopyCanvas || canopyCanvas.width !== LOW_W || canopyCanvas.height !== LOW_H) {
+          canopyCanvas = document.createElement('canvas');
+          canopyCanvas.width = LOW_W; canopyCanvas.height = LOW_H;
+          canopyCtx = canopyCanvas.getContext('2d');
+          canopyCtx.imageSmoothingEnabled = false;
+        }
         const S = player.scale || 1;
         for (const g of groups) {
           entityStarted = true;
+          if (g.items[0] && g.items[0].grp === 'player') playerGroup = g;
           const a = g.items[0].grp === 'player'
             ? { x: player.x, y: player.y, z: player.z, r: 14 * S, h: 30 * S }
             : (g.items.length === 1 ? g.items[0].anchor : null);
           const shade = a ? objectSunShade(a) : 0;
           const fog = a && mist ? mist.at(a.z) * 0.85 : 0;
+
+          if (g.items.length === 1 && g.items[0].canopyFade > 0.01) {
+            const d = g.items[0];
+            const pa = project(a.x, a.y, a.z);
+            const R = a.r + 3;
+            const x0 = Math.max(0, Math.floor(pa.x - R)), x1 = Math.min(LOW_W, Math.ceil(pa.x + R));
+            const y0 = Math.max(0, Math.floor(pa.y - a.h - R * squash - 3)), y1 = Math.min(LOW_H, Math.ceil(pa.y + R * squash + 3));
+            const bw = x1 - x0, bh = y1 - y0;
+            const trunkTopZ = Math.min(d.topZ, d.canopyCutZ);
+            if (d.baseZ < trunkTopZ) {
+              if ((shade >= 0.02 || fog >= 0.01) && bw > 0 && bh > 0) {
+                tintCtx.clearRect(x0, y0, bw, bh);
+                tintCtx.drawImage(entityCanvas, x0, y0, bw, bh, x0, y0, bw, bh);
+                entityCtx.clearRect(x0, y0, bw, bh);
+                for (let z = d.baseZ; z < trunkTopZ; z++) d.drawSlice(z);
+                entityCtx.globalCompositeOperation = 'source-atop';
+                if (shade >= 0.02) { entityCtx.fillStyle = `rgba(16, 20, 36, ${shade.toFixed(3)})`; entityCtx.fillRect(x0, y0, bw, bh); }
+                if (fog >= 0.01) { entityCtx.fillStyle = mist.color + fog.toFixed(3) + ')'; entityCtx.fillRect(x0, y0, bw, bh); }
+                entityCtx.globalCompositeOperation = 'destination-over';
+                entityCtx.drawImage(tintCanvas, x0, y0, bw, bh, x0, y0, bw, bh);
+                entityCtx.globalCompositeOperation = 'source-over';
+              } else {
+                for (let z = d.baseZ; z < trunkTopZ; z++) d.drawSlice(z);
+              }
+            }
+            if (bw > 0 && bh > 0 && d.canopyCutZ < d.topZ) {
+              canopyCtx.clearRect(x0, y0, bw, bh);
+              for (let z = Math.max(d.baseZ, d.canopyCutZ); z < d.topZ; z++) d.drawSlice(z, canopyCtx);
+              if (shade >= 0.02 || fog >= 0.01) {
+                canopyCtx.globalCompositeOperation = 'source-atop';
+                if (shade >= 0.02) { canopyCtx.fillStyle = `rgba(16, 20, 36, ${shade.toFixed(3)})`; canopyCtx.fillRect(x0, y0, bw, bh); }
+                if (fog >= 0.01) { canopyCtx.fillStyle = mist.color + fog.toFixed(3) + ')'; canopyCtx.fillRect(x0, y0, bw, bh); }
+                canopyCtx.globalCompositeOperation = 'source-over';
+              }
+              entityCtx.globalAlpha = 1 - 0.55 * d.canopyFade;
+              entityCtx.drawImage(canopyCanvas, x0, y0, bw, bh, x0, y0, bw, bh);
+              entityCtx.globalAlpha = 1.0;
+            }
+            continue;
+          }
+
           if (shade < 0.02 && fog < 0.01) { drawGroup(g); continue; }
           const pa = project(a.x, a.y, a.z);
           const R = a.r + 3;
@@ -1251,6 +1332,50 @@
         lowCtx.drawImage(entitySilCanvas,  0, -1);
         lowCtx.drawImage(entitySilCanvas,  0,  1);
         lowCtx.drawImage(entityCanvas, 0, 0);
+
+        if (playerOccludedByCanopy && playerGroup && playerGroup.items.length > 0 && !playerBlinkHidden) {
+          const px0 = Math.max(1, Math.floor(plFoot.x - 24));
+          const py0 = Math.max(1, Math.floor(plFoot.y - 42));
+          const px1 = Math.min(LOW_W - 1, Math.ceil(plFoot.x + 24));
+          const py1 = Math.min(LOW_H - 1, Math.ceil(plFoot.y + 12));
+          const pbw = px1 - px0;
+          const pbh = py1 - py0;
+          if (pbw > 0 && pbh > 0) {
+            canopyCtx.clearRect(px0, py0, pbw, pbh);
+            let pz0 = Infinity, pz1 = -Infinity;
+            for (const d of playerGroup.items) {
+              if (d.baseZ < pz0) pz0 = d.baseZ;
+              if (d.topZ > pz1) pz1 = d.topZ;
+            }
+            _stampCtxOverride = canopyCtx;
+            try {
+              for (let z0 = pz0; z0 < pz1; z0++) {
+                for (const d of playerGroup.items) {
+                  if (z0 >= d.baseZ && z0 < d.topZ) d.drawSlice(z0, canopyCtx);
+                }
+              }
+            } finally {
+              _stampCtxOverride = null;
+            }
+            entitySilCtx.clearRect(px0, py0, pbw, pbh);
+            entitySilCtx.globalCompositeOperation = 'source-over';
+            entitySilCtx.drawImage(canopyCanvas, px0, py0, pbw, pbh, px0, py0, pbw, pbh);
+            entitySilCtx.globalCompositeOperation = 'source-in';
+            entitySilCtx.fillStyle = '#FEF08A';
+            entitySilCtx.fillRect(px0, py0, pbw, pbh);
+            entitySilCtx.globalCompositeOperation = 'source-over';
+
+            lowCtx.save();
+            lowCtx.globalAlpha = 0.80;
+            lowCtx.drawImage(entitySilCanvas, px0, py0, pbw, pbh, px0 - 1, py0, pbw, pbh);
+            lowCtx.drawImage(entitySilCanvas, px0, py0, pbw, pbh, px0 + 1, py0, pbw, pbh);
+            lowCtx.drawImage(entitySilCanvas, px0, py0, pbw, pbh, px0, py0 - 1, pbw, pbh);
+            lowCtx.drawImage(entitySilCanvas, px0, py0, pbw, pbh, px0, py0 + 1, pbw, pbh);
+            lowCtx.globalAlpha = 0.42;
+            lowCtx.drawImage(canopyCanvas, px0, py0, pbw, pbh, px0, py0, pbw, pbh);
+            lowCtx.restore();
+          }
+        }
       }
 
       // 5b. Dia/noite e clima: respingos nos telhados, tinta sobre a cena, luzes por cima, céu por trás
