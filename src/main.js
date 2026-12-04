@@ -4,12 +4,24 @@
  */
 
 import './ui/styles.css';
-import { createWorld, FLORA, MAT, STRUCT, TOOLS, previewPlantNetwork, getSoilRetention, recomputeCoverFields, recomputeStats } from './sim/world.js';
+import {
+  createWorld,
+  FLORA,
+  MAT,
+  STRUCT,
+  TOOLS,
+  ECOLOGY_CONFIG,
+  previewPlantNetwork,
+  getSoilRetention,
+  recomputeCoverFields,
+  recomputeStats
+} from './sim/world.js';
 import { serializeRemains } from './sim/remains.js';
 import {
   applyTool,
   awakenSpring,
   harvestNaturalProp,
+  hasLivingTreeWithin,
   igniteCell,
   restUntilDawn,
   stepWorld,
@@ -141,7 +153,8 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'seed':
       return canPlant || isFruiting || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
     case 'tree':
-      return canPlant || isFruiting;
+      if (isFruiting) return true;
+      return canPlant && !hasLivingTreeWithin(w, x, y, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS);
     case 'harvest':
       return (
         fl === FLORA.DRY_TREE ||
