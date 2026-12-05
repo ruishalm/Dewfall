@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createWorld,
+  createWorld as createWorldAtPace,
+  lifeAgeSeconds,
+  fruitIntervalSeconds,
+  SEED_MIN_DORMANCY_DAYS,
+  ECO_SECONDS_PER_DAY,
+  BIOME,
+  biomeAllows,
+  computeDestinationBiomes,
+  ecoScale,
+  PACE,
   MAT,
   STRUCT,
   FLORA,
@@ -15,7 +24,17 @@ import {
   recomputePlantNetworks,
   previewPlantNetwork,
   recomputeCoverFields,
-  recomputeStats
+  recomputeStats,
+  SAND_STORM_CONFIG,
+  SPECIES,
+  speciesAt,
+  speciesById,
+  speciesByKey,
+  seedCount,
+  totalSeeds,
+  PLANTABLE_SPECIES,
+  STARTING_SEED_BANK,
+  plantFormOf
 } from '../src/sim/world.js';
 import {
   applyTool,
@@ -31,6 +50,14 @@ import {
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY } from '../src/services/save-store.js';
+
+// as taxas da simulação foram calibradas no ritmo do Lab; os testes rodam nele
+// os testes antigos medem mecanismos sem bioma; o teste 24 cobre os biomas (keepBiomes)
+const createWorld = (opts = {}) => {
+  const w = createWorldAtPace({ pace: 'lab', ...opts });
+  if (!opts.keepBiomes) w.biome = null;
+  return w;
+};
 
 function createMemoryStorage() {
   const map = new Map();
@@ -63,7 +90,7 @@ function clearAllSponge(world) {
 }
 
 test('1. Basin creation + wadi 4 deep pools & riffles + dunes >= +0.20 + Stone Well + computeWaterTableH + RNG', () => {
-  assert.deepEqual(TOOLS, ['water', 'seed', 'tree', 'harvest', 'campfire', 'hut']);
+  assert.deepEqual(TOOLS, ['water', 'plant', 'harvest', 'campfire', 'hut']);
   assert.equal(TOOLS.includes('dig'), false);
   assert.equal(TOOLS.includes('fill'), false);
 
@@ -476,7 +503,7 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   assert.equal(treeRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.STUMP);
   assert.equal(world.wood, 2);
-  assert.equal(world.seeds, 1);
+  assert.equal(world.seeds, 0, 'no hanging fruit: the cut pays no seed (GDD §7.12)');
 
   const stumpRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(stumpRes.ok, true);
@@ -798,7 +825,7 @@ test('13. Overflow lifecycle (bloom -> fruit -> wind dispersal captured by DRY_B
   world.windStrength = 0.7;
 
   const bx = 10;
-  const by = 16;
+  const by = 24; // fora do afastamento do poço (11,10), raio 7
   const bIdx = by * world.size + bx;
   world.flora[bIdx] = FLORA.BUSH;
   world.veg[bIdx] = 0.65;
@@ -812,30 +839,31 @@ test('13. Overflow lifecycle (bloom -> fruit -> wind dispersal captured by DRY_B
   world.veg[barrierIdx] = 0.25;
   recomputeCoverFields(world);
 
-  // Step briefly to observe blooming flag
+  // the fruit clock (GDD §7.12): blooms just before, then the fruit ripens; water overflow doesn't matter
+  const bushI = fruitIntervalSeconds(speciesByKey('arbusto'));
+  world.fruitTimer[bIdx] = bushI * 0.9;
   stepWorld(world, 0.1);
-  assert.equal(world.plantFlags[bIdx] & 2, 2, 'Adult bush at >= 105% HP should bloom');
+  assert.equal(world.plantFlags[bIdx] & 2, 2, 'Adult bush blooms just before its fruit');
 
-  // Raise HP to fruiting (>= 132%) and test fruit harvest via harvest/seed/tree
-  world.plantHp[bIdx] = 136;
+  world.fruitTimer[bIdx] = bushI;
   stepWorld(world, 0.1);
-  assert.equal(world.plantFlags[bIdx] & 4, 4, 'Adult bush at >= 132% HP should fruit');
+  assert.equal(world.plantFlags[bIdx] & 4, 4, 'Adult bush fruits when its interval is up');
 
   world.seeds = 0;
   const fruitRes = applyTool(world, 'seed', bx, by);
   assert.equal(fruitRes.ok, true);
   assert.equal(fruitRes.action, 'harvest_fruit');
-  assert.equal(world.seeds, 2);
+  assert.equal(world.seeds, 1, 'one fruit is one seed (GDD §7.12)');
   assert.equal(world.flora[bIdx], FLORA.BUSH, 'Fruit harvest should keep plant alive');
   assert.equal(world.plantFlags[bIdx] & 6, 0, 'Fruit harvest should clear bloom/fruit bits');
 
-  // Raise HP to >= 160% to trigger wind seed dispersal captured by DRY_BUSH at (bx + 4, by)
-  world.plantHp[bIdx] = 161;
+  // an unpicked fruit falls downwind as a dormant seed, captured by the DRY_BUSH at (bx + 4, by)
+  world.fruitTimer[bIdx] = bushI * 1.3;
   stepWorld(world, 0.25);
   const capturedIdx = by * world.size + (bx + 3);
-  assert.equal(world.flora[capturedIdx], FLORA.BUSH, 'Wind-dispersed seed should be captured adjacent to DRY_BUSH barrier');
-  assert.equal(world.plantStage[capturedIdx], 0, 'Dispersed seed should start as sprout (stage 0)');
-  assert.ok(world.plantHp[bIdx] <= 100, 'Parent plant should reset HP after dispersal');
+  assert.equal(world.dormantSeed[capturedIdx], FLORA.BUSH, 'Fallen fruit should be captured adjacent to DRY_BUSH barrier');
+  assert.equal(world.flora[capturedIdx], FLORA.NONE, 'it waits in the ground; no sprout appears at once');
+  assert.ok(world.fruitTimer[bIdx] < 1, 'the fruit clock restarts');
 
   // Save-store roundtrip + v0.4 fallback missing v0.5 arrays
   const storage = createMemoryStorage();
@@ -965,7 +993,7 @@ test('15. v0.5.1 balance: wood only from adult trees, zero wood/seeds from bushe
   assert.equal(adultRes.ok, true);
   assert.equal(world.flora[adultIdx], FLORA.STUMP);
   assert.equal(world.wood, 2);
-  assert.equal(world.seeds, 1);
+  assert.equal(world.seeds, 0, 'no hanging fruit: the cut pays no seed (GDD §7.12)');
 
   // 3. Sprout planted 1 tile away from water (> 0.10) maintains/gains plantHp and stays alive
   const wBank = createWorld({ size: 32, seed: 42 });
@@ -1008,8 +1036,9 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
   assert.equal(ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS, 2.5);
   assert.equal(ECOLOGY_CONFIG.TREE_EDGE_NEIGHBOR_LIMIT, 3);
   assert.equal(ECOLOGY_CONFIG.BUSH_LIFESPAN, 420);
-  assert.equal(ECOLOGY_CONFIG.CLEARING_KEEP_OUT_RADIUS, 2);
-  assert.equal(ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS, 3.5);
+  assert.equal(ECOLOGY_CONFIG.CLEARING_KEEP_OUT_RADIUS, 4);
+  assert.equal(ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS, 7);
+  assert.equal(ECOLOGY_CONFIG.WELL_PLANT_CLEARING_RADIUS, 3.5);
 
   assert.equal(getPlantRadius(FLORA.TREE, 2), 6);
   assert.equal(getPlantRadius(FLORA.TREE, 1), 3.5);
@@ -1030,25 +1059,27 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
   assert.equal(canNaturallySproutAt(world, 19, 16, FLORA.TREE), false, 'Distance 3 < TREE_NO_SPREAD_RADIUS (4) must reject');
   assert.equal(canNaturallySproutAt(world, 20, 16, FLORA.TREE), true, 'Distance 4 == TREE_NO_SPREAD_RADIUS (4) is allowed');
 
-  const bCenter = 16 * world.size + 8;
+  const bCenter = 24 * world.size + 8; // fora do afastamento do poço (11,10), raio 7
   world.flora[bCenter] = FLORA.BUSH;
   world.veg[bCenter] = 0.60;
   world.plantStage[bCenter] = 1;
-  assert.equal(canNaturallySproutAt(world, 10, 16, FLORA.BUSH), false, 'Distance 2 < BUSH_NO_SPREAD_RADIUS (2.5) must reject');
-  assert.equal(canNaturallySproutAt(world, 10, 17, FLORA.BUSH), false, 'Distance ~2.24 < BUSH_NO_SPREAD_RADIUS (2.5) must reject');
-  assert.equal(canNaturallySproutAt(world, 11, 16, FLORA.BUSH), true, 'Distance 3 >= BUSH_NO_SPREAD_RADIUS (2.5) is allowed');
+  assert.equal(canNaturallySproutAt(world, 10, 24, FLORA.BUSH), false, 'Distance 2 < BUSH_NO_SPREAD_RADIUS (2.5) must reject');
+  assert.equal(canNaturallySproutAt(world, 10, 25, FLORA.BUSH), false, 'Distance ~2.24 < BUSH_NO_SPREAD_RADIUS (2.5) must reject');
+  assert.equal(canNaturallySproutAt(world, 11, 24, FLORA.BUSH), true, 'Distance 3 >= BUSH_NO_SPREAD_RADIUS (2.5) is allowed');
 
   // 2. pathMask, WELL keep-out, and HUT keep-out
   world.pathMask[16 * world.size + 21] = 1;
   assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.TREE), false, 'pathMask=1 must block TREE sprout');
   assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.BUSH), false, 'pathMask=1 must block BUSH sprout');
 
-  // WELL is at (wellX, wellY) -> WELL_KEEP_OUT_RADIUS (3.5) blocks both natural sprouting and manual planting, while >= 4 is allowed
+  // WELL_KEEP_OUT_RADIUS (7) blocks natural tree/bush sprouting; the player only can't plant within WELL_PLANT_CLEARING_RADIUS (3.5)
+  const wellFree = (dx, dy) => { const j = (world.wellY + dy) * world.size + world.wellX + dx; world.flora[j] = 0; world.mat[j] = 3; world.water[j] = 0; world.struct[j] = 0; };
+  for (const [dx, dy] of [[2, 0], [0, -3], [3, 1], [6, 2], [-8, 0], [0, 8]]) wellFree(dx, dy);
   assert.equal(canNaturallySproutAt(world, world.wellX + 2, world.wellY, FLORA.BUSH), false, 'Within WELL_KEEP_OUT_RADIUS of WELL must block');
-  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY - 3, FLORA.BUSH), false, 'Distance 3 <= WELL_KEEP_OUT_RADIUS (3.5) of WELL must block');
-  assert.equal(canNaturallySproutAt(world, world.wellX + 3, world.wellY + 1, FLORA.TREE), false, 'Distance ~3.16 <= WELL_KEEP_OUT_RADIUS (3.5) of WELL must block');
-  assert.equal(canNaturallySproutAt(world, world.wellX - 4, world.wellY, FLORA.BUSH), true, 'Distance 4 > WELL_KEEP_OUT_RADIUS (3.5) of WELL is allowed');
-  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY + 4, FLORA.TREE), true, 'Distance 4 > WELL_KEEP_OUT_RADIUS (3.5) of WELL is allowed');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY - 3, FLORA.BUSH), false, 'Distance 3 <= WELL_KEEP_OUT_RADIUS (7) must block');
+  assert.equal(canNaturallySproutAt(world, world.wellX + 6, world.wellY + 2, FLORA.TREE), false, 'Distance ~6.3 <= WELL_KEEP_OUT_RADIUS (7) must block');
+  assert.equal(canNaturallySproutAt(world, world.wellX - 8, world.wellY, FLORA.BUSH), true, 'Distance 8 > WELL_KEEP_OUT_RADIUS (7) is allowed');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY + 8, FLORA.TREE), true, 'Distance 8 > WELL_KEEP_OUT_RADIUS (7) is allowed');
 
   world.seeds = 5;
   world.moisture[world.wellY * world.size + (world.wellX - 3)] = 0.5;
@@ -1067,8 +1098,8 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
 
   world.wood = 10;
   assert.equal(applyTool(world, 'hut', 20, 20).ok, true);
-  assert.equal(canNaturallySproutAt(world, 22, 20, FLORA.TREE), false, 'Within CLEARING_KEEP_OUT_RADIUS (2) of HUT must block');
-  assert.equal(canNaturallySproutAt(world, 23, 20, FLORA.TREE), true, 'Distance 3 > CLEARING_KEEP_OUT_RADIUS (2) of HUT is allowed');
+  assert.equal(canNaturallySproutAt(world, 24, 20, FLORA.TREE), false, 'Within CLEARING_KEEP_OUT_RADIUS (4) of HUT must block');
+  assert.equal(canNaturallySproutAt(world, 25, 20, FLORA.TREE), true, 'Distance 5 > CLEARING_KEEP_OUT_RADIUS (4) of HUT is allowed');
 
   // 3. Core tree (>= 3 tree neighbors within TREE_RADIUS=6) throttles dispersal while edge tree disperses 4..7 tiles downwind
   const wGrove = createWorld({ size: 40, seed: 42 });
@@ -1102,14 +1133,16 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
     wGrove.plantHp[idx] = 120;
   }
   const coreIdx = 18 * wGrove.size + 12;
-  wGrove.plantHp[coreIdx] = ECOLOGY_CONFIG.TREE_MAX_HP * 1.65;
+  const treeInterval = fruitIntervalSeconds(speciesByKey('arvore'));
+  wGrove.fruitTimer[coreIdx] = treeInterval * 1.3;
 
   // Edge tree isolated at (10, 29) (< 3 neighbors) with overflow HP
   const edgeIdx = 29 * wGrove.size + 10;
   wGrove.flora[edgeIdx] = FLORA.TREE;
   wGrove.veg[edgeIdx] = 0.88;
   wGrove.plantStage[edgeIdx] = 2;
-  wGrove.plantHp[edgeIdx] = ECOLOGY_CONFIG.TREE_MAX_HP * 1.65;
+  wGrove.plantHp[edgeIdx] = ECOLOGY_CONFIG.TREE_MAX_HP;
+  wGrove.fruitTimer[edgeIdx] = treeInterval * 1.3;
 
   recomputeCoverFields(wGrove);
   recomputeStats(wGrove);
@@ -1119,24 +1152,23 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
 
   stepWorld(wGrove, 0.25);
 
-  // Core tree must NOT disperse downwind at 4..7 tiles (16..19, 18) and caps HP <= 1.45 * maxHp
+  // Core tree's fruit rots in place: no seed downwind at 4..7 tiles (16..19, 18)
   for (let x = 16; x <= 19; x++) {
-    assert.notEqual(wGrove.flora[18 * wGrove.size + x], FLORA.TREE, `Core tree must not spawn sprout at (${x}, 18)`);
+    assert.equal(wGrove.dormantSeed[18 * wGrove.size + x], 0, `Core tree must not drop a seed at (${x}, 18)`);
   }
-  assert.ok(wGrove.plantHp[coreIdx] <= ECOLOGY_CONFIG.TREE_MAX_HP * 1.45, 'Core tree HP should cap at <= 1.45x maxHp');
 
   // Edge tree MUST disperse 1 sprout 4..7 tiles downwind (14..17, 29)
   let edgeSprouts = 0;
   for (let x = 14; x <= 17; x++) {
     const si = 29 * wGrove.size + x;
-    if (wGrove.flora[si] === FLORA.TREE && wGrove.plantStage[si] === 0) {
+    if (wGrove.dormantSeed[si] === FLORA.TREE) {
       edgeSprouts++;
     }
   }
-  assert.equal(edgeSprouts, 1, 'Edge tree (< 3 neighbors) should disperse 1 sprout 4..7 tiles downwind');
+  assert.equal(edgeSprouts, 1, 'Edge tree (< 3 neighbors) should drop 1 seed 4..7 tiles downwind');
 });
 
-test('17. v0.5.2 Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): healthy bush leaves 1 spaced successor and becomes DRY_BUSH', () => {
+test('17. Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): the old bush dries and leaves a seed when it rots', () => {
   const world = createWorld({ size: 32, seed: 42 });
   clearAllSponge(world);
   world.weatherOverride = 'rain';
@@ -1176,40 +1208,20 @@ test('17. v0.5.2 Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): healthy bush
   assert.equal(world.veg[bIdx], 0.25);
   assert.equal(world.plantHp[bIdx], 0);
   assert.equal(world.plantStage[bIdx], 0);
-  assert.equal(world.plantFlags[bIdx], 0);
+  assert.equal(world.plantFlags[bIdx], 8, 'marked as a dead adult (leaves a seed when it rots)');
   assert.equal(world.plantAge[bIdx], 0);
 
-  // Successor sprout placed 3..5 tiles away respecting BUSH_NO_SPREAD_RADIUS (2.5)
+  // no successor sprout any more (GDD §7.12): the dead adult leaves a dormant seed when it rots
   let successorCount = 0;
-  let succIdx = -1;
-  for (let y = by - 5; y <= by + 5; y++) {
-    for (let x = bx - 5; x <= bx + 5; x++) {
-      if (x === bx && y === by) continue;
-      const dist = Math.hypot(x - bx, y - by);
-      const idx = y * world.size + x;
-      if (world.flora[idx] === FLORA.BUSH) {
-        assert.ok(dist >= ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS && dist <= 5.5, `Successor distance ${dist} should respect 2.5..5`);
-        successorCount++;
-        succIdx = idx;
-      }
-    }
+  for (let y = by - 5; y <= by + 5; y++) for (let x = bx - 5; x <= bx + 5; x++) {
+    if (!(x === bx && y === by) && world.flora[y * world.size + x] === FLORA.BUSH) successorCount++;
   }
-  assert.equal(successorCount, 1, 'Healthy expiring bush should leave exactly 1 successor sprout');
-  assert.equal(world.plantStage[succIdx], 0);
-  assert.ok(world.plantHp[succIdx] >= 45 && world.plantHp[succIdx] <= 50, `Successor sprout HP should start at 45 (got ${world.plantHp[succIdx]})`);
-  assert.ok(world.veg[succIdx] >= 0.24 && world.veg[succIdx] <= 0.26, `Successor sprout veg should start around 0.24 (got ${world.veg[succIdx]})`);
-  assert.equal(world.plantAge[succIdx], 0);
-  assert.equal(world.plantFlags[succIdx], 0);
-
-  // Unhealthy bush turned into DRY_BUSH with 0 successors nearby
-  assert.equal(world.flora[uIdx], FLORA.DRY_BUSH);
-  let unhealthySuccessors = 0;
-  for (let y = uy - 5; y <= uy + 5; y++) {
-    for (let x = ux - 5; x <= ux + 5; x++) {
-      if (world.flora[y * world.size + x] === FLORA.BUSH) unhealthySuccessors++;
-    }
-  }
-  assert.equal(unhealthySuccessors, 0, 'Unhealthy bush (HP < 35) must not leave a successor');
+  assert.equal(successorCount, 0, 'no successor sprout appears');
+  const succIdx = bIdx;
+  assert.equal(world.flora[uIdx], FLORA.DRY_BUSH, 'an unhealthy old bush also dries');
+  world.plantAge[bIdx] = speciesByKey('arbusto').dry.decay - 0.1;
+  stepWorld(world, 0.25);
+  assert.equal(world.dormantSeed[bIdx], FLORA.BUSH, 'the dead adult bush leaves a seed when it rots');
 
   // save-store roundtrip & fallback for plantAge / pathMask
   world.pathMask[16 * world.size + 20] = 1;
@@ -1356,7 +1368,8 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
   assert.ok(minStrength < 0.22, `Dry wind should include calm spells < 0.22 (got minStrength=${minStrength})`);
   assert.ok(maxStrength > 0.38, `Dry wind should include moderate breeze/gusts > 0.38 (got maxStrength=${maxStrength})`);
 
-  // Sandstorm gale should reach > 0.70
+  // Sandstorm gale should reach > 0.70 in a bare, insecure valley (GDD §7.12)
+  wWind.flora.fill(FLORA.NONE); wWind.veg.fill(0); wWind.envSafetyPeak = 0;
   wWind.weatherOverride = 'sandstorm';
   let maxSandstormWind = 0;
   for (let s = 0; s < 40; s++) {
@@ -1364,6 +1377,45 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
     if (wWind.windStrength > maxSandstormWind) maxSandstormWind = wWind.windStrength;
   }
   assert.ok(maxSandstormWind > 0.70, `Sandstorm wind should reach strong gale > 0.70 (got ${maxSandstormWind})`);
+});
+
+test('25. Sandstorm depends on how secure the valley is, and the valley remembers', () => {
+  const countStorms = (w, seconds) => {
+    let storm = 0;
+    for (let t = 0; t < seconds; t += 0.5) { stepWorld(w, 0.5); if (w.weather === 'sandstorm') storm++; }
+    return storm;
+  };
+  // bare valley: high risk, afternoons bring sand
+  const bare = createWorld({ size: 64, seed: 1337 });
+  stepWorld(bare, 0.1);
+  assert.ok(bare.stats.sandRisk > 0.65, `bare valley should be at risk (got ${bare.stats.sandRisk})`);
+  assert.ok(countStorms(bare, 720) > 0, 'a bare valley should see sandstorms');
+
+  // a grove of 12 trees: safe, no sand, even if the grass is still thin
+  const grove = createWorld({ size: 64, seed: 1337 });
+  let placed = 0;
+  for (let y = 40; y < 60 && placed < 12; y += 3) for (let x = 6; x < 30 && placed < 12; x += 3) {
+    const i = y * 64 + x;
+    if (grove.mat[i] === MAT.ROCK || grove.water[i] > 0.05) continue;
+    grove.flora[i] = FLORA.TREE; grove.veg[i] = 0.9; grove.plantStage[i] = 2; grove.plantHp[i] = 100; grove.moisture[i] = 0.6;
+    placed++;
+  }
+  stepWorld(grove, 0.1);
+  assert.ok(grove.stats.sandRisk < SAND_STORM_CONFIG.RISK_NONE, `a grove should make the valley safe (risk ${grove.stats.sandRisk})`);
+  assert.equal(countStorms(grove, 720), 0, 'no sandstorm over a secure valley');
+
+  // the valley remembers: losing the grove keeps most of the safety
+  const peak = grove.envSafetyPeak;
+  for (let i = 0; i < 64 * 64; i++) if (grove.flora[i] === FLORA.TREE) { grove.flora[i] = FLORA.NONE; grove.veg[i] = 0; }
+  stepWorld(grove, 0.1);
+  assert.ok(grove.stats.envSafety >= peak * SAND_STORM_CONFIG.MEMORY - 1e-6, 'safety memory should hold after a loss');
+
+  // saved and loaded
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(grove), true);
+  assert.equal(store.loadCheckpoint().envSafetyPeak, grove.envSafetyPeak);
 });
 
 test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural forest litter fertility, and save-store fallback', () => {
@@ -1380,12 +1432,14 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
 
   const dryIdx = 20 * wBush.size + 8;
   wBush.flora[dryIdx] = FLORA.DRY_BUSH;
+  wBush.plantFlags[dryIdx] = 8; // adulta morta: deixa semente ao apodrecer
   wBush.veg[dryIdx] = 0.25;
   wBush.dryFuel[dryIdx] = 0.75;
   wBush.plantAge[dryIdx] = 0;
 
   const stormIdx = 10 * wBush.size + 20;
   wBush.flora[stormIdx] = FLORA.DRY_BUSH;
+  wBush.plantFlags[stormIdx] = 8; // adulta morta: deixa semente ao apodrecer
   wBush.veg[stormIdx] = 0.25;
   wBush.dryFuel[stormIdx] = 0.75;
   wBush.plantAge[stormIdx] = 0;
@@ -1408,14 +1462,14 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
   assert.equal(wBush.plantAge[stormIdx], 0);
   assert.ok(Math.abs(wBush.fertility[stormIdx] - 0.16) < 0.01, `DRY_BUSH decay should add +0.16 fertility (got ${wBush.fertility[stormIdx]})`);
   assert.equal(wBush.dormantSeed[stormIdx], FLORA.BUSH);
-  assert.equal(wBush.dormantTimer[stormIdx], ECOLOGY_CONFIG.DORMANT_SEED_LIFESPAN);
+  assert.equal(wBush.dormantTimer[stormIdx], SEED_MIN_DORMANCY_DAYS * ECO_SECONDS_PER_DAY, 'a fallen seed waits at least a day');
 
-  // While dry (moisture < 0.32), dormant seed counts down and expires cleanly at 0
+  // While dry (moisture < 0.32), the dormant seed waits indefinitely (GDD §7.12)
   wBush.weatherOverride = 'dry';
   wBush.moisture[stormIdx] = 0.05;
   wBush.dormantTimer[stormIdx] = 0.20;
   stepWorld(wBush, 0.25);
-  assert.equal(wBush.dormantSeed[stormIdx], 0, 'Expired dormant seed should clear');
+  assert.equal(wBush.dormantSeed[stormIdx], FLORA.BUSH, 'a dormant seed does not expire');
   assert.equal(wBush.dormantTimer[stormIdx], 0);
   assert.equal(wBush.flora[stormIdx], FLORA.NONE);
 
@@ -1426,6 +1480,7 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
   assert.equal(wBush.dormantSeed[dryIdx], FLORA.BUSH);
 
   wBush.weatherOverride = 'rain';
+  wBush.dormantTimer[dryIdx] = 0; // já esperou o mínimo
   wBush.moisture[dryIdx] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.05;
   stepWorld(wBush, 0.25);
   assert.equal(wBush.flora[dryIdx], FLORA.BUSH, 'Moist dormant bush seed should bloom into FLORA.BUSH');
@@ -1442,8 +1497,9 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
   wTree.weatherOverride = 'dry';
   wTree.timeOfDay = 12.0;
 
-  const isoDryTreeIdx = 14 * wTree.size + 6;
+  const isoDryTreeIdx = 26 * wTree.size + 14; // areia, fora do afastamento do poço (11,10), raio 7
   wTree.flora[isoDryTreeIdx] = FLORA.DRY_TREE;
+  wTree.plantFlags[isoDryTreeIdx] = 8; // adulta morta: deixa semente ao apodrecer
   wTree.veg[isoDryTreeIdx] = 0.35;
   wTree.dryFuel[isoDryTreeIdx] = 0.85;
   wTree.plantAge[isoDryTreeIdx] = ECOLOGY_CONFIG.DRY_TREE_DECAY - 0.1;
@@ -1457,6 +1513,7 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
 
   const crowdedDryTreeIdx = 20 * wTree.size + 13;
   wTree.flora[crowdedDryTreeIdx] = FLORA.DRY_TREE;
+  wTree.plantFlags[crowdedDryTreeIdx] = 8; // adulta morta: deixa semente ao apodrecer
   wTree.veg[crowdedDryTreeIdx] = 0.35;
   wTree.dryFuel[crowdedDryTreeIdx] = 0.85;
   wTree.plantAge[crowdedDryTreeIdx] = ECOLOGY_CONFIG.DRY_TREE_DECAY - 0.1;
@@ -1473,6 +1530,7 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
 
   // Germinate isolated dormant TREE seed on rain/moisture
   wTree.weatherOverride = 'rain';
+  wTree.dormantTimer[isoDryTreeIdx] = 0; // já esperou o mínimo
   wTree.moisture[isoDryTreeIdx] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.08;
   const wellDormantIdx = (wTree.wellY - 3) * wTree.size + wTree.wellX;
   wTree.dormantSeed[wellDormantIdx] = FLORA.BUSH;
@@ -1561,4 +1619,392 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
     }
   }
   assert.ok(grassAroundTree > 0, 'Natural forest litter fertility should allow FLORA.GRASS to sprout naturally around hydrated grove');
+});
+
+test('21. Species table: every plant carries a species id that survives stump, drought, dormancy and saves', () => {
+  const treeSp = speciesById(SPECIES.COMMON_TREE);
+  const bushSp = speciesById(SPECIES.COMMON_BUSH);
+  assert.equal(treeSp.form, FLORA.TREE);
+  assert.equal(bushSp.form, FLORA.BUSH);
+  // the table reproduces the documented constants
+  assert.equal(treeSp.maxHp, ECOLOGY_CONFIG.TREE_MAX_HP);
+  assert.equal(treeSp.noSpreadRadius, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS);
+  assert.equal(lifeAgeSeconds(bushSp), ECOLOGY_CONFIG.BUSH_LIFESPAN);
+
+  // 1. starter plants and planted plants get explicit ids
+  const w = createWorld({ size: 64, seed: 1337 });
+  const n = w.size * w.size;
+  for (let i = 0; i < n; i++) {
+    if (w.flora[i] === FLORA.TREE) assert.equal(w.species[i], SPECIES.COMMON_TREE);
+    if (w.flora[i] === FLORA.BUSH) assert.equal(w.species[i], SPECIES.COMMON_BUSH);
+  }
+  const tx = w.wellX + 8;
+  const ty = w.wellY + 6;
+  const tIdx = ty * w.size + tx;
+  w.moisture[tIdx] = 0.6;
+  assert.equal(applyTool(w, 'tree', tx, ty).ok, true);
+  assert.equal(w.species[tIdx], SPECIES.COMMON_TREE);
+  const bx = w.wellX - 8;
+  const by = w.wellY + 6;
+  const bIdx = by * w.size + bx;
+  w.moisture[bIdx] = 0.6;
+  assert.equal(applyTool(w, 'seed', bx, by).ok, true);
+  assert.equal(w.species[bIdx], SPECIES.COMMON_BUSH);
+
+  // 2. missing or mismatched ids fall back to the form's default species
+  w.species[bIdx] = 0;
+  assert.equal(speciesAt(w, bIdx), bushSp);
+  w.species[bIdx] = SPECIES.COMMON_TREE;
+  assert.equal(speciesAt(w, bIdx), bushSp, 'a tree id on a bush cell must not make it a tree');
+  w.species[bIdx] = SPECIES.COMMON_BUSH;
+  assert.equal(plantFormOf(FLORA.STUMP), FLORA.TREE);
+  assert.equal(plantFormOf(FLORA.DRY_BUSH), FLORA.BUSH);
+
+  // 3. cutting an adult tree pays the species' harvest and leaves a stump with the same id
+  const savedHarvest = treeSp.harvest;
+  try {
+    treeSp.harvest = { wood: 5, seeds: 3 };
+    w.veg[tIdx] = 0.85;
+    w.plantStage[tIdx] = 2;
+    const wood0 = w.wood;
+    const seeds0 = w.seeds;
+    const res = applyTool(w, 'harvest', tx, ty);
+    assert.equal(res.ok, true);
+    assert.equal(w.wood - wood0, 5, 'harvest yield must come from the species table');
+    assert.equal(w.seeds - seeds0, 0, 'seeds come from fruit, which the harvest tool picks before cutting');
+    assert.equal(res.message, 'Árvore derrubada! +5 🪵');
+  } finally {
+    treeSp.harvest = savedHarvest;
+  }
+  assert.equal(w.flora[tIdx], FLORA.STUMP);
+  assert.equal(w.species[tIdx], SPECIES.COMMON_TREE);
+
+  // 4. a dry bush crumbles into a dormant seed of its species, which germinates into that species
+  const dIdx = (w.wellY + 12) * w.size + (w.wellX + 2);
+  w.flora[dIdx] = FLORA.DRY_BUSH;
+  w.plantFlags[dIdx] = 8; // adulta morta: deixa semente ao apodrecer
+  w.species[dIdx] = SPECIES.COMMON_BUSH;
+  w.plantAge[dIdx] = ECOLOGY_CONFIG.DRY_BUSH_DECAY - 0.1;
+  stepWorld(w, 0.25);
+  assert.equal(w.flora[dIdx], FLORA.NONE);
+  assert.equal(w.dormantSeed[dIdx], FLORA.BUSH);
+  assert.equal(w.dormantSpecies[dIdx], SPECIES.COMMON_BUSH);
+  w.moisture[dIdx] = 0.9;
+  w.water[dIdx] = 0;
+  w.fire[dIdx] = 0;
+  w.dormantTimer[dIdx] = 0; // já esperou o mínimo
+  stepWorld(w, 0.25);
+  assert.equal(w.flora[dIdx], FLORA.BUSH, 'dormant seed should germinate in moist soil');
+  assert.equal(w.species[dIdx], SPECIES.COMMON_BUSH);
+  assert.equal(w.dormantSpecies[dIdx], 0);
+
+  // 5. after a long wet run every plant the simulation spawned (dispersal, successors,
+  //    germination, stump regrowth) carries an explicit id matching its form
+  const wRun = createWorld({ size: 64, seed: 4242 });
+  // a few adults with ripe fruit (fruit now comes every few days, not from overflow)
+  for (const [ox, oy, key] of [[8, 4, 'arvore'], [-8, 6, 'arvore'], [6, -7, 'arbusto'], [-6, -6, 'arbusto'], [12, 10, 'arbusto']]) {
+    const s = speciesByKey(key), j = (wRun.wellY + oy) * wRun.size + wRun.wellX + ox;
+    wRun.mat[j] = MAT.FERTILE; wRun.struct[j] = 0;
+    wRun.flora[j] = s.form; wRun.species[j] = s.id; wRun.veg[j] = 0.9; wRun.plantStage[j] = s.stageVeg.length; wRun.plantHp[j] = s.maxHp;
+    wRun.fruitTimer[j] = fruitIntervalSeconds(s) * 1.2;
+  }
+  wRun.weatherOverride = 'rain';
+  for (let k = 0; k < 1200; k++) stepWorld(wRun, 0.25);
+  wRun.weatherOverride = null;
+  for (let k = 0; k < 1200; k++) stepWorld(wRun, 0.25);
+  let plants = 0;
+  for (let i = 0; i < n; i++) {
+    const form = plantFormOf(wRun.flora[i]);
+    if (form === FLORA.NONE) continue;
+    plants++;
+    assert.notEqual(wRun.species[i], 0, `plant at ${i} (flora ${wRun.flora[i]}) has no species id`);
+    assert.equal(speciesById(wRun.species[i]).form, form);
+  }
+  assert.ok(plants > 10, `expected the valley to grow plants, got ${plants}`);
+
+  // 6. saves keep species ids; older saves without them load with the default species
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(w), true);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.species[bIdx], SPECIES.COMMON_BUSH);
+  assert.equal(loaded.species[tIdx], SPECIES.COMMON_TREE);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.species;
+  delete raw.dormantSpecies;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.ok(legacy, 'checkpoint without species should still load');
+  assert.equal(legacy.species[bIdx], 0);
+  assert.equal(speciesAt(legacy, bIdx), bushSp);
+});
+
+test('22. The four species: Plantar tool, seed bank per species, and what makes each one different', () => {
+  const w = createWorld({ size: 64, seed: 1337 });
+  const size = w.size;
+  // a clean patch of sand, far from the well and from other plants
+  const clear = (cx, cy, r) => {
+    for (let y = cy - r; y <= cy + r; y++) {
+      for (let x = cx - r; x <= cx + r; x++) {
+        const i = y * size + x;
+        w.flora[i] = FLORA.NONE;
+        w.species[i] = 0;
+        w.struct[i] = STRUCT.NONE;
+        w.mat[i] = MAT.SAND;
+        w.water[i] = 0;
+        w.fire[i] = 0;
+        w.veg[i] = 0;
+        w.dryFuel[i] = 0;
+        w.moisture[i] = 0.5;
+      }
+    }
+  };
+  const cx = w.wellX + 14;
+  const cy = w.wellY + 12;
+  clear(cx, cy, 9);
+  const at = (x, y) => y * size + x;
+
+  // 1. the drawer lists the common pair plus the four; the valley starts with seeds of each
+  assert.deepEqual(PLANTABLE_SPECIES.map((sp) => sp.key), ['arbusto', 'arvore', 'algaroba', 'salgueiro', 'cipreste', 'aroeira']);
+  for (const key of ['algaroba', 'salgueiro', 'cipreste', 'aroeira']) {
+    assert.equal(seedCount(w, speciesByKey(key)), STARTING_SEED_BANK[key]);
+    assert.equal(speciesByKey(key).form, FLORA.TREE);
+  }
+  assert.equal(seedCount(w, speciesByKey('arbusto')), w.seeds, 'common bush and tree share world.seeds');
+  assert.equal(seedCount(w, speciesByKey('arvore')), w.seeds);
+  assert.equal(totalSeeds(w), w.seeds + 12);
+
+  // 2. Plantar spends the chosen species' seed and tags the cell with it
+  assert.equal(applyTool(w, 'plant', cx, cy, {}).action, 'no_species');
+  const commonSeeds = w.seeds;
+  let res = applyTool(w, 'plant', cx, cy, { species: 'aroeira' });
+  assert.equal(res.ok, true, res.message);
+  assert.equal(w.flora[at(cx, cy)], FLORA.TREE);
+  assert.equal(w.species[at(cx, cy)], SPECIES.AROEIRA);
+  assert.equal(w.seedBank.aroeira, STARTING_SEED_BANK.aroeira - 1);
+  assert.equal(w.seeds, commonSeeds, 'a special species does not spend common seeds');
+  assert.equal(applyTool(w, 'plant', cx, cy, { species: 'algaroba' }).action, 'occupied');
+  res = applyTool(w, 'plant', cx - 6, cy - 6, { species: 'arbusto' });
+  assert.equal(res.ok, true, res.message);
+  assert.equal(w.seeds, commonSeeds - 1);
+  assert.equal(w.species[at(cx - 6, cy - 6)], SPECIES.COMMON_BUSH);
+
+  // 3. per-species seed counts: running out of one does not block the others
+  w.seedBank.cipreste = 0;
+  assert.equal(applyTool(w, 'plant', cx + 5, cy, { species: 'cipreste' }).action, 'no_seeds');
+  w.seedBank.cipreste = 2;
+
+  // 4. Algaroba takes in almost-dry soil where the common tree can't
+  w.moisture[at(cx + 5, cy)] = 0.10;
+  assert.equal(applyTool(w, 'plant', cx + 5, cy, { species: 'arvore' }).action, 'dry_soil');
+  assert.equal(applyTool(w, 'plant', cx + 5, cy, { species: 'algaroba' }).ok, true);
+
+  // 5. Salgueiro only takes within 3 tiles of open water
+  assert.equal(applyTool(w, 'plant', cx, cy + 5, { species: 'salgueiro' }).action, 'needs_water');
+  w.water[at(cx + 2, cy + 6)] = 0.3;
+  assert.equal(applyTool(w, 'plant', cx, cy + 5, { species: 'salgueiro' }).ok, true);
+  assert.equal(w.species[at(cx, cy + 5)], SPECIES.SALGUEIRO);
+
+  // 6. Cipreste rows: its spacing is 3 tiles, not 4
+  assert.equal(applyTool(w, 'plant', cx - 6, cy + 3, { species: 'cipreste' }).ok, true);
+  assert.equal(applyTool(w, 'plant', cx - 3, cy + 3, { species: 'cipreste' }).ok, true, 'a cipreste 3 tiles away is allowed');
+  assert.equal(applyTool(w, 'plant', cx - 3, cy + 6, { species: 'arvore' }).action, 'too_close_tree', 'the common tree still keeps 4');
+
+  // 7. fruit and cuts pay seeds of the plant's own species
+  const ai = at(cx + 5, cy);
+  w.plantStage[ai] = 2;
+  w.veg[ai] = 0.9;
+  w.plantFlags[ai] |= 6;
+  const alg0 = w.seedBank.algaroba;
+  res = applyTool(w, 'harvest', cx + 5, cy);
+  assert.equal(res.action, 'harvest_fruit');
+  assert.equal(w.seedBank.algaroba, alg0 + 1, 'one fruit is one seed');
+  assert.equal(w.seeds, commonSeeds - 1, 'fruit of a special species does not add common seeds');
+  const ri = at(cx, cy);
+  w.plantStage[ri] = 2;
+  w.veg[ri] = 0.9;
+  const wood0 = w.wood;
+  const aro0 = w.seedBank.aroeira;
+  res = applyTool(w, 'harvest', cx, cy);
+  assert.equal(res.ok, true);
+  assert.equal(w.wood - wood0, 5, 'aroeira gives 5 wood');
+  assert.equal(w.seedBank.aroeira, aro0, 'no hanging fruit: no seed from the cut');
+  assert.equal(w.flora[ri], FLORA.STUMP);
+
+  // 8. an aroeira stump resprouts faster than a common one
+  const ci = at(cx - 6, cy - 2);
+  w.flora[ci] = FLORA.STUMP;
+  w.species[ci] = SPECIES.COMMON_TREE;
+  w.veg[ci] = 0.15;
+  for (let k = 0; k < 8; k++) {
+    w.moisture[ri] = 0.8;
+    w.moisture[ci] = 0.8;
+    stepWorld(w, 0.25);
+  }
+  assert.ok(w.veg[ri] > w.veg[ci] + 0.03, `aroeira stump ${w.veg[ri]} vs common ${w.veg[ci]}`);
+
+  // 9. resin: a living cipreste catches fire in dry soil, a common tree does not
+  const pi = at(cx - 6, cy + 3);
+  const ti = at(cx - 3, cy + 6);
+  w.flora[ti] = FLORA.TREE;
+  w.species[ti] = SPECIES.COMMON_TREE;
+  w.veg[ti] = 0.6;
+  w.veg[pi] = 0.6;
+  for (const i of [pi, ti]) { w.moisture[i] = 0.2; w.water[i] = 0; w.dryFuel[i] = 0; w.fire[i] = 0; }
+  assert.equal(igniteCell(w, cx - 3, cy + 6), false, 'a living common tree does not burn in 0.2 moisture');
+  assert.equal(igniteCell(w, cx - 6, cy + 3), true, 'a cipreste does');
+  w.fire[pi] = 0;
+
+  // 10. the seed bank survives saves; older saves get the starting bank
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(w), true);
+  assert.deepEqual(store.loadCheckpoint().seedBank, w.seedBank);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.seedBank;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  assert.deepEqual(store.loadCheckpoint().seedBank, STARTING_SEED_BANK);
+});
+
+test('23. Pace (Jogo vs Lab), one fruit every few days, dormant seeds that wait, and old age (GDD §7.12)', () => {
+  // ritmo: o Lab é 12x o jogo; o dia dura o mesmo
+  assert.equal(PACE.lab / PACE.jogo, 12);
+  const wGame = createWorldAtPace({ size: 48, seed: 7 });
+  assert.equal(wGame.pace, 'jogo', 'new worlds start at game pace');
+  assert.equal(ecoScale(wGame), 1 / 12);
+  assert.equal(ecoScale(createWorld({ size: 16, seed: 1 })), 1);
+
+  // a lone seedling in the desert: in the Lab it dies in well under a minute, in the game ~12x later
+  const lone = (w) => {
+    const x = w.wellX + 12, y = w.wellY + 10, i = y * w.size + x;
+    for (let oy = -6; oy <= 6; oy++) for (let ox = -6; ox <= 6; ox++) { const j = (y + oy) * w.size + x + ox; w.flora[j] = 0; w.struct[j] = 0; w.veg[j] = 0; if (w.mat[j] === MAT.ROCK) w.mat[j] = MAT.SAND; }
+    w.weatherOverride = 'dry'; w.bucketWater = w.bucketMax; applyTool(w, 'water', x, y);
+    assert.equal(applyTool(w, 'plant', x, y, { species: 'arvore' }).ok, true);
+    let t = 0; while (w.flora[i] === FLORA.TREE && t < 900) { stepWorld(w, 0.25); t += 0.25; }
+    return t;
+  };
+  const tLab = lone(createWorld({ size: 48, seed: 7 }));
+  const tGame = lone(createWorldAtPace({ size: 48, seed: 7 }));
+  assert.ok(tLab < 60, `lab seedling should die fast (${tLab}s)`);
+  assert.ok(tGame > tLab * 8, `game seedling lives much longer (${tGame}s vs ${tLab}s)`);
+  const day0 = createWorldAtPace({ size: 16, seed: 1 }).timeOfDay;
+  const wDay = createWorldAtPace({ size: 16, seed: 1 });
+  for (let k = 0; k < 40; k++) stepWorld(wDay, 0.25);
+  const wDayLab = createWorld({ size: 16, seed: 1 });
+  for (let k = 0; k < 40; k++) stepWorld(wDayLab, 0.25);
+  assert.ok(Math.abs((wDay.timeOfDay - day0) - (wDayLab.timeOfDay - day0)) < 1e-9, 'the day lasts the same in both paces');
+
+  // fruto: 1 a cada fruitEveryDays enquanto viver; floresce antes; o maduro cai como semente dormente
+  const w = createWorld({ size: 40, seed: 42 });
+  w.biome = null; // sem biomas aqui: o teste 24 cuida deles
+  const cx = 20, cy = 28, ci = cy * w.size + cx;
+  for (let oy = -8; oy <= 8; oy++) for (let ox = -10; ox <= 10; ox++) {
+    const j = (cy + oy) * w.size + cx + ox; w.flora[j] = 0; w.struct[j] = 0; w.veg[j] = 0; w.mat[j] = MAT.SAND; w.water[j] = 0; w.dormantSeed[j] = 0;
+  }
+  const tree = speciesByKey('arvore');
+  assert.ok(fruitIntervalSeconds(speciesByKey('aroeira')) > fruitIntervalSeconds(tree), 'long-lived trees fruit less often');
+  assert.ok(fruitIntervalSeconds(speciesByKey('salgueiro')) < fruitIntervalSeconds(tree));
+  const adult = (i, sp) => { w.flora[i] = sp.form; w.species[i] = sp.id; w.veg[i] = 0.9; w.plantStage[i] = sp.stageVeg.length; w.plantHp[i] = sp.maxHp; w.plantAge[i] = 0; w.plantFlags[i] = 0; w.fruitTimer[i] = 0; };
+  adult(ci, tree);
+  w.weatherOverride = 'rain';
+  const I = fruitIntervalSeconds(tree);
+  w.fruitTimer[ci] = I * 0.5; stepWorld(w, 0.25);
+  assert.equal(w.plantFlags[ci] & 6, 0, 'no flower or fruit mid-interval, however watered');
+  w.fruitTimer[ci] = I * 0.9; stepWorld(w, 0.25);
+  assert.equal(w.plantFlags[ci] & 6, 2, 'blooms just before the fruit');
+  w.fruitTimer[ci] = I; stepWorld(w, 0.25);
+  assert.equal(w.plantFlags[ci] & 4, 4, 'ripe fruit');
+  // colher o fruto maduro: 1 semente e o relógio recomeça
+  w.seeds = 0;
+  assert.equal(applyTool(w, 'harvest', cx, cy).action, 'harvest_fruit');
+  assert.equal(w.seeds, 1, 'one fruit is one seed');
+  assert.ok(w.fruitTimer[ci] < 1);
+  // fruto não colhido cai a favor do vento como semente dormente (não vira muda na hora)
+  w.windOverride = true; w.windAngle = 0; w.windStrength = 0.6;
+  let dormant0 = 0; for (let j = 0; j < w.size * w.size; j++) dormant0 += w.dormantSeed[j] ? 1 : 0;
+  const trees0 = w.stats.treeCount;
+  w.fruitTimer[ci] = I * 1.3; stepWorld(w, 0.25);
+  let dormant1 = 0; for (let j = 0; j < w.size * w.size; j++) dormant1 += w.dormantSeed[j] ? 1 : 0;
+  assert.equal(dormant1, dormant0 + 1, 'the fallen fruit is a dormant seed');
+  assert.equal(w.stats.treeCount, trees0, 'no sprout appears at once');
+  // cortar sem fruto pendurado não dá semente
+  const s0 = w.seeds, wood0 = w.wood;
+  applyTool(w, 'harvest', cx, cy);
+  assert.equal(w.seeds, s0, 'no hanging fruit: the cut pays no seed');
+  assert.equal(w.wood, wood0 + tree.harvest.wood);
+
+  // semente dormente espera indefinidamente, mesmo na seca, e brota com umidade
+  const di = (cy - 6) * w.size + cx - 8;
+  w.weatherOverride = 'dry';
+  w.dormantSeed[di] = FLORA.TREE; w.dormantSpecies[di] = tree.id; w.dormantTimer[di] = 0; w.moisture[di] = 0;
+  for (let k = 0; k < 4000; k++) { w.moisture[di] = 0; stepWorld(w, 0.25); }
+  assert.equal(w.dormantSeed[di], FLORA.TREE, 'a dormant seed survives a long drought');
+  w.moisture[di] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.1; w.weatherOverride = 'rain';
+  stepWorld(w, 0.25);
+  assert.equal(w.flora[di], FLORA.TREE, 'it sprouts when the ground is wet');
+
+  // velhice: a árvore morre seca em pé; ao apodrecer deixa semente. Muda que seca não deixa.
+  adult(ci, tree);
+  w.plantAge[ci] = lifeAgeSeconds(tree) - 0.1;
+  stepWorld(w, 0.25);
+  assert.equal(w.flora[ci], FLORA.DRY_TREE, 'old tree dries standing');
+  w.plantAge[ci] = tree.dry.decay - 0.1;
+  for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) { const j = (cy + oy) * w.size + cx + ox; if (j !== ci && (w.flora[j] === FLORA.TREE || w.flora[j] === FLORA.STUMP)) w.flora[j] = 0; }
+  stepWorld(w, 0.25);
+  assert.equal(w.dormantSeed[ci], FLORA.TREE, 'the dead adult leaves a seed when it rots');
+  assert.equal(lifeAgeSeconds(speciesByKey('aroeira')) > lifeAgeSeconds(speciesByKey('salgueiro')), true, 'aroeira lives longer than salgueiro');
+
+  // save: ritmo e frutos gastos sobrevivem; saves antigos voltam no ritmo do Lab
+  const storage = new Map();
+  const store = createSaveStore({ storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) } });
+  wGame.fruitTimer[5] = 7.5;
+  assert.equal(store.saveCheckpoint(wGame), true);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.pace, 'jogo');
+  assert.equal(loaded.fruitTimer[5], 7.5);
+  assert.deepEqual(Array.from(loaded.biome), Array.from(computeDestinationBiomes(wGame, MAT)), 'biomes come back from seed and terrain');
+  const raw = JSON.parse(storage.get(CHECKPOINT_KEY));
+  delete raw.pace; delete raw.fruitTimer;
+  storage.set(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.equal(legacy.pace, 'lab');
+  assert.equal(legacy.fruitTimer[5], 0);
+});
+
+test('24. Destination biomes (Studio brushes): Campina at the well, Mata ciliar on the wadi, who sprouts where', () => {
+  const w = createWorld({ size: 64, seed: 1337, keepBiomes: true });
+  assert.equal(w.biome.length, 64 * 64);
+  const at = (x, y) => w.biome[y * w.size + x];
+  assert.equal(at(w.wellX, w.wellY + 3), BIOME.CAMPINA, 'the well square is Campina');
+  assert.equal(at(w.springX, w.springY), BIOME.CILIAR, 'the spring is Mata ciliar');
+  let rock = 0, rockPedregal = 0;
+  const count = {};
+  for (let i = 0; i < w.biome.length; i++) {
+    count[w.biome[i]] = (count[w.biome[i]] || 0) + 1;
+    if (w.mat[i] === MAT.ROCK) { rock++; if (w.biome[i] === BIOME.PEDREGAL) rockPedregal++; }
+  }
+  assert.equal(rock, rockPedregal, 'rock is Pedregal');
+  for (const b of [BIOME.FLORESTA, BIOME.MATAGAL, BIOME.CAMPINA, BIOME.CILIAR]) assert.ok(count[b] > 80, 'every biome has room: ' + b);
+  assert.deepEqual(Array.from(computeDestinationBiomes(createWorld({ size: 64, seed: 1337, keepBiomes: true }), MAT)), Array.from(w.biome), 'deterministic');
+
+  // quem nasce sozinho onde
+  const idxOf = (b) => w.biome.findIndex((v, i) => v === b && w.mat[i] !== MAT.ROCK);
+  const sp = (k) => speciesByKey(k);
+  assert.equal(biomeAllows(w, idxOf(BIOME.CAMPINA), sp('arvore')), false, 'no tree sprouts in Campina');
+  assert.equal(biomeAllows(w, idxOf(BIOME.CAMPINA), sp('arbusto')), false);
+  assert.equal(biomeAllows(w, idxOf(BIOME.FLORESTA), sp('aroeira')), true);
+  assert.equal(biomeAllows(w, idxOf(BIOME.FLORESTA), sp('algaroba')), false, 'algaroba is a Matagal tree');
+  assert.equal(biomeAllows(w, idxOf(BIOME.MATAGAL), sp('algaroba')), true);
+  assert.equal(biomeAllows(w, idxOf(BIOME.CILIAR), sp('salgueiro')), true, 'salgueiro owns the riverbank');
+  assert.equal(biomeAllows(w, idxOf(BIOME.CILIAR), sp('aroeira')), false);
+  const ci = idxOf(BIOME.CAMPINA);
+  w.moisture[ci] = 0.6; w.flora[ci] = 0; w.struct[ci] = 0;
+  assert.equal(canNaturallySproutAt(w, ci % w.size, Math.floor(ci / w.size), FLORA.TREE, sp('arvore')), false);
+
+  // o jogador planta qualquer espécie em qualquer bioma
+  const fi = w.biome.findIndex((v, i) => v === BIOME.CAMPINA && w.mat[i] !== MAT.ROCK && Math.hypot(i % 64 - w.wellX, Math.floor(i / 64) - w.wellY) > 5);
+  const fx = fi % 64, fy = Math.floor(fi / 64);
+  w.moisture[fi] = 0.6; w.water[fi] = 0; w.flora[fi] = 0;
+  w.seedBank.aroeira = 3;
+  assert.equal(applyTool(w, 'plant', fx, fy, { species: 'aroeira' }).ok, true, 'the player plants anywhere');
 });

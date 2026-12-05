@@ -33,6 +33,7 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
           <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
+          <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (lento) ou Lab (12× mais rápido). O dia dura o mesmo." aria-label="Alternar ritmo">⏱️ Lab 12×</button>
           <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
         </div>
       </div>
@@ -97,18 +98,23 @@ export function createHud(rootEl, handlers = {}) {
 
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
+      <div class="seed-drawer hidden" id="seedDrawer">
+        <div class="seed-drawer-head">
+          <span class="seed-drawer-title">Sementes</span>
+          <span class="seed-drawer-hint">planta até 2 tiles de você</span>
+        </div>
+        <div class="seed-list" id="seedList" role="listbox" aria-label="Sementes disponíveis"></div>
+        <div class="seed-blurb" id="seedBlurb"></div>
+      </div>
       <div class="tool-bar" id="toolBar">
         <button class="tool-btn" data-tool="water" title="Rega 1 tile (3 de água) com dispersão por solo vivo; reabastece no Poço ou em água natural">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>
-        <button class="tool-btn" data-tool="seed" title="Planta arbusto (raio 2, peso 2) ou colhe frutos maduros">
+        <button class="tool-btn" data-tool="plant" title="Plantar: abre a gaveta de sementes. Planta até 2 tiles do personagem; mais longe, ele anda até lá. Também colhe frutos maduros.">
           <span class="tool-icon">🌱</span>
-          <span class="tool-label">Arbusto</span>
-        </button>
-        <button class="tool-btn" data-tool="tree" title="Planta árvore (raio 2→4, peso 3→5; forma bosque ≥ 15) ou colhe frutos">
-          <span class="tool-icon">🌲</span>
-          <span class="tool-label">Árvore</span>
+          <span class="tool-label">Plantar</span>
+          <span class="tool-badge" id="plantBadge">0</span>
         </button>
         <button class="tool-btn" data-tool="harvest" title="Corta árvores/arbustos secos e recolhe troncos ou frutos">
           <span class="tool-icon">🪓</span>
@@ -164,6 +170,7 @@ export function createHud(rootEl, handlers = {}) {
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
     btnAudio: rootEl.querySelector('#btnAudio'),
+    btnPace: rootEl.querySelector('#btnPace'),
     btnRotL: rootEl.querySelector('#btnRotL'),
     btnRotR: rootEl.querySelector('#btnRotR'),
     btnCenterCam: rootEl.querySelector('#btnCenterCam'),
@@ -171,6 +178,10 @@ export function createHud(rootEl, handlers = {}) {
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
     toolBar: rootEl.querySelector('#toolBar'),
+    plantBadge: rootEl.querySelector('#plantBadge'),
+    seedDrawer: rootEl.querySelector('#seedDrawer'),
+    seedList: rootEl.querySelector('#seedList'),
+    seedBlurb: rootEl.querySelector('#seedBlurb'),
     btnPan: rootEl.querySelector('#btnPan'),
     btnDawn: rootEl.querySelector('#btnDawn'),
     collapseOverlay: rootEl.querySelector('#collapseOverlay'),
@@ -196,6 +207,10 @@ export function createHud(rootEl, handlers = {}) {
   let isPanActive = false;
   let isDebugOpen = false;
   let toastTimer = null;
+  let isDrawerOpen = false;
+  let seedEntries = [];
+  let seedListKey = '';
+  let selectedSpecies = null;
 
   // Event Listeners setup
   // 1. Tool Selection (delegated on toolBar)
@@ -203,10 +218,56 @@ export function createHud(rootEl, handlers = {}) {
     const toolBtn = e.target.closest('.tool-btn[data-tool]');
     if (toolBtn) {
       const tool = toolBtn.getAttribute('data-tool');
+      // Plantar abre a gaveta; tocar de novo nela fecha
+      if (tool === 'plant') setDrawerOpen(activeTool === 'plant' ? !isDrawerOpen : true);
+      else setDrawerOpen(false);
       setActiveTool(tool);
       if (handlers.onSelectTool) handlers.onSelectTool(tool);
     }
   });
+
+  // 1b. Seed drawer: escolher a espécie fecha a gaveta
+  refs.seedList.addEventListener('click', (e) => {
+    const card = e.target.closest('.seed-card[data-species]');
+    if (!card) return;
+    const key = card.getAttribute('data-species');
+    selectedSpecies = key;
+    renderSeedList(true);
+    setDrawerOpen(false);
+    if (handlers.onSelectSpecies) handlers.onSelectSpecies(key);
+  });
+  refs.seedList.addEventListener('pointerover', (e) => {
+    const card = e.target.closest('.seed-card[data-species]');
+    if (card) showBlurb(card.getAttribute('data-species'));
+  });
+
+  function setDrawerOpen(open) {
+    isDrawerOpen = Boolean(open);
+    refs.seedDrawer.classList.toggle('hidden', !isDrawerOpen);
+    if (isDrawerOpen) showBlurb(selectedSpecies);
+  }
+
+  function showBlurb(key) {
+    const entry = seedEntries.find((s) => s.key === key);
+    refs.seedBlurb.textContent = entry ? `${entry.name} · ${entry.role}: ${entry.blurb}` : '';
+  }
+
+  function renderSeedList(force = false) {
+    const key = seedEntries.map((s) => `${s.key}:${s.count}`).join('|') + `#${selectedSpecies}`;
+    if (!force && key === seedListKey) return;
+    seedListKey = key;
+    refs.seedList.innerHTML = seedEntries.map((s) => `
+      <button class="seed-card${s.key === selectedSpecies ? ' active' : ''}${s.count > 0 ? '' : ' empty'}"
+        data-species="${s.key}" role="option" aria-selected="${s.key === selectedSpecies}"
+        title="${s.name} (${s.role}): ${s.blurb}">
+        <span class="seed-swatch" style="background:${s.color}"></span>
+        <span class="seed-name">${s.name}</span>
+        <span class="seed-role">${s.role}</span>
+        <span class="seed-count">${s.count}</span>
+      </button>`).join('');
+    const sel = seedEntries.find((s) => s.key === selectedSpecies);
+    if (refs.plantBadge) refs.plantBadge.textContent = sel ? `${sel.count}` : '0';
+  }
 
   // 2. Pan Toggle Button
   refs.btnPan.addEventListener('click', () => {
@@ -214,6 +275,7 @@ export function createHud(rootEl, handlers = {}) {
     refs.btnPan.classList.toggle('active', isPanActive);
     // When pan is active, tool selection is cleared or independent per game logic
     if (isPanActive) {
+      setDrawerOpen(false);
       setActiveTool(null);
       if (handlers.onSelectTool) handlers.onSelectTool(null);
     }
@@ -224,6 +286,13 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnDawn.addEventListener('click', () => {
     if (handlers.onRestDawn) handlers.onRestDawn();
   });
+
+  // ritmo da natureza (GDD §7.12)
+  if (refs.btnPace) {
+    refs.btnPace.addEventListener('click', () => {
+      if (handlers.onTogglePace) handlers.onTogglePace();
+    });
+  }
 
   // 4. Audio Mute / Unmute Button & Camera Rotation Buttons
   let audioMuted = false;
@@ -408,6 +477,10 @@ export function createHud(rootEl, handlers = {}) {
 
       if (refs.pillWeather) {
         refs.pillWeather.textContent = formatWeather(world.weather);
+        const risk = world.sandRisk;
+        refs.pillWeather.title = Number.isFinite(risk)
+          ? `Risco de tempestade de areia: ${Math.round(risk * 100)}% (cai conforme o vale se firma)`
+          : '';
       }
 
       if (refs.pillWind) {
@@ -433,6 +506,11 @@ export function createHud(rootEl, handlers = {}) {
       }
 
       const greenRatio = typeof world.greenRatio === 'number' ? world.greenRatio : 0;
+      if (refs.btnPace) {
+        const lab = world.pace === 'lab';
+        const label = lab ? '⏱️ Lab 12×' : '⏱️ Jogo';
+        if (refs.btnPace.textContent !== label) refs.btnPace.textContent = label;
+      }
       if (refs.pillGreen) {
         refs.pillGreen.textContent = `🌿 ${(greenRatio * 100).toFixed(0)}%`;
       }
@@ -466,9 +544,17 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
 
+      // 2b. Seed drawer (Plantar)
+      if (Array.isArray(world.seedDrawer)) {
+        seedEntries = world.seedDrawer;
+        if (uiState.plantSpecies !== undefined) selectedSpecies = uiState.plantSpecies;
+        renderSeedList();
+      }
+
       // 3. UI State sync (active tool or pan if provided in uiState)
       if (uiState.activeTool !== undefined && uiState.activeTool !== activeTool) {
         setActiveTool(uiState.activeTool);
+        if (uiState.activeTool !== 'plant') setDrawerOpen(false);
       }
       if (uiState.isPan !== undefined && uiState.isPan !== isPanActive) {
         isPanActive = uiState.isPan;
@@ -511,6 +597,14 @@ export function createHud(rootEl, handlers = {}) {
           }
         }
       }
+    },
+
+    closeSeedDrawer() {
+      if (isDrawerOpen) setDrawerOpen(false);
+    },
+
+    openSeedDrawer() {
+      setDrawerOpen(true);
     },
 
     showToast(msg) {
