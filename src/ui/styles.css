@@ -774,3 +774,49 @@ html, body, #app {
     font-size: 13px;
   }
 }
+
+/* Machado e Construir (GDD §7.15) */
+.opt-icon {
+  grid-row: 1 / span 2;
+  font-size: 15px;
+  line-height: 1;
+}
+.seed-card:has(.opt-icon) {
+  grid-template-columns: 18px 1fr;
+}
+.build-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.build-cat-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(232, 192, 125, 0.75);
+  margin: 0 2px 3px;
+}
+.seed-card.soon {
+  opacity: 0.4;
+  cursor: default;
+}
+.build-rotate {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 192, 125, 0.35);
+  background: rgba(38, 31, 24, 0.85);
+  color: #F5EFE6;
+  cursor: pointer;
+}
+.build-rotate:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.res-chip.out {
+  color: #F87171;
+  border-color: rgba(248, 113, 113, 0.6);
+}

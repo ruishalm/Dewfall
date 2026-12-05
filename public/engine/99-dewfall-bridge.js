@@ -74,6 +74,9 @@
     hoverPreview.reach = Number.isFinite(info.reach) ? info.reach : 0;
     hoverPreview.label = typeof info.label === 'string' ? info.label : '';
     hoverPreview.inReach = info.inReach !== false;
+    // cabana: o giro (0..3) e onde vai a fogueirinha
+    hoverPreview.rot = Number.isFinite(info.rot) ? info.rot : 0;
+    hoverPreview.companion = info.companion || null;
   }
 
   function clearHoverPreview() {
@@ -1095,6 +1098,19 @@
       propModels.desert_hut = hutModel;
     }
 
+    // fogueira apagada (GDD §7.15): o mesmo modelo, a brasa vira carvão e a chama some
+    const packs = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.PROPS_DATA;
+    const fireEntry = packs && packs.campfire;
+    if (fireEntry && typeof buildSliceSheet === 'function') {
+      const pal = fireEntry.palette.slice();
+      if (pal.length >= 10) {
+        pal[7] = '#3A2F2A';
+        pal[8] = 'rgba(0,0,0,0)';
+        pal[9] = 'rgba(0,0,0,0)';
+        propModels.campfire_out = buildSliceSheet(fireEntry.slices, pal);
+      }
+    }
+
     const studio = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.DEWFALL_STUDIO;
     if (studio && typeof buildSliceSheet === 'function') {
       if (studio.char_chibi && Array.isArray(studio.char_chibi.slices) && Array.isArray(studio.char_chibi.palette)) {
@@ -1196,6 +1212,7 @@
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
       PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 15.5, halfD: 15.5, h: 45, shadowR: 22 };
+      if (PROP_COLLIDER_META.campfire) PROP_COLLIDER_META.campfire_out = { ...PROP_COLLIDER_META.campfire };
     }
 
     if (typeof DESTRUCTIBLE_META !== 'undefined' && DESTRUCTIBLE_META.pine_tree) {
@@ -1204,6 +1221,11 @@
   }
 
   initWave3ModelsAndMeta();
+
+  // fogueira acesa ou apagada (sem lenha na vila)
+  function campfireKey(simWorld) {
+    return simWorld.firesLit === false && typeof propModels !== 'undefined' && propModels.campfire_out ? 'campfire_out' : 'campfire';
+  }
 
   function syncCellProp(simWorld, gx, gy) {
     const size = simWorld.size;
@@ -1240,14 +1262,16 @@
     } else if (st === 4) {
       const hutKey = (typeof propModels !== 'undefined' && propModels.desert_hut) ? 'desert_hut' : 'stone_lantern';
       spawnManaged(i, gx, gy, [
-        { modelKey: hutKey, scale: 1.0, angle: ((gx + gy) % 2) * (Math.PI * 0.5) }
+        // a porta olha para structRot (0..3); saves sem giro usam o de antes
+        { modelKey: hutKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
+      // sem lenha na vila, a fogueira fica apagada (GDD §7.15)
       spawnManaged(i, gx, gy, [
-        { modelKey: 'campfire', scale: 0.62, isFire: true }
+        { modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: 'campfire', scale: 0.62, isFire: true }];
+      const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({
@@ -1401,6 +1425,8 @@
     const stageVal = simWorld.plantStage ? (simWorld.plantStage[i] & 3) : 0;
     const flagsVal = simWorld.plantFlags ? ((simWorld.plantFlags[i] & 6) >> 1) : 0;
     const speciesVal = simWorld.species ? (simWorld.species[i] & 7) : 0;
+    const rotVal = simWorld.structRot ? (simWorld.structRot[i] & 3) : 0;
+    const litVal = (st === 1 || st === 2) && simWorld.firesLit === false ? 1 : 0;
     return (
       st |
       (floraVal << 4) |
@@ -1410,7 +1436,9 @@
       (hVal << 12) |
       (stageVal << 18) |
       (flagsVal << 20) |
-      (speciesVal << 22)
+      (speciesVal << 22) |
+      (rotVal << 25) |
+      (litVal << 27)
     ) >>> 0;
   }
 
@@ -2380,6 +2408,22 @@
         ctx.restore();
       }
 
+      // 3b. Cabana: a fogueirinha que vem junto, na frente da porta
+      const comp = hoverPreview.companion;
+      if (tool === 'hut' && comp && typeof getPropImpostor === 'function' && typeof propModels !== 'undefined' && propModels.campfire) {
+        const cTile = projectCellDiamond(comp.gx, comp.gy);
+        strokeFillDiamond(cTile.corners, 'rgba(251, 191, 36, 0.20)', '#FBBF24', 1.6);
+        const cm = propModels.campfire;
+        const cImp = getPropImpostor(cm, 0, 0.62, Math.ceil(cm.count * 0.62), cm.count - 1, true);
+        if (cImp && cImp.canvas) {
+          ctx.globalAlpha = 0.6;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(cImp.canvas, (cTile.centerP.x - cImp.ax) * pixelScale, (cTile.centerP.y - cImp.ay) * pixelScale,
+            cImp.W * pixelScale, cImp.H * pixelScale);
+          ctx.globalAlpha = 1.0;
+        }
+      }
+
       // 4. Ghost voxel miniature preview
       let badgeAnchorX = mainTile.centerP.x * pixelScale;
       let badgeAnchorY = mainTile.centerP.y * pixelScale - 26;
@@ -2391,7 +2435,7 @@
         if (model) {
           const imp = getPropImpostor(
             model,
-            0,
+            tool === 'hut' ? (hoverPreview.rot || 0) * Math.PI * 0.5 : 0,
             ghostSpec.scale,
             Math.ceil(model.count * ghostSpec.scale),
             model.count - 1,

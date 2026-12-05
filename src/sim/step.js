@@ -36,6 +36,8 @@ import {
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
 import { isTrodden, stepTrampleDecay } from './trample.js';
+import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit } from './firewood.js';
+export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE } from './trample.js';
 import {
   regionOf,
@@ -607,10 +609,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (plantFlags) plantFlags[idx] = 0;
         if (world.plantAge) world.plantAge[idx] = 0;
         clearDormantSeed(world, idx);
-        world.wood += 1;
+        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_TREE;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Árvore seca removida! +1 🪵' };
+        return { ok: true, action: 'harvest', message: `Árvore seca removida! +${FIREWOOD_CONFIG.DRY_TREE} lenha` };
       }
       if (fl === FLORA.DRY_BUSH) {
         flora[idx] = FLORA.NONE;
@@ -621,9 +623,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (plantFlags) plantFlags[idx] = 0;
         if (world.plantAge) world.plantAge[idx] = 0;
         clearDormantSeed(world, idx);
+        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_BUSH;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Arbusto seco removido.' };
+        return { ok: true, action: 'harvest', message: `Arbusto seco removido! +${FIREWOOD_CONFIG.DRY_BUSH} lenha` };
       }
       if (fl === FLORA.TREE) {
         const sp = speciesAt(world, idx);
@@ -639,6 +642,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           if (world.plantAge) world.plantAge[idx] = 0;
           clearDormantSeed(world, idx);
           world.wood += sp.harvest.wood;
+          // os galhos viram lenha
+          world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.FELL_BRANCHES;
           // derrubar dá de 1 a 3 sementes da espécie (+1 do fruto pendurado, se havia)
           const seedsGot = cutTreeSeeds(world, idx, hadFruit);
           addSeeds(world, sp, seedsGot);
@@ -666,10 +671,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (plantFlags) plantFlags[idx] = 0;
         if (world.plantAge) world.plantAge[idx] = 0;
         clearDormantSeed(world, idx);
-        world.wood += 1;
+        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.STUMP;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Toco removido! +1 🪵' };
+        return { ok: true, action: 'harvest', message: `Toco removido! +${FIREWOOD_CONFIG.STUMP} lenha` };
       }
       if (fl === FLORA.BUSH) {
         flora[idx] = FLORA.NONE;
@@ -732,6 +737,22 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       };
     }
 
+    // Podar (machado leve): poda árvore adulta ou junta gravetos; plantas secas e tocos também viram lenha
+    case 'prune': {
+      const pr = pruneAt(world, x, y);
+      if (pr) {
+        if (pr.ok) recomputeStats(world);
+        return pr;
+      }
+      const fl = flora ? flora[idx] : FLORA.NONE;
+      const fruiting = (fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0;
+      if (fruiting || fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP ||
+          struct[idx] === STRUCT.WINDBREAK || struct[idx] === STRUCT.RUIN_FIRE || struct[idx] === STRUCT.RUIN_HUT) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      return { ok: false, action: 'nothing_to_prune', message: 'Pode árvores adultas ou junte gravetos debaixo delas.' };
+    }
+
     case 'windbreak': {
       if (world.wood < 1) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1).' };
@@ -752,13 +773,14 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (struct[idx] === STRUCT.CAMPFIRE || struct[idx] === STRUCT.CAMPFIRE_RINGED) {
         return { ok: false, action: 'already_campfire', message: 'Já existe uma fogueira aqui.' };
       }
-      if (world.wood < 2) {
-        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 2).' };
+      const fireCost = FIREWOOD_CONFIG.CAMPFIRE_COST;
+      if ((world.firewood || 0) < fireCost) {
+        return { ok: false, action: 'no_firewood', message: `Lenha insuficiente (precisa ${fireCost}). Pode ou junte gravetos.` };
       }
       if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
         return { ok: false, action: 'blocked', message: 'Terreno impróprio para fogueira.' };
       }
-      world.wood -= 2;
+      world.firewood -= fireCost;
       struct[idx] = STRUCT.CAMPFIRE;
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
@@ -770,6 +792,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       return { ok: true, action: 'campfire', message: 'Fogueira acesa! Aquece brotos à noite e gera cinzas férteis.' };
     }
 
+    // Cabana: vira para opts.rot (0..3, a porta) e já vem com uma fogueirinha do lado da porta
     case 'hut': {
       if (world.wood < 3) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 3).' };
@@ -779,6 +802,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       world.wood -= 3;
       struct[idx] = STRUCT.HUT;
+      const rot = ((opts.rot | 0) % 4 + 4) % 4;
+      if (world.structRot) world.structRot[idx] = rot;
+      const firePos = hutFireSpot(world, x, y, rot);
+      if (firePos >= 0) placeFreeCampfire(world, firePos);
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
       if (world.plantAge) world.plantAge[idx] = 0;
@@ -787,12 +814,51 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       fire[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
-      return { ok: true, action: 'hut', message: 'Cabana construída!' };
+      return {
+        ok: true,
+        action: 'hut',
+        message: firePos >= 0 ? 'Cabana construída, com uma fogueirinha na porta!' : 'Cabana construída!'
+      };
     }
 
     default:
       return { ok: false, action: 'unknown', message: `Ferramenta desconhecida: ${tool}` };
   }
+}
+
+// para onde a porta da cabana olha, por giro (0..3), em tiles da simulação
+export const HUT_DOOR_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+
+/**
+ * Onde vai a fogueirinha da cabana virada para rot: na frente da porta, um pouco de lado.
+ * @returns {number} índice do tile, ou -1 se não há lugar
+ */
+export function hutFireSpot(world, x, y, rot) {
+  const { size, struct, mat, water } = world;
+  const [fx, fy] = HUT_DOOR_DIR[((rot | 0) % 4 + 4) % 4];
+  const sx = -fy, sy = fx; // lado direito de quem sai pela porta
+  const tries = [[3, 1], [3, -1], [3, 0], [4, 1], [4, -1], [4, 0]];
+  for (const [f, s] of tries) {
+    const tx = x + fx * f + sx * s;
+    const ty = y + fy * f + sy * s;
+    if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+    const ti = ty * size + tx;
+    if (struct[ti] !== STRUCT.NONE || mat[ti] === MAT.ROCK || water[ti] >= 0.15) continue;
+    const fl = world.flora ? world.flora[ti] : FLORA.NONE;
+    if (fl !== FLORA.NONE && fl !== FLORA.GRASS) continue;
+    return ti;
+  }
+  return -1;
+}
+
+function placeFreeCampfire(world, ti) {
+  world.struct[ti] = STRUCT.CAMPFIRE;
+  world.veg[ti] = 0;
+  if (world.flora) world.flora[ti] = FLORA.NONE;
+  if (world.plantAge) world.plantAge[ti] = 0;
+  clearDormantSeed(world, ti);
+  world.dryFuel[ti] = 0;
+  world.fire[ti] = 0;
 }
 
 /**
@@ -1442,7 +1508,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
   let coverDirty = false;
   let needFirePass = false;
 
-  const campfireCells = world._campfireCells || [];
+  // fogueira apagada (sem lenha) não aquece nem solta cinza
+  const campfireCells = campfiresLit(world) ? (world._campfireCells || []) : [];
   const hutCells = world._hutCells || [];
   const { plantHp, plantStage, plantFlags, plantAge, networkScore } = world;
 
@@ -2219,6 +2286,8 @@ function stepCore(world, dt, batchRest = false) {
   stepMoistureDiffusion(world, ecoDt);
   // marcas de pisoteio somem sem uso (GDD §7.14)
   stepTrampleDecay(world, ecoDt);
+  // fogueiras queimam lenha no relógio do dia (GDD §7.15)
+  stepCampfireFuel(world, dt);
 
   const isDawnDew = world.timeOfDay >= 5.5 && world.timeOfDay <= 7.0;
   world.dewPulseActive = isDawnDew;

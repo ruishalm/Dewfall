@@ -4,7 +4,7 @@
  * can plug into the same interface later.
  */
 
-import { FLORA, MAT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
+import { FLORA, MAT, STRUCT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
 import { initRegions, refreshRegionTables } from '../sim/regions.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
@@ -30,7 +30,7 @@ const FLOAT_FIELDS = [
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -38,6 +38,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'dormantSpecies',
   'fruitTimer',
   'wear',
+  'structRot',
   'plantHp',
   'plantAge',
   'dormantTimer',
@@ -120,6 +121,9 @@ function serializeWorld(world) {
     regionAquifer: world.regionAquifer ? Array.from(world.regionAquifer) : null,
     regionSafetyPeak: world.regionSafetyPeak ? Array.from(world.regionSafetyPeak) : null,
     wood: world.wood ?? 0,
+    firewood: world.firewood ?? 0,
+    firesLit: world.firesLit !== false,
+    fireBurnDebt: world.fireBurnDebt ?? 0,
     stone: world.stone ?? 0,
     lastEvent: world.lastEvent ?? null,
     collapsed: Boolean(world.collapsed),
@@ -210,6 +214,10 @@ function rehydrateWorld(data) {
     // ritmo (v0.6.2): saves antigos foram jogados na velocidade do Lab
     pace: data.pace === 'jogo' ? 'jogo' : 'lab',
     wood: Number.isFinite(data.wood) ? data.wood : 0,
+    // lenha (v0.7.4): saves antigos começam com a lenha inicial
+    firewood: Number.isFinite(data.firewood) ? data.firewood : 6,
+    firesLit: data.firesLit !== false,
+    fireBurnDebt: Number.isFinite(data.fireBurnDebt) ? data.fireBurnDebt : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,
     lastEvent: typeof data.lastEvent === 'string' ? data.lastEvent : null,
     collapsed: Boolean(data.collapsed),
@@ -334,6 +342,15 @@ function rehydrateWorld(data) {
   world.fruitTimer = Array.isArray(data.fruitTimer) && data.fruitTimer.length === n
     ? rehydrateFloatArray(data.fruitTimer, n)
     : new Float32Array(n);
+  // cabana virada (v0.7.4): saves antigos mantêm o giro de antes, que vinha da posição
+  if (Array.isArray(data.structRot) && data.structRot.length === n) {
+    world.structRot = rehydrateUint8Array(data.structRot, n);
+  } else {
+    world.structRot = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (world.struct[i] === STRUCT.HUT) world.structRot[i] = ((i % size) + ((i / size) | 0)) % 2;
+    }
+  }
   // bioma de destino: sai da semente e do terreno, então é recalculado ao carregar
   world.biome = computeDestinationBiomes(world, MAT);
 

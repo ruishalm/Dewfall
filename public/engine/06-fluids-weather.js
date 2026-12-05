@@ -874,7 +874,7 @@
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         const pMeta = PROP_COLLIDER_META[p.modelKey];
-        if (p.destroyed || (p.modelKey !== 'campfire' && !(pMeta && pMeta.isFire))) continue;
+        if (p.destroyed || p.isFire === false || (p.modelKey !== 'campfire' && !(pMeta && pMeta.isFire))) continue;
         const S = player.scale || 1;
         const fireR = ((pMeta && pMeta.r) || 7.2) * (p.scale || 1);
         const fireH = ((pMeta && pMeta.h) || 13) * (p.scale || 1) + 1;

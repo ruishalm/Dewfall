@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-05 · **Versão:** v2.18 (Pisoteio do jogador: trilha → caminho; sem uso, o mato volta) · **Autoria:** Rafael
+**Data:** 2026-12-05 · **Versão:** v2.19 (Lenha e fogueiras que gastam; Machado podar/derrubar; Construir por categoria; cabana girável com fogueirinha) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -296,6 +296,18 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Sem uso:** somem 4 marcas por dia de jogo; um caminho batido vira trilha em ~5 dias e some em ~8–15. Aí o mato volta pelos caminhos normais (grama nasce em solo úmido e fértil).
 - **Regiões:** pisar acorda a região na hora; um tile com marcas mantém a região acordada até elas sumirem. As marcas vão no save (saves antigos começam sem marcas).
 - **Ainda não feito:** moradores pisando, rua de pedra (Pedreiro), ferramenta Caminhos (sugerir/proibir) e o pisoteio mudar o bioma para Campina.
+- **Caminhos sugeridos são aproximados (Decidido):** a ferramenta Caminhos não traça linhas retas. As estacas marcam uma **faixa larga** (~3 tiles) que a busca de caminho prefere, mas cada tile tem um pequeno custo de ruído, então os moradores andam "mais ou menos por ali". O caminho de verdade é o que o pisoteio desenha: curvo, contornando pedras e árvores, e um pouco diferente a cada vez. Entre duas estacas a guia é uma curva suave, não uma reta.
+
+### 7.15 Lenha, Machado e Construir (v2.19, implementado)
+
+- **Tora × lenha:** a **tora** (🪵) é para construir e só vem de derrubar árvore adulta. A **lenha** (🔥) é o combustível do dia a dia.
+- **De onde vem a lenha sem matar:** **podar** árvore adulta (+1; o próximo fruto demora mais e ela só pode ser podada de novo depois de 2 dias de ecologia); **gravetos** do chão debaixo de árvores adultas (+1; o chão perde 0,12 de fertilidade, e acaba); árvore seca (+2), arbusto seco (+1), toco (+1). Derrubar dá também os galhos (+1 lenha).
+- **Fogueira:** custa 2 lenha. Cada fogueira acesa queima 1 lenha por dia (relógio do dia). Sem lenha, **todas apagam**: sem calor contra a geada e sem cinza; o chip da lenha fica vermelho. Voltam a acender quando chega lenha. Começo do jogo: 6 lenha.
+- **Machado:** gaveta com **Podar** (padrão: poda, gravetos, plantas secas, tocos e frutos) e **Derrubar** (tora, galhos e 1–3 sementes; pedra da rocha).
+- **Construir:** gaveta por categoria: **Moradia** (Cabana, 3 tora), **Fogo** (Fogueira, 2 lenha), **Proteção** (Quebra-vento, 1 tora) e **Produção** (Carvoaria, Forno, Ferreiro: chegam com os moradores).
+- **Cabana:** gira em 90° (tecla **R** ou o botão na gaveta) e já vem com uma **fogueirinha** grátis na frente da porta, um pouco de lado, se houver lugar. A prévia mostra o giro e onde vai a fogueirinha.
+- **Atalhos:** 1 Água, 2 Plantar, 3 Machado, 4 Construir.
+- **Próximos consumos (Proposta):** tochas nas ruas, forno e cozinha (lenha), carvoaria → carvão para o ferreiro (~4 lenha por carvão), cerca e estacas da plantação (tora). O HUD deve mostrar o gasto de madeira por dia contra o que a floresta repõe.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
