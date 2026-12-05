@@ -455,6 +455,134 @@ html, body, #app {
   letter-spacing: 0.2px;
 }
 
+/* Plantar: badge with the chosen seed count, and the seed drawer above the toolbar */
+.tool-btn {
+  position: relative;
+}
+
+.tool-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgba(15, 11, 8, 0.85);
+  border: 1px solid rgba(232, 192, 125, 0.35);
+  color: #F5EFE6;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.seed-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(28, 22, 17, 0.94);
+  border: 1px solid rgba(232, 192, 125, 0.30);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  color: #F5EFE6;
+}
+
+.seed-drawer.hidden {
+  display: none;
+}
+
+.seed-drawer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.seed-drawer-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #E8C07D;
+}
+
+.seed-drawer-hint {
+  font-size: 10px;
+  color: rgba(245, 239, 230, 0.6);
+}
+
+.seed-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.seed-card {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 192, 125, 0.2);
+  background: rgba(38, 31, 24, 0.85);
+  color: #F5EFE6;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.seed-card:hover {
+  background: rgba(232, 192, 125, 0.15);
+  border-color: rgba(232, 192, 125, 0.5);
+}
+
+.seed-card.active {
+  border-color: #5EEAD4;
+  background: rgba(94, 234, 212, 0.16);
+}
+
+.seed-card.empty {
+  opacity: 0.45;
+}
+
+.seed-swatch {
+  grid-row: 1 / span 2;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 239, 230, 0.5);
+}
+
+.seed-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.seed-role {
+  grid-column: 2;
+  font-size: 10px;
+  color: rgba(245, 239, 230, 0.65);
+}
+
+.seed-count {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  font-size: 13px;
+  font-weight: 700;
+  color: #E8C07D;
+}
+
+.seed-blurb {
+  min-height: 14px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(245, 239, 230, 0.8);
+}
+
 /* Collapse Overlay */
 .collapse-overlay {
   pointer-events: auto;

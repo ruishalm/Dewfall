@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PIXELART_STUDIO_DIR = 'C:\\github\\PixelArt\\src\\studio';
+const PIXELART_DIR = path.resolve(process.env.PIXELART_DIR || path.join(__dirname, '..', '..', 'PixelArt'));
+const PIXELART_STUDIO_DIR = path.join(PIXELART_DIR, 'src', 'studio');
 const OUT_FILE = path.resolve(__dirname, '..', 'public', 'assets', 'voxels', 'dewfall-studio-pack.js');
 
 const STATE_FILE = path.join(PIXELART_STUDIO_DIR, '00-modeler-01-state.js');
@@ -275,6 +276,75 @@ const ASSETS = [
     kind: 'tree',
     opts: { branchCount: 2, thick: 2, curve: 0, crownType: 'cones', colTrunk: '#5E3A22', colLeaf: '#2D6A4F', colFruit: '#F59E0B', fruitPct: 16 },
     seed: 501
+  },
+  // a árvore comum florida: o mesmo pinheiro, com flores claras (antes virava a cerejeira da engine)
+  {
+    key: 'flora_pinheiro_flor',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 2, thick: 2, curve: 0, crownType: 'cones', colTrunk: '#5E3A22', colLeaf: '#2D6A4F', colFlower: '#FDF0C2', flowerPct: 14 },
+    seed: 501
+  },
+  // As 4 espécies do vale (GDD §7.9): adulta e com fruto (a semente da mesma espécie)
+  // Algaroba: copa em guarda-chuva, verde-oliva acinzentado; vagens amarelas
+  {
+    key: 'flora_algaroba',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 3, thick: 2, curve: 3, crownType: 'dome', colTrunk: '#4A3426', colLeaf: '#7A8F45' },
+    seed: 601
+  },
+  {
+    key: 'flora_algaroba_frut',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 3, thick: 2, curve: 3, crownType: 'dome', colTrunk: '#4A3426', colLeaf: '#7A8F45', colFruit: '#D9B54A', fruitPct: 20 },
+    seed: 601
+  },
+  // Salgueiro: chorão, verde claro; amentilhos claros
+  {
+    key: 'flora_salgueiro',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 3, thick: 2, curve: 1, crownType: 'weeping', colTrunk: '#6B5A44', colLeaf: '#8CBF5A' },
+    seed: 611
+  },
+  {
+    key: 'flora_salgueiro_frut',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 3, thick: 2, curve: 1, crownType: 'weeping', colTrunk: '#6B5A44', colLeaf: '#8CBF5A', colFruit: '#EDE4A6', fruitPct: 14 },
+    seed: 611
+  },
+  // Cipreste: um tronco só, cone alto e estreito, verde escuro; pinhas marrons
+  {
+    key: 'flora_cipreste',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 1, thick: 2, curve: 0, crownType: 'cones', colTrunk: '#4E3624', colLeaf: '#1F4D3A' },
+    seed: 621
+  },
+  {
+    key: 'flora_cipreste_frut',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 1, thick: 2, curve: 0, crownType: 'cones', colTrunk: '#4E3624', colLeaf: '#1F4D3A', colFruit: '#8B5E3C', fruitPct: 10 },
+    seed: 621
+  },
+  // Aroeira: copa densa de esferas, tronco grosso, verde escuro; frutinhos vermelhos
+  {
+    key: 'flora_aroeira',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 4, thick: 3, curve: 1, crownType: 'spheres', colTrunk: '#5A3A28', colLeaf: '#2E5E2A' },
+    seed: 631
+  },
+  {
+    key: 'flora_aroeira_frut',
+    N: 64,
+    kind: 'tree',
+    opts: { branchCount: 4, thick: 3, curve: 1, crownType: 'spheres', colTrunk: '#5A3A28', colLeaf: '#2E5E2A', colFruit: '#DC2650', fruitPct: 22 },
+    seed: 631
   }
 ];
 

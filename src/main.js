@@ -13,9 +13,14 @@ import {
   ECOLOGY_CONFIG,
   previewPlantNetwork,
   getSoilRetention,
+  PLANTABLE_SPECIES,
+  speciesByKey,
+  seedCount,
+  totalSeeds,
   recomputeCoverFields,
   recomputeStats
 } from './sim/world.js';
+import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
 import {
   applyTool,
@@ -23,6 +28,7 @@ import {
   harvestNaturalProp,
   hasLivingTreeWithin,
   igniteCell,
+  plantBlockReason,
   restUntilDawn,
   stepWorld,
   triggerCollapse,
@@ -34,6 +40,8 @@ import { createHud } from './ui/hud.js';
 import { createSaveStore } from './services/save-store.js';
 
 const WORLD_SIZE = 64;
+// o Vale Seco é o laboratório: começa no ritmo do Lab (12x); o botão ⏱️ troca para o ritmo do jogo
+const DEFAULT_PACE = 'lab';
 const DEFAULT_SEED = 1337;
 
 const ACTION_SFX = {
@@ -41,6 +49,7 @@ const ACTION_SFX = {
   refill: 'water',
   seed: 'seed',
   tree: 'seed',
+  plant: 'seed',
   harvest: 'build',
   harvest_fruit: 'seed',
   campfire: 'build',
@@ -59,14 +68,28 @@ const store = createSaveStore();
 let world = store.loadCheckpoint();
 if (!world) {
   const savedRemains = store.loadRemains();
-  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains });
+  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE });
 } else {
   recomputeCoverFields(world);
   recomputeStats(world);
 }
 
+// Plantar works within this many tiles of the player (Chebyshev); farther, the player walks first
+const PLANT_REACH = 2;
+
+// swatch colours of the seed drawer (leaf colour of each species' model)
+const SPECIES_SWATCH = {
+  arbusto: '#3E8E3A',
+  arvore: '#2D6A4F',
+  algaroba: '#9AAF55',
+  salgueiro: '#8CBF5A',
+  cipreste: '#1F4D3A',
+  aroeira: '#DC2650'
+};
+
 const uiState = {
   activeTool: 'water',
+  plantSpecies: 'arbusto',
   panMode: false,
   speed: 1,
   audioEnabled: false
@@ -86,6 +109,7 @@ function syncAudioButton() {
 
 function buildHudSnapshot(w) {
   return {
+    pace: w.pace,
     generation: w.generation,
     day: w.day,
     timeOfDay: w.timeOfDay,
@@ -94,6 +118,7 @@ function buildHudSnapshot(w) {
     windStrength: w.windStrength,
     cameraTurn: window.__DEWFALL_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
     greenRatio: w.stats?.greenRatio ?? 0,
+    sandRisk: w.stats?.sandRisk ?? 1,
     avgHumidity: w.stats?.avgMoisture ?? 0,
     fireCount: w.stats?.activeFires ?? 0,
     hutCount: w.stats?.hutCount ?? 0,
@@ -109,10 +134,20 @@ function buildHudSnapshot(w) {
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
-      seeds: w.seeds,
+      seeds: totalSeeds(w),
       wood: w.wood,
       stone: w.stone
-    }
+    },
+    seedDrawer: PLANTABLE_SPECIES.map((sp) => ({
+      key: sp.key,
+      name: sp.name,
+      role: sp.role || (sp.form === FLORA.BUSH ? 'Arbusto' : 'Comum'),
+      blurb: sp.blurb || (sp.form === FLORA.BUSH
+        ? 'Quebra-vento baixo; fecha rede com as árvores. Usa as sementes comuns.'
+        : 'A árvore de sempre: bosque, sombra e madeira. Usa as sementes comuns.'),
+      color: SPECIES_SWATCH[sp.key] || '#4ADE80',
+      count: seedCount(w, sp)
+    }))
   };
 }
 
@@ -138,7 +173,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
   const inWellKeepOut =
     w.wellX !== undefined &&
     w.wellY !== undefined &&
-    Math.hypot(x - w.wellX, y - w.wellY) <= ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS;
+    Math.hypot(x - w.wellX, y - w.wellY) <= ECOLOGY_CONFIG.WELL_PLANT_CLEARING_RADIUS;
   const canPlant =
     !inWellKeepOut &&
     (w.inventory?.seeds ?? w.seeds ?? 0) > 0 &&
@@ -157,6 +192,12 @@ function canApplyToolPreview(w, tool, gx, gy) {
       const canRefillAtWell = isWellTap && ((w.aquiferHp ?? 0) >= 1 || isNaturalWater);
       const canIrrigate = (w.bucketWater ?? 0) > 0 && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
       return canRefillAtWell || isNaturalWater || canIrrigate;
+    }
+    case 'plant': {
+      if (isFruiting) return true;
+      if (fl !== FLORA.NONE && fl !== FLORA.GRASS) return false;
+      const sp = speciesByKey(uiState.plantSpecies);
+      return Boolean(sp) && plantBlockReason(w, x, y, sp) === null;
     }
     case 'seed':
       return canPlant || isFruiting || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
@@ -204,14 +245,19 @@ function refreshHoverPreview() {
     const valid = canApplyToolPreview(world, tool, gx, gy);
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
-      : null;
+      : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
+    const sp = tool === 'plant' ? speciesByKey(uiState.plantSpecies) : null;
     renderer?.setHoverPreview({
       gx,
       gy,
       tool,
       valid,
       windAngle: world.windAngle,
-      network
+      network,
+      // espécie e bioma de destino do tile (🌿 = a espécie nasce sozinha ali)
+      label: sp ? `${sp.name} · ${biomeAt(world, gy * world.size + gx).name}${biomeAllows(world, gy * world.size + gx, sp) ? ' 🌿' : ''}` : '',
+      reach: tool === 'plant' ? PLANT_REACH : 0,
+      inReach: tool === 'plant' ? isWithinReach(gx, gy) : true
     });
   }
 }
@@ -220,8 +266,81 @@ function syncHud() {
   if (!hud) return;
   hud.update(buildHudSnapshot(world), {
     activeTool: uiState.panMode ? null : uiState.activeTool,
-    isPan: uiState.panMode
+    isPan: uiState.panMode,
+    plantSpecies: uiState.plantSpecies
   });
+}
+
+function isWithinReach(gx, gy) {
+  const p = renderer?.getPlayerSimCell?.();
+  if (!p) return true;
+  return Math.max(Math.abs(p.gx - gx), Math.abs(p.gy - gy)) <= PLANT_REACH;
+}
+
+// Apply a tool result: effects, sound, HUD and toast (shared by taps and walk-then-plant)
+function reportToolResult(res, gx, gy, tool, pickedLogs = 0) {
+  if (res.ok) {
+    renderer?.triggerToolFx(gx, gy, res.action || tool);
+    renderer?.syncStep(world, 0);
+    const sfx = ACTION_SFX[res.action];
+    if (sfx) audio.playSfx(sfx);
+    refreshHoverPreview();
+    syncHud();
+    if (res.message) {
+      hud.showToast(pickedLogs > 0 ? `${res.message} (+${pickedLogs} 🪵 coletado!)` : res.message);
+    } else if (pickedLogs > 0) {
+      hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
+    }
+  } else if (pickedLogs > 0) {
+    renderer?.triggerToolFx(gx, gy, 'harvest');
+    audio.playSfx('build');
+    refreshHoverPreview();
+    syncHud();
+    hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
+  } else if (res.message) {
+    hud.showToast(res.message);
+  }
+}
+
+/**
+ * Plantar: plant the chosen species at (gx, gy). Within reach it plants now; farther, the
+ * player walks until in reach and plants on arrival. A spot that can't take the seed is
+ * refused before walking, so the player never walks for nothing.
+ */
+function plantAt(gx, gy) {
+  const species = uiState.plantSpecies;
+  const sp = speciesByKey(species);
+  const idx = gy * world.size + gx;
+  const fl = world.flora[idx];
+  const fruiting = (fl === FLORA.BUSH || fl === FLORA.TREE) && (world.plantFlags[idx] & 4) !== 0;
+  if (!fruiting) {
+    if (!sp) {
+      hud.openSeedDrawer();
+      hud.showToast('Escolha uma semente na gaveta.');
+      return;
+    }
+    const blocked = fl !== FLORA.NONE && fl !== FLORA.GRASS
+      ? { message: 'Já tem uma planta aqui.' }
+      : plantBlockReason(world, gx, gy, sp);
+    if (blocked) {
+      hud.showToast(blocked.message);
+      return;
+    }
+  }
+  const plantNow = () => reportToolResult(applyTool(world, 'plant', gx, gy, { species }), gx, gy, 'plant');
+  if (isWithinReach(gx, gy)) {
+    renderer?.cancelWalk?.();
+    plantNow();
+    return;
+  }
+  const walkId = renderer?.walkToCell?.(gx, gy, PLANT_REACH, {
+    // the engine calls back from inside its physics step: plant after that step ends
+    onArrive: () => queueMicrotask(plantNow),
+    onCancel: (reason) => {
+      if (reason === 'blocked') hud.showToast('Não consigo chegar até lá.');
+    }
+  });
+  if (!walkId) plantNow();
 }
 
 function findSparkTarget(w) {
@@ -266,6 +385,16 @@ function findSparkTarget(w) {
 }
 
 const handlers = {
+  onSelectSpecies(key) {
+    if (!speciesByKey(key)) return;
+    uiState.plantSpecies = key;
+    uiState.activeTool = 'plant';
+    uiState.panMode = false;
+    renderer?.setPanMode(false);
+    refreshHoverPreview();
+    syncHud();
+  },
+
   onSelectTool(tool) {
     if (!tool) return;
     uiState.activeTool = tool;
@@ -304,6 +433,15 @@ const handlers = {
     syncHud();
     const label = val ? (WEATHER_LABELS[val] || val) : 'Automático';
     hud.showToast(`Clima: ${label}`);
+  },
+
+  onTogglePace() {
+    world.pace = world.pace === 'lab' ? 'jogo' : 'lab';
+    store.saveCheckpoint(world);
+    syncHud();
+    hud.showToast(world.pace === 'lab'
+      ? 'Ritmo: Lab — a natureza anda 12× mais rápido'
+      : 'Ritmo: Jogo — a natureza anda no tempo de verdade');
   },
 
   onSetSpeed(mult) {
@@ -356,7 +494,7 @@ const handlers = {
 
   onResetNew() {
     store.clearSave();
-    world = createWorld({ size: WORLD_SIZE, seed: Date.now() % 100000 });
+    world = createWorld({ size: WORLD_SIZE, seed: Date.now() % 100000, pace: world.pace || DEFAULT_PACE });
     renderer?.syncFull(world);
     store.saveCheckpoint(world);
     syncHud();
@@ -366,7 +504,7 @@ const handlers = {
   onRestartRemains() {
     const remains = serializeRemains(world);
     store.saveRemains(remains);
-    world = createWorld({ size: WORLD_SIZE, seed: world.seed, remains });
+    world = createWorld({ size: WORLD_SIZE, seed: world.seed, remains, pace: world.pace || DEFAULT_PACE });
     renderer?.syncFull(world);
     store.saveCheckpoint(world);
     syncHud();
@@ -411,28 +549,13 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       world.wood += pickedLogs;
       syncHud();
     }
-    const res = applyTool(world, uiState.activeTool, gx, gy);
-    if (res.ok) {
-      renderer?.triggerToolFx(gx, gy, res.action || uiState.activeTool);
-      renderer?.syncStep(world, 0);
-      const sfx = ACTION_SFX[res.action];
-      if (sfx) audio.playSfx(sfx);
-      refreshHoverPreview();
-      syncHud();
-      if (res.message) {
-        hud.showToast(pickedLogs > 0 ? `${res.message} (+${pickedLogs} 🪵 coletado!)` : res.message);
-      } else if (pickedLogs > 0) {
-        hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
-      }
-    } else if (pickedLogs > 0) {
-      renderer?.triggerToolFx(gx, gy, 'harvest');
-      audio.playSfx('build');
-      refreshHoverPreview();
-      syncHud();
-      hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
-    } else if (res.message) {
-      hud.showToast(res.message);
+    if (uiState.activeTool === 'plant') {
+      hud.closeSeedDrawer();
+      plantAt(gx, gy);
+      return;
     }
+    const res = applyTool(world, uiState.activeTool, gx, gy);
+    reportToolResult(res, gx, gy, uiState.activeTool, pickedLogs);
   },
   onCellHover(gx, gy) {
     lastHoverCell = { gx, gy };
@@ -527,28 +650,25 @@ function frame(now) {
 
 requestAnimationFrame(frame);
 
-const KEY_TOOL_MAP = {
-  Digit1: TOOLS[0],
-  Digit2: TOOLS[1],
-  Digit3: TOOLS[2],
-  Digit4: TOOLS[3],
-  Digit5: TOOLS[4],
-  Digit6: TOOLS[5],
-  Numpad1: TOOLS[0],
-  Numpad2: TOOLS[1],
-  Numpad3: TOOLS[2],
-  Numpad4: TOOLS[3],
-  Numpad5: TOOLS[4],
-  Numpad6: TOOLS[5]
-};
+const KEY_TOOL_MAP = {};
+TOOLS.forEach((tool, k) => {
+  KEY_TOOL_MAP[`Digit${k + 1}`] = tool;
+  KEY_TOOL_MAP[`Numpad${k + 1}`] = tool;
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target?.tagName || '';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
-  const tool = KEY_TOOL_MAP[e.code] || (e.key >= '1' && e.key <= '6' ? TOOLS[Number(e.key) - 1] : null);
+  if (e.code === 'Escape') {
+    hud.closeSeedDrawer();
+    return;
+  }
+  const tool = KEY_TOOL_MAP[e.code] || (e.key >= '1' && e.key <= String(TOOLS.length) ? TOOLS[Number(e.key) - 1] : null);
   if (tool) {
     handlers.onSelectTool(tool);
+    if (tool === 'plant') hud.openSeedDrawer();
+    else hud.closeSeedDrawer();
   }
 });
 
@@ -581,12 +701,13 @@ window.__DEWFALL__ = {
     resources: {
       bucketWater: world.bucketWater,
       seeds: world.seeds,
+      seedBank: { ...world.seedBank },
       wood: world.wood,
       stone: world.stone
     }
   }),
-  applyTool: (t, x, y) => {
-    const res = applyTool(world, t, x, y);
+  applyTool: (t, x, y, opts) => {
+    const res = applyTool(world, t, x, y, opts);
     if (res.ok) {
       renderer?.triggerToolFx(x, y, res.action || t);
       renderer?.syncStep(world, 0);

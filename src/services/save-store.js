@@ -4,7 +4,7 @@
  * can plug into the same interface later.
  */
 
-import { FLORA, computeWaterTableH, recomputeCoverFields, recomputeStats } from '../sim/world.js';
+import { FLORA, MAT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
@@ -12,6 +12,7 @@ export const REMAINS_KEY = 'dewfall_remains_v1';
 const FLOAT_FIELDS = [
   'hmap',
   'baseHmap',
+  'fruitTimer',
   'water',
   'moisture',
   'fertility',
@@ -27,10 +28,13 @@ const FLOAT_FIELDS = [
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'plantStage', 'plantFlags', 'dormantSeed', 'pathMask'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
+  'species',
+  'dormantSpecies',
+  'fruitTimer',
   'plantHp',
   'plantAge',
   'dormantTimer',
@@ -107,6 +111,9 @@ function serializeWorld(world) {
     bucketWater: world.bucketWater ?? 0,
     bucketMax: world.bucketMax ?? 6,
     seeds: world.seeds ?? 0,
+    seedBank: serializeSeedBank(world.seedBank),
+    pace: world.pace === 'lab' ? 'lab' : 'jogo',
+    envSafetyPeak: world.envSafetyPeak ?? 0,
     wood: world.wood ?? 0,
     stone: world.stone ?? 0,
     lastEvent: world.lastEvent ?? null,
@@ -128,6 +135,15 @@ function serializeWorld(world) {
   }
 
   return payload;
+}
+
+function serializeSeedBank(bank) {
+  const out = {};
+  if (!bank || typeof bank !== 'object') return out;
+  for (const [key, n] of Object.entries(bank)) {
+    if (typeof key === 'string' && Number.isFinite(n) && n >= 0) out[key] = Math.floor(n);
+  }
+  return out;
 }
 
 function rehydrateWorld(data) {
@@ -182,6 +198,13 @@ function rehydrateWorld(data) {
     bucketWater: Number.isFinite(data.bucketWater) ? data.bucketWater : 0,
     bucketMax: Number.isFinite(data.bucketMax) ? data.bucketMax : 6,
     seeds: Number.isFinite(data.seeds) ? data.seeds : 0,
+    // saves from before the species seeds get the starting bank
+    seedBank: data.seedBank && typeof data.seedBank === 'object'
+      ? serializeSeedBank(data.seedBank)
+      : { ...STARTING_SEED_BANK },
+    // ritmo (v0.6.2): saves antigos foram jogados na velocidade do Lab
+    pace: data.pace === 'jogo' ? 'jogo' : 'lab',
+    envSafetyPeak: Number.isFinite(data.envSafetyPeak) ? data.envSafetyPeak : 0,
     wood: Number.isFinite(data.wood) ? data.wood : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,
     lastEvent: typeof data.lastEvent === 'string' ? data.lastEvent : null,
@@ -291,6 +314,20 @@ function rehydrateWorld(data) {
   } else {
     world.dormantSeed = new Uint8Array(n);
   }
+
+  // species ids (v0.6): older saves have none, so every plant uses its form's default species
+  world.species = Array.isArray(data.species) && data.species.length === n
+    ? rehydrateUint8Array(data.species, n)
+    : new Uint8Array(n);
+  world.dormantSpecies = Array.isArray(data.dormantSpecies) && data.dormantSpecies.length === n
+    ? rehydrateUint8Array(data.dormantSpecies, n)
+    : new Uint8Array(n);
+  // tempo até o próximo fruto (v0.6.2): saves antigos começam do zero
+  world.fruitTimer = Array.isArray(data.fruitTimer) && data.fruitTimer.length === n
+    ? rehydrateFloatArray(data.fruitTimer, n)
+    : new Float32Array(n);
+  // bioma de destino: sai da semente e do terreno, então é recalculado ao carregar
+  world.biome = computeDestinationBiomes(world, MAT);
 
   if (Array.isArray(data.dormantTimer) && data.dormantTimer.length === n) {
     world.dormantTimer = rehydrateFloatArray(data.dormantTimer, n);
