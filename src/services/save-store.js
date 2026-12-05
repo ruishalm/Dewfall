@@ -14,6 +14,7 @@ const FLOAT_FIELDS = [
   'hmap',
   'baseHmap',
   'fruitTimer',
+  'wear',
   'water',
   'moisture',
   'fertility',
@@ -36,6 +37,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'species',
   'dormantSpecies',
   'fruitTimer',
+  'wear',
   'plantHp',
   'plantAge',
   'dormantTimer',
@@ -325,6 +327,10 @@ function rehydrateWorld(data) {
     ? rehydrateUint8Array(data.dormantSpecies, n)
     : new Uint8Array(n);
   // tempo até o próximo fruto (v0.6.2): saves antigos começam do zero
+  // pisoteio (v0.7.3): saves antigos começam sem marcas
+  world.wear = Array.isArray(data.wear) && data.wear.length === n
+    ? rehydrateFloatArray(data.wear, n)
+    : new Float32Array(n);
   world.fruitTimer = Array.isArray(data.fruitTimer) && data.fruitTimer.length === n
     ? rehydrateFloatArray(data.fruitTimer, n)
     : new Float32Array(n);

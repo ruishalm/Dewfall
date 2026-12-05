@@ -47,7 +47,12 @@ import {
   tryAutoRefillAt,
   canNaturallySproutAt,
   countNearbyLivingFlora,
-  hasLivingTreeWithin
+  hasLivingTreeWithin,
+  tramplePass,
+  wearStage,
+  isTrodden,
+  TRAMPLE_CONFIG,
+  WEAR_STAGE
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';
@@ -2024,4 +2029,58 @@ test('24. Destination biomes (Studio brushes): Campina at the well, Mata ciliar 
   w.moisture[fi] = 0.6; w.water[fi] = 0; w.flora[fi] = 0;
   w.seedBank.aroeira = 3;
   assert.equal(applyTool(w, 'plant', fx, fy, { species: 'aroeira' }).ok, true, 'the player plants anywhere');
+});
+
+test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothing sprouts there; unused, the mato comes back', () => {
+  const world = createWorld({ size: 64, seed: 1337 });
+  const n = world.size * world.size;
+  const S = world.size;
+  // um tile de areia bem longe do poço, com grama
+  let ti = -1;
+  for (let i = 0; i < n; i++) {
+    const x = i % S, y = (i / S) | 0;
+    if (x < 3 || y < 3 || x > S - 4 || y > S - 4) continue;
+    if (world.mat[i] !== MAT.SAND || world.struct[i] !== STRUCT.NONE || world.water[i] > 0.01) continue;
+    if (Math.hypot(x - world.wellX, y - world.wellY) < 8) continue;
+    ti = i; break;
+  }
+  assert.ok(ti >= 0);
+  const tx = ti % S, ty = (ti / S) | 0;
+  world.flora[ti] = FLORA.GRASS; world.veg[ti] = 0.8; world.moisture[ti] = 0.6; world.fertility[ti] = 0.5;
+
+  assert.equal(wearStage(world, ti), WEAR_STAGE.NONE);
+  for (let k = 0; k < TRAMPLE_CONFIG.TRAIL_AT; k++) tramplePass(world, tx, ty);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.TRAIL, 'eight passes make a trail');
+  assert.equal(world.flora[ti], FLORA.NONE, 'the grass is trampled away');
+  assert.equal(isTrodden(world, ti), true);
+  assert.equal(canNaturallySproutAt(world, tx, ty, FLORA.GRASS), false, 'nothing sprouts on a trail');
+  assert.equal(world.wear[ti + 1], 0, 'a trail stays narrow');
+
+  for (let k = TRAMPLE_CONFIG.TRAIL_AT; k < TRAMPLE_CONFIG.PATH_AT + 8; k++) tramplePass(world, tx, ty);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PATH, 'a much used trail becomes a path');
+  assert.ok(world.wear[ti + 1] > 0 && world.wear[ti - S] > 0, 'a path widens to the neighbours');
+  assert.ok(world.wear[ti] <= TRAMPLE_CONFIG.MAX);
+
+  // save roundtrip; saves de antes do pisoteio carregam sem marcas
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  const loaded = store.loadCheckpoint();
+  assert.ok(Math.abs(loaded.wear[ti] - world.wear[ti]) < 0.01, 'wear survives a save');
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.wear;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.ok(legacy && legacy.wear && legacy.wear[ti] === 0, 'old saves load with no wear');
+
+  // sem uso, as marcas somem (4 por dia de jogo): o caminho vira trilha e depois some
+  const before = world.wear[ti];
+  const daySteps = Math.ceil(ECO_SECONDS_PER_DAY / ecoScale(world) / 0.25);
+  for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
+  const lostPerDay = before - world.wear[ti];
+  assert.ok(lostPerDay > TRAMPLE_CONFIG.DECAY_PER_DAY * 0.8 && lostPerDay < TRAMPLE_CONFIG.DECAY_PER_DAY * 1.2,
+    'about 4 marks fade per game day, lost ' + lostPerDay.toFixed(2));
+  for (let d = 0; d < 12; d++) for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 0, 'unused, the path fades away');
+  assert.equal(isTrodden(world, ti), false, 'and the mato may come back');
 });

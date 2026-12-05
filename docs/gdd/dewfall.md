@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-05 · **Versão:** v2.17 (Mapão 1080: simulação localizada por regiões, 4 passos por segundo, save compacto) · **Autoria:** Rafael
+**Data:** 2026-12-05 · **Versão:** v2.18 (Pisoteio do jogador: trilha → caminho; sem uso, o mato volta) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -287,6 +287,15 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Mapão (v0.7.0):** o jogo abre no mapa **1080×1080** da engine (simulação em 270×270 tiles); `?grid=256` abre o vale pequeno. O desenho do vale (cristas, dunas, leito, borda da ilha) cresce com o mundo; poço e nascente mantêm o tamanho em tiles. A ponte só compara o mapa depois de um passo da simulação (e só nas regiões acordadas) ou de uma ferramenta. O save compacta os arrays (4,4 M → 0,8 M caracteres no mapão). Medido no Chrome sem GPU: carrega em ~4 s, ~48 quadros/s (o vale pequeno: 60); o que pesa é o desenho da engine, não a simulação.
 - **Água concentrada e grama baixa (v0.7.2):** a umidade que passa para a vizinha agora sai de quem doa (60% do que a vizinha ganha; antes 25%, e a umidade se multiplicava ao se espalhar). Um ponto regado 2 dias: ~65 tiles úmidos em vez de ~215, e a área para de crescer quando se para de regar; bosques abandonados continuam se sustentando (8–13 árvores em ~1 ano de jogo). O chão verde é sobretudo o tile pintado de verde; grama baixa em ~18% e tufos/flores do bioma em ~6% (só grama crescida); tufos 3D raros.
 - **Próximos no mapão:** o vale escalado é o mesmo desenho, só maior: falta conteúdo para o espaço novo (mais cristas, oásis antigos, ruínas), de preferência desenhado no Studio. Processo separado (Web Worker) só se precisar.
+
+### 7.14 Pisoteio (v2.18, implementado para o jogador)
+
+- **Marcas:** cada tile em que o jogador entra ganha 1 marca de pisoteio (até 60). A grama pisada perde viço a cada passagem e some.
+- **Trilha (8 marcas):** uma faixa estreita de terra batida no meio do tile; ali nada nasce sozinho (como a trilha da caravana).
+- **Caminho (30 marcas):** o tile todo vira terra batida e cada passagem também marca os 4 vizinhos (¼ de marca), então o caminho alarga com o uso.
+- **Sem uso:** somem 4 marcas por dia de jogo; um caminho batido vira trilha em ~5 dias e some em ~8–15. Aí o mato volta pelos caminhos normais (grama nasce em solo úmido e fértil).
+- **Regiões:** pisar acorda a região na hora; um tile com marcas mantém a região acordada até elas sumirem. As marcas vão no save (saves antigos começam sem marcas).
+- **Ainda não feito:** moradores pisando, rua de pedra (Pedreiro), ferramenta Caminhos (sugerir/proibir) e o pisoteio mudar o bioma para Campina.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
