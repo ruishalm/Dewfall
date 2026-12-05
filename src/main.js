@@ -588,6 +588,10 @@ renderer.syncFull(world);
 syncHud();
 
 let lastTime = performance.now();
+// passo fixo da simulação (segundos de jogo) e o máximo de passos por quadro
+const SIM_TICK = 0.25;
+const SIM_MAX_TICKS_PER_FRAME = 8;
+let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
 let refillCheckAccum = 0;
 
@@ -603,13 +607,19 @@ function frame(now) {
       world.focusX = focusCell.gx;
       world.focusY = focusCell.gy;
     }
+    // a simulação anda em passos fixos de SIM_TICK (4×/s), não a cada quadro (GDD §7.13):
+    // mesmo passo dos testes do laboratório e ~15× menos trabalho por segundo
     if (simDt > 0 && !world.collapsed) {
-      const substeps = Math.max(1, Math.ceil(simDt / 0.05));
-      const subDt = simDt / substeps;
-      for (let s = 0; s < substeps; s++) {
-        stepWorld(world, subDt);
+      simAccum += simDt;
+      let ticks = 0;
+      while (simAccum >= SIM_TICK && ticks < SIM_MAX_TICKS_PER_FRAME) {
+        stepWorld(world, SIM_TICK);
+        simAccum -= SIM_TICK;
+        ticks++;
         if (world.collapsed) break;
       }
+      // muito atrasado (aba travada, velocidade alta): descarta o resto em vez de acumular
+      if (simAccum > SIM_TICK * SIM_MAX_TICKS_PER_FRAME) simAccum = 0;
     }
 
     if (world.collapsed && !wasCollapsed) {
