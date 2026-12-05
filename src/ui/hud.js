@@ -3,6 +3,47 @@
  * Path: C:\github\Dewfall\src\ui\hud.js
  */
 
+// ferramentas com gaveta
+const DRAWER_TOOLS = ['plant', 'axe', 'build'];
+
+// botão da barra a que cada ferramenta pertence
+function toolGroup(tool) {
+  if (tool === 'prune' || tool === 'harvest') return 'axe';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak') return 'build';
+  return tool;
+}
+
+const AXE_OPTIONS = [
+  { key: 'prune', icon: '🌿', name: 'Podar', role: 'lenha sem matar',
+    blurb: 'Poda árvore adulta (o próximo fruto demora mais) ou junta gravetos debaixo dela. Plantas secas e tocos viram lenha.' },
+  { key: 'harvest', icon: '🪓', name: 'Derrubar', role: 'tora + sementes',
+    blurb: 'Derruba árvore adulta: tora, galhos (lenha) e 1 a 3 sementes. Também tira pedra da rocha.' }
+];
+
+// Construir (GDD §7.15): por categoria; Produção chega com os moradores
+const BUILD_CATEGORIES = [
+  { name: 'Moradia', items: [
+    { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
+      blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' }
+  ] },
+  { name: 'Fogo', items: [
+    { key: 'campfire', icon: '🔥', name: 'Fogueira', cost: '2 lenha',
+      blurb: 'Aquece brotos à noite e solta cinza fértil. Queima 1 lenha por dia; sem lenha, apaga.' }
+  ] },
+  { name: 'Proteção', items: [
+    { key: 'windbreak', icon: '🪵', name: 'Quebra-vento', cost: '1 🪵',
+      blurb: 'Cerca de madeira que corta o vento e a areia.' }
+  ] },
+  { name: 'Produção', items: [
+    { key: 'kiln', icon: '⚫', name: 'Carvoaria', soon: true, blurb: 'Lenha vira carvão para o ferreiro. Chega com os moradores.' },
+    { key: 'oven', icon: '🍞', name: 'Forno', soon: true, blurb: 'Cozinha a comida da plantação com lenha. Chega com os moradores.' },
+    { key: 'smith', icon: '⚒️', name: 'Ferreiro', soon: true, blurb: 'Ferramentas, gastando carvão. Chega com os moradores.' }
+  ] }
+];
+
+// giro da cabana (a câmera gira, então em graus e não em setas)
+const ROT_ARROWS = ['0°', '90°', '180°', '270°'];
+
 export function createHud(rootEl, handlers = {}) {
   if (!rootEl) {
     throw new Error('createHud requires a valid rootEl element');
@@ -40,7 +81,8 @@ export function createHud(rootEl, handlers = {}) {
       <div class="hud-resources" id="hudResources">
         <span class="res-chip"><span class="res-icon">💧</span><span id="resWater">0/100</span></span>
         <span class="res-chip"><span class="res-icon">🌱</span><span id="resSeeds">0</span></span>
-        <span class="res-chip"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
+        <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
+        <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada (podar, gravetos, plantas secas)"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
         <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
       </div>
     </div>
@@ -106,6 +148,21 @@ export function createHud(rootEl, handlers = {}) {
         <div class="seed-list" id="seedList" role="listbox" aria-label="Sementes disponíveis"></div>
         <div class="seed-blurb" id="seedBlurb"></div>
       </div>
+      <div class="seed-drawer hidden" id="axeDrawer">
+        <div class="seed-drawer-head">
+          <span class="seed-drawer-title">Machado</span>
+          <span class="seed-drawer-hint">podar não mata a árvore</span>
+        </div>
+        <div class="seed-list" id="axeList" role="listbox" aria-label="Modo do machado"></div>
+      </div>
+      <div class="seed-drawer hidden" id="buildDrawer">
+        <div class="seed-drawer-head">
+          <span class="seed-drawer-title">Construir</span>
+          <button class="build-rotate" id="btnBuildRotate" title="Girar a cabana 90° (tecla R)">↻ Girar <span id="buildRotLabel">0°</span></button>
+        </div>
+        <div class="build-cats" id="buildList"></div>
+        <div class="seed-blurb" id="buildBlurb"></div>
+      </div>
       <div class="tool-bar" id="toolBar">
         <button class="tool-btn" data-tool="water" title="Rega 1 tile (3 de água) com dispersão por solo vivo; reabastece no Poço ou em água natural">
           <span class="tool-icon">💧</span>
@@ -116,17 +173,13 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-label">Plantar</span>
           <span class="tool-badge" id="plantBadge">0</span>
         </button>
-        <button class="tool-btn" data-tool="harvest" title="Corta árvores/arbustos secos e recolhe troncos ou frutos">
+        <button class="tool-btn" data-tool="axe" title="Machado: Podar (lenha sem matar) ou Derrubar (tora e sementes). Toque de novo para trocar.">
           <span class="tool-icon">🪓</span>
-          <span class="tool-label">Cortar</span>
+          <span class="tool-label" id="axeLabel">Podar</span>
         </button>
-        <button class="tool-btn" data-tool="campfire" title="Aquece brotos à noite e gera cinzas férteis (2 madeira)">
-          <span class="tool-icon">🔥</span>
-          <span class="tool-label">Fogueira</span>
-        </button>
-        <button class="tool-btn" data-tool="hut" title="Cabana rústica: estabiliza solo ao redor (≥ 0) e protege do vento">
-          <span class="tool-icon">🛖</span>
-          <span class="tool-label">Cabana</span>
+        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção">
+          <span class="tool-icon" id="buildIcon">🛖</span>
+          <span class="tool-label">Construir</span>
         </button>
         <button class="tool-btn" id="btnPan" title="Girar / Olhar Câmera">
           <span class="tool-icon">👁️</span>
@@ -182,6 +235,17 @@ export function createHud(rootEl, handlers = {}) {
     seedDrawer: rootEl.querySelector('#seedDrawer'),
     seedList: rootEl.querySelector('#seedList'),
     seedBlurb: rootEl.querySelector('#seedBlurb'),
+    resFirewood: rootEl.querySelector('#resFirewood'),
+    chipFirewood: rootEl.querySelector('#chipFirewood'),
+    axeDrawer: rootEl.querySelector('#axeDrawer'),
+    axeList: rootEl.querySelector('#axeList'),
+    axeLabel: rootEl.querySelector('#axeLabel'),
+    buildDrawer: rootEl.querySelector('#buildDrawer'),
+    buildList: rootEl.querySelector('#buildList'),
+    buildBlurb: rootEl.querySelector('#buildBlurb'),
+    buildIcon: rootEl.querySelector('#buildIcon'),
+    buildRotLabel: rootEl.querySelector('#buildRotLabel'),
+    btnBuildRotate: rootEl.querySelector('#btnBuildRotate'),
     btnPan: rootEl.querySelector('#btnPan'),
     btnDawn: rootEl.querySelector('#btnDawn'),
     collapseOverlay: rootEl.querySelector('#collapseOverlay'),
@@ -211,6 +275,11 @@ export function createHud(rootEl, handlers = {}) {
   let seedEntries = [];
   let seedListKey = '';
   let selectedSpecies = null;
+  // gavetas do Machado e do Construir
+  let openDrawer = null; // 'plant' | 'axe' | 'build' | null
+  let axeMode = 'prune';
+  let buildKind = 'hut';
+  let buildRot = 0;
 
   // Event Listeners setup
   // 1. Tool Selection (delegated on toolBar)
@@ -218,10 +287,14 @@ export function createHud(rootEl, handlers = {}) {
     const toolBtn = e.target.closest('.tool-btn[data-tool]');
     if (toolBtn) {
       const tool = toolBtn.getAttribute('data-tool');
-      // Plantar abre a gaveta; tocar de novo nela fecha
-      if (tool === 'plant') setDrawerOpen(activeTool === 'plant' ? !isDrawerOpen : true);
-      else setDrawerOpen(false);
-      setActiveTool(tool);
+      // Plantar, Machado e Construir abrem a gaveta deles; tocar de novo fecha
+      if (DRAWER_TOOLS.includes(tool)) {
+        const already = toolGroup(activeTool) === tool;
+        setOpenDrawer(already && openDrawer === tool ? null : tool);
+      } else {
+        setOpenDrawer(null);
+      }
+      setActiveTool(tool === 'axe' ? axeMode : (tool === 'build' ? buildKind : tool));
       if (handlers.onSelectTool) handlers.onSelectTool(tool);
     }
   });
@@ -242,9 +315,90 @@ export function createHud(rootEl, handlers = {}) {
   });
 
   function setDrawerOpen(open) {
-    isDrawerOpen = Boolean(open);
-    refs.seedDrawer.classList.toggle('hidden', !isDrawerOpen);
-    if (isDrawerOpen) showBlurb(selectedSpecies);
+    setOpenDrawer(open ? 'plant' : (openDrawer === 'plant' ? null : openDrawer));
+  }
+
+  function setOpenDrawer(name) {
+    openDrawer = name;
+    isDrawerOpen = name === 'plant';
+    refs.seedDrawer.classList.toggle('hidden', name !== 'plant');
+    refs.axeDrawer.classList.toggle('hidden', name !== 'axe');
+    refs.buildDrawer.classList.toggle('hidden', name !== 'build');
+    if (name === 'plant') showBlurb(selectedSpecies);
+    if (name === 'axe') renderAxeList();
+    if (name === 'build') renderBuildList();
+  }
+
+  // 1c. Machado: Podar ou Derrubar
+  refs.axeList.addEventListener('click', (e) => {
+    const card = e.target.closest('.seed-card[data-axe]');
+    if (!card) return;
+    axeMode = card.getAttribute('data-axe');
+    renderAxeList();
+    setOpenDrawer(null);
+    setActiveTool(axeMode);
+    if (handlers.onSelectAxeMode) handlers.onSelectAxeMode(axeMode);
+  });
+
+  function renderAxeList() {
+    refs.axeList.innerHTML = AXE_OPTIONS.map((o) => `
+      <button class="seed-card${o.key === axeMode ? ' active' : ''}" data-axe="${o.key}" role="option"
+        aria-selected="${o.key === axeMode}" title="${o.blurb}">
+        <span class="opt-icon">${o.icon}</span>
+        <span class="seed-name">${o.name}</span>
+        <span class="seed-role">${o.role}</span>
+      </button>`).join('');
+    refs.axeLabel.textContent = (AXE_OPTIONS.find((o) => o.key === axeMode) || AXE_OPTIONS[0]).name;
+  }
+
+  // 1d. Construir: categorias; "em breve" não seleciona
+  refs.buildList.addEventListener('click', (e) => {
+    const card = e.target.closest('.seed-card[data-build]');
+    if (!card || card.classList.contains('soon')) return;
+    buildKind = card.getAttribute('data-build');
+    renderBuildList();
+    setOpenDrawer(null);
+    setActiveTool(buildKind);
+    if (handlers.onSelectBuild) handlers.onSelectBuild(buildKind);
+  });
+  refs.buildList.addEventListener('pointerover', (e) => {
+    const card = e.target.closest('.seed-card[data-build]');
+    if (card) showBuildBlurb(card.getAttribute('data-build'));
+  });
+  refs.btnBuildRotate.addEventListener('click', () => {
+    if (handlers.onRotateBuild) handlers.onRotateBuild();
+  });
+
+  function buildItem(key) {
+    for (const cat of BUILD_CATEGORIES) {
+      const it = cat.items.find((x) => x.key === key);
+      if (it) return it;
+    }
+    return null;
+  }
+
+  function showBuildBlurb(key) {
+    const it = buildItem(key);
+    refs.buildBlurb.textContent = it ? `${it.name}${it.cost ? ' · ' + it.cost : ''}: ${it.blurb}` : '';
+  }
+
+  function renderBuildList() {
+    refs.buildList.innerHTML = BUILD_CATEGORIES.map((cat) => `
+      <div class="build-cat">
+        <div class="build-cat-name">${cat.name}</div>
+        <div class="seed-list">${cat.items.map((it) => `
+          <button class="seed-card${it.key === buildKind ? ' active' : ''}${it.soon ? ' soon' : ''}" data-build="${it.key}"
+            title="${it.name}: ${it.blurb}">
+            <span class="opt-icon">${it.icon}</span>
+            <span class="seed-name">${it.name}</span>
+            <span class="seed-role">${it.soon ? 'em breve' : it.cost}</span>
+          </button>`).join('')}</div>
+      </div>`).join('');
+    showBuildBlurb(buildKind);
+    const sel = buildItem(buildKind);
+    if (sel) refs.buildIcon.textContent = sel.icon;
+    refs.buildRotLabel.textContent = ROT_ARROWS[buildRot] || '0°';
+    refs.btnBuildRotate.disabled = buildKind !== 'hut';
   }
 
   function showBlurb(key) {
@@ -410,8 +564,9 @@ export function createHud(rootEl, handlers = {}) {
       isPanActive = false;
       refs.btnPan.classList.remove('active');
     }
+    const group = toolGroup(tool);
     refs.toolBar.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
-      if (btn.getAttribute('data-tool') === tool) {
+      if (btn.getAttribute('data-tool') === group) {
         btn.classList.add('active');
       } else {
         btn.classList.remove('active');
@@ -542,6 +697,9 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.resWater) refs.resWater.textContent = `${bucketWater}/${bucketMax}`;
       if (refs.resSeeds) refs.resSeeds.textContent = `${seeds}`;
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
+      if (refs.resFirewood) refs.resFirewood.textContent = `${Math.floor(res.firewood ?? 0)}`;
+      // fogueiras apagadas por falta de lenha: o chip avisa
+      if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
 
       // 2b. Seed drawer (Plantar)
@@ -554,7 +712,16 @@ export function createHud(rootEl, handlers = {}) {
       // 3. UI State sync (active tool or pan if provided in uiState)
       if (uiState.activeTool !== undefined && uiState.activeTool !== activeTool) {
         setActiveTool(uiState.activeTool);
-        if (uiState.activeTool !== 'plant') setDrawerOpen(false);
+        if (openDrawer && toolGroup(uiState.activeTool) !== openDrawer) setOpenDrawer(null);
+      }
+      if (uiState.axeMode && uiState.axeMode !== axeMode) {
+        axeMode = uiState.axeMode;
+        renderAxeList();
+      }
+      if ((uiState.buildKind && uiState.buildKind !== buildKind) || (uiState.buildRot !== undefined && uiState.buildRot !== buildRot)) {
+        buildKind = uiState.buildKind || buildKind;
+        buildRot = uiState.buildRot ?? buildRot;
+        renderBuildList();
       }
       if (uiState.isPan !== undefined && uiState.isPan !== isPanActive) {
         isPanActive = uiState.isPan;
@@ -601,6 +768,15 @@ export function createHud(rootEl, handlers = {}) {
 
     closeSeedDrawer() {
       if (isDrawerOpen) setDrawerOpen(false);
+    },
+
+    closeDrawers() {
+      setOpenDrawer(null);
+    },
+
+    // atalho de teclado: abre a gaveta da ferramenta (Plantar, Machado, Construir) ou fecha as outras
+    openDrawerFor(tool) {
+      setOpenDrawer(DRAWER_TOOLS.includes(tool) ? tool : null);
     },
 
     openSeedDrawer() {

@@ -9,7 +9,6 @@ import {
   FLORA,
   MAT,
   STRUCT,
-  TOOLS,
   ECOLOGY_CONFIG,
   previewPlantNetwork,
   getSoilRetention,
@@ -32,6 +31,8 @@ import {
   restUntilDawn,
   stepWorld,
   tramplePass,
+  hutFireSpot,
+  FIREWOOD_CONFIG,
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
@@ -53,6 +54,9 @@ const ACTION_SFX = {
   tree: 'seed',
   plant: 'seed',
   harvest: 'build',
+  prune: 'build',
+  twigs: 'build',
+  windbreak: 'build',
   harvest_fruit: 'seed',
   campfire: 'build',
   hut: 'build',
@@ -94,6 +98,11 @@ const SPECIES_SWATCH = {
 const uiState = {
   activeTool: 'water',
   plantSpecies: 'arbusto',
+  // Machado: 'prune' (podar, lenha sem matar) ou 'harvest' (derrubar)
+  axeMode: 'prune',
+  // Construir: o que está escolhido ('hut', 'campfire', 'windbreak') e o giro da cabana (0..3)
+  buildKind: 'hut',
+  buildRot: 0,
   panMode: false,
   speed: 1,
   audioEnabled: false
@@ -140,6 +149,8 @@ function buildHudSnapshot(w) {
       bucketMax: w.bucketMax,
       seeds: totalSeeds(w),
       wood: w.wood,
+      firewood: w.firewood ?? 0,
+      firesLit: w.firesLit !== false,
       stone: w.stone
     },
     seedDrawer: PLANTABLE_SPECIES.map((sp) => ({
@@ -223,13 +234,17 @@ function canApplyToolPreview(w, tool, gx, gy) {
         m === MAT.ROCK
       );
     case 'campfire': {
-      const stoneCount = w.inventory?.stone ?? w.stone ?? 0;
-      const woodCount = w.inventory?.wood ?? w.wood ?? 0;
       if (st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED) {
         return false;
       }
-      return woodCount >= 2 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
+      return (w.firewood ?? 0) >= FIREWOOD_CONFIG.CAMPFIRE_COST && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
     }
+    case 'windbreak':
+      return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
+    case 'prune':
+      // podar árvore adulta, gravetos debaixo de árvores, plantas secas, tocos e frutos
+      return fl === FLORA.TREE || fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP || isFruiting ||
+        ((fl === FLORA.NONE || fl === FLORA.GRASS) && st === STRUCT.NONE && w.fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY);
     case 'hut': {
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
       const soilOk = getSoilRetention(w, idx) >= -2;
@@ -251,7 +266,11 @@ function refreshHoverPreview() {
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
     const sp = tool === 'plant' ? speciesByKey(uiState.plantSpecies) : null;
+    // cabana: mostra o giro e onde vai a fogueirinha
+    const fireSpot = tool === 'hut' ? hutFireSpot(world, gx, gy, uiState.buildRot) : -1;
     renderer?.setHoverPreview({
+      rot: tool === 'hut' ? uiState.buildRot : 0,
+      companion: fireSpot >= 0 ? { gx: fireSpot % world.size, gy: Math.floor(fireSpot / world.size) } : null,
       gx,
       gy,
       tool,
@@ -271,7 +290,10 @@ function syncHud() {
   hud.update(buildHudSnapshot(world), {
     activeTool: uiState.panMode ? null : uiState.activeTool,
     isPan: uiState.panMode,
-    plantSpecies: uiState.plantSpecies
+    plantSpecies: uiState.plantSpecies,
+    axeMode: uiState.axeMode,
+    buildKind: uiState.buildKind,
+    buildRot: uiState.buildRot
   });
 }
 
@@ -401,9 +423,31 @@ const handlers = {
 
   onSelectTool(tool) {
     if (!tool) return;
+    // os botões Machado e Construir usam o que foi escolhido na gaveta deles
+    if (tool === 'axe') tool = uiState.axeMode;
+    else if (tool === 'build') tool = uiState.buildKind;
     uiState.activeTool = tool;
     uiState.panMode = false;
     renderer?.setPanMode(false);
+    refreshHoverPreview();
+    syncHud();
+  },
+
+  onSelectAxeMode(mode) {
+    if (mode !== 'prune' && mode !== 'harvest') return;
+    uiState.axeMode = mode;
+    handlers.onSelectTool(mode);
+  },
+
+  onSelectBuild(kind) {
+    if (!['hut', 'campfire', 'windbreak'].includes(kind)) return;
+    uiState.buildKind = kind;
+    handlers.onSelectTool(kind);
+  },
+
+  // gira a cabana 90° (tecla R ou o botão na gaveta Construir)
+  onRotateBuild() {
+    uiState.buildRot = (uiState.buildRot + 1) % 4;
     refreshHoverPreview();
     syncHud();
   },
@@ -558,7 +602,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       plantAt(gx, gy);
       return;
     }
-    const res = applyTool(world, uiState.activeTool, gx, gy);
+    const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
     reportToolResult(res, gx, gy, uiState.activeTool, pickedLogs);
   },
   onCellHover(gx, gy) {
@@ -677,8 +721,10 @@ function frame(now) {
 
 requestAnimationFrame(frame);
 
+// atalhos: 1 Água, 2 Plantar, 3 Machado, 4 Construir
+const HOTKEY_TOOLS = ['water', 'plant', 'axe', 'build'];
 const KEY_TOOL_MAP = {};
-TOOLS.forEach((tool, k) => {
+HOTKEY_TOOLS.forEach((tool, k) => {
   KEY_TOOL_MAP[`Digit${k + 1}`] = tool;
   KEY_TOOL_MAP[`Numpad${k + 1}`] = tool;
 });
@@ -688,14 +734,17 @@ window.addEventListener('keydown', (e) => {
   const tag = e.target?.tagName || '';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
   if (e.code === 'Escape') {
-    hud.closeSeedDrawer();
+    hud.closeDrawers();
     return;
   }
-  const tool = KEY_TOOL_MAP[e.code] || (e.key >= '1' && e.key <= String(TOOLS.length) ? TOOLS[Number(e.key) - 1] : null);
+  if (e.code === 'KeyR' && uiState.activeTool === 'hut' && !uiState.panMode) {
+    handlers.onRotateBuild();
+    return;
+  }
+  const tool = KEY_TOOL_MAP[e.code] || (e.key >= '1' && e.key <= String(HOTKEY_TOOLS.length) ? HOTKEY_TOOLS[Number(e.key) - 1] : null);
   if (tool) {
     handlers.onSelectTool(tool);
-    if (tool === 'plant') hud.openSeedDrawer();
-    else hud.closeSeedDrawer();
+    hud.openDrawerFor(tool);
   }
 });
 
@@ -730,6 +779,7 @@ window.__DEWFALL__ = {
       seeds: world.seeds,
       seedBank: { ...world.seedBank },
       wood: world.wood,
+      firewood: world.firewood,
       stone: world.stone
     }
   }),
