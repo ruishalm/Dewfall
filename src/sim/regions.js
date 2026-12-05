@@ -39,7 +39,14 @@ export const REGION_CONFIG = {
   // canal de água "de graça" por região antes de drenar o lençol
   CANAL_FREE: 2,
   // abaixo desta fração de solo-esponja a região é deserto ralo (o lençol cai mais rápido)
-  SPARSE_SPONGE_FRACTION: 0.03
+  SPARSE_SPONGE_FRACTION: 0.03,
+  // região verde: chove quando a onda do clima passa disto (sin > 0,6 ≈ 30% do tempo); senão, orvalho
+  RAIN_CYCLE_ABOVE: 0.6,
+  // quanto a chuva recarrega o lençol: fração do que o solo vivo absorve e o teto por segundo
+  RAIN_RECHARGE_SHARE: 0.25,
+  RAIN_REGEN_MAX: 0.6,
+  // árvore puxando água do lençol para o chão da copa: HP de lençol por unidade de umidade
+  LIFT_COST: 0.35
 };
 
 export const WEATHER_NAMES = ['dry', 'sandstorm', 'dew', 'rain'];
@@ -79,7 +86,9 @@ export function initRegions(world, MAT) {
     regen: new Float32Array(rn),
     drain: new Float32Array(rn),
     safety: new Float32Array(rn),
-    risk: new Float32Array(rn).fill(1)
+    risk: new Float32Array(rn).fill(1),
+    // umidade que as árvores puxaram do lençol neste passo (GDD §7.16)
+    lift: new Float32Array(rn)
   };
   world._regionFlow = new Float32Array(rn);
   for (let y = 0; y < size; y++) {
@@ -273,7 +282,7 @@ export function resolveRegionWeather(world) {
 
       let id;
       if (override !== undefined) id = override;
-      else if (coverRatio >= 0.45) id = cycle > 0.25 ? WEATHER_ID.rain : WEATHER_ID.dew;
+      else if (coverRatio >= 0.45) id = cycle > REGION_CONFIG.RAIN_CYCLE_ABOVE ? WEATHER_ID.rain : WEATHER_ID.dew;
       else if (coverRatio >= 0.15) id = WEATHER_ID.dew;
       else {
         const need = 0.2 + 0.8 * (1 - risk) / (1 - SC.RISK_NONE);
@@ -298,7 +307,7 @@ export function resolveRegionWeather(world) {
  * @param {number} dt segundos de ecologia
  * @param {boolean} isDawnDew
  */
-export function stepRegionAquifers(world, dt, isDawnDew) {
+export function stepRegionAquifers(world, dt, isDawnDew, dewMul = isDawnDew ? 1 : 0) {
   const rw = world.regionW;
   const rn = rw * rw;
   const rs = world.regionStats;
@@ -316,10 +325,10 @@ export function stepRegionAquifers(world, dt, isDawnDew) {
       Math.min(0.22, rs.grass[r] * 0.0012) +
       Math.min(0.35, sponge * 0.0012)
     ) * passiveMoistureMul;
-    const rainRegen = weather === 'rain' ? Math.min(3.5, rs.recharge[r]) : 0;
-    const dewRegen = isDawnDew
-      ? Math.min(0.28, sponge * 0.004)
-      : (weather === 'dew' ? Math.min(0.14, sponge * 0.002) : 0);
+    const rainRegen = weather === 'rain' ? Math.min(C.RAIN_REGEN_MAX, rs.recharge[r] * C.RAIN_RECHARGE_SHARE) : 0;
+    // madrugada (no Lab, espalhada pelo dia) + clima de orvalho fora da madrugada
+    const dewRegen = Math.min(0.28, sponge * 0.004) * dewMul +
+      (!isDawnDew && weather === 'dew' ? Math.min(0.14, sponge * 0.002) : 0);
     const regen = floraRegen + rainRegen + dewRegen;
 
     const hp = aq[r];
@@ -338,7 +347,9 @@ export function stepRegionAquifers(world, dt, isDawnDew) {
       : 0;
 
     const drain = baseDecay + canalDrain;
-    aq[r] = Math.max(0, Math.min(max, hp + (regen - drain) * dt));
+    // a água que as árvores puxaram para o chão sai do lençol (já vem em unidades do passo)
+    const lifted = rs.lift ? rs.lift[r] * C.LIFT_COST : 0;
+    aq[r] = Math.max(0, Math.min(max, hp + (regen - drain) * dt - lifted));
     rs.regen[r] = regen;
     rs.drain[r] = drain;
     if (r === w) {

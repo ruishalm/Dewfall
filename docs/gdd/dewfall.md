@@ -309,6 +309,14 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Atalhos:** 1 Água, 2 Plantar, 3 Machado, 4 Construir.
 - **Próximos consumos (Proposta):** tochas nas ruas, forno e cozinha (lenha), carvoaria → carvão para o ferreiro (~4 lenha por carvão), cerca e estacas da plantação (tora). O HUD deve mostrar o gasto de madeira por dia contra o que a floresta repõe.
 
+### 7.16 Aura das árvores, orvalho e chuva (v2.20, testando no localhost)
+
+- **Aura:** árvore adulta com vida ≥ 50% puxa água do lençol da região para o chão das raízes: segura a umidade em 0,10 + 0,22 × lençol (0..1), até 0,03 por segundo de ecologia. Isso gasta lençol (0,35 HP por unidade de umidade). Com o lençol abaixo de 8%, não há o que puxar.
+- **Orvalho é uma película:** molha só até 0,30 + 0,20 × sombra (0,50 na sombra funda). Antes ele somava sem teto e o chão ou secava ou encharcava.
+- **Lab = Jogo:** no Lab passam ~12 dias de ecologia por dia do relógio; as 12 madrugadas viram orvalho espalhado ao longo do dia (antes era uma pancada que transbordava, seguida de 11 dias secos).
+- **Chuva:** região verde chove ~30% do tempo (antes ~42%), o resto é orvalho. A chuva recarrega o lençol com 25% do que o solo vivo absorve, até 0,6 por segundo (antes até 3,5: o lençol ia de 34 a 100 em 2 dias). Na areia morta a chuva escorre: molha só até 0,05, abaixo do que acorda a região.
+- **Resultado (bosque de 7 aroeiras, Lab e Jogo):** umidade ~0,4 junto às árvores, halo de grama de 3 tiles, campina avançando devagar além disso; o lençol da região sobe de 26 para ~50 em 10–20 dias.
+
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
 Para as próximas fases de expansão pós-Vertical Slice, o roadmap do ecossistema e da vila prevê os seguintes sistemas centrais:
