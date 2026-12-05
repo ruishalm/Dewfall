@@ -35,6 +35,8 @@ import {
   ECO_SECONDS_PER_DAY
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
+import { isTrodden, stepTrampleDecay } from './trample.js';
+export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE } from './trample.js';
 import {
   regionOf,
   wellRegion,
@@ -1266,7 +1268,7 @@ export function canNaturallySproutAt(world, tx, ty, fl, sp = speciesFor(fl)) {
   const targetFl = flora ? flora[ni] : FLORA.NONE;
   if (targetFl !== FLORA.NONE && targetFl !== FLORA.GRASS) return false;
   if ((fl === FLORA.TREE || fl === FLORA.BUSH) && !biomeAllows(world, ni, sp)) return false;
-  if (pathMask && pathMask[ni] === 1) return false;
+  if (isTrodden(world, ni)) return false; // trilha da caravana ou pisoteio
 
   const keepOutR = ECOLOGY_CONFIG.CLEARING_KEEP_OUT_RADIUS;
   const wellKeepOutR = ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS || keepOutR;
@@ -1836,7 +1838,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
                   const ni = nrow + nx;
                   if (
                     mat[ni] !== MAT.ROCK &&
-                    (!world.pathMask || world.pathMask[ni] !== 1) &&
+                    !isTrodden(world, ni) &&
                     water[ni] < 0.18 &&
                     fertility[ni] < sp.litterCap
                   ) {
@@ -1955,7 +1957,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
                   water[ni] < 0.2 &&
                   veg[ni] < 0.02 &&
                   (!flora || flora[ni] === FLORA.NONE) &&
-                  (!world.pathMask || world.pathMask[ni] !== 1) &&
+                  !isTrodden(world, ni) &&
                   !(
                     world.wellX !== undefined &&
                     world.wellY !== undefined &&
@@ -1978,7 +1980,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
         fl === FLORA.NONE &&
         veg[i] < 0.02 &&
         struct[i] === STRUCT.NONE &&
-        (!world.pathMask || world.pathMask[i] !== 1) &&
+        !isTrodden(world, i) &&
         !(
           world.wellX !== undefined &&
           world.wellY !== undefined &&
@@ -2005,7 +2007,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
         world.dormantTimer &&
         world.dormantSeed[i] > 0 &&
         struct[i] === STRUCT.NONE &&
-        (!world.pathMask || world.pathMask[i] !== 1) &&
+        !isTrodden(world, i) &&
         fire[i] <= 0.01 &&
         water[i] < 0.18 &&
         mat[i] !== MAT.ROCK
@@ -2215,6 +2217,8 @@ function stepCore(world, dt, batchRest = false) {
   const ecoDt = dt * ecoScale(world);
   stepWaterHydraulics(world, ecoDt, weather);
   stepMoistureDiffusion(world, ecoDt);
+  // marcas de pisoteio somem sem uso (GDD §7.14)
+  stepTrampleDecay(world, ecoDt);
 
   const isDawnDew = world.timeOfDay >= 5.5 && world.timeOfDay <= 7.0;
   world.dewPulseActive = isDawnDew;

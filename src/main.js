@@ -31,6 +31,7 @@ import {
   plantBlockReason,
   restUntilDawn,
   stepWorld,
+  tramplePass,
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
@@ -594,6 +595,7 @@ let lastTime = performance.now();
 // passo fixo da simulação (segundos de jogo) e o máximo de passos por quadro
 const SIM_TICK = 0.25;
 const SIM_MAX_TICKS_PER_FRAME = 8;
+let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
 let refillCheckAccum = 0;
@@ -609,6 +611,12 @@ function frame(now) {
     if (focusCell) {
       world.focusX = focusCell.gx;
       world.focusY = focusCell.gy;
+      // pisoteio: cada tile em que o jogador entra ganha uma marca (GDD §7.14)
+      const cellKey = focusCell.gy * world.size + focusCell.gx;
+      if (cellKey !== lastTrampleCell) {
+        if (lastTrampleCell !== -1) tramplePass(world, focusCell.gx, focusCell.gy);
+        lastTrampleCell = cellKey;
+      }
     }
     // a simulação anda em passos fixos de SIM_TICK (4×/s), não a cada quadro (GDD §7.13):
     // mesmo passo dos testes do laboratório e ~15× menos trabalho por segundo
