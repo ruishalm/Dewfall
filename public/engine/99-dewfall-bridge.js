@@ -1098,6 +1098,19 @@
       propModels.desert_hut = hutModel;
     }
 
+    // fogueira apagada (GDD §7.15): o mesmo modelo, a brasa vira carvão e a chama some
+    const packs = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.PROPS_DATA;
+    const fireEntry = packs && packs.campfire;
+    if (fireEntry && typeof buildSliceSheet === 'function') {
+      const pal = fireEntry.palette.slice();
+      if (pal.length >= 10) {
+        pal[7] = '#3A2F2A';
+        pal[8] = 'rgba(0,0,0,0)';
+        pal[9] = 'rgba(0,0,0,0)';
+        propModels.campfire_out = buildSliceSheet(fireEntry.slices, pal);
+      }
+    }
+
     const studio = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.DEWFALL_STUDIO;
     if (studio && typeof buildSliceSheet === 'function') {
       if (studio.char_chibi && Array.isArray(studio.char_chibi.slices) && Array.isArray(studio.char_chibi.palette)) {
@@ -1199,6 +1212,7 @@
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
       PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 15.5, halfD: 15.5, h: 45, shadowR: 22 };
+      if (PROP_COLLIDER_META.campfire) PROP_COLLIDER_META.campfire_out = { ...PROP_COLLIDER_META.campfire };
     }
 
     if (typeof DESTRUCTIBLE_META !== 'undefined' && DESTRUCTIBLE_META.pine_tree) {
@@ -1207,6 +1221,11 @@
   }
 
   initWave3ModelsAndMeta();
+
+  // fogueira acesa ou apagada (sem lenha na vila)
+  function campfireKey(simWorld) {
+    return simWorld.firesLit === false && typeof propModels !== 'undefined' && propModels.campfire_out ? 'campfire_out' : 'campfire';
+  }
 
   function syncCellProp(simWorld, gx, gy) {
     const size = simWorld.size;
@@ -1249,10 +1268,10 @@
     } else if (st === 1) {
       // sem lenha na vila, a fogueira fica apagada (GDD §7.15)
       spawnManaged(i, gx, gy, [
-        { modelKey: 'campfire', scale: 0.62, isFire: simWorld.firesLit !== false }
+        { modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: 'campfire', scale: 0.62, isFire: simWorld.firesLit !== false }];
+      const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({
