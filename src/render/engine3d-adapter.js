@@ -2,6 +2,7 @@
  * Thin ES Module adapter connecting Dewfall's Vite/ESM simulation loop
  * to the classic-script 3Dish micro-voxel engine via window.__DEWFALL_3D__.
  */
+import { BIOMES } from '../sim/biomes.js';
 
 /**
  * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
@@ -108,6 +109,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     if (!bridge || !world) return;
     bridge.setOnHarvestProp?.(onHarvestProp);
     bridge.setOnPickupLog?.(pickupLogCb);
+    bridge.setBiomeTable?.(BIOMES);
     bridge.syncFullWorld(world);
     fullSynced = true;
   }
@@ -178,6 +180,18 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     return getBridge()?.getPlayerSimCell?.(world?.size ?? 64) ?? null;
   }
 
+  /**
+   * Walk the player until it stands within `rangeTiles` of sim cell (gx, gy).
+   * @returns {number} walk id (0 if the engine has no walking)
+   */
+  function walkToCell(gx, gy, rangeTiles, callbacks) {
+    return getBridge()?.walkPlayerToSimCell?.(gx, gy, rangeTiles, callbacks) ?? 0;
+  }
+
+  function cancelWalk() {
+    return getBridge()?.cancelWalk?.() ?? false;
+  }
+
   function destroy() {
     if (canvas) {
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -207,6 +221,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     setOnPickupLog,
     collectLogsNearCell,
     getPlayerSimCell,
+    walkToCell,
+    cancelWalk,
     getDebugSnapshot,
     destroy
   };

@@ -8,7 +8,15 @@
       windMul: 1.0,
       fireCool: 0.22,
       sandTalus: 2,
-      rockTalus: 3
+      rockTalus: 3,
+      // copas altas ficam translúcidas quando o jogador passa por trás/embaixo, e o jogador ganha silhueta
+      canopyFade: true,
+      // R / F / clique curto disparam a ação embutida (cortar, quebrar, arremessar).
+      // Um jogo com ferramentas próprias põe false e trata o clique ele mesmo.
+      builtinActions: true,
+      // clique curto no chão faz o personagem andar até lá (walkPlayerTo). Tem prioridade sobre
+      // builtinActions no clique; o jogo também pode chamar walkPlayerTo direto, com isto desligado.
+      clickToMove: false
     };
     // multiplicador do vento pelo clima (tempestade de areia, chuva): atualizado por stepSky
     let weatherWindMul = 1;

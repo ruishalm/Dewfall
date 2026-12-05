@@ -5,6 +5,61 @@
 
 import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
+import { computeDestinationBiomes, wadiPoints } from './biomes.js';
+import {
+  FLORA,
+  ECOLOGY_CONFIG,
+  SPECIES,
+  SPECIES_LIST,
+  TOOL_SPECIES,
+  STARTING_SEED_BANK,
+  atStage,
+  speciesByKey,
+  speciesFor,
+  PACE,
+  stageFromVeg,
+  getPlantRadius,
+  getPlantNetworkWeight
+} from './flora.js';
+
+export {
+  FLORA,
+  ECOLOGY_CONFIG,
+  SPECIES,
+  SPECIES_LIST,
+  TOOL_SPECIES,
+  PLANTABLE_SPECIES,
+  STARTING_SEED_BANK,
+  speciesAt,
+  speciesFor,
+  speciesById,
+  speciesByKey,
+  seedCount,
+  addSeeds,
+  totalSeeds,
+  plantFormOf,
+  stageFromVeg,
+  getPlantMaxHp,
+  getPlantRadius,
+  getPlantNetworkWeight,
+  PACE,
+  LAB_SPEED,
+  ECO_SECONDS_PER_DAY,
+  ecoScale,
+  lifeAgeSeconds,
+  fruitIntervalSeconds,
+  FRUIT_CYCLE,
+  SEED_MIN_DORMANCY_DAYS
+} from './flora.js';
+export {
+  BIOME,
+  BIOMES,
+  BIOME_CONFIG,
+  biomeById,
+  biomeAt,
+  biomeAllows,
+  computeDestinationBiomes
+} from './biomes.js';
 
 export const MAT = {
   ROCK: 0,
@@ -26,44 +81,9 @@ export const STRUCT = {
   WELL: 7
 };
 
-export const FLORA = {
-  NONE: 0,
-  GRASS: 1,
-  BUSH: 2,
-  TREE: 3,
-  STUMP: 4,
-  DRY_BUSH: 5,
-  DRY_TREE: 6
-};
-
-export const ECOLOGY_CONFIG = {
-  GROVE_STABILITY_TARGET: 15,
-  TREE_WEIGHT: 5,
-  YOUNG_TREE_WEIGHT: 3,
-  BUSH_WEIGHT: 2,
-  SPROUT_WEIGHT: 0.5,
-  TREE_RADIUS: 6,
-  TREE_NO_SPREAD_RADIUS: 4,
-  YOUNG_TREE_RADIUS: 3.5,
-  BUSH_RADIUS: 3.5,
-  BUSH_NO_SPREAD_RADIUS: 2.5,
-  TREE_EDGE_NEIGHBOR_LIMIT: 3,
-  BUSH_LIFESPAN: 420,
-  CLEARING_KEEP_OUT_RADIUS: 2,
-  WELL_KEEP_OUT_RADIUS: 3.5,
-  DRY_WINDBREAK_RADIUS: 1,
-  HUT_STABILIZE_RADIUS: 3,
-  CAMPFIRE_WARMTH_RADIUS: 3.5,
-  WATER_POUR_AMOUNT: 3.0,
-  BUSH_MAX_HP: 100,
-  TREE_MAX_HP: 150,
-  DRY_BUSH_DECAY: 270,
-  DRY_TREE_DECAY: 540,
-  DORMANT_SEED_LIFESPAN: 540,
-  DORMANT_GERMINATE_MOISTURE: 0.32
-};
-
-export const TOOLS = ['water', 'seed', 'tree', 'harvest', 'campfire', 'hut'];
+// player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
+// old callers; the toolbar plants every species through 'plant' and its seed drawer.
+export const TOOLS = ['water', 'plant', 'harvest', 'campfire', 'hut'];
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -90,7 +110,7 @@ function smoothstep(edge0, edge1, x) {
  * @param {{ size?: number, seed?: number, remains?: object|null }} [options]
  * @returns {object}
  */
-export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
+export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jogo' } = {}) {
   const n = size * size;
 
   const hmap = new Float32Array(n);
@@ -105,12 +125,15 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   const shade = new Float32Array(n);
   const windShelter = new Float32Array(n);
   const flora = new Uint8Array(n);
+  const species = new Uint8Array(n);
   const plantHp = new Float32Array(n);
   const plantStage = new Uint8Array(n);
   const plantFlags = new Uint8Array(n);
   const plantAge = new Float32Array(n);
   const dormantSeed = new Uint8Array(n);
   const dormantTimer = new Float32Array(n);
+  const dormantSpecies = new Uint8Array(n);
+  const fruitTimer = new Float32Array(n); // segundos de ecologia desde o último fruto (GDD §7.12)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
@@ -157,14 +180,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   }
 
   // 1b. Carve natural dry wadi riverbed (north-to-south/diagonal) with 4 deep pools & connecting riffles
-  const wadiPts = [
-    [springX, springY],
-    [springX + Math.max(3.5, size * 0.08), size * 0.25],
-    [springX + Math.max(4.5, size * 0.10), size * 0.36],
-    [springX + Math.max(1.5, size * 0.04), size * 0.49],
-    [size * 0.46, size * 0.66],
-    [size * 0.56, size * 0.83]
-  ];
+  const wadiPts = wadiPoints(size, springX, springY);
   const segLens = [];
   const cumLens = [0];
   let totalWadiLen = 0;
@@ -302,6 +318,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     const bIdx = bushY * size + bushX;
     if (mat[bIdx] !== MAT.ROCK && mat[bIdx] !== MAT.WATER && struct[bIdx] === STRUCT.NONE) {
       flora[bIdx] = FLORA.BUSH;
+      species[bIdx] = SPECIES.COMMON_BUSH;
       veg[bIdx] = 0.60;
       plantStage[bIdx] = 1;
       plantHp[bIdx] = 75;
@@ -319,6 +336,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     const tIdx = treeY * size + treeX;
     if (mat[tIdx] !== MAT.ROCK && mat[tIdx] !== MAT.WATER && struct[tIdx] === STRUCT.NONE) {
       flora[tIdx] = FLORA.TREE;
+      species[tIdx] = SPECIES.COMMON_TREE;
       veg[tIdx] = 0.82;
       plantStage[tIdx] = 2;
       plantHp[tIdx] = 95;
@@ -353,6 +371,10 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   const world = {
     size,
     seed,
+    // ritmo da ecologia: 'jogo' (base) ou 'lab' (12x)
+    pace: pace in PACE ? pace : 'jogo',
+    // a maior segurança que o vale já teve nesta era (a tempestade de areia lembra disso)
+    envSafetyPeak: 0,
     generation: remains ? (remains.generation || 1) + 1 : 1,
     timeOfDay: 7.5,
     day: 1,
@@ -378,6 +400,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     bucketWater: 4,
     bucketMax: 6,
     seeds: 14,
+    // seeds of the special species (algaroba, salgueiro...); the common bush and tree use `seeds`
+    seedBank: { ...STARTING_SEED_BANK },
     wood: 10,
     stone: 8,
     lastEvent: null,
@@ -395,12 +419,15 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
     shade,
     windShelter,
     flora,
+    species,
     plantHp,
     plantStage,
     plantFlags,
     plantAge,
     dormantSeed,
     dormantTimer,
+    dormantSpecies,
+    fruitTimer,
     pathMask,
     networkScore,
     struct,
@@ -423,6 +450,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
       stableGroveCount: 0,
       swaleWaterCells: 0,
       spongeCells: 0,
+      envSafety: 0,
+      sandRisk: 1,
       aquiferRatio: initialAquiferRatio
     },
     worldFacts: [],
@@ -441,6 +470,9 @@ export function createWorld({ size = 64, seed = 1337, remains = null } = {}) {
   if (remains) {
     applyRemainsToWorld(world, remains);
   }
+
+  // bioma de destino de cada tile (GDD §7.12): o que ele seria se estivesse vivo
+  world.biome = computeDestinationBiomes(world, MAT);
 
   recomputeCoverFields(world);
   recomputeStats(world);
@@ -488,63 +520,15 @@ export function getSoilRetention(world, i) {
   return score;
 }
 
-/**
- * Return maximum HP for a living bush or tree flora type.
- * @param {number} fl
- * @returns {number}
- */
-export function getPlantMaxHp(fl) {
-  if (fl === FLORA.TREE) return ECOLOGY_CONFIG.TREE_MAX_HP;
-  if (fl === FLORA.BUSH) return ECOLOGY_CONFIG.BUSH_MAX_HP;
-  return 0;
-}
-
-/**
- * Return root/network connection radius for a living bush or tree at a given stage.
- * @param {number} fl
- * @param {number} stage
- * @returns {number}
- */
-export function getPlantRadius(fl, stage) {
-  if (fl === FLORA.TREE) {
-    return stage >= 2 ? ECOLOGY_CONFIG.TREE_RADIUS : (stage === 1 ? ECOLOGY_CONFIG.YOUNG_TREE_RADIUS : 0);
-  }
-  if (fl === FLORA.BUSH) {
-    return stage >= 1 ? ECOLOGY_CONFIG.BUSH_RADIUS : 0;
-  }
-  return 0;
-}
-
-/**
- * Return ecological network weight for a living bush or tree at a given stage.
- * @param {number} fl
- * @param {number} stage
- * @returns {number}
- */
-export function getPlantNetworkWeight(fl, stage) {
-  if (fl === FLORA.TREE) {
-    return stage >= 2 ? ECOLOGY_CONFIG.TREE_WEIGHT : (stage === 1 ? ECOLOGY_CONFIG.YOUNG_TREE_WEIGHT : ECOLOGY_CONFIG.SPROUT_WEIGHT);
-  }
-  if (fl === FLORA.BUSH) {
-    return stage >= 1 ? ECOLOGY_CONFIG.BUSH_WEIGHT : ECOLOGY_CONFIG.SPROUT_WEIGHT;
-  }
-  return 0;
-}
-
-function resolvePlantStage(world, i, fl) {
+function resolvePlantStage(world, i, fl, sp) {
+  if (fl !== FLORA.TREE && fl !== FLORA.BUSH) return 0;
   const raw = world.plantStage ? world.plantStage[i] : 0;
   const v = world.veg ? world.veg[i] : 0;
-  if (fl === FLORA.TREE) {
-    return Math.max(raw, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
-  }
-  if (fl === FLORA.BUSH) {
-    return Math.max(raw, v >= 0.45 ? 1 : 0);
-  }
-  return 0;
+  return Math.max(raw, stageFromVeg(sp, v));
 }
 
 function collectPlantComponents(world, excludeIdx = -1) {
-  const { size, flora } = world;
+  const { size, flora, species } = world;
   const n = size * size;
   const nodes = [];
   if (!flora) return { nodes, compIds: [], compWeights: [] };
@@ -553,15 +537,16 @@ function collectPlantComponents(world, excludeIdx = -1) {
     if (i === excludeIdx) continue;
     const fl = flora[i];
     if (fl !== FLORA.BUSH && fl !== FLORA.TREE) continue;
-    const stage = resolvePlantStage(world, i, fl);
+    const sp = speciesFor(fl, species ? species[i] : 0);
+    const stage = resolvePlantStage(world, i, fl, sp);
     nodes.push({
       idx: i,
       x: i % size,
       y: (i / size) | 0,
       fl,
       stage,
-      r: getPlantRadius(fl, stage),
-      w: getPlantNetworkWeight(fl, stage)
+      r: getPlantRadius(fl, stage, sp),
+      w: getPlantNetworkWeight(fl, stage, sp)
     });
   }
 
@@ -636,10 +621,12 @@ export function recomputePlantNetworks(world) {
 export function previewPlantNetwork(world, gx, gy, tool) {
   const x = Math.floor(gx);
   const y = Math.floor(gy);
-  const isTree = tool === 'tree';
-  const rNew = isTree ? ECOLOGY_CONFIG.TREE_RADIUS : ECOLOGY_CONFIG.BUSH_RADIUS;
-  const noSpreadRadius = isTree ? ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS : ECOLOGY_CONFIG.BUSH_NO_SPREAD_RADIUS;
-  const wNew = isTree ? ECOLOGY_CONFIG.TREE_WEIGHT : ECOLOGY_CONFIG.BUSH_WEIGHT;
+  // tool is 'seed' / 'tree', or the key of a species (Plantar)
+  const sp = TOOL_SPECIES[tool] || speciesByKey(tool) || TOOL_SPECIES.seed;
+  const adultStage = sp.stageVeg.length;
+  const rNew = atStage(sp.radius, adultStage);
+  const noSpreadRadius = sp.noSpreadRadius;
+  const wNew = atStage(sp.weight, adultStage);
   const idx = (x >= 0 && x < world.size && y >= 0 && y < world.size) ? (y * world.size + x) : -1;
 
   const { nodes, compIds, compWeights } = collectPlantComponents(world, idx);
@@ -677,6 +664,7 @@ export function previewPlantNetwork(world, gx, gy, tool) {
 export function recomputeCoverFields(world) {
   const { size, shade, windShelter, struct, veg, mat, hmap, windAngle, timeOfDay } = world;
   const flora = world.flora;
+  const species = world.species;
   const n = size * size;
   if (!world._rockShelter || world._rockShelter.length !== n) {
     world._rockShelter = new Float32Array(n);
@@ -724,30 +712,24 @@ export function recomputeCoverFields(world) {
         world._campfireCells.push({ x, y, idx });
       }
 
-      // 1. Directional shade from HUT, WINDBREAK (legacy), TREE, and BUSH
+      // 1. Directional shade from HUT, WINDBREAK (legacy), and living trees/bushes (per species & stage)
       let shadeReach = 0;
       let shadeStrength = 0;
-      const treeStage = fl === FLORA.TREE ? resolvePlantStage(world, idx, fl) : 0;
+      const sp = (fl === FLORA.TREE || fl === FLORA.BUSH) ? speciesFor(fl, species ? species[idx] : 0) : null;
+      const spStage = sp ? resolvePlantStage(world, idx, fl, sp) : 0;
+      const spShade = sp ? atStage(sp.shade, spStage) : null;
+      const spShelter = sp ? atStage(sp.shelter, spStage) : null;
       if (st === STRUCT.HUT) {
         shadeReach = 3;
         shadeStrength = 0.92;
       } else if (st === STRUCT.WINDBREAK) {
         shadeReach = 2;
         shadeStrength = 0.72;
-      } else if (fl === FLORA.TREE) {
-        if (treeStage >= 2) {
-          shadeReach = 3;
-          shadeStrength = 0.90;
-        } else if (treeStage === 1) {
-          shadeReach = 2;
-          shadeStrength = 0.62;
-        } else {
-          shadeReach = 1;
-          shadeStrength = 0.25;
+      } else if (spShade) {
+        if (v >= spShade.minVeg) {
+          shadeReach = spShade.reach;
+          shadeStrength = spShade.base + spShade.perVeg * v;
         }
-      } else if (fl === FLORA.BUSH && v >= 0.35) {
-        shadeReach = 1;
-        shadeStrength = 0.42 + 0.25 * v;
       } else if (!flora && v >= 0.45) {
         shadeReach = v >= 0.75 ? 2 : 1;
         shadeStrength = 0.45 + 0.40 * v;
@@ -834,20 +816,11 @@ export function recomputeCoverFields(world) {
       } else if (isRock) {
         shelterReach = 4;
         shelterStrength = 0.80;
-      } else if (fl === FLORA.TREE) {
-        if (treeStage >= 2) {
-          shelterReach = 5;
-          shelterStrength = 0.90;
-        } else if (treeStage === 1) {
-          shelterReach = 3;
-          shelterStrength = 0.62;
-        } else {
-          shelterReach = 1;
-          shelterStrength = 0.25;
+      } else if (spShelter) {
+        if (v >= spShelter.minVeg) {
+          shelterReach = spShelter.reach;
+          shelterStrength = spShelter.base + spShelter.perVeg * v;
         }
-      } else if (fl === FLORA.BUSH && v >= 0.35) {
-        shelterReach = 2;
-        shelterStrength = 0.48 + 0.22 * v;
       } else if (!flora && v >= 0.60) {
         shelterReach = 3;
         shelterStrength = 0.55 + 0.30 * v;
@@ -864,7 +837,7 @@ export function recomputeCoverFields(world) {
         const hasLateralCone =
           st === STRUCT.HUT ||
           st === STRUCT.WINDBREAK ||
-          (fl === FLORA.TREE && treeStage >= 2);
+          Boolean(spShelter && spShelter.lateral);
 
         for (let step = 1; step <= shelterReach; step++) {
           const falloff = 1 - (step - 0.5) / (shelterReach + 0.8);
@@ -909,6 +882,23 @@ export function recomputeCoverFields(world) {
  * Recompute aggregate ecological and structural statistics in world.stats.
  * @param {object} world
  */
+/**
+ * Tempestade de areia condicionada à segurança do ambiente (GDD §7.12): é coisa do começo.
+ * Segurança = verde+água / GREEN_SAFE + lenhosas firmadas / alvo (árvore adulta 1, jovem 0,5;
+ * arbusto adulto 0,5, jovem 0,25; muda 0); o alvo é
+ * 1 planta a cada CELLS_PER_WOODY tiles do vale (mínimo WOODY_MIN). O vale lembra a maior
+ * segurança que já teve (MEMORY dela), então um bosque firmado não volta a ver areia
+ * por causa de uma seca ou de um incêndio.
+ */
+export const SAND_STORM_CONFIG = {
+  GREEN_SAFE: 0.15,
+  CELLS_PER_WOODY: 250,
+  WOODY_MIN: 6,
+  MEMORY: 0.85,
+  // risco abaixo disto: sem tempestade
+  RISK_NONE: 0.25
+};
+
 export function recomputeStats(world) {
   const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, stats } = world;
   const n = size * size;
@@ -929,6 +919,12 @@ export function recomputeStats(world) {
   let fruitCount = 0;
   let swaleWaterCells = 0;
   let spongeCells = 0;
+  // plantas lenhosas que já se firmaram, pesadas pelo porte (a muda não conta)
+  let woodyWeight = 0;
+  const plantStage = world.plantStage;
+  // living trees/bushes counted per species id (same rule as treeCount/bushCount); transient, not saved
+  const speciesCounts = new Array(SPECIES_LIST.length + 1).fill(0);
+  const species = world.species;
 
   for (let i = 0; i < n; i++) {
     const isValley = mat[i] !== MAT.ROCK || baseHmap[i] <= 2.2;
@@ -965,6 +961,11 @@ export function recomputeStats(world) {
           if (fl === FLORA.TREE) treeCount++;
           else if (fl === FLORA.BUSH) bushCount++;
           else if (fl === FLORA.GRASS) grassCount++;
+          if (fl === FLORA.TREE || fl === FLORA.BUSH) {
+            const stage = plantStage ? plantStage[i] : 2;
+            woodyWeight += (fl === FLORA.TREE ? 1 : 0.5) * (stage >= 2 ? 1 : (stage === 1 ? 0.5 : 0));
+            speciesCounts[speciesFor(fl, species ? species[i] : 0).id]++;
+          }
         }
       }
       if ((fl === FLORA.TREE || fl === FLORA.BUSH) && plantFlags) {
@@ -998,6 +999,16 @@ export function recomputeStats(world) {
   stats.swaleWaterCells = swaleWaterCells;
   stats.spongeCells = spongeCells;
   stats.aquiferRatio = aquiferRatio;
+  // segurança do ambiente (GDD §7.12): quanto o vale já se firmou, pelo verde e pelas plantas lenhosas
+  const S = SAND_STORM_CONFIG;
+  const woodyTarget = Math.max(S.WOODY_MIN, denom / S.CELLS_PER_WOODY);
+  const safetyNow = clamp01(
+    (stats.greenRatio + stats.waterRatio) / S.GREEN_SAFE + woodyWeight / woodyTarget
+  );
+  world.envSafetyPeak = Math.max(world.envSafetyPeak || 0, safetyNow);
+  stats.envSafety = Math.max(safetyNow, world.envSafetyPeak * S.MEMORY);
+  stats.sandRisk = 1 - stats.envSafety;
+  world._speciesCounts = speciesCounts;
   world.aquiferRatio = aquiferRatio;
   world.waterTableH = computeWaterTableH(aquiferRatio);
 }

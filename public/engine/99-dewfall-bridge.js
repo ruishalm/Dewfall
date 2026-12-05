@@ -4,6 +4,12 @@
 // =========================================================================
 (function () {
   const CELL_SUB = 4;
+  // species id (sim/flora.js SPECIES) -> modelo voxel da espécie; o fruto é `${modelo}_fruit`
+  const SPECIES_TREE_MODELS = { 3: 'tree_algaroba', 4: 'tree_salgueiro', 5: 'tree_cipreste', 6: 'tree_aroeira' };
+  const SPECIES_TREE_SCALE = { tree_algaroba: 0.95, tree_salgueiro: 0.95, tree_cipreste: 1.0, tree_aroeira: 0.82 };
+  // O Dewfall trata clique/R/F com as próprias ferramentas (main.js → applyTool):
+  // desliga a ação embutida da engine (cortar/quebrar/arremessar).
+  if (typeof ENGINE_TUNING !== 'undefined') ENGINE_TUNING.builtinActions = false;
   if (typeof player !== 'undefined') {
     player.avatar = 'custom_char_chibi';
     player.scale = 1.0;
@@ -34,7 +40,9 @@
     tool: 'water',
     valid: true,
     windAngle: 1.1,
-    network: null
+    network: null,
+    reach: 0,
+    inReach: true
   };
 
   function setOnHarvestProp(fn) {
@@ -63,6 +71,9 @@
       hoverPreview.windAngle = info.windAngle;
     }
     hoverPreview.network = info.network || null;
+    hoverPreview.reach = Number.isFinite(info.reach) ? info.reach : 0;
+    hoverPreview.label = typeof info.label === 'string' ? info.label : '';
+    hoverPreview.inReach = info.inReach !== false;
   }
 
   function clearHoverPreview() {
@@ -81,6 +92,23 @@
 
   function clampInt(v, min, max) {
     return v < min ? min : v > max ? max : v;
+  }
+
+  // Anda até ficar a `rangeTiles` tiles da célula (gx, gy) e chama onArrive; onCancel(reason) se
+  // travar, se o jogador usar o teclado ou se outro pedido substituir este.
+  function walkPlayerToSimCell(gx, gy, rangeTiles = 0, { onArrive, onCancel } = {}) {
+    if (typeof walkPlayerTo !== 'function') return 0;
+    const w = simCellToWorld(gx, gy);
+    const cellW = CELL_SUB * VOX;
+    return walkPlayerTo(w.wx, w.wy, {
+      stopDist: cellW * Math.max(0.4, rangeTiles - 0.4),
+      onArrive,
+      onCancel
+    });
+  }
+
+  function cancelWalk() {
+    return typeof cancelPlayerWalk === 'function' ? cancelPlayerWalk('host') : false;
   }
 
   function simCellToWorld(gx, gy) {
@@ -570,6 +598,7 @@
     else if (gy < size - 1 && isSimWater(simWorld.mat[i + size], simWorld.water[i + size])) adjWater = true;
 
     const flowerSlot = (Math.floor(gx / 8) + Math.floor(gy / 8)) % 6;
+    const biomeId = simWorld.biome ? simWorld.biome[i] : 0;
 
     const baseMx = gx * CELL_SUB;
     const baseMy = gy * CELL_SUB;
@@ -584,6 +613,7 @@
         const mIdx = rowOff + mx;
 
         if (voidMask[mIdx] === 1) continue;
+        if (typeof biomeMap !== 'undefined') biomeMap[mIdx] = biomeId;
 
         const bH = baseMicroH[mIdx];
         const bMat = baseMicroMat[mIdx];
@@ -642,7 +672,10 @@
             matMap[mIdx] = MAT_GRASS;
             noGrassMask[mIdx] = 0;
             cliffMask[mIdx] = 0;
-            if (adjWater && simVeg >= 0.30) coverMap[mIdx] = 4;
+            // grama nova é baixa; crescida, ganha a cara do bioma de destino
+            const bCover = simVeg >= 0.36 && biomeId ? biomeCoverFor(biomeId, mx, my, flowerSlot) : 0;
+            if (bCover) coverMap[mIdx] = bCover;
+            else if (adjWater && simVeg >= 0.30) coverMap[mIdx] = 4;
             else if (simVeg >= 0.70) coverMap[mIdx] = 5 | (flowerSlot << 4);
             else if (simVeg >= 0.36) coverMap[mIdx] = 3;
             else coverMap[mIdx] = 2;
@@ -724,6 +757,8 @@
       });
       const item = props.length > before ? props[props.length - 1] : null;
       if (item) {
+        // árvore seca não é folhagem, mas tem copa alta: a engine faz o fade dela também
+        if (spec.modelKey === 'dead_tree') item.canopy = true;
         if (!spec.harvestKind) {
           item.destr = null;
         } else {
@@ -1042,8 +1077,15 @@
         { propKey: 'bush_green', studioKey: 'flora_arbusto', kind: 'bush' },
         { propKey: 'bush_bloom', studioKey: 'flora_arbusto_flor', kind: 'bush' },
         { propKey: 'bush_fruit', studioKey: 'flora_arbusto_frut', kind: 'bush' },
-        { propKey: 'pine_tree_fruit', studioKey: 'flora_pinheiro_frut', kind: 'pine_tree_fruit' }
+        { propKey: 'pine_tree_fruit', studioKey: 'flora_pinheiro_frut', kind: 'pine_tree_fruit' },
+        // árvore comum florida (prefixo tree_: queda e folhas pelas cores da copa)
+        { propKey: 'tree_comum_flor', studioKey: 'flora_pinheiro_flor', kind: 'tree' }
       ];
+      // as 4 espécies (sim/flora.js): adulta e com fruto
+      for (const sp of ['algaroba', 'salgueiro', 'cipreste', 'aroeira']) {
+        studioFlora.push({ propKey: `tree_${sp}`, studioKey: `flora_${sp}`, kind: 'tree' });
+        studioFlora.push({ propKey: `tree_${sp}_fruit`, studioKey: `flora_${sp}_frut`, kind: 'tree' });
+      }
 
       for (let idx = 0; idx < studioFlora.length; idx++) {
         const spec = studioFlora[idx];
@@ -1055,14 +1097,16 @@
         if (typeof PROP_COLLIDER_META !== 'undefined') {
           PROP_COLLIDER_META[spec.propKey] = {
             mode: 'solid',
-            r: Math.max(2.5, e.trunkR || 4),
+            // trunkR mede até as raízes espalhadas no chão; o colisor fica só no tronco
+            r: spec.kind === 'tree' ? Math.min(5, Math.max(2.5, e.trunkR || 4)) : Math.max(2.5, e.trunkR || 4),
             h: e.count,
             shadowR: Math.max(6, (e.crownR || 8) * 0.75)
           };
         }
 
-        if (typeof FOLIAGE_META !== 'undefined' && (spec.kind === 'bush' || spec.kind === 'pine_tree_fruit')) {
-          const isTree = spec.kind === 'pine_tree_fruit';
+        const isTreeKind = spec.kind === 'pine_tree_fruit' || spec.kind === 'tree';
+        if (typeof FOLIAGE_META !== 'undefined' && (spec.kind === 'bush' || isTreeKind)) {
+          const isTree = isTreeKind;
           FOLIAGE_META[spec.propKey] = {
             isFoliage: true,
             rigidity: isTree ? 0.62 : 0.25,
@@ -1100,7 +1144,7 @@
               bestTool: 'tool_hoe',
               colors: e.palette.slice(4, 9).filter(Boolean)
             };
-          } else if (spec.kind === 'pine_tree_fruit') {
+          } else if (isTreeKind) {
             DESTRUCTIBLE_META[spec.propKey] = {
               mode: 'chop',
               hp: 3,
@@ -1199,7 +1243,20 @@
       const flags = simWorld.plantFlags ? simWorld.plantFlags[i] : 0;
       const hasModel = (k) => typeof propModels !== 'undefined' && Boolean(propModels[k]);
       if (simWorld.flora) {
-        if (fl === 3) {
+        const speciesModel = fl === 3 && simWorld.species ? SPECIES_TREE_MODELS[simWorld.species[i]] : null;
+        if (fl === 3 && speciesModel && hasModel(speciesModel)) {
+          // espécies do vale: o broto e a jovem são a adulta em escala menor
+          const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
+          if (stage === 0) {
+            spawnManaged(i, gx, gy, [{ modelKey: speciesModel, scale: 0.30, harvestKind: null }]);
+          } else if (stage === 1) {
+            spawnManaged(i, gx, gy, [{ modelKey: speciesModel, scale: 0.60, harvestKind: null }]);
+          } else {
+            const fruitKey = `${speciesModel}_fruit`;
+            const modelKey = (flags & 4) !== 0 && hasModel(fruitKey) ? fruitKey : speciesModel;
+            spawnManaged(i, gx, gy, [{ modelKey, scale: SPECIES_TREE_SCALE[speciesModel] || 1.0, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
+          }
+        } else if (fl === 3) {
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
             spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.32, harvestKind: null }]);
@@ -1212,8 +1269,8 @@
               modelKey = hasModel('pine_tree_fruit') ? 'pine_tree_fruit' : 'pine_tree';
               scale = 1.0;
             } else if ((flags & 2) !== 0) {
-              modelKey = hasModel('sakura_oak') ? 'sakura_oak' : 'pine_tree';
-              scale = 0.80;
+              modelKey = hasModel('tree_comum_flor') ? 'tree_comum_flor' : 'pine_tree';
+              scale = 1.0;
             }
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
@@ -1303,6 +1360,7 @@
     const hVal = clampInt(Math.round(simWorld.hmap[i] * 4), -8, 32) + 8;
     const stageVal = simWorld.plantStage ? (simWorld.plantStage[i] & 3) : 0;
     const flagsVal = simWorld.plantFlags ? ((simWorld.plantFlags[i] & 6) >> 1) : 0;
+    const speciesVal = simWorld.species ? (simWorld.species[i] & 7) : 0;
     return (
       st |
       (floraVal << 4) |
@@ -1311,7 +1369,8 @@
       (rockFlag << 11) |
       (hVal << 12) |
       (stageVal << 18) |
-      (flagsVal << 20)
+      (flagsVal << 20) |
+      (speciesVal << 22)
     ) >>> 0;
   }
 
@@ -1507,6 +1566,30 @@
       lastSyncedWindX = wx;
       lastSyncedWindY = wy;
     }
+  }
+
+  // ---------- biomas de destino (sim/biomes.js; GDD §7.12) ----------
+  // O tile verde ganha a cobertura do seu bioma (as mesmas receitas dos pincéis do Studio);
+  // o rótulo vai para o biomeMap da engine (consulta de célula, nome do lugar).
+  let biomeTable = null;
+  function setBiomeTable(table) {
+    if (!Array.isArray(table) || !table.length) return;
+    biomeTable = table;
+    if (typeof BIOME_KEYS !== 'undefined' && BIOME_KEYS.length === 0) {
+      for (const b of table) { BIOME_KEYS.push(b.key); BIOME_NAMES.push(b.name); }
+    }
+  }
+  function biomeCoverFor(biomeId, mx, my, flowerSlot) {
+    const b = biomeTable && biomeTable[biomeId];
+    if (!b || !b.covers || !b.covers.length) return 0;
+    const h = hash2i(mx * 3 + 17, my * 5 + 29);
+    let acc = 0;
+    for (const [t, w] of b.covers) {
+      acc += w;
+      if (h < acc) return t === 5 ? (5 | (flowerSlot << 4)) : t;
+    }
+    const t = b.covers[0][0];
+    return t === 5 ? (5 | (flowerSlot << 4)) : t;
   }
 
   function syncFullWorld(simWorld) {
@@ -1925,7 +2008,8 @@
             (tree.modelKey === 'dead_tree' ||
               tree.modelKey === 'pine_tree' ||
               tree.modelKey === 'pine_tree_fruit' ||
-              tree.modelKey === 'sakura_oak')
+              tree.modelKey === 'sakura_oak' ||
+              String(tree.modelKey).startsWith('tree_'))
           ) {
             if ((tree.scale || 0) < 0.80) {
               if (particles.length < 220) {
@@ -1950,7 +2034,9 @@
                 ? ['#3A2618', '#593D28', '#75533A', '#916E52']
                 : (tree.modelKey === 'pine_tree_fruit'
                   ? ['#2D6A4F', '#40916C', '#F59E0B', '#6B4226']
-                  : ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37']));
+                  : (FOLIAGE_META[tree.modelKey]?.leafColors?.length
+                    ? [...FOLIAGE_META[tree.modelKey].leafColors.slice(0, 3), '#6B4226']
+                    : ['#2D6A4F', '#40916C', '#6B4226', '#8C5A37'])));
             fallingBodies.push({
               model: tree.model,
               wx: tree.wx,
@@ -1996,7 +2082,7 @@
     } else if (tool === 'harvest') {
       colors = ['#6B4226', '#8C5A37', '#40916C', '#74C69D'];
       opts = { isLeaf: true, grav: 56, vz: 26, life: 0.72 };
-    } else if (tool === 'seed' || tool === 'tree') {
+    } else if (tool === 'seed' || tool === 'tree' || tool === 'plant') {
       colors = ['#4ADE80', '#22C55E', '#FACC15'];
       opts = { isLeaf: true, grav: 48, vz: 22, life: 0.65 };
     } else if (tool === 'hut') {
@@ -2178,8 +2264,16 @@
     const { gx, gy, tool, valid, windAngle, network } = hoverPreview;
     ctx.save();
     try {
+      // 0. Alcance do jogador (Plantar): anel em volta do personagem
+      if (hoverPreview.reach > 0) {
+        const pc = getPlayerSimCell(lastWorldSize);
+        drawRadiusHalo(pc.gx, pc.gy, hoverPreview.reach + 0.5, null,
+          hoverPreview.inReach ? 'rgba(94, 234, 212, 0.75)' : 'rgba(94, 234, 212, 0.40)',
+          { lineWidth: 1.5, lineDash: [2, 5] });
+      }
+
       // 1. Ecological radius ring for tree / seed / hut / campfire
-      if (tool === 'tree' || tool === 'seed') {
+      if (tool === 'tree' || tool === 'seed' || tool === 'plant') {
         const netRadius = network?.radius ?? (tool === 'tree' ? 6 : 3.5);
         const noSpreadRadius = network?.noSpreadRadius ?? (tool === 'tree' ? 4 : 2.5);
         const stable = Boolean(network?.stable);
@@ -2215,7 +2309,7 @@
       strokeFillDiamond(mainTile.corners, primaryFill, primaryStroke, 2.2);
 
       // 3. Luminous dotted network links from (gx, gy) to neighbors
-      if ((tool === 'tree' || tool === 'seed') && Array.isArray(network?.links) && network.links.length > 0) {
+      if ((tool === 'tree' || tool === 'seed' || tool === 'plant') && Array.isArray(network?.links) && network.links.length > 0) {
         const sx = mainTile.centerP.x * pixelScale;
         const sy = mainTile.centerP.y * pixelScale;
         ctx.save();
@@ -2286,12 +2380,13 @@
       }
 
       // 5. Compact CSS-pixel badge above the 3D ghost
-      if (tool === 'tree' || tool === 'seed') {
+      if (tool === 'tree' || tool === 'seed' || tool === 'plant') {
         const rawScore = network?.score ?? (tool === 'tree' ? 5 : 2);
         const scoreStr = Number.isInteger(rawScore) ? String(rawScore) : rawScore.toFixed(1);
         const target = network?.target ?? 15;
         const stable = Boolean(network?.stable);
-        const label = stable ? `🌿 Rede: ${scoreStr}/${target} ✓ Seca` : `🌿 Rede: ${scoreStr}/${target}`;
+        const prefix = hoverPreview.label ? `${hoverPreview.label} · ` : '';
+        const label = prefix + (stable ? `🌿 Rede: ${scoreStr}/${target} ✓ Seca` : `🌿 Rede: ${scoreStr}/${target}`);
         drawOverlayBadge(
           label,
           badgeAnchorX,
@@ -2313,6 +2408,7 @@
 
   window.__DEWFALL_3D__ = {
     ready: true,
+    setBiomeTable,
     syncFullWorld,
     syncDirty,
     syncEnvironment,
@@ -2329,6 +2425,8 @@
     collectLogsNearCell,
     setHoverPreview,
     clearHoverPreview,
-    getPlayerSimCell
+    getPlayerSimCell,
+    walkPlayerToSimCell,
+    cancelWalk
   };
 })();

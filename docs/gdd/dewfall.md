@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-04 · **Versão:** v2.8 (Timidez das Copas 6/4, Ciclo de Vida dos Arbustos, Competição por Luz, Trilhas & Troncos) · **Autoria:** Rafael
+**Data:** 2026-12-05 · **Versão:** v2.14 (Tempestade de areia condicionada à segurança do ambiente; frutos por intervalo, semente dormente sem prazo, biomas de destino) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -98,7 +98,7 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 - **Competição por Luz (Borda vs Miolo da Floresta):**
   - Árvore adulta com `>= 3` árvores vizinhas vivas dentro de seu raio (`6` tiles) entra em sombra no miolo e para de dispersar sementes; apenas árvores da **borda da floresta** continuam avançando ativamente.
 - **Preservação de Trilhas e Clareiras (`pathMask`):**
-  - A dispersão natural por vento/sementes **não brota** sobre trilhas marcadas (`pathMask`) nem a `<= 2` tiles de distância de Cabanas ou do Poço de Pedra.
+  - A dispersão natural de **árvores e arbustos** não brota sobre trilhas marcadas (`pathMask`), nem a `<= 4` tiles de Cabanas, nem a `<= 7` tiles do Poço de Pedra (v2.11: raios dobrados). A **grama baixa** continua brotando nesses afastamentos. O jogador só não planta a `<= 3,5` tiles do poço.
 - **Dinâmica de Consumo vs Puxada:** Uma árvore sozinha consome mais água do que puxa na seca (exigindo rega ativa do jogador). No entanto, um grupo conectado de flora com peso total acumulado `>= 15` (ex.: `3 árvores` = 15 ou `1 árvore + 5 arbustos` = 15) estabiliza o ecossistema local, reduzindo a evaporação drástica e resistindo muito melhor à seca.
 - **Regra de Madeira v0.5.1/v0.5.2 (`**Decidido**`):** Apenas árvores totalmente adultas (`stage >= 2`) e secas (`DRY_TREE`) rendem madeira ao cortar (`wood_log`); brotos, árvores em fase 2 e arbustos não rendem madeira ao cortar.
 - **Morte em 2 etapas na seca:**
@@ -159,16 +159,129 @@ Os três modos compartilham **a mesma engine física** (solo, água, vento, fogo
 ### 7.6 Chat por Proximidade, Mini-RAG & Cloud Run IA (**Decidido**)
 - Tecla `Enter`, gerador de agentes, Mini-RAG de fatos do mundo (`worldFacts`, `< 1 ms`) e proxy Cloud Run com Gemini Flash-Lite + fallback offline sem sinal.
 
+### 7.7 Ciclo Maior: Curar → Cultivar → Povoar (**Decidido**)
+
+Curar a seca não é o fim do jogo: é o que torna possível plantar comida, e a comida é o que permite receber gente.
+
+1. **Curar:** a flora ambiental muda o microclima (água, vento, sombra, solo).
+2. **Cultivar:** roças só prosperam dentro do microclima que a flora criou.
+3. **Povoar:** a comida sustenta moradores, que trabalham sozinhos pelos seus ofícios.
+
+Cada fase pressiona a anterior: mais roça consome mais umidade, mais gente corta mais madeira. Se o vale for explorado além do que aguenta, a seca volta.
+
+### 7.8 Flora Ambiental × Cultivo: Dois Sistemas Separados (**Decidido**)
+
+A flora ambiental (o "selvagem") e o cultivo (roças, canteiros) são sistemas distintos, ligados por um único ponto: o cultivo **lê** os campos de microclima que a flora produz.
+
+| | **Flora ambiental** | **Cultivo** |
+| --- | --- | --- |
+| Papel | Muda o microclima | Produz comida e fibra |
+| Comportamento | Se espalha sozinha, forma redes (§5.2), compete, morre e rebrota | Fica onde foi plantado, não se espalha nem forma rede |
+| Ritmo | Lento e emergente: o jogador **influencia** | Ciclo curto: planta, rega, colhe, replanta |
+| Comida | Só coleta silvestre pequena (frutos, castanhas), como bônus | Fonte principal de comida da vila |
+
+### 7.9 Flora Ambiental por Função (**Decidido**: as 4 espécies; números **Proposta**, em calibração)
+
+A flora ambiental perde a função "comida" e fica com quatro funções, cada espécie com uma troca clara. Só a pioneira pega em areia nua; as demais exigem solo úmido ou fértil, o que obriga a sequenciar o plantio.
+
+| Função | Espécie [sugerido] | Ganha | Paga |
+| --- | --- | --- | --- |
+| **Pioneira** | Algaroba / acácia | Pega em areia (`R_solo = -2`), fixa fertilidade no entorno | Pouca sombra, espinhos, pouca madeira |
+| **Água** | Salgueiro | Puxada de raiz alta, sobe o lençol local, recarrega o aquífero | Sede alta; só vinga perto de água |
+| **Vento** | Cipreste | Barreira de vento e areia mais forte e longa | Resina: muito inflamável |
+| **Madeira** | Aroeira | Madeira dura, alto rendimento; rebrota do toco se cortada adulta (talhadia) | Crescimento muito lento |
+
+**Como ficou no laboratório (implementado; números Proposta):**
+
+| Espécie | O que a torna diferente | Colheita (corte adulto) |
+| --- | --- | --- |
+| **Algaroba** | Planta com umidade ≥ 0,07 (as outras pedem 0,15); a raiz não sofre com solo pobre; broto com metade da sede (sobrevive ~2,7× mais sozinho); folhiço aduba ~2× e até fertilidade 0,5; sombra fraca; **cresce mais devagar** que a comum quando bem regada (v2.11: aguenta mais, demora mais) | 1 🪵 + 2 sementes |
+| **Salgueiro** | Só planta com água aberta a até **3 tiles**; puxa e bebe muito; recarrega o aquífero ~2,5× a árvore comum; cresce ~50% mais rápido; conta como "beira d'água" até 2,5 tiles | 2 🪵 + 1 semente |
+| **Cipreste** | Quebra-vento de alcance 7 (a comum: 5); copa estreita, espaçamento mínimo **3** (dá para plantar em fila); **resina**: vivo, pega fogo quando o solo seca (umidade < 0,25) | 2 🪵 + 1 semente (v2.11: era 3, competia com a Aroeira) |
+| **Aroeira** | Cresce na metade da velocidade; 210 de vida; toco rebrota ~2,7× mais rápido e mais forte (talhadia) | 5 🪵 + 1 semente |
+
+**Sementes (Decidido para o laboratório):** cada espécie tem o seu estoque. O vale começa com **3 de cada** espécie nova; colher fruto dá **2 sementes da mesma espécie**, e cortar a adulta dá as sementes da tabela acima. Arbusto e árvore comum continuam dividindo as sementes comuns (`🌱`). A chegada por pássaros e caravanas fica para quando houver fauna (ver Questões em aberto).
+
+**Ferramenta Plantar (Decidido, implementado):** os botões `🌱 Arbusto` e `🌲 Árvore` viraram uma ferramenta única, **Plantar** (tecla `2`). Ao tocar nela, abre uma gaveta com as sementes e a quantidade de cada uma; escolher uma espécie fecha a gaveta. O plantio só acontece até **2 tiles** do personagem (um anel tracejado mostra o alcance); tocando mais longe, o personagem **anda até ficar ao alcance** e então planta. Um lugar onde a semente não pega é recusado antes de andar. O teclado cancela a caminhada; se o caminho estiver bloqueado, aparece "Não consigo chegar até lá". O andar por clique é da engine (`walkPlayerTo`, com busca de caminho), então serve para outras ferramentas no futuro.
+
+Arbustos [sugerido]: **guandu** (adubo verde, fertilidade), **vetiver** (infiltração da chuva, fibra), **baga** (coleta silvestre).
+
+Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e a tabela de parâmetros fica em `src/sim/flora.js`: as duas espécies originais (`arbusto`, `arvore`, com os números de sempre) e as quatro novas. O estoque de sementes por espécie fica em `world.seedBank`. Os modelos voxel saem do gerador de árvores do Studio (`npm run assets:bake`), uma versão adulta e uma com fruto por espécie; broto e jovem são a adulta em escala menor.
+
+### 7.10 Cultivo & Roças (**Proposta**)
+
+- **O que a roça lê do mundo:** umidade, vento seco, sombra, fertilidade, geada e polinizadores (abelhas, §7.1).
+- **O que a roça escreve no mundo:** consome umidade e gasta fertilidade. Nada mais.
+- **A proteção vem da flora:** a roça murcha no vento seco se não houver quebra-vento próximo; geada mata a muda se não houver fogueira ou cobertura.
+- **Poucas culturas no início [sugerido]**, cada uma com uma exigência diferente:
+  - **Mandioca:** aguenta seca, rende pouco.
+  - **Milho / feijão:** rende bem, pede água e solo fértil.
+  - **Abóbora:** rende muito, mas só frutifica com abelhas por perto.
+- **Fibra [sugerido]:** algodão ou sisal para cordas, cestos e escambo.
+- Técnico: módulo próprio `sim/crops.js`, separado do núcleo ecológico.
+
+### 7.11 Comida, Capacidade da Vila & Moradores com Ofícios
+
+**Fome (Decidido):**
+
+- O jogador **não morre de fome** (em nenhum modo exceto a Vitalidade do Viajante do Severo, §6).
+- A comida serve para **manter mais gente na vila**: ela define a capacidade da vila.
+
+**Capacidade da vila (Proposta):** a população é limitada pelo recurso mais escasso: `capacidade = min(comida, abrigo, água)`. Quando falta, ninguém morre: moradores insatisfeitos **vão embora** (por exemplo, com a próxima caravana), coerente com o pilar de relógio sem punição.
+
+**Moradores com ofícios (Decidido):** os moradores comem a comida da vila e têm liberdade para construir as próprias coisas conforme o ofício. O jogador prepara o vale; não dá ordens diretas.
+
+- **Lenhador:** planta, rega e cuida das árvores, e corta as secas para madeira.
+- **Cultivador:** abre e mantém a própria roça.
+
+**Detalhes dos ofícios (Proposta):**
+
+- Cada morador chega com um ofício. O vale atrai quem ele consegue sustentar: um cultivador só aparece se houver solo fértil e úmido livre; um lenhador, se houver bosque.
+- Moradores escolhem onde construir lendo os mesmos campos de microclima que o jogador vê.
+- Ofícios futuros [sugerido]: **aguadeiro** (rega e cisterna), **oleiro** (potes, cisterna de barro), **apicultor** (abelhas).
+
 ---
+
+### 7.12 Decisões de 2026-12-05 (v2.11, a implementar)
+
+**Ritmo do jogo (Decidido):** a base é o ritmo **do jogo**, bem mais lento que o laboratório: árvore rápida leva ~3–4 dias de jogo para crescer, arbusto ~2. Os tempos de cada espécie ficam em **dias de jogo** (crescer, viver, frutos na vida). O **Lab** só multiplica a velocidade da ecologia (sede, chuva, seca, aquífero e crescimento juntos). A duração do dia **não muda** (o ciclo de luz continua igual, para testar com conforto). Você e o balde seguem em tempo real.
+
+**Vida e frutos (Decidido, substituído em v2.13 pelo intervalo de frutos abaixo):** cada árvore dá **1 a 4 frutos na vida inteira** (sorteado por árvore dentro da faixa da espécie). Cada fruto vira semente para o jogador **ou** cai e vira muda. Colher conta. Árvores **morrem de velhice**: secam em pé (lenha, inflamável), apodrecem, adubam e abrem clareira. Vive muito, solta pouco; vive pouco, solta muito (proposta: arbusto ~2 dias, salgueiro ~6, algaroba ~8, comum ~12, cipreste ~15, aroeira ~25, no ritmo Lab de hoje; converter para o ritmo do jogo).
+
+**Biomas pelos pincéis do Studio (Decidido):** os biomas são os pincéis do Studio (Floresta, Campina, Matagal, Pedregal, Praia; talvez **Mata ciliar** novo para o salgueiro). Cada pedaço do vale tem um **bioma de destino**: seco, é deserto; ao se recuperar, ganha o chão, a cobertura e as plantas do seu bioma. O bioma decide **quem nasce sozinho** (o jogador planta qualquer coisa em qualquer lugar). O entorno do poço é **Campina** (sem árvore nascendo sozinha; espaço para a vila). O uso muda o bioma (pisoteio e corte viram Campina; abandono volta a Floresta). As 6 espécies entram como plantas do Studio, para o mapa real poder ser desenhado lá. Em aberto: bioma de destino gerado ("Gerar por zonas") ou desenhado à mão.
+
+**Simulação (Decidido):** ecologia **1× por segundo** num processo separado (Web Worker); fogo e água ~4×/s; ações do jogador aparecem na hora. Necessário antes do mapa 1080 (270×270 tiles na escala atual; a engine já desenha 1080).
+
+**Pisoteio e ruas (Decidido):** cada tile pisado (jogador e moradores) acumula marcas: **trilha** → **caminho** mais largo e arrumado → **rua de pedra** (feita pelo **pedreiro**). Sem uso, o mato retoma. Ferramenta **Caminhos**: **sugerir** (estacas; a busca de caminho prefere) e **proibir** (cordão; todos desviam). Ela só orienta: quem cria e apaga a rua é o pisoteio.
+
+**Casas dos moradores (Decidido):** constroem a partir da borda da praça do poço, num anel que cresce com a vila; escolhem o lugar por sombra, água, trabalho e trilhas, evitando derrubar árvore adulta. Quintal de 4 tiles sem árvore nascendo sozinha.
+
+**Primeira leva de moradores (Decidido):** Lenhador (corta velhas e secas, replanta, limpa quintais e ruas), Cultivador (roça), Aguadeiro (rega e canais), Viveirista (colhe frutos, viveiro de mudas: a fonte de sementes). Depois: Pedreiro (ruas de pedra), Apicultor, Pastor.
+
+**Etapa 1 implementada (v2.12):** botão **⏱️ Jogo / Lab 12×** no HUD (o Vale Seco começa no Lab; saves antigos voltam no Lab). No Jogo, água, solo, plantas e aquífero andam 12× mais devagar; dia, clima, vento e fogo não mudam. Medido no Jogo: arbusto adulto em ~2 dias, salgueiro ~3,5, comum ~5,5, aroeira ~10. Vida adulta em dias de jogo: arbusto 28, salgueiro 72, algaroba 96, comum 144, cipreste 180, aroeira 300. Frutos na vida: arbusto 1–2, salgueiro 2–4, algaroba 3–4, comum 1–3, cipreste e aroeira 1–2. **1 fruto = 1 semente**; o corte só paga semente com os frutos que restam; a semente dormente da planta que apodrece também gasta um fruto. Resultado no Lab: a floresta ainda toma o vale (cada árvore deixa até 4 filhas, então o limite é o espaço); quem segura é a etapa 2 (biomas).
+
+**Frutos por intervalo (Decidido, implementado v2.13):** em vez de um total na vida, a planta adulta dá **1 fruto a cada X dias enquanto viver**, se estiver bem (vida ≥ 60%). Intervalo em dias de jogo: arbusto 7, salgueiro 10, algaroba 12, comum 24, cipreste 36, aroeira 60. O ciclo: flor aos 85% do intervalo, fruto maduro aos 100%, cai aos 125%. Colher o fruto maduro dá **+1 semente** e reinicia o ciclo; o fruto que cai vira semente dormente (só nas árvores da borda do bosque). Cortar não dá semente (a ferramenta colhe o fruto antes).
+
+**Semente dormente (Decidido, implementado v2.13):** espera no chão **sem prazo**, mesmo na seca, no chão nu ou sob a grama. Brota quando o solo passa de 32% de umidade, depois de no mínimo 1 dia, se o bioma aceita a espécie. Só se perde quando a muda seca. A planta adulta que morre (seca ou velhice) deixa uma semente ao apodrecer, se o bioma aceita e há espaço. Velhice: a planta seca em pé ao fim da vida adulta, sem sucessora automática.
+
+**Biomas de destino (Implementado v2.13):** gerados pela semente do mapa (o "Gerar por zonas"): rocha → **Pedregal**; beira do leito e da nascente → **Mata ciliar**; até 8 tiles do poço → **Campina**; o resto em manchas de **Floresta**, **Matagal** e **Campina** (≈ 30% floresta, 25% ciliar, 20% matagal, 20% campina). Quem nasce sozinho: Floresta (comum, aroeira, cipreste, arbusto), Matagal (arbusto, algaroba), Pedregal (algaroba), Mata ciliar (salgueiro, arbusto), Campina e Praia ninguém. O tile verde ganha a cobertura do bioma (chão de floresta, flores, capim, seixos). O nome do bioma aparece no mouse (🌿 = a espécie escolhida nasce sozinha ali). O bioma não é salvo: é refeito ao carregar. Ainda não feito: o uso mudar o bioma (pisoteio vira Campina).
+
+**Resultado no Lab (v2.13):** bosque de 10 plantas (cada espécie no seu bioma) regado 3 dias e abandonado, mapa 64×64, 3 sementes de mapa: depois de 30 dias de Lab (≈ 360 dias de jogo) ficam **9–12 árvores** (sem explosão; as velhas morrem e as sementes repõem) e **150–200 arbustos** espalhados pela Floresta, Matagal e Mata ciliar, verde 92–94%. Nenhuma árvore na Campina do poço. Correção feita no caminho: a semente dormente não brotava sob a grama, e o vale verde ficava sem árvores.
+
+**Tempestade de areia condicionada (Decidido, implementado v2.14):** a areia é coisa do começo. Ela depende da **segurança do ambiente**: verde e água do vale (15% conta como seguro) mais as plantas lenhosas que já se firmaram (árvore adulta 1, jovem 0,5; arbusto adulto 0,5, jovem 0,25; muda não conta), contra um alvo de 1 planta a cada 250 tiles do vale (mínimo 6). Com risco 100% a tarde tem tempestade com frequência; o risco cai com a segurança, a tempestade fica mais rara e mais fraca, e abaixo de 25% de risco **some**. O vale **lembra** 85% da maior segurança que já teve (salvo no save), então uma seca ou um incêndio não trazem a areia de volta a um vale que já se firmou. O risco aparece passando o mouse no clima do HUD. Medido no Jogo, com 2 plantas regadas: risco 75% no dia 1, 42% no dia 12 (tempestade em 18% → 10% do dia).
+
+**Ordem (Decidido):** 1. vida e frutos + tempos em dias + Lab como multiplicador · 2. biomas pelos pincéis · 3. mapa 1080 com a ecologia num processo separado · 4. pisoteio e ferramenta Caminhos · 5. moradores. Saves (IndexedDB) ficam para depois.
+
+**Ajustes do laboratório já aplicados (v2.11):** afastamento natural dobrado (poço 7, cabana 4; grama baixa brota; o jogador só não planta a ≤ 3,5 do poço), Algaroba cresce mais devagar (0.0058), Cipreste dá 2 de madeira, a árvore comum florida usa um pinheiro florido (antes virava cerejeira). Medido: nenhuma árvore se firma sozinha no deserto; num mapa tomado por floresta sobram 1–44 tiles para o salgueiro (o bioma resolve).
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
 Para as próximas fases de expansão pós-Vertical Slice, o roadmap do ecossistema e da vila prevê os seguintes sistemas centrais:
-1. **Canteiro / Horta Avançada:** introduz o dilema estratégico entre cobertura morta de **Palha / Feno (`hay_bale`)** (retenção máxima de umidade na seca) vs **Produção de Comida** para moradores e viajantes.
+1. **Canteiro / Horta Avançada** (base em §7.10): introduz o dilema estratégico entre cobertura morta de **Palha / Feno (`hay_bale`)** (retenção máxima de umidade na seca) vs **Produção de Comida** para moradores e viajantes.
 2. **Cisterna de Barro:** captação e armazenamento de água da chuva/orvalho para irrigação autônoma de hortas distantes do leito principal.
 3. **Composteira:** processamento autônomo de resíduos orgânicos e folhas secas em adubo fértil sem necessidade de fogo.
 4. **Poleiro / Abrigo de Fauna (`baby_chick` / pássaros):** atrai aves dispersoras de sementes a longas distâncias, acelerando a revegetação natural de áreas isoladas do mapa.
-5. **Oficina & Automação de Moradores:** bancas de trabalho onde moradores fabricam ferramentas, potes de cerâmica e redes de drenagem passiva.
+5. **Oficina & Automação de Moradores** (ofícios em §7.11): bancas de trabalho onde moradores fabricam ferramentas, potes de cerâmica e redes de drenagem passiva.
 6. **Desmatamento / Zonas de Clareira:** áreas delimitadas para manter abertas sem germinação natural (espaços de praça, praias e clareiras estratégicas).
 7. **Estradas Procedurais dos Aldeões (*Desire Paths*):** rotas mais pisoteadas e caminhadas pelos moradores viram estradas de terra batida que bloqueiam organicamente o crescimento de árvores e arbustos.
 8. **Santuário / Lanterna de Pedra (Legado entre Eras):** estrutura monumental que armazena sementes ancestrais e concede bônus permanentes de resiliência climática ao reiniciar sobre os vestígios.
@@ -186,8 +299,11 @@ Para as próximas fases de expansão pós-Vertical Slice, o roadmap do ecossiste
 
 ## 10. Questões em Aberto
 
+- [ ] **Lenhador e árvores vivas:** o lenhador corta só árvores secas, ou também adultas vivas em zonas marcadas pelo jogador (§8.6)? Talhadia da aroeira entra aqui.
+- [ ] **Fauna como praga:** a fauna só traz bônus, ou alguma atrapalha (ex.: preás comendo mudas e roças)?
+- [ ] **Chegada de espécies novas:** o jogador começa só com a pioneira e recebe as outras por pássaros e caravanas, ou tem todas desde o início? *(No laboratório, por enquanto: 3 sementes de cada desde o início.)*
 - [ ] **Calibragem numérica inicial:** taxa exata de evaporação por unidade de vento, tempo até capim virar combustível seco e raio de umidade de cada célula de canal.
-- [ ] **Vínculo com a engine 3Dish (`PixelArtSkill`):** definir se o repo `Dewfall` consumirá os módulos `src/engine/` por cópia versionada, subtree/submodule git ou bundle buildado.
+- [x] **Vínculo com a engine 3Dish (`PixelArtSkill`):** cópia versionada em `public/engine/`, mantida por `npm run engine:check` / `npm run engine:sync` (`scripts/sync-engine.mjs`). Patches de engine vão primeiro para o PixelArt; só `99-dewfall-bridge.js` é local. Comportamento específico do jogo entra por `ENGINE_TUNING` (ex.: `builtinActions = false`) ou flags no prop (ex.: `canopy`).
 - [ ] **Esquema de serialização dos Vestígios:** definir quais camadas vão no snapshot de ruínas entre gerações (delta de altura `hmap`, materiais `cabana_queimada`/`cinza`/`tocos` e quanto de areia assoreada volta por cima na nova era).
 - [ ] **Calibragem visual da Esteira, Balança & Micro-sinais de Malícia:** ajustar legibilidade dos micro-sinais de expressão no retrato voxel (olho brilhando, esfregar mãos, sobrancelha franzida), feedback tátil dos 3 gestos físicos (`✋`, `👁️`, `🤝`) e fluidez dos ícones de Estadia/Compra de Terra sobre a esteira sem poluir a tela.
 - [ ] **Regras do Firestore & Quota da IA:** definir `firestore.rules` mínimas (`users/{uid}`, `remains` públicos só-leitura/criação validada) e limite diário de turnos por jogador no proxy Cloud Run.
