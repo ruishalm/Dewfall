@@ -450,6 +450,7 @@
       const plMidY = (plFoot.y + plHead.y) * 0.5;
       const plHalfW = 7 * plS;
       let playerOccludedByCanopy = false;
+      const canopyFadeOn = typeof ENGINE_TUNING === 'undefined' || ENGINE_TUNING.canopyFade !== false;
 
       // Props estáticos visíveis
       let playerPoseProp = -1;
@@ -465,7 +466,8 @@
         const dp = (p.wx - camX) * sinA + (p.wy - camY) * cosA;
         const propH = maxDrawZ - p.baseZ;
         const isFoliageProp = typeof FOLIAGE_META !== 'undefined' && Boolean(FOLIAGE_META[p.modelKey]?.isFoliage);
-        const isCanopyTree = propH >= 28 && (isFoliageProp || p.modelKey === 'dead_tree');
+        // copa alta: folhagem, ou qualquer prop marcado pelo jogo com p.canopy = true (ex.: árvore seca)
+        const isCanopyTree = canopyFadeOn && propH >= 28 && (isFoliageProp || p.canopy === true);
         if (isCanopyTree) {
           const pFoot = project(p.wx, p.wy, p.baseZ);
           const pTop = project(p.wx, p.wy, maxDrawZ);
