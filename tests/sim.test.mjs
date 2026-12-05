@@ -506,7 +506,7 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   assert.equal(treeRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.STUMP);
   assert.equal(world.wood, 2);
-  assert.equal(world.seeds, 0, 'no hanging fruit: the cut pays no seed (GDD §7.12)');
+  assert.ok(world.seeds >= 1 && world.seeds <= 3, `cutting an adult tree gives 1-3 seeds (got ${world.seeds})`);
 
   const stumpRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(stumpRes.ok, true);
@@ -928,7 +928,7 @@ test('14. Night frost drains exposed sprouts vs campfire warmth radius (3.5) and
   for (let s = 0; s < 40; s++) {
     stepWorld(world, 0.25);
   }
-  assert.equal(world.flora[expIdx], FLORA.DRY_TREE, 'Exposed sprout should freeze/dry out during prolonged night frost');
+  assert.equal(world.flora[expIdx], FLORA.NONE, 'Exposed sprout should freeze during prolonged night frost (a dried sprout vanishes)');
   assert.equal(world.flora[warmIdx], FLORA.TREE, 'Warmed sprout within 3.5 radius of campfire should survive');
   assert.ok(world.plantHp[warmIdx] > 15);
 
@@ -999,7 +999,7 @@ test('15. v0.5.1 balance: wood only from adult trees, zero wood/seeds from bushe
   assert.equal(adultRes.ok, true);
   assert.equal(world.flora[adultIdx], FLORA.STUMP);
   assert.equal(world.wood, 2);
-  assert.equal(world.seeds, 0, 'no hanging fruit: the cut pays no seed (GDD §7.12)');
+  assert.ok(world.seeds >= 1 && world.seeds <= 3, `cutting an adult tree gives 1-3 seeds (got ${world.seeds})`);
 
   // 3. Sprout planted 1 tile away from water (> 0.10) maintains/gains plantHp and stays alive
   const wBank = createWorld({ size: 32, seed: 42 });
@@ -1213,7 +1213,7 @@ test('17. Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): the old bush dries 
   assert.equal(world.dryFuel[bIdx], 0.75);
   assert.equal(world.veg[bIdx], 0.25);
   assert.equal(world.plantHp[bIdx], 0);
-  assert.equal(world.plantStage[bIdx], 0);
+  assert.ok(world.plantStage[bIdx] >= 1, 'a dead adult stays standing at its size');
   assert.equal(world.plantFlags[bIdx], 8, 'marked as a dead adult (leaves a seed when it rots)');
   assert.equal(world.plantAge[bIdx], 0);
 
@@ -1687,8 +1687,9 @@ test('21. Species table: every plant carries a species id that survives stump, d
     const res = applyTool(w, 'harvest', tx, ty);
     assert.equal(res.ok, true);
     assert.equal(w.wood - wood0, 5, 'harvest yield must come from the species table');
-    assert.equal(w.seeds - seeds0, 0, 'seeds come from fruit, which the harvest tool picks before cutting');
-    assert.equal(res.message, 'Árvore derrubada! +5 🪵');
+    const got = w.seeds - seeds0;
+    assert.ok(got >= 1 && got <= 3, `cutting gives 1-3 seeds of the species (got ${got})`);
+    assert.equal(res.message, `Árvore derrubada! +5 🪵 +${got} 🌱`);
   } finally {
     treeSp.harvest = savedHarvest;
   }
@@ -1844,7 +1845,7 @@ test('22. The four species: Plantar tool, seed bank per species, and what makes 
   res = applyTool(w, 'harvest', cx, cy);
   assert.equal(res.ok, true);
   assert.equal(w.wood - wood0, 5, 'aroeira gives 5 wood');
-  assert.equal(w.seedBank.aroeira, aro0, 'no hanging fruit: no seed from the cut');
+  assert.ok(w.seedBank.aroeira - aro0 >= 1 && w.seedBank.aroeira - aro0 <= 3, 'cutting an aroeira gives 1-3 aroeira seeds');
   assert.equal(w.flora[ri], FLORA.STUMP);
 
   // 8. an aroeira stump resprouts faster than a common one
@@ -1943,10 +1944,10 @@ test('23. Pace (Jogo vs Lab), one fruit every few days, dormant seeds that wait,
   let dormant1 = 0; for (let j = 0; j < w.size * w.size; j++) dormant1 += w.dormantSeed[j] ? 1 : 0;
   assert.equal(dormant1, dormant0 + 1, 'the fallen fruit is a dormant seed');
   assert.equal(w.stats.treeCount, trees0, 'no sprout appears at once');
-  // cortar sem fruto pendurado não dá semente
-  const s0 = w.seeds, wood0 = w.wood;
+  // derrubar a árvore adulta dá de 1 a 3 sementes dela
+  const s0 = totalSeeds(w), wood0 = w.wood;
   applyTool(w, 'harvest', cx, cy);
-  assert.equal(w.seeds, s0, 'no hanging fruit: the cut pays no seed');
+  assert.ok(totalSeeds(w) - s0 >= 1 && totalSeeds(w) - s0 <= 3, 'the cut pays 1-3 seeds');
   assert.equal(w.wood, wood0 + tree.harvest.wood);
 
   // semente dormente espera indefinidamente, mesmo na seca, e brota com umidade
