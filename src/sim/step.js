@@ -14,8 +14,7 @@ import {
   getPlantNetworkWeight,
   computeWaterTableH,
   recomputeCoverFields,
-  recomputeStats,
-  SAND_STORM_CONFIG
+  recomputeStats
 } from './world.js';
 import {
   SPECIES_LIST,
@@ -36,6 +35,18 @@ import {
   ECO_SECONDS_PER_DAY
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
+import {
+  regionOf,
+  wellRegion,
+  springRegion,
+  waterTableAt,
+  regionWeatherName,
+  syncExternalAquifer,
+  drawWellAquifer,
+  raiseRegionAquifer,
+  resolveRegionWeather,
+  stepRegionAquifers
+} from './regions.js';
 import { sampleWind, hash2i } from './rng.js';
 
 const DIRS_4 = [
@@ -191,9 +202,16 @@ export function awakenSpring(world) {
   }
 
   const aquiferMax = world.aquiferMax ?? 100;
-  world.aquiferHp = Math.max(world.aquiferHp ?? 0, 80);
-  world.aquiferRatio = aquiferMax > 0 ? Math.max(0, Math.min(1, world.aquiferHp / aquiferMax)) : 0;
-  world.waterTableH = computeWaterTableH(world.aquiferRatio);
+  if (world.regionAquifer) {
+    // lençol local (GDD §7.13): sobem o da nascente e o do poço, não o vale todo
+    syncExternalAquifer(world);
+    raiseRegionAquifer(world, springRegion(world), Math.min(aquiferMax, 80));
+    raiseRegionAquifer(world, wellRegion(world), Math.min(aquiferMax, 80));
+  } else {
+    world.aquiferHp = Math.max(world.aquiferHp ?? 0, 80);
+    world.aquiferRatio = aquiferMax > 0 ? Math.max(0, Math.min(1, world.aquiferHp / aquiferMax)) : 0;
+    world.waterTableH = computeWaterTableH(world.aquiferRatio);
+  }
   world.springAwakened = true;
   world.springActive = true;
   world.lastEvent = 'spring_awakened';
@@ -246,7 +264,7 @@ export function tryAutoRefillAt(world, gx, gy) {
   const added = world.bucketMax - world.bucketWater;
   world.bucketWater = world.bucketMax;
   if ((nearWell || nearTrickle) && world.aquiferHp >= 1) {
-    world.aquiferHp = Math.max(0, world.aquiferHp - 0.35 * added);
+    drawWellAquifer(world, 0.35 * added);
   }
   return { refilled: true, added };
 }
@@ -415,7 +433,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         const added = Math.max(0, world.bucketMax - world.bucketWater);
         world.bucketWater = world.bucketMax;
         if ((isWellTap || isWellTrickle) && world.aquiferHp >= 1) {
-          world.aquiferHp = Math.max(0, world.aquiferHp - 0.35 * added);
+          drawWellAquifer(world, 0.35 * added);
           recomputeStats(world);
         }
         return {
@@ -893,29 +911,6 @@ export function triggerCollapse(world, reason = 'O tempo reclama seus vestígios
   world.collapseReason = reason;
 }
 
-function resolveWeather(world) {
-  if (world.weatherOverride) {
-    return world.weatherOverride;
-  }
-  const cover = world.stats.greenRatio + world.stats.waterRatio;
-  if (cover >= 0.45) {
-    const cycle = Math.sin(world.simTime * 0.09 + world.seed * 0.013);
-    return cycle > 0.25 ? 'rain' : 'dew';
-  }
-  if (cover >= 0.15) {
-    return 'dew';
-  }
-  // tempestade de areia só enquanto o vale é inseguro (GDD §7.12): risco 1 = tarde sim, tarde não;
-  // cai com a segurança do ambiente e some abaixo de RISK_NONE
-  const risk = world.stats.sandRisk ?? 1;
-  const gustWave = Math.sin(world.simTime * 0.07 + world.seed * 0.017);
-  const need = 0.2 + 0.8 * (1 - risk) / (1 - SAND_STORM_CONFIG.RISK_NONE);
-  if (world.timeOfDay >= 11.5 && world.timeOfDay <= 17.5 && gustWave > need) {
-    return 'sandstorm';
-  }
-  return 'dry';
-}
-
 function updateWorldFacts(world) {
   const weatherLabels = {
     dry: 'Seco e Árido',
@@ -943,20 +938,22 @@ function updateWorldFacts(world) {
 
 function stepWaterTable(world, dt) {
   const { size, springX, springY, wellX, wellY, hmap, water, mat, struct } = world;
-  const aquiferMax = world.aquiferMax ?? 100;
-  const aquiferRatio = aquiferMax > 0 ? Math.max(0, Math.min(1, (world.aquiferHp ?? 0) / aquiferMax)) : 0;
-  world.aquiferRatio = aquiferRatio;
-  const wt = computeWaterTableH(aquiferRatio);
-  world.waterTableH = wt;
+  const RS = world.regionSize;
+  const rw = world.regionW;
+  const active = world.regionActive;
 
   const riseRate = Math.min(1, 1.45 * dt);
   const fallRate = Math.min(1, 0.70 * dt);
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
+    const rRow = ((y / RS) | 0) * rw;
     for (let x = 0; x < size; x++) {
       const i = row + x;
+      if (!active[rRow + ((x / RS) | 0)]) continue;
       if (mat[i] === MAT.ROCK || struct[i] === STRUCT.WELL) continue;
+      // lençol da região, interpolado entre as vizinhas (GDD §7.13)
+      const wt = waterTableAt(world, x, y);
 
       const isWellTrickle =
         wellX !== undefined &&
@@ -1011,7 +1008,7 @@ function stepWaterHydraulics(world, dt, weather) {
   if (world.springAwakened && world.springActive) {
     const sIdx = springY * size + springX;
     if (hmap[sIdx] <= 0.25 && mat[sIdx] !== MAT.ROCK) {
-      const pressure = Math.min(1.0, (world.aquiferHp ?? 0) / 35);
+      const pressure = Math.min(1.0, (world.regionAquifer[springRegion(world)] ?? 0) / 35);
       const inflow = world.springFlowRate * pressure * dt * 0.25;
       for (let oy = -1; oy <= 1; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
@@ -1029,10 +1026,14 @@ function stepWaterHydraulics(world, dt, weather) {
     }
   }
 
-  if (weather === 'rain') {
+  {
+    // chove só nas regiões com clima de chuva (GDD §7.13)
     const rainWater = 0.011 * dt;
+    const RS = world.regionSize, rw = world.regionW, rwx = world.regionWeather;
     for (let i = 0; i < n; i++) {
       if (mat[i] === MAT.ROCK) continue;
+      const cx = i % size;
+      if (rwx[(((i - cx) / size / RS) | 0) * rw + ((cx / RS) | 0)] !== 3) continue;
       // Hydrophobic desert sand does not accumulate standing flood water;
       // only deep wadi pool bottoms (<= -0.78) or living sponge cells catch minimal surface moisture.
       const isDeepPocket = hmap[i] <= -0.78;
@@ -1120,11 +1121,14 @@ function stepMoistureDiffusion(world, dt) {
   _moistDelta.fill(0);
   const waterDiffRate = Math.min(0.28, 0.95 * dt);
   const soilDiffRate = Math.min(0.05, 0.10 * dt);
+  const RS = world.regionSize, rw = world.regionW, active = world.regionActive;
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
+    const rRow = ((y / RS) | 0) * rw;
     for (let x = 0; x < size; x++) {
       const i = row + x;
+      if (!active[rRow + ((x / RS) | 0)]) continue;
       if (mat[i] === MAT.ROCK && hmap[i] > 2.2) continue;
 
       const hasWater = water[i] > 0.08;
@@ -1362,7 +1366,7 @@ function findOverflowDispersalTarget(world, x, y, fl, sp, minStep, maxStep) {
 
 
 // dt = relógio da ecologia; realDt = relógio real (fogo)
-function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest, realDt = dt) {
+function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
   const {
     size, seed, springX, springY,
     hmap, baseHmap, water, moisture, fertility, ash, veg, dryFuel, fire,
@@ -1387,15 +1391,14 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest, realDt = dt
 
   const sunPhase = (world.timeOfDay - 6.0) / 14.0;
   const sunFactor = (sunPhase > 0 && sunPhase < 1) ? Math.sin(sunPhase * Math.PI) : 0.04;
-  const sandstormMul = weather === 'sandstorm' ? 1.55 : (weather === 'rain' ? 0.15 : 1.0);
-  const dewRegimeMul = weather === 'dew' ? 1.45 : 1.0;
-  const isNightFrost = (world.timeOfDay >= 21.0 || world.timeOfDay < 5.0) && weather !== 'rain';
+  const isNightTime = world.timeOfDay >= 21.0 || world.timeOfDay < 5.0;
+  const RS = world.regionSize, rw = world.regionW, active = world.regionActive;
+  const regionRecharge = world.regionStats.recharge;
+  regionRecharge.fill(0);
   const timeBucket = Math.floor(world.simTime * 2);
 
   let coverDirty = false;
   let needFirePass = false;
-  let spongeRecharge = 0;
-  const wt = world.waterTableH ?? computeWaterTableH(world.aquiferRatio ?? 0.3);
 
   const campfireCells = world._campfireCells || [];
   const hutCells = world._hutCells || [];
@@ -1421,9 +1424,18 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest, realDt = dt
   for (let y = 0; y < size; y++) {
     const row = y * size;
     const wyCell = (y >> 2) * gw;
+    const rRow = ((y / RS) | 0) * rw;
     for (let x = 0; x < size; x++) {
       const i = row + x;
+      // deserto estável dorme (GDD §7.13)
+      const rIdx = rRow + ((x / RS) | 0);
+      if (!active[rIdx]) continue;
       if (mat[i] === MAT.ROCK && hmap[i] > 2.2) continue;
+      // clima da região desta célula
+      const weather = regionWeatherName(world, rIdx);
+      const sandstormMul = weather === 'sandstorm' ? 1.55 : (weather === 'rain' ? 0.15 : 1.0);
+      const dewRegimeMul = weather === 'dew' ? 1.45 : 1.0;
+      const isNightFrost = isNightTime && weather !== 'rain';
       if (fire[i] > 0.05 || ash[i] > 0.005) {
         needFirePass = true;
       }
@@ -1446,15 +1458,15 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest, realDt = dt
         if (sponge) {
           moisture[i] = Math.min(1, moisture[i] + 0.32 * dt);
           if (fl === FLORA.TREE || fl === FLORA.BUSH) {
-            spongeRecharge += speciesAt(world, i).rainSponge;
+            regionRecharge[rIdx] += speciesAt(world, i).rainSponge;
           } else if (fl === FLORA.GRASS) {
-            spongeRecharge += 0.032;
+            regionRecharge[rIdx] += 0.032;
           } else {
-            spongeRecharge += 0.025;
+            regionRecharge[rIdx] += 0.025;
           }
         } else if (hmap[i] <= -0.78) {
           moisture[i] = Math.min(0.65, moisture[i] + 0.18 * dt);
-          spongeRecharge += 0.001;
+          regionRecharge[rIdx] += 0.001;
         } else {
           // Dead hydrophobic desert sand: lightly moistens surface, zero aquifer recharge
           moisture[i] = Math.min(0.45, moisture[i] + 0.14 * dt);
@@ -1473,14 +1485,14 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest, realDt = dt
       const inSpringPool = world.springAwakened && world.springActive && dxS * dxS + dyS * dyS <= 2.25;
 
       // Perched surface water above the water table infiltrates into moisture and recharges sponge soil
-      if (water[i] > 0.005 && !inSpringPool && hmap[i] >= wt) {
+      if (water[i] > 0.005 && !inSpringPool && hmap[i] >= waterTableAt(world, x, y)) {
         const isSwale = hmap[i] < baseHmap[i] - 0.12;
         if (isSwale || sponge) {
           const absorbed = Math.min(water[i], 0.012 * dt);
           if (absorbed > 0) {
             water[i] -= absorbed;
             moisture[i] = Math.min(1, moisture[i] + absorbed * 1.6);
-            spongeRecharge += (absorbed / dt) * (sponge ? 1.5 : 0.8);
+            regionRecharge[rIdx] += (absorbed / dt) * (sponge ? 1.5 : 0.8);
           }
         } else {
           const absorbed = Math.min(water[i], 0.025 * dt);
@@ -1979,7 +1991,7 @@ function stepEvapAndGrowth(world, dt, weather, isDawnDew, batchRest, realDt = dt
     }
   }
 
-  return { coverDirty, needFirePass, spongeRecharge };
+  return { coverDirty, needFirePass };
 }
 
 // a living resinous tree (cipreste) burns like dry fuel once its soil dries out
@@ -2091,81 +2103,20 @@ function stepFireAndAsh(world, dt) {
   return coverDirty;
 }
 
-function stepAquifer(world, dt, weather, isDawnDew, spongeRecharge) {
-  const { size, springX, springY, water, shade, windShelter, stats } = world;
-  const treeCount = stats.treeCount || 0;
-  const bushCount = stats.bushCount || 0;
-  const grassCount = stats.grassCount || 0;
-  const spongeCells = stats.spongeCells || 0;
+function stepAquifer(world, dt, isDawnDew) {
+  const sr = springRegion(world);
+  const springBefore = world.regionAquifer[sr];
+  stepRegionAquifers(world, dt, isDawnDew);
+  const springHp = world.regionAquifer[sr];
 
-  let canalWaterCells = 0;
-  let canalShelterSum = 0;
-
-  if (world.springAwakened) {
-    for (let y = 0; y < size; y++) {
-      const row = y * size;
-      for (let x = 0; x < size; x++) {
-        const i = row + x;
-        if (water[i] > 0.12 && Math.hypot(x - springX, y - springY) > 2.2) {
-          canalWaterCells++;
-          canalShelterSum += Math.min(1, Math.max(windShelter[i], shade[i]));
-        }
-      }
-    }
-  }
-
-  const avgCanalShelter = canalWaterCells > 0 ? canalShelterSum / canalWaterCells : 0;
-  const passiveMoistureMul = weather === 'rain' ? 1.4 : (weather === 'dew' || isDawnDew ? 1.0 : 0.35);
-  // each living tree/bush feeds the aquifer at its species' rate
-  let speciesRegen = 0;
-  const speciesCounts = world._speciesCounts;
-  if (speciesCounts) {
-    for (const sp of SPECIES_LIST) speciesRegen += (speciesCounts[sp.id] || 0) * sp.aquiferRegen;
-  } else {
-    speciesRegen = treeCount * 0.032 + bushCount * 0.011;
-  }
-  const floraRegen = (
-    speciesRegen +
-    Math.min(0.22, grassCount * 0.0012) +
-    Math.min(0.35, spongeCells * 0.0012)
-  ) * passiveMoistureMul;
-  const rainRegen = weather === 'rain' ? Math.min(3.5, spongeRecharge) : 0;
-  const dewRegen = isDawnDew
-    ? Math.min(0.28, spongeCells * 0.004)
-    : (weather === 'dew' ? Math.min(0.14, spongeCells * 0.002) : 0);
-  const regen = floraRegen + rainRegen + dewRegen;
-
-  const currentHp = world.aquiferHp ?? 26;
-  const hpAboveBasal = Math.max(0, currentHp - 10);
-  const weatherDecayMul =
-    weather === 'rain' ? 0.12 : (weather === 'dew' ? 0.55 : (weather === 'sandstorm' ? 1.35 : 1.0));
-  const sparseDesertMul = ((weather === 'dry' || weather === 'sandstorm') && spongeCells < 85) ? 1.55 : 1.0;
-  const baseDecay = (hpAboveBasal > 0 ? (0.08 + 0.004 * hpAboveBasal) : 0) * weatherDecayMul * sparseDesertMul;
-
-  const rainDrainMul = weather === 'rain' ? 0.10 : 1.0;
-  const canalDrain = world.springAwakened
-    ? Math.max(0, canalWaterCells - 8) * 0.065 * (1 - 0.45 * avgCanalShelter) * rainDrainMul
-    : 0;
-
-  const totalDrain = baseDecay + canalDrain;
-  const aquiferMax = world.aquiferMax ?? 100;
-  world.aquiferHp = Math.max(0, Math.min(aquiferMax, currentHp + (regen - totalDrain) * dt));
-  world.aquiferRegenRate = regen;
-  world.aquiferDrainRate = totalDrain;
-
-  const aquiferRatio = aquiferMax > 0 ? Math.max(0, Math.min(1, world.aquiferHp / aquiferMax)) : 0;
-  world.aquiferRatio = aquiferRatio;
-  stats.aquiferRatio = aquiferRatio;
-  world.waterTableH = computeWaterTableH(aquiferRatio);
-
-  if (!world.springAwakened && Math.max(currentHp, world.aquiferHp) >= 75) {
+  // a nascente desperta e seca pelo lençol da região dela (GDD §7.13)
+  if (!world.springAwakened && Math.max(springBefore, springHp) >= 75) {
     awakenSpring(world);
   }
-
   if (world.springAwakened) {
-    if (world.aquiferHp <= 2) {
+    if (springHp <= 2) {
       world.springActive = false;
-    } else if (!world.springActive && world.aquiferHp >= 12) {
+    } else if (!world.springActive && springHp >= 12) {
       world.springActive = true;
     }
   }
@@ -2184,8 +2135,10 @@ function stepCore(world, dt, batchRest = false) {
     world.day += 1;
   }
 
-  const weather = resolveWeather(world);
-  world.weather = weather;
+  // alguém mexeu em world.aquiferHp por fora (teste, depuração): vale para todas as regiões
+  syncExternalAquifer(world);
+  // clima de cada região pelo verde em volta; world.weather é o da região do jogador
+  const weather = resolveRegionWeather(world);
 
   if (!world.windOverride) {
     const rawWindAngle = seed * 0.73 + world.simTime * 0.0085 + 0.85 * Math.sin(world.simTime * 0.0031 + seed * 0.19);
@@ -2210,7 +2163,7 @@ function stepCore(world, dt, batchRest = false) {
   const isDawnDew = world.timeOfDay >= 5.5 && world.timeOfDay <= 7.0;
   world.dewPulseActive = isDawnDew;
 
-  const evapResult = stepEvapAndGrowth(world, ecoDt, weather, isDawnDew, batchRest, dt);
+  const evapResult = stepEvapAndGrowth(world, ecoDt, isDawnDew, batchRest, dt);
   let coverDirty = evapResult.coverDirty;
 
   if (evapResult.needFirePass) {
@@ -2220,7 +2173,10 @@ function stepCore(world, dt, batchRest = false) {
   }
 
   if (!batchRest) {
+    const RS = world.regionSize, rw = world.regionW, active = world.regionActive;
     for (let i = 0; i < n; i++) {
+      const cx = i % size;
+      if (!active[(((i - cx) / size / RS) | 0) * rw + ((cx / RS) | 0)]) continue;
       updateCellMaterial(mat, water, fertility, ash, moisture, i);
     }
   }
@@ -2230,7 +2186,7 @@ function stepCore(world, dt, batchRest = false) {
     recomputeCoverFields(world);
   }
   recomputeStats(world);
-  stepAquifer(world, ecoDt, weather, isDawnDew, evapResult.spongeRecharge);
+  stepAquifer(world, ecoDt, isDawnDew);
   if (!batchRest) {
     updateWorldFacts(world);
   }
@@ -2240,7 +2196,7 @@ function stepCore(world, dt, batchRest = false) {
     world.stats.vegCount === 0 &&
     totalSeeds(world) <= 0 &&
     !world.springActive &&
-    world.aquiferHp < 3 &&
+    Math.max(...world.regionAquifer) < 3 &&
     world.stats.waterRatio < 0.002 &&
     weather !== 'rain'
   ) {

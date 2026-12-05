@@ -6,6 +6,7 @@
 import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
 import { computeDestinationBiomes, wadiPoints } from './biomes.js';
+import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -60,6 +61,16 @@ export {
   biomeAllows,
   computeDestinationBiomes
 } from './biomes.js';
+export {
+  REGION_CONFIG,
+  SAND_STORM_CONFIG,
+  WEATHER_NAMES,
+  regionOf,
+  focusRegion,
+  wellRegion,
+  springRegion,
+  waterTableAt
+} from './regions.js';
 
 export const MAT = {
   ROCK: 0,
@@ -373,8 +384,6 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     seed,
     // ritmo da ecologia: 'jogo' (base) ou 'lab' (12x)
     pace: pace in PACE ? pace : 'jogo',
-    // a maior segurança que o vale já teve nesta era (a tempestade de areia lembra disso)
-    envSafetyPeak: 0,
     generation: remains ? (remains.generation || 1) + 1 : 1,
     timeOfDay: 7.5,
     day: 1,
@@ -473,6 +482,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
 
   // bioma de destino de cada tile (GDD §7.12): o que ele seria se estivesse vivo
   world.biome = computeDestinationBiomes(world, MAT);
+  initRegions(world, MAT);
 
   recomputeCoverFields(world);
   recomputeStats(world);
@@ -882,23 +892,6 @@ export function recomputeCoverFields(world) {
  * Recompute aggregate ecological and structural statistics in world.stats.
  * @param {object} world
  */
-/**
- * Tempestade de areia condicionada à segurança do ambiente (GDD §7.12): é coisa do começo.
- * Segurança = verde+água / GREEN_SAFE + lenhosas firmadas / alvo (árvore adulta 1, jovem 0,5;
- * arbusto adulto 0,5, jovem 0,25; muda 0); o alvo é
- * 1 planta a cada CELLS_PER_WOODY tiles do vale (mínimo WOODY_MIN). O vale lembra a maior
- * segurança que já teve (MEMORY dela), então um bosque firmado não volta a ver areia
- * por causa de uma seca ou de um incêndio.
- */
-export const SAND_STORM_CONFIG = {
-  GREEN_SAFE: 0.15,
-  CELLS_PER_WOODY: 250,
-  WOODY_MIN: 6,
-  MEMORY: 0.85,
-  // risco abaixo disto: sem tempestade
-  RISK_NONE: 0.25
-};
-
 export function recomputeStats(world) {
   const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, stats } = world;
   const n = size * size;
@@ -926,17 +919,44 @@ export function recomputeStats(world) {
   const speciesCounts = new Array(SPECIES_LIST.length + 1).fill(0);
   const species = world.species;
 
+  // por região (GDD §7.13): o que cada região tem, para o lençol, o clima e o sono dela
+  const rs = world.regionStats;
+  if (rs) syncExternalAquifer(world);
+  const RS = world.regionSize || REGION_CONFIG.SIZE;
+  const rw = world.regionW || 1;
+  if (rs) {
+    rs.valley.fill(0); rs.green.fill(0); rs.water.fill(0); rs.woody.fill(0); rs.grass.fill(0);
+    rs.sponge.fill(0); rs.speciesRegen.fill(0); rs.canalCells.fill(0); rs.canalShelter.fill(0); rs.alive.fill(0);
+  }
+  const sleepMoisture = REGION_CONFIG.SLEEP_MOISTURE;
+  const springOn = world.springAwakened;
+  const sx = world.springX ?? -99, sy = world.springY ?? -99;
+
   for (let i = 0; i < n; i++) {
     const isValley = mat[i] !== MAT.ROCK || baseHmap[i] <= 2.2;
     const fl = flora ? flora[i] : FLORA.NONE;
+    const cx = i % size, cy = (i - cx) / size;
+    const r = rs ? ((cy / RS) | 0) * rw + ((cx / RS) | 0) : 0;
+    if (rs && rs.alive[r] === 0 && !(mat[i] === MAT.ROCK && hmap[i] > 2.2) && (
+      water[i] > 0.005 || fire[i] > 0.01 || fl !== FLORA.NONE || veg[i] > 0.01 || dryFuel[i] > 0.01 ||
+      world.ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE
+    )) rs.alive[r] = 1;
     if (fl === FLORA.DRY_TREE) dryTreeCount++;
     else if (fl === FLORA.DRY_BUSH) dryBushCount++;
 
     if (isValley) {
       valleyCount++;
+      if (rs) rs.valley[r]++;
       moistureSum += moisture[i];
       if (water[i] > 0.12) {
         waterCells++;
+        if (rs) {
+          rs.water[r]++;
+          if (springOn && Math.hypot(cx - sx, cy - sy) > 2.2) {
+            rs.canalCells[r]++;
+            rs.canalShelter[r] += Math.min(1, Math.max(windShelter[i], shade[i]));
+          }
+        }
         if (hmap[i] < baseHmap[i] - 0.12) {
           swaleWaterCells++;
         }
@@ -953,18 +973,23 @@ export function recomputeStats(world) {
         bioWindbreak > 0.12
       ) {
         spongeCells++;
+        if (rs) rs.sponge[r]++;
       }
       const isLivingOrLegacy = !flora || fl === FLORA.NONE || hasLivingFlora;
       if (veg[i] >= 0.15 && isLivingOrLegacy) {
         vegCount++;
+        if (rs) rs.green[r]++;
         if (flora) {
           if (fl === FLORA.TREE) treeCount++;
           else if (fl === FLORA.BUSH) bushCount++;
-          else if (fl === FLORA.GRASS) grassCount++;
+          else if (fl === FLORA.GRASS) { grassCount++; if (rs) rs.grass[r]++; }
           if (fl === FLORA.TREE || fl === FLORA.BUSH) {
             const stage = plantStage ? plantStage[i] : 2;
-            woodyWeight += (fl === FLORA.TREE ? 1 : 0.5) * (stage >= 2 ? 1 : (stage === 1 ? 0.5 : 0));
-            speciesCounts[speciesFor(fl, species ? species[i] : 0).id]++;
+            const wWeight = (fl === FLORA.TREE ? 1 : 0.5) * (stage >= 2 ? 1 : (stage === 1 ? 0.5 : 0));
+            woodyWeight += wWeight;
+            const sp = speciesFor(fl, species ? species[i] : 0);
+            speciesCounts[sp.id]++;
+            if (rs) { rs.woody[r] += wWeight; rs.speciesRegen[r] += sp.aquiferRegen; }
           }
         }
       }
@@ -981,6 +1006,7 @@ export function recomputeStats(world) {
 
   const denom = valleyCount > 0 ? valleyCount : n;
   const aquiferRatio = world.aquiferMax > 0 ? clamp01((world.aquiferHp ?? 0) / world.aquiferMax) : 0;
+  stats.woodyWeight = woodyWeight;
   stats.greenRatio = vegCount / denom;
   stats.waterRatio = waterCells / denom;
   stats.dryFuelRatio = dryFuelCells / denom;
@@ -999,16 +1025,12 @@ export function recomputeStats(world) {
   stats.swaleWaterCells = swaleWaterCells;
   stats.spongeCells = spongeCells;
   stats.aquiferRatio = aquiferRatio;
-  // segurança do ambiente (GDD §7.12): quanto o vale já se firmou, pelo verde e pelas plantas lenhosas
-  const S = SAND_STORM_CONFIG;
-  const woodyTarget = Math.max(S.WOODY_MIN, denom / S.CELLS_PER_WOODY);
-  const safetyNow = clamp01(
-    (stats.greenRatio + stats.waterRatio) / S.GREEN_SAFE + woodyWeight / woodyTarget
-  );
-  world.envSafetyPeak = Math.max(world.envSafetyPeak || 0, safetyNow);
-  stats.envSafety = Math.max(safetyNow, world.envSafetyPeak * S.MEMORY);
-  stats.sandRisk = 1 - stats.envSafety;
   world._speciesCounts = speciesCounts;
-  world.aquiferRatio = aquiferRatio;
-  world.waterTableH = computeWaterTableH(aquiferRatio);
+  if (rs) {
+    // o lençol de cada região já espelha o do poço em world.aquiferHp/waterTableH
+    updateRegionSleep(world);
+  } else {
+    world.aquiferRatio = aquiferRatio;
+    world.waterTableH = computeWaterTableH(aquiferRatio);
+  }
 }
