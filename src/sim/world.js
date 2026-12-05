@@ -96,6 +96,9 @@ export const STRUCT = {
 // old callers; the toolbar plants every species through 'plant' and its seed drawer.
 export const TOOLS = ['water', 'plant', 'harvest', 'campfire', 'hut'];
 
+// lenha no começo do jogo (o mesmo que FIREWOOD_CONFIG.START em firewood.js)
+const FIREWOOD_START = 6;
+
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
@@ -413,6 +416,10 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     // seeds of the special species (algaroba, salgueiro...); the common bush and tree use `seeds`
     seedBank: { ...STARTING_SEED_BANK },
     wood: 10,
+    // lenha: combustível das fogueiras (GDD §7.15)
+    firewood: FIREWOOD_START,
+    firesLit: true,
+    fireBurnDebt: 0,
     stone: 8,
     lastEvent: null,
     collapsed: false,

@@ -120,6 +120,9 @@ function serializeWorld(world) {
     regionAquifer: world.regionAquifer ? Array.from(world.regionAquifer) : null,
     regionSafetyPeak: world.regionSafetyPeak ? Array.from(world.regionSafetyPeak) : null,
     wood: world.wood ?? 0,
+    firewood: world.firewood ?? 0,
+    firesLit: world.firesLit !== false,
+    fireBurnDebt: world.fireBurnDebt ?? 0,
     stone: world.stone ?? 0,
     lastEvent: world.lastEvent ?? null,
     collapsed: Boolean(world.collapsed),
@@ -210,6 +213,10 @@ function rehydrateWorld(data) {
     // ritmo (v0.6.2): saves antigos foram jogados na velocidade do Lab
     pace: data.pace === 'jogo' ? 'jogo' : 'lab',
     wood: Number.isFinite(data.wood) ? data.wood : 0,
+    // lenha (v0.7.4): saves antigos começam com a lenha inicial
+    firewood: Number.isFinite(data.firewood) ? data.firewood : 6,
+    firesLit: data.firesLit !== false,
+    fireBurnDebt: Number.isFinite(data.fireBurnDebt) ? data.fireBurnDebt : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,
     lastEvent: typeof data.lastEvent === 'string' ? data.lastEvent : null,
     collapsed: Boolean(data.collapsed),

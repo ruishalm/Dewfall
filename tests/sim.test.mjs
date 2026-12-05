@@ -52,7 +52,10 @@ import {
   wearStage,
   isTrodden,
   TRAMPLE_CONFIG,
-  WEAR_STAGE
+  WEAR_STAGE,
+  FIREWOOD_CONFIG,
+  CLOCK_SECONDS_PER_DAY,
+  campfiresLit
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';
@@ -405,6 +408,7 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire is safe withou
   const cy = 24;
   const cIdx = cy * world.size + cx;
   world.wood = 4;
+  world.firewood = 4;
   world.stone = 2;
   world.water[cIdx] = 0;
 
@@ -412,7 +416,8 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire is safe withou
   assert.equal(fireRes.ok, true);
   assert.equal(fireRes.action, 'campfire');
   assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE);
-  assert.equal(world.wood, 2);
+  assert.equal(world.firewood, 2, 'a campfire costs 2 lenha');
+  assert.equal(world.wood, 4, 'and no tora');
 
   // Re-applying campfire returns already_campfire and does NOT consume stone or wood
   const reRes = applyTool(world, 'campfire', cx, cy);
@@ -420,7 +425,7 @@ test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire is safe withou
   assert.equal(reRes.action, 'already_campfire');
   assert.equal(world.struct[cIdx], STRUCT.CAMPFIRE);
   assert.equal(world.stone, 2);
-  assert.equal(world.wood, 2);
+  assert.equal(world.firewood, 2);
 
   // Campfire emits zero accidental sparks even under strong wind next to dryFuel = 1.0
   world.windOverride = true;
@@ -513,10 +518,13 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   assert.equal(world.wood, 2);
   assert.ok(world.seeds >= 1 && world.seeds <= 3, `cutting an adult tree gives 1-3 seeds (got ${world.seeds})`);
 
+  const fw0 = world.firewood;
   const stumpRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(stumpRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.NONE);
-  assert.equal(world.wood, 3);
+  assert.equal(world.wood, 2, 'a stump gives lenha, not tora');
+  assert.equal(world.firewood, fw0 + 1);
+  world.wood = 3;
 
   const physTree = harvestNaturalProp(world, { kind: 'tree', gx: x + 1, gy: y });
   assert.equal(physTree.ok, true);
@@ -722,13 +730,15 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   }
   assert.ok(world.aquiferHp <= 28.5, 'DRY_TREE must NOT recharge aquifer like a living sponge');
 
-  // Harvest DRY_TREE (+1 wood) and DRY_BUSH (0 wood, 0 seeds)
+  // Harvest DRY_TREE (+2 lenha) and DRY_BUSH (+1 lenha), no tora and no seeds
   world.wood = 0;
+  world.firewood = 0;
   world.seeds = 0;
   const chopTree = applyTool(world, 'harvest', tx, ty);
   assert.equal(chopTree.ok, true);
   assert.equal(world.flora[tIdx], FLORA.NONE);
-  assert.equal(world.wood, 1);
+  assert.equal(world.wood, 0);
+  assert.equal(world.firewood, 2);
   assert.equal(world.seeds, 0);
 
   const bx = 18;
@@ -740,7 +750,8 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   const chopBush = applyTool(world, 'harvest', bx, by);
   assert.equal(chopBush.ok, true);
   assert.equal(world.flora[bIdx], FLORA.NONE);
-  assert.equal(world.wood, 1);
+  assert.equal(world.wood, 0);
+  assert.equal(world.firewood, 3);
   assert.equal(world.seeds, 0);
 });
 
@@ -2083,4 +2094,74 @@ test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothin
   for (let d = 0; d < 12; d++) for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
   assert.equal(world.wear[ti], 0, 'unused, the path fades away');
   assert.equal(isTrodden(world, ti), false, 'and the mato may come back');
+});
+
+test('27. Lenha (GDD §7.15): prune and twigs without killing, campfires burn lenha daily and go out without it', () => {
+  const world = createWorld({ size: 64, seed: 1337 });
+  const S = world.size;
+  assert.equal(world.firewood, FIREWOOD_CONFIG.START);
+  // uma árvore adulta longe do poço
+  const tx = 40, ty = 40, ti = ty * S + tx;
+  for (let oy = -3; oy <= 3; oy++) for (let ox = -3; ox <= 3; ox++) {
+    const j = (ty + oy) * S + tx + ox;
+    world.mat[j] = MAT.SAND; world.struct[j] = STRUCT.NONE; world.flora[j] = FLORA.NONE; world.water[j] = 0;
+  }
+  const sp = speciesByKey('arvore');
+  world.flora[ti] = FLORA.TREE; world.species[ti] = sp.id;
+  world.plantStage[ti] = sp.stageVeg.length; world.veg[ti] = 0.9;
+  world.fruitTimer[ti] = 10 * ECO_SECONDS_PER_DAY;
+
+  world.firewood = 0;
+  const prune = applyTool(world, 'prune', tx, ty);
+  assert.equal(prune.ok, true, prune.message);
+  assert.equal(prune.action, 'prune');
+  assert.equal(world.flora[ti], FLORA.TREE, 'pruning keeps the tree alive');
+  assert.equal(world.firewood, FIREWOOD_CONFIG.PRUNE_YIELD);
+  assert.equal(world.fruitTimer[ti], 0, 'the next fruit waits longer');
+  assert.equal(applyTool(world, 'prune', tx, ty).action, 'pruned_recently');
+
+  // gravetos debaixo da árvore levam um pouco da fertilidade e acabam
+  const gi = ti + 1;
+  world.fertility[gi] = 0.4;
+  const twig = applyTool(world, 'prune', tx + 1, ty);
+  assert.equal(twig.action, 'twigs');
+  assert.ok(Math.abs(world.fertility[gi] - (0.4 - FIREWOOD_CONFIG.TWIG_FERTILITY_COST)) < 1e-6);
+  assert.equal(applyTool(world, 'prune', tx + 1, ty).ok, true);
+  assert.equal(applyTool(world, 'prune', tx + 1, ty).action, 'no_twigs', 'twigs run out');
+  assert.equal(applyTool(world, 'prune', 20, 50).ok, false, 'no twigs far from trees');
+
+  // derrubar dá tora e os galhos viram lenha
+  const wood0 = world.wood, fw0 = world.firewood;
+  world.fruitTimer[ti] = 0;
+  assert.equal(applyTool(world, 'harvest', tx, ty).ok, true);
+  assert.equal(world.wood, wood0 + sp.harvest.wood);
+  assert.equal(world.firewood, fw0 + FIREWOOD_CONFIG.FELL_BRANCHES);
+
+  // fogueira: custa lenha, queima 1 por dia, apaga sem lenha e reacende com lenha
+  world.firewood = FIREWOOD_CONFIG.CAMPFIRE_COST + 1;
+  assert.equal(applyTool(world, 'campfire', 30, 30).ok, true);
+  assert.equal(world.firewood, 1);
+  const daySteps = Math.ceil(CLOCK_SECONDS_PER_DAY / 0.25);
+  for (let k = 0; k < daySteps + 4; k++) stepWorld(world, 0.25);
+  assert.equal(world.firewood, 0, 'one day of fire burns one lenha');
+  assert.equal(campfiresLit(world), true);
+  for (let k = 0; k < daySteps + 4; k++) stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), false, 'no lenha: the fire goes out');
+  world.firewood = 2;
+  stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), true, 'lenha brings it back');
+  assert.equal(world.firewood, 1);
+
+  // save
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.firewood, world.firewood);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.firewood; delete raw.firesLit; delete raw.fireBurnDebt;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.equal(legacy.firewood, FIREWOOD_CONFIG.START, 'old saves start with the starting lenha');
+  assert.equal(campfiresLit(legacy), true);
 });
