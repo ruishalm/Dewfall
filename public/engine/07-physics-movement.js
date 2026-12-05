@@ -16,6 +16,7 @@
       selfAngle: 0,
       walkPhase: 0,
       isWalking: false,
+      walkTarget: null, // { x, y, stopDist, ... } enquanto anda até um ponto (walkPlayerTo)
       idleTimer: 0,
       scale: 1.0,
       avatar: 'human', // ver registerAvatarRenderer (00b-events.js)
@@ -488,11 +489,9 @@
       if (code === 'Space') {
         player.jumpBuffer = 0.13;
       } else if (code === 'KeyR') {
-        if (!window.__DEWFALL_3D__) triggerAction();
+        if (ENGINE_TUNING.builtinActions) triggerAction();
       } else if (code === 'KeyF') {
-        if (!window.__DEWFALL_3D__) {
-          if (!throwCarriedItem()) triggerAction();
-        }
+        if (ENGINE_TUNING.builtinActions && !throwCarriedItem()) triggerAction();
       } else if (code === 'KeyG') {
         pickOrDropItem();
       } else if (code === 'KeyC') {
@@ -521,6 +520,7 @@
     function teleportToWorld(wx, wy, msg = null, zOverride = null) {
       const br = getBridgeAt(wx, wy);
       const c = getCellAt(wx, wy);
+      if (player.walkTarget) cancelPlayerWalk('host');
       player.x = wx;
       player.y = wy;
       const gz = zOverride !== null ? zOverride : (br ? getBridgeDeckZ(br, wx, wy) : (c ? c.h : 0));
@@ -550,6 +550,213 @@
       teleportToWorld(playerSpawn.x, playerSpawn.y, playerSpawn.msg || null);
     }
 
+    // -------------------------------------------------------------------------
+    // ANDAR ATÉ UM PONTO (clique / pedido do jogo)
+    // Um A* numa grade de WALK_GRID unidades acha o caminho (degrau até AUTO_STEP_MAX,
+    // sem água funda nem colisor de prop) e o personagem segue os pontos dele com a
+    // mesma colisão do teclado. Para ao chegar a stopDist do alvo, ao travar (depois de
+    // tentar um novo caminho uma vez), ou quando o jogador usa o teclado.
+    // Eventos: 'walkArrived' e 'walkCancelled' { reason: 'input' | 'blocked' | 'replaced' | 'host' }.
+    // -------------------------------------------------------------------------
+    const WALK_GRID = 4;
+    const WALK_MARGIN = 64;
+    const WALK_MAX_EXPANSIONS = 9000;
+    let walkSeq = 0;
+
+    // altura onde se pisa em (x, y), ou -Infinity se não dá para pisar ali
+    function walkGroundZ(x, y, colliders, pad) {
+      let z = -Infinity;
+      const br = getBridgeAt(x, y);
+      if (br) z = getBridgeDeckZ(br, x, y);
+      else {
+        const c = getCellAt(x, y);
+        if (c && !c.isVoid && c.mat !== MAT_WATER) z = c.h;
+      }
+      if (z === -Infinity) return z;
+      for (const sc of colliders) {
+        if (z >= sc.baseZ - 2 && z < sc.baseZ + sc.colH - 1.5 && isPointInPropCollider(x, y, sc, pad)) return -Infinity;
+      }
+      return z;
+    }
+
+    // Caminho de (sx, sy, sz) até ficar a stopDist de (tx, ty): lista de pontos { x, y }, ou null.
+    function findWalkPath(sx, sy, sz, tx, ty, stopDist) {
+      const S = player.scale || 1;
+      const pad = 3.0 * S;
+      const minX = Math.max(WORLD_MIN + 6, Math.min(sx, tx) - WALK_MARGIN);
+      const maxX = Math.min(WORLD_MAX - 6, Math.max(sx, tx) + WALK_MARGIN);
+      const minY = Math.max(WORLD_MIN + 6, Math.min(sy, ty) - WALK_MARGIN);
+      const maxY = Math.min(WORLD_MAX - 6, Math.max(sy, ty) + WALK_MARGIN);
+      const cols = Math.floor((maxX - minX) / WALK_GRID) + 1;
+      const rows = Math.floor((maxY - minY) / WALK_GRID) + 1;
+      const n = cols * rows;
+      const near = propColliders.filter((sc) => !sc.disabled &&
+        sc.wx > minX - 48 && sc.wx < maxX + 48 && sc.wy > minY - 48 && sc.wy < maxY + 48);
+
+      const nodeZ = new Float32Array(n).fill(NaN);
+      const zAt = (k) => {
+        let z = nodeZ[k];
+        if (z !== z) {
+          z = walkGroundZ(minX + (k % cols) * WALK_GRID, minY + Math.floor(k / cols) * WALK_GRID, near, pad);
+          nodeZ[k] = z;
+        }
+        return z;
+      };
+      const kx = (k) => minX + (k % cols) * WALK_GRID;
+      const ky = (k) => minY + Math.floor(k / cols) * WALK_GRID;
+      const toTarget = (k) => Math.hypot(kx(k) - tx, ky(k) - ty);
+
+      const sCol = Math.max(0, Math.min(cols - 1, Math.round((sx - minX) / WALK_GRID)));
+      const sRow = Math.max(0, Math.min(rows - 1, Math.round((sy - minY) / WALK_GRID)));
+      const start = sRow * cols + sCol;
+      nodeZ[start] = sz; // onde o jogador está, dá para estar
+
+      const g = new Float32Array(n).fill(Infinity);
+      const from = new Int32Array(n).fill(-1);
+      const closed = new Uint8Array(n);
+      const heap = []; // [f, k], min-heap
+      const push = (f, k) => {
+        heap.push([f, k]);
+        let i = heap.length - 1;
+        while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; }
+      };
+      const pop = () => {
+        const top = heap[0], last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let i = 0;
+          for (;;) {
+            const l = 2 * i + 1, r = l + 1;
+            let m = i;
+            if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+            if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+            if (m === i) break;
+            [heap[m], heap[i]] = [heap[i], heap[m]]; i = m;
+          }
+        }
+        return top;
+      };
+      const h = (k) => Math.max(0, toTarget(k) - stopDist);
+      const canStep = (zFrom, k) => { const z = zAt(k); return z !== -Infinity && z - zFrom <= AUTO_STEP_MAX; };
+
+      g[start] = 0;
+      push(h(start), start);
+      let goal = -1;
+      let expansions = 0;
+      while (heap.length && expansions < WALK_MAX_EXPANSIONS) {
+        const [, k] = pop();
+        if (closed[k]) continue;
+        closed[k] = 1;
+        expansions++;
+        if (toTarget(k) <= stopDist) { goal = k; break; }
+        const c = k % cols, r = (k / cols) | 0, z = zAt(k);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nc = c + dx, nr = r + dy;
+            if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+            const nk = nr * cols + nc;
+            if (closed[nk] || !canStep(z, nk)) continue;
+            // diagonal não corta quina: os dois vizinhos retos também precisam estar livres
+            if (dx && dy && (!canStep(z, r * cols + nc) || !canStep(z, nr * cols + c))) continue;
+            const ng = g[k] + (dx && dy ? WALK_GRID * Math.SQRT2 : WALK_GRID);
+            if (ng < g[nk]) { g[nk] = ng; from[nk] = k; push(ng + h(nk), nk); }
+          }
+        }
+      }
+      if (goal < 0) return null;
+
+      const nodes = [];
+      for (let k = goal; k !== -1; k = from[k]) nodes.push(k);
+      nodes.reverse();
+      // suaviza: pula para o ponto mais distante que se vê em linha reta
+      const clear = (ax, ay, az, bx, by) => {
+        const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2));
+        let z = az;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const zs = walkGroundZ(ax + (bx - ax) * t, ay + (by - ay) * t, near, pad);
+          if (zs === -Infinity || zs - z > AUTO_STEP_MAX) return false;
+          z = zs;
+        }
+        return true;
+      };
+      const path = [];
+      let ax = sx, ay = sy, az = sz, i = 0;
+      while (i < nodes.length - 1) {
+        let j = nodes.length - 1;
+        while (j > i + 1 && !clear(ax, ay, az, kx(nodes[j]), ky(nodes[j]))) j--;
+        ax = kx(nodes[j]); ay = ky(nodes[j]); az = zAt(nodes[j]);
+        path.push({ x: ax, y: ay });
+        i = j;
+      }
+      if (!path.length) path.push({ x: kx(goal), y: ky(goal) });
+      return path;
+    }
+
+    function planWalk(w) {
+      w.path = findWalkPath(player.x, player.y, player.z, w.x, w.y, w.stopDist) || [{ x: w.x, y: w.y }];
+      w.pathIdx = 0;
+      w.bestDist = Infinity;
+      w.stuckT = 0;
+    }
+
+    function walkPlayerTo(wx, wy, opts = {}) {
+      if (!Number.isFinite(wx) || !Number.isFinite(wy)) return 0;
+      if (player.walkTarget) cancelPlayerWalk('replaced');
+      if (player.pose) standUpFromPose();
+      const id = ++walkSeq;
+      const w = {
+        id, x: wx, y: wy,
+        stopDist: Math.max(1, Number.isFinite(opts.stopDist) ? opts.stopDist : 3),
+        onArrive: typeof opts.onArrive === 'function' ? opts.onArrive : null,
+        onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
+        path: null,
+        pathIdx: 0,
+        replanned: false,
+        bestDist: Infinity,
+        stuckT: 0
+      };
+      planWalk(w);
+      player.walkTarget = w;
+      return id;
+    }
+
+    function cancelPlayerWalk(reason = 'host') {
+      const w = player.walkTarget;
+      if (!w) return false;
+      player.walkTarget = null;
+      emitEngine('walkCancelled', { id: w.id, x: w.x, y: w.y, reason });
+      if (w.onCancel) w.onCancel(reason);
+      return true;
+    }
+
+    function finishPlayerWalk() {
+      const w = player.walkTarget;
+      if (!w) return;
+      player.walkTarget = null;
+      emitEngine('walkArrived', { id: w.id, x: w.x, y: w.y });
+      if (w.onArrive) w.onArrive();
+    }
+
+    // Ponto do chão sob o cursor (coordenadas de mundo), ou null.
+    function pickGroundAtClient(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      if (!(rect.width > 0 && rect.height > 0)) return null;
+      const px = ((clientX - rect.left) / rect.width) * LOW_W;
+      const py = ((clientY - rect.top) / rect.height) * LOW_H;
+      const cosA = Math.cos(turn);
+      const sinA = Math.sin(turn);
+      for (let z = TERRAIN_Z_MAX; z >= Z_MIN; z -= 1) {
+        const g = unprojectToGrid(px, py, z, cosA, sinA);
+        const wx = (g.gx - HALF_GRID) * VOX;
+        const wy = (g.gy - HALF_GRID) * VOX;
+        const c = getCellAt(wx, wy);
+        if (c && !c.isVoid && c.h >= z) return { wx, wy, z: c.h };
+      }
+      return null;
+    }
+
     let isDraggingCam = false;
     let dragStartX = 0;
     let pointerDownX = 0;
@@ -572,7 +779,11 @@
     });
     canvas.addEventListener('pointerup', (e) => {
       if (window.__STUDIO_EDIT_MODE__) return;
-      if (!window.__DEWFALL_3D__ && isDraggingCam && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 6) {
+      const shortClick = isDraggingCam && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < 6;
+      if (shortClick && ENGINE_TUNING.clickToMove) {
+        const hit = pickGroundAtClient(e.clientX, e.clientY);
+        if (hit) walkPlayerTo(hit.wx, hit.wy);
+      } else if (shortClick && ENGINE_TUNING.builtinActions) {
         triggerAction();
       }
       isDraggingCam = false;
@@ -684,15 +895,49 @@
         ix = 0; iy = 0;
       }
 
+      // andar até um ponto: o teclado tem prioridade e cancela
+      if (player.walkTarget && (ix || iy)) cancelPlayerWalk('input');
+      let walkDirX = 0, walkDirY = 0;
+      if (player.walkTarget && !player.pose) {
+        const w = player.walkTarget;
+        if (Math.hypot(w.x - player.x, w.y - player.y) <= w.stopDist) {
+          finishPlayerWalk();
+        } else {
+          // próximo ponto do caminho (passa para o seguinte ao chegar perto)
+          let pt = w.path[w.pathIdx];
+          while (w.pathIdx < w.path.length - 1 && Math.hypot(pt.x - player.x, pt.y - player.y) < 2.5) {
+            w.pathIdx++; pt = w.path[w.pathIdx]; w.bestDist = Infinity; w.stuckT = 0;
+          }
+          const wdx = pt.x - player.x;
+          const wdy = pt.y - player.y;
+          const wd = Math.hypot(wdx, wdy);
+          // travado: a distância ao ponto não cai por 0,7 s. Tenta um caminho novo uma vez.
+          if (wd < w.bestDist - 0.5) { w.bestDist = wd; w.stuckT = 0; }
+          else w.stuckT += dt;
+          if (w.stuckT > 0.7 || wd < 0.5) {
+            if (!w.replanned) { w.replanned = true; planWalk(w); }
+            else cancelPlayerWalk('blocked');
+          } else {
+            walkDirX = wdx / wd; walkDirY = wdy / wd;
+          }
+        }
+      }
+
       const ilen = Math.hypot(ix, iy);
+      const walking = ilen > 0 || walkDirX !== 0 || walkDirY !== 0;
       let moveWorldX = 0, moveWorldY = 0;
-      if (ilen > 0) {
-        ix /= ilen;
-        iy /= ilen;
-        const cosA = Math.cos(turn);
-        const sinA = Math.sin(turn);
-        moveWorldX = ix * cosA + iy * sinA;
-        moveWorldY = -ix * sinA + iy * cosA;
+      if (walking) {
+        if (ilen > 0) {
+          ix /= ilen;
+          iy /= ilen;
+          const cosA = Math.cos(turn);
+          const sinA = Math.sin(turn);
+          moveWorldX = ix * cosA + iy * sinA;
+          moveWorldY = -ix * sinA + iy * cosA;
+        } else {
+          moveWorldX = walkDirX;
+          moveWorldY = walkDirY;
+        }
         player.isWalking = true;
 
         const desiredAngle = Math.atan2(-moveWorldX, moveWorldY);
@@ -712,7 +957,7 @@
       const isWadingPre = !onPreBr && player.onGround && preCell && preCell.mat === MAT_SHALLOW;
       const wadingDrag = isWadingPre ? 0.86 : 1.0;
       const speed = (player.onGround ? baseSpeed : Math.round(baseSpeed * 0.85)) * wadingDrag;
-      if (ilen > 0) {
+      if (walking) {
         const dx = moveWorldX * speed * dt;
         const dy = moveWorldY * speed * dt;
         let moved = false;
