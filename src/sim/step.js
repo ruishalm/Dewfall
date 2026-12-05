@@ -1221,6 +1221,7 @@ const DEW_WEATHER_MOISTURE = 0.01;
 // o orvalho molha até DEW_CAP_BASE + DEW_CAP_SHADE × sombra (0,30 no aberto, 0,50 na sombra funda)
 const DEW_CAP_BASE = 0.30;
 const DEW_CAP_SHADE = 0.20;
+const LIFT_R2 = ECOLOGY_CONFIG.TREE_LIFT_RADIUS * ECOLOGY_CONFIG.TREE_LIFT_RADIUS;
 
 function stepMoistureDiffusion(world, dt) {
   const { size, hmap, water, moisture, mat, _moistDelta } = world;
@@ -1781,7 +1782,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
               if (moisture[ni] > moistFloor) {
                 moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
               }
-              if (liftFloor > 0 && moisture[ni] < liftFloor) {
+              if (liftFloor > 0 && moisture[ni] < liftFloor && ox * ox + oy * oy <= LIFT_R2) {
                 const add = Math.min(liftFloor - moisture[ni], liftRate);
                 moisture[ni] += add;
                 lifted += add;
@@ -2318,8 +2319,8 @@ function stepCore(world, dt, batchRest = false) {
   const ecoDt = dt * ecoScale(world);
   stepWaterHydraulics(world, ecoDt, weather);
   stepMoistureDiffusion(world, ecoDt);
-  // marcas de pisoteio somem sem uso (GDD §7.14)
-  stepTrampleDecay(world, ecoDt);
+  // marcas de pisoteio somem sem uso, no relógio do dia, depois de uma folga (GDD §7.14)
+  stepTrampleDecay(world, dt);
   // fogueiras queimam lenha no relógio do dia (GDD §7.15)
   stepCampfireFuel(world, dt);
 

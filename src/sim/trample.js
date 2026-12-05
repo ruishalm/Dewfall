@@ -5,7 +5,8 @@
  */
 import { FLORA } from './world.js';
 import { regionOf, computeActiveSpans } from './regions.js';
-import { ECO_SECONDS_PER_DAY } from './flora.js';
+// pisar é coisa de gente: as marcas somem no relógio do dia (como o fogo), não no da ecologia
+const CLOCK_SECONDS_PER_DAY = 180;
 
 export const TRAMPLE_CONFIG = {
   // marcas por passagem (entrar no tile)
@@ -17,8 +18,10 @@ export const TRAMPLE_CONFIG = {
   MAX: 60,
   // num caminho, cada passagem também marca os 4 vizinhos (o caminho alarga)
   SPILL: 0.25,
-  // marcas que somem por dia de jogo sem uso
-  DECAY_PER_DAY: 4,
+  // dias do relógio sem ninguém pisar antes de as marcas começarem a sumir
+  GRACE_DAYS: 2,
+  // marcas que somem por dia do relógio depois da folga
+  DECAY_PER_DAY: 2,
   // quanto da grama cada passagem amassa
   GRASS_LOSS: 0.2
 };
@@ -48,6 +51,8 @@ export function isTrodden(world, i) {
 function addWear(world, i, amount) {
   const c = TRAMPLE_CONFIG;
   world.wear[i] = Math.min(c.MAX, world.wear[i] + amount);
+  // pisou: a folga recomeça
+  if (world.wearIdle) world.wearIdle[i] = 0;
   // a grama amassada some aos poucos
   if (world.flora && world.flora[i] === FLORA.GRASS) {
     world.veg[i] = Math.max(0, world.veg[i] - c.GRASS_LOSS * amount);
@@ -90,14 +95,17 @@ export function tramplePass(world, gx, gy) {
 }
 
 /**
- * Sem uso, as marcas somem (no relógio da ecologia), só nas regiões acordadas.
+ * Sem uso, depois da folga, as marcas somem (no relógio do dia), só nas regiões acordadas.
  * @param {object} world
- * @param {number} dt segundos de ecologia
+ * @param {number} dt segundos do relógio do dia
  */
 export function stepTrampleDecay(world, dt) {
   const wear = world.wear;
   if (!wear) return;
-  const loss = (TRAMPLE_CONFIG.DECAY_PER_DAY / ECO_SECONDS_PER_DAY) * dt;
+  if (!world.wearIdle || world.wearIdle.length !== wear.length) world.wearIdle = new Float32Array(wear.length);
+  const idle = world.wearIdle;
+  const grace = TRAMPLE_CONFIG.GRACE_DAYS * CLOCK_SECONDS_PER_DAY;
+  const loss = (TRAMPLE_CONFIG.DECAY_PER_DAY / CLOCK_SECONDS_PER_DAY) * dt;
   const size = world.size, RS = world.regionSize, spans = world._activeSpans;
   for (let y = 0; y < size; y++) {
     const span = spans ? spans[(y / RS) | 0] : [0, size];
@@ -105,7 +113,10 @@ export function stepTrampleDecay(world, dt) {
     for (let k = 0; k < span.length; k += 2) {
       for (let x = span[k]; x < span[k + 1]; x++) {
         const i = row + x;
-        if (wear[i] > 0) wear[i] = wear[i] > loss ? wear[i] - loss : 0;
+        if (wear[i] > 0) {
+          if (idle[i] < grace) idle[i] += dt;
+          else wear[i] = wear[i] > loss ? wear[i] - loss : 0;
+        }
       }
     }
   }

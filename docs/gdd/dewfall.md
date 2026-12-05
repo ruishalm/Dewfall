@@ -293,7 +293,7 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Marcas:** cada tile em que o jogador entra ganha 1 marca de pisoteio (até 60). A grama pisada perde viço a cada passagem e some.
 - **Trilha (8 marcas):** uma faixa estreita de terra batida no meio do tile; ali nada nasce sozinho (como a trilha da caravana).
 - **Caminho (30 marcas):** o tile todo vira terra batida e cada passagem também marca os 4 vizinhos (¼ de marca), então o caminho alarga com o uso.
-- **Sem uso:** somem 4 marcas por dia de jogo; um caminho batido vira trilha em ~5 dias e some em ~8–15. Aí o mato volta pelos caminhos normais (grama nasce em solo úmido e fértil).
+- **Sem uso:** as marcas contam no **relógio do dia** (pisar é coisa de gente; no Lab o relógio da ecologia corria 12× e a trilha sumia enquanto era feita). Depois de **2 dias sem ninguém pisar**, somem 2 marcas por dia: uma trilha some em 2–6 dias, um caminho batido vira trilha em ~11 e some em ~17. Aí o mato volta pelos caminhos normais.
 - **Regiões:** pisar acorda a região na hora; um tile com marcas mantém a região acordada até elas sumirem. As marcas vão no save (saves antigos começam sem marcas).
 - **Ainda não feito:** moradores pisando, rua de pedra (Pedreiro), ferramenta Caminhos (sugerir/proibir) e o pisoteio mudar o bioma para Campina.
 - **Caminhos sugeridos são aproximados (Decidido):** a ferramenta Caminhos não traça linhas retas. As estacas marcam uma **faixa larga** (~3 tiles) que a busca de caminho prefere, mas cada tile tem um pequeno custo de ruído, então os moradores andam "mais ou menos por ali". O caminho de verdade é o que o pisoteio desenha: curvo, contornando pedras e árvores, e um pouco diferente a cada vez. Entre duas estacas a guia é uma curva suave, não uma reta.
@@ -311,11 +311,11 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 
 ### 7.16 Aura das árvores, orvalho e chuva (v2.20, testando no localhost)
 
-- **Aura:** árvore adulta com vida ≥ 50% puxa água do lençol da região para o chão das raízes: segura a umidade em 0,10 + 0,22 × lençol (0..1), até 0,03 por segundo de ecologia. Isso gasta lençol (0,35 HP por unidade de umidade). Com o lençol abaixo de 8%, não há o que puxar.
+- **Aura:** árvore (jovem ou adulta) com vida ≥ 35% puxa água do lençol da região para o chão até 2,5 tiles do tronco: segura a umidade em 0,26 + 0,14 × lençol (0..1), acima dos 0,25 em que a grama nasce, então a árvore faz o seu halo verde (a serrapilheira dá a fertilidade). Até 0,03 por segundo de ecologia. Gasta lençol (0,15 HP por unidade de umidade), mas só o que está acima do piso basal (10): árvore nenhuma seca o poço. Com o lençol abaixo de 3%, não há o que puxar.
 - **Orvalho é uma película:** molha só até 0,30 + 0,20 × sombra (0,50 na sombra funda). Antes ele somava sem teto e o chão ou secava ou encharcava.
 - **Lab = Jogo:** no Lab passam ~12 dias de ecologia por dia do relógio; as 12 madrugadas viram orvalho espalhado ao longo do dia (antes era uma pancada que transbordava, seguida de 11 dias secos).
 - **Chuva:** região verde chove ~30% do tempo (antes ~42%), o resto é orvalho. A chuva recarrega o lençol com 25% do que o solo vivo absorve, até 0,6 por segundo (antes até 3,5: o lençol ia de 34 a 100 em 2 dias). Na areia morta a chuva escorre: molha só até 0,05, abaixo do que acorda a região.
-- **Resultado (bosque de 7 aroeiras, Lab e Jogo):** umidade ~0,4 junto às árvores, halo de grama de 3 tiles, campina avançando devagar além disso; o lençol da região sobe de 26 para ~50 em 10–20 dias.
+- **Resultado (bosque de 7 aroeiras, Lab e Jogo):** começando de areia seca e sem fertilidade, a grama fecha 2 tiles em volta das árvores em 8–12 dias e para por volta do 3º; o lençol da região desce ao piso (10) enquanto o chão seco é molhado pela primeira vez e depois volta a subir.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 

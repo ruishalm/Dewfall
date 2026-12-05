@@ -2087,14 +2087,21 @@ test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothin
   const legacy = store.loadCheckpoint();
   assert.ok(legacy && legacy.wear && legacy.wear[ti] === 0, 'old saves load with no wear');
 
-  // sem uso, as marcas somem (4 por dia de jogo): o caminho vira trilha e depois some
+  // sem uso: nada some durante a folga; depois, 2 marcas por dia do relógio (GDD §7.14)
   const before = world.wear[ti];
-  const daySteps = Math.ceil(ECO_SECONDS_PER_DAY / ecoScale(world) / 0.25);
-  for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
-  const lostPerDay = before - world.wear[ti];
-  assert.ok(lostPerDay > TRAMPLE_CONFIG.DECAY_PER_DAY * 0.8 && lostPerDay < TRAMPLE_CONFIG.DECAY_PER_DAY * 1.2,
-    'about 4 marks fade per game day, lost ' + lostPerDay.toFixed(2));
-  for (let d = 0; d < 12; d++) for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
+  const clockDay = Math.ceil(CLOCK_SECONDS_PER_DAY / 0.25);
+  for (let k = 0; k < clockDay; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], before, 'one day without use: the trail stays');
+  tramplePass(world, tx, ty);
+  assert.equal(world.wearIdle[ti], 0, 'a pass restarts the grace');
+  // pula a folga
+  for (let i = 0; i < world.wearIdle.length; i++) if (world.wear[i] > 0) world.wearIdle[i] = TRAMPLE_CONFIG.GRACE_DAYS * CLOCK_SECONDS_PER_DAY;
+  const w0 = world.wear[ti];
+  for (let k = 0; k < clockDay; k++) stepWorld(world, 0.25);
+  const lostPerDay = w0 - world.wear[ti];
+  assert.ok(Math.abs(lostPerDay - TRAMPLE_CONFIG.DECAY_PER_DAY) < 0.2, 'about 2 marks fade per clock day, lost ' + lostPerDay.toFixed(2));
+  world.wear[ti] = 1;
+  for (let k = 0; k < clockDay; k++) stepWorld(world, 0.25);
   assert.equal(world.wear[ti], 0, 'unused, the path fades away');
   assert.equal(isTrodden(world, ti), false, 'and the mato may come back');
 });

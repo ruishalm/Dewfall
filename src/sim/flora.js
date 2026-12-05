@@ -43,13 +43,16 @@ export const ECOLOGY_CONFIG = {
   CAMPFIRE_WARMTH_RADIUS: 3.5,
   // árvore adulta e saudável puxa água do lençol para o chão das raízes (GDD §7.16):
   // segura a umidade em FLOOR_MIN + FLOOR_PER_AQUIFER × (lençol da região, 0..1), a RATE por segundo
-  TREE_LIFT_FLOOR_MIN: 0.10,
-  TREE_LIFT_FLOOR_PER_AQUIFER: 0.22,
+  // (o mínimo passa de 0,25, a umidade em que a grama nasce: a árvore faz o seu halo verde)
+  TREE_LIFT_FLOOR_MIN: 0.26,
+  TREE_LIFT_FLOOR_PER_AQUIFER: 0.14,
   TREE_LIFT_RATE: 0.03,
+  // só perto do tronco (a raiz de algumas espécies vai a 7 tiles; o halo não)
+  TREE_LIFT_RADIUS: 2.5,
   // abaixo desta fração de lençol na região não há o que puxar
-  TREE_LIFT_MIN_AQUIFER: 0.08,
+  TREE_LIFT_MIN_AQUIFER: 0.03,
   // e só com a vida acima desta fração do máximo
-  TREE_LIFT_MIN_HP: 0.5,
+  TREE_LIFT_MIN_HP: 0.35,
   // chuva em areia morta escorre: molha só até aqui (abaixo do que acorda a região)
   DEAD_SAND_RAIN_MOISTURE: 0.05,
   WATER_POUR_AMOUNT: 3.0,

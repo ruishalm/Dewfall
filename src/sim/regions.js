@@ -46,7 +46,7 @@ export const REGION_CONFIG = {
   RAIN_RECHARGE_SHARE: 0.25,
   RAIN_REGEN_MAX: 0.6,
   // árvore puxando água do lençol para o chão da copa: HP de lençol por unidade de umidade
-  LIFT_COST: 0.35
+  LIFT_COST: 0.15
 };
 
 export const WEATHER_NAMES = ['dry', 'sandstorm', 'dew', 'rain'];
@@ -347,8 +347,9 @@ export function stepRegionAquifers(world, dt, isDawnDew, dewMul = isDawnDew ? 1 
       : 0;
 
     const drain = baseDecay + canalDrain;
-    // a água que as árvores puxaram para o chão sai do lençol (já vem em unidades do passo)
-    const lifted = rs.lift ? rs.lift[r] * C.LIFT_COST : 0;
+    // a água que as árvores puxaram para o chão sai do lençol (já vem em unidades do passo),
+    // mas só a que está acima do piso basal: árvore nenhuma seca o poço
+    const lifted = rs.lift ? Math.min(rs.lift[r] * C.LIFT_COST, hpAboveBasal) : 0;
     aq[r] = Math.max(0, Math.min(max, hp + (regen - drain) * dt - lifted));
     rs.regen[r] = regen;
     rs.drain[r] = drain;
