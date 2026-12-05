@@ -92,6 +92,46 @@ export function initRegions(world, MAT) {
   }
   refreshRegionTables(world);
   world._aquiferHpSeen = world.aquiferHp;
+  computeActiveSpans(world);
+}
+
+/**
+ * Trechos acordados por linha de regiões: world._activeSpans[ry] = [x0, x1, x0, x1, ...]
+ * (colunas de tiles, fim exclusivo; regiões vizinhas acordadas viram um trecho só).
+ * Os laços da simulação andam só por esses trechos, na mesma ordem de antes.
+ */
+export function computeActiveSpans(world) {
+  const rw = world.regionW;
+  const act = world.regionActive;
+  world._activeSpans = buildSpans(world, (rx, ry) => act[ry * rw + rx] === 1);
+  // acordadas e as vizinhas: sombra e abrigo de quem está do lado também contam
+  world._nearSpans = buildSpans(world, (rx, ry) => {
+    for (let oy = -1; oy <= 1; oy++) {
+      const ny = ry + oy;
+      if (ny < 0 || ny >= rw) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        const nx = rx + ox;
+        if (nx >= 0 && nx < rw && act[ny * rw + nx]) return true;
+      }
+    }
+    return false;
+  });
+}
+
+function buildSpans(world, on) {
+  const S = world.regionSize, rw = world.regionW, size = world.size;
+  const spans = new Array(rw);
+  for (let ry = 0; ry < rw; ry++) {
+    const out = [];
+    for (let rx = 0; rx < rw; rx++) {
+      if (!on(rx, ry)) continue;
+      const x0 = rx * S, x1 = Math.min(size, (rx + 1) * S);
+      if (out.length && out[out.length - 1] === x0) out[out.length - 1] = x1;
+      else out.push(x0, x1);
+    }
+    spans[ry] = out;
+  }
+  return spans;
 }
 
 /** Região da célula (x, y). */
@@ -350,4 +390,5 @@ export function updateRegionSleep(world) {
   }
   world.stats.activeRegions = active;
   world.stats.totalRegions = rn;
+  computeActiveSpans(world);
 }

@@ -708,8 +708,12 @@ export function recomputeCoverFields(world) {
   const wx = Math.cos(windAngle);
   const wy = Math.sin(windAngle);
 
+  // só as regiões acordadas e as vizinhas (GDD §7.13); sem regiões, o mapa todo
+  const coverRS = world.regionSize || size;
+  const coverSpans = world._nearSpans || null;
   for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+    const span = coverSpans ? coverSpans[(y / coverRS) | 0] : [0, size];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const idx = y * size + x;
       const st = struct[idx];
       const v = veg[idx];
