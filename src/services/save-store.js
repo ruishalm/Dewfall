@@ -5,6 +5,7 @@
  */
 
 import { FLORA, MAT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
+import { initRegions, refreshRegionTables } from '../sim/regions.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
@@ -113,7 +114,9 @@ function serializeWorld(world) {
     seeds: world.seeds ?? 0,
     seedBank: serializeSeedBank(world.seedBank),
     pace: world.pace === 'lab' ? 'lab' : 'jogo',
-    envSafetyPeak: world.envSafetyPeak ?? 0,
+    // lençol e memória de segurança por região (GDD §7.13)
+    regionAquifer: world.regionAquifer ? Array.from(world.regionAquifer) : null,
+    regionSafetyPeak: world.regionSafetyPeak ? Array.from(world.regionSafetyPeak) : null,
     wood: world.wood ?? 0,
     stone: world.stone ?? 0,
     lastEvent: world.lastEvent ?? null,
@@ -204,7 +207,6 @@ function rehydrateWorld(data) {
       : { ...STARTING_SEED_BANK },
     // ritmo (v0.6.2): saves antigos foram jogados na velocidade do Lab
     pace: data.pace === 'jogo' ? 'jogo' : 'lab',
-    envSafetyPeak: Number.isFinite(data.envSafetyPeak) ? data.envSafetyPeak : 0,
     wood: Number.isFinite(data.wood) ? data.wood : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,
     lastEvent: typeof data.lastEvent === 'string' ? data.lastEvent : null,
@@ -346,6 +348,18 @@ function rehydrateWorld(data) {
   } else {
     world.networkScore = new Float32Array(n);
   }
+
+  // regiões (GDD §7.13): saves antigos têm um lençol só, que vale para todas
+  initRegions(world, MAT);
+  if (Array.isArray(data.regionAquifer) && data.regionAquifer.length === world.regionAquifer.length) {
+    world.regionAquifer.set(data.regionAquifer.map((v) => (Number.isFinite(v) ? v : aquiferHp)));
+  }
+  if (Array.isArray(data.regionSafetyPeak) && data.regionSafetyPeak.length === world.regionSafetyPeak.length) {
+    world.regionSafetyPeak.set(data.regionSafetyPeak.map((v) => (Number.isFinite(v) ? v : 0)));
+  } else if (Number.isFinite(data.envSafetyPeak)) {
+    world.regionSafetyPeak.fill(data.envSafetyPeak);
+  }
+  refreshRegionTables(world);
 
   recomputeCoverFields(world);
   recomputeStats(world);
