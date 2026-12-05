@@ -2185,7 +2185,8 @@ function stepCore(world, dt, batchRest = false) {
   if (coverDirty || (!batchRest && world._stepCount % 10 === 0)) {
     recomputeCoverFields(world);
   }
-  recomputeStats(world);
+  // só as regiões acordadas e as vizinhas mudam neste passo (GDD §7.13)
+  recomputeStats(world, true);
   stepAquifer(world, ecoDt, isDawnDew);
   if (!batchRest) {
     updateWorldFacts(world);
