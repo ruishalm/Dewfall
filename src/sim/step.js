@@ -939,18 +939,16 @@ function updateWorldFacts(world) {
 function stepWaterTable(world, dt) {
   const { size, springX, springY, wellX, wellY, hmap, water, mat, struct } = world;
   const RS = world.regionSize;
-  const rw = world.regionW;
-  const active = world.regionActive;
+  const spans = world._activeSpans;
 
   const riseRate = Math.min(1, 1.45 * dt);
   const fallRate = Math.min(1, 0.70 * dt);
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
-    const rRow = ((y / RS) | 0) * rw;
-    for (let x = 0; x < size; x++) {
+    const span = spans[(y / RS) | 0];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const i = row + x;
-      if (!active[rRow + ((x / RS) | 0)]) continue;
       if (mat[i] === MAT.ROCK || struct[i] === STRUCT.WELL) continue;
       // lençol da região, interpolado entre as vizinhas (GDD §7.13)
       const wt = waterTableAt(world, x, y);
@@ -984,6 +982,18 @@ function stepWaterTable(world, dt) {
         water[i] = Math.max(0, water[i] - drain);
         if (water[i] < 0.0005) water[i] = 0;
       }
+    }
+  }
+}
+
+/** Chama fn(i) para cada célula das regiões acordadas e vizinhas (GDD §7.13). */
+function forEachNearCell(world, fn) {
+  const size = world.size, RS = world.regionSize, spans = world._nearSpans;
+  for (let y = 0; y < size; y++) {
+    const span = spans[(y / RS) | 0];
+    const row = y * size;
+    for (let k = 0; k < span.length; k += 2) {
+      for (let x = span[k]; x < span[k + 1]; x++) fn(row + x);
     }
   }
 }
@@ -1029,11 +1039,14 @@ function stepWaterHydraulics(world, dt, weather) {
   {
     // chove só nas regiões com clima de chuva (GDD §7.13)
     const rainWater = 0.011 * dt;
-    const RS = world.regionSize, rw = world.regionW, rwx = world.regionWeather;
-    for (let i = 0; i < n; i++) {
+    const RS = world.regionSize, rw = world.regionW, rwx = world.regionWeather, spans = world._activeSpans;
+    for (let y = 0; y < size; y++) {
+    const span = spans[(y / RS) | 0];
+    const rRow = ((y / RS) | 0) * rw;
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
+      const i = y * size + x;
       if (mat[i] === MAT.ROCK) continue;
-      const cx = i % size;
-      if (rwx[(((i - cx) / size / RS) | 0) * rw + ((cx / RS) | 0)] !== 3) continue;
+      if (rwx[rRow + ((x / RS) | 0)] !== 3) continue;
       // Hydrophobic desert sand does not accumulate standing flood water;
       // only deep wadi pool bottoms (<= -0.78) or living sponge cells catch minimal surface moisture.
       const isDeepPocket = hmap[i] <= -0.78;
@@ -1043,14 +1056,18 @@ function stepWaterHydraulics(world, dt, weather) {
         water[i] = Math.min(cap, water[i] + rainWater);
       }
     }
+    }
   }
 
   _waterDelta.fill(0);
   const flowCoeff = Math.min(0.24, 0.22 * (dt / 0.1));
+  // região dormindo não tem água: só os trechos acordados escoam (GDD §7.13)
+  const flowSpans = world._activeSpans, flowRS = world.regionSize;
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
-    for (let x = 0; x < size; x++) {
+    const span = flowSpans[(y / flowRS) | 0];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const i = row + x;
       const w = water[i];
       if (w <= 0.002) continue;
@@ -1100,10 +1117,11 @@ function stepWaterHydraulics(world, dt, weather) {
     }
   }
 
-  for (let i = 0; i < n; i++) {
+  // a água só se move dentro das regiões acordadas e para a célula ao lado: aplica nelas e nas vizinhas
+  forEachNearCell(world, (i) => {
     const nw = water[i] + _waterDelta[i];
     water[i] = nw < 0.0005 ? 0 : nw;
-  }
+  });
 
   if (world.outflowMask) {
     const om = world.outflowMask;
@@ -1121,14 +1139,13 @@ function stepMoistureDiffusion(world, dt) {
   _moistDelta.fill(0);
   const waterDiffRate = Math.min(0.28, 0.95 * dt);
   const soilDiffRate = Math.min(0.05, 0.10 * dt);
-  const RS = world.regionSize, rw = world.regionW, active = world.regionActive;
+  const RS = world.regionSize, spans = world._activeSpans;
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
-    const rRow = ((y / RS) | 0) * rw;
-    for (let x = 0; x < size; x++) {
+    const span = spans[(y / RS) | 0];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const i = row + x;
-      if (!active[rRow + ((x / RS) | 0)]) continue;
       if (mat[i] === MAT.ROCK && hmap[i] > 2.2) continue;
 
       const hasWater = water[i] > 0.08;
@@ -1176,13 +1193,13 @@ function stepMoistureDiffusion(world, dt) {
     }
   }
 
-  for (let i = 0; i < n; i++) {
+  forEachNearCell(world, (i) => {
     const d = _moistDelta[i];
     if (d !== 0) {
       const m = moisture[i] + d;
       moisture[i] = m < 0 ? 0 : m > 1 ? 1 : m;
     }
-  }
+  });
 }
 
 function hasNeighborWater(water, size, x, y) {
@@ -1381,10 +1398,19 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
   }
   const windGrid = world._windSpeedGrid;
   if (!batchRest || (world._stepCount & 3) === 0) {
-    for (let gy = 0; gy < gw; gy++) {
-      const wy = gy * windStride;
-      for (let gx = 0; gx < gw; gx++) {
-        windGrid[gy * gw + gx] = sampleWind(gx * windStride, wy, world.simTime, world.windAngle, world.windStrength).speed;
+    // vento só onde a simulação anda (GDD §7.13)
+    const RSw = world.regionSize, spansW = world._activeSpans;
+    for (let ry = 0; ry < spansW.length; ry++) {
+      const span = spansW[ry];
+      if (!span.length) continue;
+      const gy0 = (ry * RSw) >> 2, gy1 = (Math.min(size, (ry + 1) * RSw) - 1) >> 2;
+      for (let gy = gy0; gy <= gy1; gy++) {
+        const wy = gy * windStride;
+        for (let k = 0; k < span.length; k += 2) {
+          for (let gx = span[k] >> 2; gx <= (span[k + 1] - 1) >> 2; gx++) {
+            windGrid[gy * gw + gx] = sampleWind(gx * windStride, wy, world.simTime, world.windAngle, world.windStrength).speed;
+          }
+        }
       }
     }
   }
@@ -1425,11 +1451,11 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
     const row = y * size;
     const wyCell = (y >> 2) * gw;
     const rRow = ((y / RS) | 0) * rw;
-    for (let x = 0; x < size; x++) {
+    // deserto estável dorme (GDD §7.13): só os trechos acordados
+    const span = world._activeSpans[(y / RS) | 0];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const i = row + x;
-      // deserto estável dorme (GDD §7.13)
       const rIdx = rRow + ((x / RS) | 0);
-      if (!active[rIdx]) continue;
       if (mat[i] === MAT.ROCK && hmap[i] > 2.2) continue;
       // clima da região desta célula
       const weather = regionWeatherName(world, rIdx);
@@ -2010,10 +2036,12 @@ function stepFireAndAsh(world, dt) {
   let coverDirty = false;
 
   _fireDelta.fill(0);
+  const fireRS = world.regionSize, fireSpans = world._activeSpans;
 
   for (let y = 0; y < size; y++) {
     const row = y * size;
-    for (let x = 0; x < size; x++) {
+    const span = fireSpans[(y / fireRS) | 0];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const i = row + x;
 
       const f = fire[i];
@@ -2173,11 +2201,12 @@ function stepCore(world, dt, batchRest = false) {
   }
 
   if (!batchRest) {
-    const RS = world.regionSize, rw = world.regionW, active = world.regionActive;
-    for (let i = 0; i < n; i++) {
-      const cx = i % size;
-      if (!active[(((i - cx) / size / RS) | 0) * rw + ((cx / RS) | 0)]) continue;
-      updateCellMaterial(mat, water, fertility, ash, moisture, i);
+    const RS = world.regionSize, spans = world._activeSpans;
+    for (let y = 0; y < size; y++) {
+      const span = spans[(y / RS) | 0];
+      for (let k = 0; k < span.length; k += 2) {
+        for (let x = span[k]; x < span[k + 1]; x++) updateCellMaterial(mat, water, fertility, ash, moisture, y * size + x);
+      }
     }
   }
 
@@ -2185,7 +2214,8 @@ function stepCore(world, dt, batchRest = false) {
   if (coverDirty || (!batchRest && world._stepCount % 10 === 0)) {
     recomputeCoverFields(world);
   }
-  recomputeStats(world);
+  // só as regiões acordadas e as vizinhas mudam neste passo (GDD §7.13)
+  recomputeStats(world, true);
   stepAquifer(world, ecoDt, isDawnDew);
   if (!batchRest) {
     updateWorldFacts(world);

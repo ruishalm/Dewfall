@@ -708,8 +708,12 @@ export function recomputeCoverFields(world) {
   const wx = Math.cos(windAngle);
   const wy = Math.sin(windAngle);
 
+  // só as regiões acordadas e as vizinhas (GDD §7.13); sem regiões, o mapa todo
+  const coverRS = world.regionSize || size;
+  const coverSpans = world._nearSpans || null;
   for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+    const span = coverSpans ? coverSpans[(y / coverRS) | 0] : [0, size];
+    for (let k = 0; k < span.length; k += 2) for (let x = span[k]; x < span[k + 1]; x++) {
       const idx = y * size + x;
       const st = struct[idx];
       const v = veg[idx];
@@ -890,140 +894,92 @@ export function recomputeCoverFields(world) {
 
 /**
  * Recompute aggregate ecological and structural statistics in world.stats.
+ * Por região (GDD §7.13): cada região guarda a sua contagem; uma região dormindo e longe de
+ * qualquer região acordada não muda, então a contagem dela é reaproveitada.
  * @param {object} world
+ * @param {boolean} [partial=false] true: só reconta as regiões acordadas e as vizinhas delas
+ *   (o passo da simulação); false: reconta tudo (ferramentas, carregar, criar).
  */
-export function recomputeStats(world) {
-  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, stats } = world;
+export function recomputeStats(world, partial = false) {
+  const { size, stats } = world;
   const n = size * size;
-
-  let valleyCount = 0;
-  let waterCells = 0;
-  let vegCount = 0;
-  let dryFuelCells = 0;
-  let moistureSum = 0;
-  let activeFires = 0;
-  let hutCount = 0;
-  let treeCount = 0;
-  let bushCount = 0;
-  let grassCount = 0;
-  let dryTreeCount = 0;
-  let dryBushCount = 0;
-  let bloomCount = 0;
-  let fruitCount = 0;
-  let swaleWaterCells = 0;
-  let spongeCells = 0;
-  // plantas lenhosas que já se firmaram, pesadas pelo porte (a muda não conta)
-  let woodyWeight = 0;
-  const plantStage = world.plantStage;
-  // living trees/bushes counted per species id (same rule as treeCount/bushCount); transient, not saved
-  const speciesCounts = new Array(SPECIES_LIST.length + 1).fill(0);
-  const species = world.species;
-
-  // por região (GDD §7.13): o que cada região tem, para o lençol, o clima e o sono dela
   const rs = world.regionStats;
   if (rs) syncExternalAquifer(world);
-  const RS = world.regionSize || REGION_CONFIG.SIZE;
-  const rw = world.regionW || 1;
-  if (rs) {
-    rs.valley.fill(0); rs.green.fill(0); rs.water.fill(0); rs.woody.fill(0); rs.grass.fill(0);
-    rs.sponge.fill(0); rs.speciesRegen.fill(0); rs.canalCells.fill(0); rs.canalShelter.fill(0); rs.alive.fill(0);
+  const RS = rs ? world.regionSize : size;
+  const rw = rs ? world.regionW : 1;
+  const rn = rw * rw;
+  const NSP = SPECIES_LIST.length + 1;
+  if (!world._regionAcc || world._regionAcc.length !== rn * ACC_K) {
+    world._regionAcc = new Float64Array(rn * ACC_K);
+    world._regionSpecies = new Float64Array(rn * NSP);
+    partial = false;
   }
-  const sleepMoisture = REGION_CONFIG.SLEEP_MOISTURE;
-  const springOn = world.springAwakened;
-  const sx = world.springX ?? -99, sy = world.springY ?? -99;
+  const acc = world._regionAcc;
+  const spAcc = world._regionSpecies;
 
-  for (let i = 0; i < n; i++) {
-    const isValley = mat[i] !== MAT.ROCK || baseHmap[i] <= 2.2;
-    const fl = flora ? flora[i] : FLORA.NONE;
-    const cx = i % size, cy = (i - cx) / size;
-    const r = rs ? ((cy / RS) | 0) * rw + ((cx / RS) | 0) : 0;
-    if (rs && rs.alive[r] === 0 && !(mat[i] === MAT.ROCK && hmap[i] > 2.2) && (
-      water[i] > 0.005 || fire[i] > 0.01 || fl !== FLORA.NONE || veg[i] > 0.01 || dryFuel[i] > 0.01 ||
-      world.ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE
-    )) rs.alive[r] = 1;
-    if (fl === FLORA.DRY_TREE) dryTreeCount++;
-    else if (fl === FLORA.DRY_BUSH) dryBushCount++;
-
-    if (isValley) {
-      valleyCount++;
-      if (rs) rs.valley[r]++;
-      moistureSum += moisture[i];
-      if (water[i] > 0.12) {
-        waterCells++;
-        if (rs) {
-          rs.water[r]++;
-          if (springOn && Math.hypot(cx - sx, cy - sy) > 2.2) {
-            rs.canalCells[r]++;
-            rs.canalShelter[r] += Math.min(1, Math.max(windShelter[i], shade[i]));
+  const active = rs ? world.regionActive : null;
+  for (let ry = 0; ry < rw; ry++) {
+    for (let rx = 0; rx < rw; rx++) {
+      const r = ry * rw + rx;
+      if (partial && active) {
+        // reconta se ela ou alguma vizinha está acordada (algo pode ter chegado pela borda)
+        let near = false;
+        for (let oy = -1; oy <= 1 && !near; oy++) {
+          const ny = ry + oy;
+          if (ny < 0 || ny >= rw) continue;
+          for (let ox = -1; ox <= 1; ox++) {
+            const nx = rx + ox;
+            if (nx >= 0 && nx < rw && active[ny * rw + nx]) { near = true; break; }
           }
         }
-        if (hmap[i] < baseHmap[i] - 0.12) {
-          swaleWaterCells++;
-        }
+        if (!near) continue;
       }
-      const hasLivingFlora = fl === FLORA.GRASS || fl === FLORA.BUSH || fl === FLORA.TREE;
-      const rockSh = world._rockShelter ? world._rockShelter[i] : 0;
-      const drySh = world._dryShelter ? world._dryShelter[i] : 0;
-      const bioSh = world._bioShelter ? world._bioShelter[i] : 0;
-      const bioWindbreak = windShelter ? Math.max(bioSh, windShelter[i] - rockSh - drySh) : bioSh;
-      if (
-        hasLivingFlora ||
-        (fertility && fertility[i] >= 0.15) ||
-        (shade && shade[i] > 0.12) ||
-        bioWindbreak > 0.12
-      ) {
-        spongeCells++;
-        if (rs) rs.sponge[r]++;
-      }
-      const isLivingOrLegacy = !flora || fl === FLORA.NONE || hasLivingFlora;
-      if (veg[i] >= 0.15 && isLivingOrLegacy) {
-        vegCount++;
-        if (rs) rs.green[r]++;
-        if (flora) {
-          if (fl === FLORA.TREE) treeCount++;
-          else if (fl === FLORA.BUSH) bushCount++;
-          else if (fl === FLORA.GRASS) { grassCount++; if (rs) rs.grass[r]++; }
-          if (fl === FLORA.TREE || fl === FLORA.BUSH) {
-            const stage = plantStage ? plantStage[i] : 2;
-            const wWeight = (fl === FLORA.TREE ? 1 : 0.5) * (stage >= 2 ? 1 : (stage === 1 ? 0.5 : 0));
-            woodyWeight += wWeight;
-            const sp = speciesFor(fl, species ? species[i] : 0);
-            speciesCounts[sp.id]++;
-            if (rs) { rs.woody[r] += wWeight; rs.speciesRegen[r] += sp.aquiferRegen; }
-          }
-        }
-      }
-      if ((fl === FLORA.TREE || fl === FLORA.BUSH) && plantFlags) {
-        const flags = plantFlags[i];
-        if ((flags & 2) !== 0) bloomCount++;
-        if ((flags & 4) !== 0) fruitCount++;
-      }
-      if (dryFuel[i] > 0.15) dryFuelCells++;
+      scanRegionStats(world, r, rx * RS, Math.min(size, (rx + 1) * RS), ry * RS, Math.min(size, (ry + 1) * RS), acc, spAcc, NSP);
     }
-    if (fire[i] > 0.05) activeFires++;
-    if (struct[i] === STRUCT.HUT) hutCount++;
   }
 
+  // soma das regiões
+  const tot = new Float64Array(ACC_K);
+  const speciesCounts = new Array(NSP).fill(0);
+  for (let r = 0; r < rn; r++) {
+    const b = r * ACC_K;
+    for (let k = 0; k < ACC_K; k++) tot[k] += acc[b + k];
+    for (let s = 0; s < NSP; s++) speciesCounts[s] += spAcc[r * NSP + s];
+    if (rs) {
+      rs.valley[r] = acc[b + A.VALLEY];
+      rs.green[r] = acc[b + A.VEG];
+      rs.water[r] = acc[b + A.WATER];
+      rs.woody[r] = acc[b + A.WOODY];
+      rs.grass[r] = acc[b + A.GRASS];
+      rs.sponge[r] = acc[b + A.SPONGE];
+      rs.speciesRegen[r] = acc[b + A.SP_REGEN];
+      rs.canalCells[r] = acc[b + A.CANAL];
+      rs.canalShelter[r] = acc[b + A.CANAL_SHELTER];
+      rs.alive[r] = acc[b + A.ALIVE] > 0 ? 1 : 0;
+    }
+  }
+
+  const valleyCount = tot[A.VALLEY];
   const denom = valleyCount > 0 ? valleyCount : n;
   const aquiferRatio = world.aquiferMax > 0 ? clamp01((world.aquiferHp ?? 0) / world.aquiferMax) : 0;
-  stats.woodyWeight = woodyWeight;
-  stats.greenRatio = vegCount / denom;
-  stats.waterRatio = waterCells / denom;
-  stats.dryFuelRatio = dryFuelCells / denom;
-  stats.avgMoisture = moistureSum / denom;
-  stats.activeFires = activeFires;
-  stats.vegCount = vegCount;
-  stats.hutCount = hutCount;
-  stats.treeCount = treeCount;
-  stats.bushCount = bushCount;
-  stats.grassCount = grassCount;
-  stats.dryTreeCount = dryTreeCount;
-  stats.dryBushCount = dryBushCount;
-  stats.bloomCount = bloomCount;
-  stats.fruitCount = fruitCount;
+  stats.woodyWeight = tot[A.WOODY];
+  stats.greenRatio = tot[A.VEG] / denom;
+  stats.waterRatio = tot[A.WATER] / denom;
+  stats.dryFuelRatio = tot[A.DRY_FUEL] / denom;
+  stats.avgMoisture = tot[A.MOISTURE] / denom;
+  stats.activeFires = tot[A.FIRES];
+  stats.vegCount = tot[A.VEG];
+  stats.hutCount = tot[A.HUTS];
+  stats.treeCount = tot[A.TREES];
+  stats.bushCount = tot[A.BUSHES];
+  stats.grassCount = tot[A.GRASS];
+  stats.dryTreeCount = tot[A.DRY_TREES];
+  stats.dryBushCount = tot[A.DRY_BUSHES];
+  stats.bloomCount = tot[A.BLOOM];
+  stats.fruitCount = tot[A.FRUIT];
   stats.stableGroveCount = world._stableGroveCount || 0;
-  stats.swaleWaterCells = swaleWaterCells;
-  stats.spongeCells = spongeCells;
+  stats.swaleWaterCells = tot[A.SWALE];
+  stats.spongeCells = tot[A.SPONGE];
   stats.aquiferRatio = aquiferRatio;
   world._speciesCounts = speciesCounts;
   if (rs) {
@@ -1033,4 +989,90 @@ export function recomputeStats(world) {
     world.aquiferRatio = aquiferRatio;
     world.waterTableH = computeWaterTableH(aquiferRatio);
   }
+}
+
+// campos da contagem por região
+const A = {
+  VALLEY: 0, WATER: 1, VEG: 2, DRY_FUEL: 3, MOISTURE: 4, FIRES: 5, HUTS: 6, TREES: 7, BUSHES: 8,
+  GRASS: 9, DRY_TREES: 10, DRY_BUSHES: 11, BLOOM: 12, FRUIT: 13, SWALE: 14, SPONGE: 15, WOODY: 16,
+  SP_REGEN: 17, CANAL: 18, CANAL_SHELTER: 19, ALIVE: 20
+};
+const ACC_K = 21;
+
+function scanRegionStats(world, r, x0, x1, y0, y1, acc, spAcc, NSP) {
+  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, plantStage, species, ash } = world;
+  const b = r * ACC_K;
+  for (let k = 0; k < ACC_K; k++) acc[b + k] = 0;
+  for (let s = 0; s < NSP; s++) spAcc[r * NSP + s] = 0;
+  const sleepMoisture = REGION_CONFIG.SLEEP_MOISTURE;
+  const springOn = world.springAwakened;
+  const sx = world.springX ?? -99, sy = world.springY ?? -99;
+  const rockShelter = world._rockShelter, dryShelter = world._dryShelter, bioShelter = world._bioShelter;
+  let alive = 0;
+
+  for (let cy = y0; cy < y1; cy++) {
+    for (let cx = x0; cx < x1; cx++) {
+      const i = cy * size + cx;
+      const isValley = mat[i] !== MAT.ROCK || baseHmap[i] <= 2.2;
+      const fl = flora ? flora[i] : FLORA.NONE;
+      if (!alive && !(mat[i] === MAT.ROCK && hmap[i] > 2.2) && (
+        water[i] > 0.005 || fire[i] > 0.01 || fl !== FLORA.NONE || veg[i] > 0.01 || dryFuel[i] > 0.01 ||
+        ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE
+      )) alive = 1;
+      if (fl === FLORA.DRY_TREE) acc[b + A.DRY_TREES]++;
+      else if (fl === FLORA.DRY_BUSH) acc[b + A.DRY_BUSHES]++;
+
+      if (isValley) {
+        acc[b + A.VALLEY]++;
+        acc[b + A.MOISTURE] += moisture[i];
+        if (water[i] > 0.12) {
+          acc[b + A.WATER]++;
+          if (hmap[i] < baseHmap[i] - 0.12) acc[b + A.SWALE]++;
+          if (springOn && Math.hypot(cx - sx, cy - sy) > 2.2) {
+            acc[b + A.CANAL]++;
+            acc[b + A.CANAL_SHELTER] += Math.min(1, Math.max(windShelter[i], shade[i]));
+          }
+        }
+        const hasLivingFlora = fl === FLORA.GRASS || fl === FLORA.BUSH || fl === FLORA.TREE;
+        const rockSh = rockShelter ? rockShelter[i] : 0;
+        const drySh = dryShelter ? dryShelter[i] : 0;
+        const bioSh = bioShelter ? bioShelter[i] : 0;
+        const bioWindbreak = windShelter ? Math.max(bioSh, windShelter[i] - rockSh - drySh) : bioSh;
+        if (
+          hasLivingFlora ||
+          (fertility && fertility[i] >= 0.15) ||
+          (shade && shade[i] > 0.12) ||
+          bioWindbreak > 0.12
+        ) {
+          acc[b + A.SPONGE]++;
+        }
+        const isLivingOrLegacy = !flora || fl === FLORA.NONE || hasLivingFlora;
+        if (veg[i] >= 0.15 && isLivingOrLegacy) {
+          acc[b + A.VEG]++;
+          if (flora) {
+            if (fl === FLORA.TREE) acc[b + A.TREES]++;
+            else if (fl === FLORA.BUSH) acc[b + A.BUSHES]++;
+            else if (fl === FLORA.GRASS) acc[b + A.GRASS]++;
+            if (fl === FLORA.TREE || fl === FLORA.BUSH) {
+              // plantas lenhosas que já se firmaram, pesadas pelo porte (a muda não conta)
+              const stage = plantStage ? plantStage[i] : 2;
+              acc[b + A.WOODY] += (fl === FLORA.TREE ? 1 : 0.5) * (stage >= 2 ? 1 : (stage === 1 ? 0.5 : 0));
+              const sp = speciesFor(fl, species ? species[i] : 0);
+              spAcc[r * NSP + sp.id]++;
+              acc[b + A.SP_REGEN] += sp.aquiferRegen;
+            }
+          }
+        }
+        if ((fl === FLORA.TREE || fl === FLORA.BUSH) && plantFlags) {
+          const flags = plantFlags[i];
+          if ((flags & 2) !== 0) acc[b + A.BLOOM]++;
+          if ((flags & 4) !== 0) acc[b + A.FRUIT]++;
+        }
+        if (dryFuel[i] > 0.15) acc[b + A.DRY_FUEL]++;
+      }
+      if (fire[i] > 0.05) acc[b + A.FIRES]++;
+      if (struct[i] === STRUCT.HUT) acc[b + A.HUTS]++;
+    }
+  }
+  acc[b + A.ALIVE] = alive;
 }
