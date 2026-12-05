@@ -1279,8 +1279,10 @@
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
         } else if (fl === 6) {
+          // árvore seca do tamanho que tinha: jovem fica pequena, adulta grande
           const modelKey = hasModel('dead_tree') ? 'dead_tree' : 'pine_tree';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 1.0, angle: (h % 360) * (Math.PI / 180), harvestKind: 'dry_tree', hp: 2, drops: 1, dropKey: 'wood_log' }]);
+          const dryScale = rawStage >= 2 ? 1.0 : 0.55;
+          spawnManaged(i, gx, gy, [{ modelKey, scale: dryScale, angle: (h % 360) * (Math.PI / 180), harvestKind: 'dry_tree', hp: rawStage >= 2 ? 2 : 1, drops: 1, dropKey: 'wood_log' }]);
         } else if (fl === 2) {
           const stage = Math.max(rawStage, v >= 0.45 ? 1 : 0);
           if (stage === 0) {
@@ -1300,7 +1302,7 @@
           }
         } else if (fl === 5) {
           const modelKey = hasModel('dry_bush') ? 'dry_bush' : 'bush_berry';
-          spawnManaged(i, gx, gy, [{ modelKey, scale: 1.0, angle: (h % 360) * (Math.PI / 180), harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
+          spawnManaged(i, gx, gy, [{ modelKey, scale: rawStage >= 1 ? 1.0 : 0.62, angle: (h % 360) * (Math.PI / 180), harvestKind: 'dry_bush', hp: 1, drops: 0 }]);
         } else if (fl === 4) {
           spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.82, harvestKind: 'stump', hp: 1 }]);
         } else if (fl === 1) {

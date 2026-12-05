@@ -269,6 +269,16 @@ export function tryAutoRefillAt(world, gx, gy) {
   return { refilled: true, added };
 }
 
+// sementes ao derrubar uma árvore adulta: CUT_SEEDS_MIN..MAX da espécie, mais 1 se havia fruto pendurado
+const CUT_SEEDS_MIN = 1;
+const CUT_SEEDS_MAX = 3;
+function cutTreeSeeds(world, idx, hadFruit) {
+  const x = idx % world.size, y = (idx - x) / world.size;
+  const span = CUT_SEEDS_MAX - CUT_SEEDS_MIN + 1;
+  const n = CUT_SEEDS_MIN + Math.min(span - 1, Math.floor(hash2i(x, y, world.seed + (world.day || 0) * 31 + 977) * span));
+  return n + (hadFruit ? 1 : 0);
+}
+
 function harvestTreeMessage(sp, seedsGot = sp.harvest.seeds) {
   const seeds = !seedsGot ? '' : (sp.seedPool === 'common' ? `+${seedsGot} 🌱` : `+${seedsGot} sementes de ${sp.name}`);
   return `${sp.seedPool === 'common' ? 'Árvore' : sp.name} derrubada! +${sp.harvest.wood} 🪵${seeds ? ' ' + seeds : ''}`;
@@ -627,8 +637,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           if (world.plantAge) world.plantAge[idx] = 0;
           clearDormantSeed(world, idx);
           world.wood += sp.harvest.wood;
-          // a semente vem do fruto pendurado, se havia um
-          const seedsGot = hadFruit ? sp.harvest.seeds : 0;
+          // derrubar dá de 1 a 3 sementes da espécie (+1 do fruto pendurado, se havia)
+          const seedsGot = cutTreeSeeds(world, idx, hadFruit);
           addSeeds(world, sp, seedsGot);
           recomputeCoverFields(world);
           recomputeStats(world);
@@ -853,7 +863,7 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     if (world.plantAge) world.plantAge[idx] = 0;
     clearDormantSeed(world, idx);
     world.wood += sp.harvest.wood;
-    const seedsGot = hadFruit ? sp.harvest.seeds : 0;
+    const seedsGot = cutTreeSeeds(world, idx, hadFruit);
     addSeeds(world, sp, seedsGot);
     recomputeCoverFields(world);
     recomputeStats(world);
@@ -1766,11 +1776,25 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
             coverDirty = true;
           } else {
             const wasAdult = stage >= adultStage || (plantFlags[i] & FLAG_WAS_ADULT) !== 0;
+            if (stage === 0 && !wasAdult) {
+              // brotinho que seca não vira árvore morta: some e deixa um pouco de palha
+              flora[i] = FLORA.NONE;
+              dryFuel[i] = Math.max(dryFuel[i], 0.12);
+              veg[i] = 0;
+              plantHp[i] = 0;
+              plantStage[i] = 0;
+              plantFlags[i] = 0;
+              if (plantAge) plantAge[i] = 0;
+              if (world.species) world.species[i] = 0;
+              coverDirty = true;
+              continue;
+            }
             flora[i] = DRY_FORM[sp.form];
             dryFuel[i] = sp.death.dryFuel;
             veg[i] = sp.death.dryVeg;
             plantHp[i] = 0;
-            plantStage[i] = 0;
+            // a planta seca fica em pé do tamanho que tinha (a que já foi adulta e rebrotou, no mínimo jovem)
+            plantStage[i] = Math.max(stage, wasAdult ? 1 : 0);
             // muda que seca perde a semente; adulta deixa uma ao apodrecer
             plantFlags[i] = wasAdult ? FLAG_DIED_ADULT : 0;
             if (plantAge) plantAge[i] = 0;
@@ -1785,7 +1809,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
               dryFuel[i] = sp.death.dryFuel;
               veg[i] = sp.death.dryVeg;
               plantHp[i] = 0;
-              plantStage[i] = 0;
+              plantStage[i] = stage; // seca em pé do tamanho de adulta
               plantFlags[i] = FLAG_DIED_ADULT;
               plantAge[i] = 0;
               coverDirty = true;
