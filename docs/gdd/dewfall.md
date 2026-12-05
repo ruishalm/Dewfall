@@ -296,6 +296,7 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Sem uso:** somem 4 marcas por dia de jogo; um caminho batido vira trilha em ~5 dias e some em ~8–15. Aí o mato volta pelos caminhos normais (grama nasce em solo úmido e fértil).
 - **Regiões:** pisar acorda a região na hora; um tile com marcas mantém a região acordada até elas sumirem. As marcas vão no save (saves antigos começam sem marcas).
 - **Ainda não feito:** moradores pisando, rua de pedra (Pedreiro), ferramenta Caminhos (sugerir/proibir) e o pisoteio mudar o bioma para Campina.
+- **Caminhos sugeridos são aproximados (Decidido):** a ferramenta Caminhos não traça linhas retas. As estacas marcam uma **faixa larga** (~3 tiles) que a busca de caminho prefere, mas cada tile tem um pequeno custo de ruído, então os moradores andam "mais ou menos por ali". O caminho de verdade é o que o pisoteio desenha: curvo, contornando pedras e árvores, e um pouco diferente a cada vez. Entre duas estacas a guia é uma curva suave, não uma reta.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
