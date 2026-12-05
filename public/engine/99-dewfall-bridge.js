@@ -581,6 +581,14 @@
   const GRASS_LOW_SHARE = 0.18;
   const GRASS_TALL_SHARE = 0.06;
 
+  // pisoteio (GDD §7.14): mesmos limites de TRAMPLE_CONFIG em src/sim/trample.js
+  const WEAR_TRAIL_AT = 8;
+  const WEAR_PATH_AT = 30;
+  function wearStageOf(simWorld, i) {
+    const w = simWorld.wear ? simWorld.wear[i] : 0;
+    return w >= WEAR_PATH_AT ? 2 : (w >= WEAR_TRAIL_AT ? 1 : 0);
+  }
+
   function writeSimCellToGrid(simWorld, gx, gy) {
     const size = simWorld.size;
     if (gx < 0 || gy < 0 || gx >= size || gy >= size) return;
@@ -595,6 +603,7 @@
     const wellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
     const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const nearWellCourtyard = Math.hypot(gx - wellX, gy - wellY) <= 1.5;
+    const wearSt = (fl === 0 || fl === 1) && simMat !== 0 && simMat !== 4 ? wearStageOf(simWorld, i) : 0;
 
     const deltaZ = Math.round(((simH - simBaseH) || 0) * 4.8);
     const wetCell = isSimWater(simMat, simW);
@@ -671,6 +680,12 @@
             coverMap[mIdx] = 8;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
+          } else if (wearSt > 0 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
+            // trilha: uma faixa de terra batida no meio do tile; caminho: o tile todo
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 1;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
           } else if (fl === 4 || fl === 3 || fl === 2) {
             matMap[mIdx] = MAT_GRASS;
             coverMap[mIdx] = 11;
@@ -729,6 +744,14 @@
         }
       }
     }
+  }
+
+  // qual célula da engine (dx, dy dentro do tile) vira terra batida no estágio de pisoteio dado
+  function isTrodCell(wearSt, dx, dy, mx, my) {
+    const h = hash2i(mx + 4241, my + 1777);
+    const edge = dx === 0 || dy === 0 || dx === CELL_SUB - 1 || dy === CELL_SUB - 1;
+    if (wearSt >= 2) return !edge || h >= 0.15;
+    return !edge || h < 0.25;
   }
 
   function removeManagedProp(key) {
@@ -1351,6 +1374,7 @@
     const fuelVal = Math.min(3, Math.round(simWorld.dryFuel[i] * 3));
     const fireVal = simWorld.fire[i] > 0.05 ? 1 : 0;
     const floraVal = simWorld.flora ? (simWorld.flora[i] & 7) : 0;
+    const wearVal = wearStageOf(simWorld, i);
     return (
       matVal |
       (structVal << 3) |
@@ -1359,7 +1383,8 @@
       (vegVal << 17) |
       (fuelVal << 20) |
       (fireVal << 22) |
-      (floraVal << 23)
+      (floraVal << 23) |
+      (wearVal << 26)
     ) >>> 0;
   }
 

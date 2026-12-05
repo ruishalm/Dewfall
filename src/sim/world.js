@@ -145,6 +145,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
   const dormantTimer = new Float32Array(n);
   const dormantSpecies = new Uint8Array(n);
   const fruitTimer = new Float32Array(n); // segundos de ecologia desde o último fruto (GDD §7.12)
+  const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
@@ -437,6 +438,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     dormantTimer,
     dormantSpecies,
     fruitTimer,
+    wear,
     pathMask,
     networkScore,
     struct,
@@ -1000,7 +1002,7 @@ const A = {
 const ACC_K = 21;
 
 function scanRegionStats(world, r, x0, x1, y0, y1, acc, spAcc, NSP) {
-  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, plantStage, species, ash } = world;
+  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, plantStage, species, ash, wear } = world;
   const b = r * ACC_K;
   for (let k = 0; k < ACC_K; k++) acc[b + k] = 0;
   for (let s = 0; s < NSP; s++) spAcc[r * NSP + s] = 0;
@@ -1017,7 +1019,7 @@ function scanRegionStats(world, r, x0, x1, y0, y1, acc, spAcc, NSP) {
       const fl = flora ? flora[i] : FLORA.NONE;
       if (!alive && !(mat[i] === MAT.ROCK && hmap[i] > 2.2) && (
         water[i] > 0.005 || fire[i] > 0.01 || fl !== FLORA.NONE || veg[i] > 0.01 || dryFuel[i] > 0.01 ||
-        ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE
+        ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE || (wear && wear[i] > 0)
       )) alive = 1;
       if (fl === FLORA.DRY_TREE) acc[b + A.DRY_TREES]++;
       else if (fl === FLORA.DRY_BUSH) acc[b + A.DRY_BUSHES]++;
