@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-05 · **Versão:** v2.16 (Simulação localizada: lençol, clima e sono por região; 4 passos por segundo) · **Autoria:** Rafael
+**Data:** 2026-12-05 · **Versão:** v2.17 (Mapão 1080: simulação localizada por regiões, 4 passos por segundo, save compacto) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -284,7 +284,8 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Deserto estável dorme:** região sem água, planta, fogo, cinza, umidade ou estrutura não é simulada; acorda quando algo chega.
 - **Medido (mapa 128, 12 plantas regadas 4 dias perto do poço, Lab):** no dia 10, lençol 100 nas 4 regiões do poço, 40–90 no anel em volta, 10 (basal) no resto; 28 de 64 regiões acordadas; ~1,6 ms por passo. A nascente (outra região) não despertou: para isso é preciso esverdear perto dela.
 - **Desempenho (v0.6.6):** todos os laços, o vento, a sombra/abrigo, o fogo e a contagem de estatísticas andam só pelas regiões acordadas (e o anel de vizinhas onde precisa). A simulação dá **4 passos por segundo** (passo fixo de 0,25 s, o mesmo dos testes), não um por quadro. Medido: mapa 270 (o 1080 da engine) no começo **1,2 ms por passo** (antes 10 ms); mapa 128 com o oásis do teste, ~1,2 ms. Por segundo: ~5 ms no 270, contra ~600 ms se fosse 60×/s sem regiões.
-- **Ainda falta para o mapa 1080:** a ponte com a engine (`syncDirty`) ainda compara o mapa todo a cada quadro; mudar o tamanho do mapa (gerar terreno, poço e leito no 270, câmera e chunks da engine). Processo separado (Web Worker) só se o oásis grande pesar: com 4×/s e regiões, provavelmente não precisa.
+- **Mapão (v0.7.0):** o jogo abre no mapa **1080×1080** da engine (simulação em 270×270 tiles); `?grid=256` abre o vale pequeno. O desenho do vale (cristas, dunas, leito, borda da ilha) cresce com o mundo; poço e nascente mantêm o tamanho em tiles. A ponte só compara o mapa depois de um passo da simulação (e só nas regiões acordadas) ou de uma ferramenta. O save compacta os arrays (4,4 M → 0,8 M caracteres no mapão). Medido no Chrome sem GPU: carrega em ~4 s, ~48 quadros/s (o vale pequeno: 60); o que pesa é o desenho da engine, não a simulação.
+- **Próximos no mapão:** o vale escalado é o mesmo desenho, só maior: falta conteúdo para o espaço novo (mais cristas, oásis antigos, ruínas), de preferência desenhado no Studio. Processo separado (Web Worker) só se precisar.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
