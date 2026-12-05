@@ -4,7 +4,7 @@
  * can plug into the same interface later.
  */
 
-import { FLORA, MAT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
+import { FLORA, MAT, STRUCT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
 import { initRegions, refreshRegionTables } from '../sim/regions.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
@@ -30,7 +30,7 @@ const FLOAT_FIELDS = [
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -38,6 +38,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'dormantSpecies',
   'fruitTimer',
   'wear',
+  'structRot',
   'plantHp',
   'plantAge',
   'dormantTimer',
@@ -341,6 +342,15 @@ function rehydrateWorld(data) {
   world.fruitTimer = Array.isArray(data.fruitTimer) && data.fruitTimer.length === n
     ? rehydrateFloatArray(data.fruitTimer, n)
     : new Float32Array(n);
+  // cabana virada (v0.7.4): saves antigos mantêm o giro de antes, que vinha da posição
+  if (Array.isArray(data.structRot) && data.structRot.length === n) {
+    world.structRot = rehydrateUint8Array(data.structRot, n);
+  } else {
+    world.structRot = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (world.struct[i] === STRUCT.HUT) world.structRot[i] = ((i % size) + ((i / size) | 0)) % 2;
+    }
+  }
   // bioma de destino: sai da semente e do terreno, então é recalculado ao carregar
   world.biome = computeDestinationBiomes(world, MAT);
 

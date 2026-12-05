@@ -792,6 +792,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       return { ok: true, action: 'campfire', message: 'Fogueira acesa! Aquece brotos à noite e gera cinzas férteis.' };
     }
 
+    // Cabana: vira para opts.rot (0..3, a porta) e já vem com uma fogueirinha do lado da porta
     case 'hut': {
       if (world.wood < 3) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 3).' };
@@ -801,6 +802,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       world.wood -= 3;
       struct[idx] = STRUCT.HUT;
+      const rot = ((opts.rot | 0) % 4 + 4) % 4;
+      if (world.structRot) world.structRot[idx] = rot;
+      const firePos = hutFireSpot(world, x, y, rot);
+      if (firePos >= 0) placeFreeCampfire(world, firePos);
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
       if (world.plantAge) world.plantAge[idx] = 0;
@@ -809,12 +814,51 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       fire[idx] = 0;
       recomputeCoverFields(world);
       recomputeStats(world);
-      return { ok: true, action: 'hut', message: 'Cabana construída!' };
+      return {
+        ok: true,
+        action: 'hut',
+        message: firePos >= 0 ? 'Cabana construída, com uma fogueirinha na porta!' : 'Cabana construída!'
+      };
     }
 
     default:
       return { ok: false, action: 'unknown', message: `Ferramenta desconhecida: ${tool}` };
   }
+}
+
+// para onde a porta da cabana olha, por giro (0..3), em tiles da simulação
+export const HUT_DOOR_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+
+/**
+ * Onde vai a fogueirinha da cabana virada para rot: na frente da porta, um pouco de lado.
+ * @returns {number} índice do tile, ou -1 se não há lugar
+ */
+export function hutFireSpot(world, x, y, rot) {
+  const { size, struct, mat, water } = world;
+  const [fx, fy] = HUT_DOOR_DIR[((rot | 0) % 4 + 4) % 4];
+  const sx = -fy, sy = fx; // lado direito de quem sai pela porta
+  const tries = [[3, 1], [3, -1], [3, 0], [4, 1], [4, -1], [4, 0]];
+  for (const [f, s] of tries) {
+    const tx = x + fx * f + sx * s;
+    const ty = y + fy * f + sy * s;
+    if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+    const ti = ty * size + tx;
+    if (struct[ti] !== STRUCT.NONE || mat[ti] === MAT.ROCK || water[ti] >= 0.15) continue;
+    const fl = world.flora ? world.flora[ti] : FLORA.NONE;
+    if (fl !== FLORA.NONE && fl !== FLORA.GRASS) continue;
+    return ti;
+  }
+  return -1;
+}
+
+function placeFreeCampfire(world, ti) {
+  world.struct[ti] = STRUCT.CAMPFIRE;
+  world.veg[ti] = 0;
+  if (world.flora) world.flora[ti] = FLORA.NONE;
+  if (world.plantAge) world.plantAge[ti] = 0;
+  clearDormantSeed(world, ti);
+  world.dryFuel[ti] = 0;
+  world.fire[ti] = 0;
 }
 
 /**

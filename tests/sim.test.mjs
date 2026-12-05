@@ -55,7 +55,9 @@ import {
   WEAR_STAGE,
   FIREWOOD_CONFIG,
   CLOCK_SECONDS_PER_DAY,
-  campfiresLit
+  campfiresLit,
+  hutFireSpot,
+  HUT_DOOR_DIR
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';
@@ -2164,4 +2166,57 @@ test('27. Lenha (GDD §7.15): prune and twigs without killing, campfires burn le
   const legacy = store.loadCheckpoint();
   assert.equal(legacy.firewood, FIREWOOD_CONFIG.START, 'old saves start with the starting lenha');
   assert.equal(campfiresLit(legacy), true);
+});
+
+test('28. Cabana (GDD §7.15): turns to face any side and comes with a little campfire by the door', () => {
+  const world = createWorld({ size: 64, seed: 1337 });
+  const S = world.size;
+  const clear = (cx, cy) => {
+    for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) {
+      const j = (cy + oy) * S + cx + ox;
+      world.mat[j] = MAT.SAND; world.struct[j] = STRUCT.NONE; world.flora[j] = FLORA.NONE; world.water[j] = 0;
+    }
+  };
+  const spots = [[44, 44], [20, 50], [50, 20], [44, 30]];
+  for (let rot = 0; rot < 4; rot++) {
+    const [hx, hy] = spots[rot];
+    clear(hx, hy);
+    world.wood = 3;
+    const fw0 = world.firewood;
+    const res = applyTool(world, 'hut', hx, hy, { rot });
+    assert.equal(res.ok, true, res.message);
+    const hi = hy * S + hx;
+    assert.equal(world.struct[hi], STRUCT.HUT);
+    assert.equal(world.structRot[hi], rot);
+    assert.equal(world.wood, 0, 'a hut costs 3 tora');
+    assert.equal(world.firewood, fw0, 'its campfire is free');
+    // a fogueirinha fica na frente da porta, um pouco de lado
+    const fi = hutFireSpot(world, hx, hy, rot);
+    let found = -1;
+    for (let j = 0; j < S * S; j++) if (world.struct[j] === STRUCT.CAMPFIRE && Math.abs(j % S - hx) <= 5 && Math.abs(((j / S) | 0) - hy) <= 5) found = j;
+    assert.ok(found >= 0, 'the hut came with a campfire');
+    const [dx, dy] = HUT_DOOR_DIR[rot];
+    const ox = found % S - hx, oy = ((found / S) | 0) - hy;
+    assert.ok(ox * dx + oy * dy >= 3, `campfire in front of the door (rot ${rot}: ${ox},${oy})`);
+    assert.notEqual(fi, found, 'the spot is taken now');
+  }
+  // sem lugar livre na frente: a cabana sai sem fogueira
+  clear(30, 44);
+  for (let f = 3; f <= 4; f++) for (let s = -1; s <= 1; s++) world.mat[(44 + f) * S + 30 + s] = MAT.ROCK;
+  world.wood = 3;
+  const res = applyTool(world, 'hut', 30, 44, { rot: 0 });
+  assert.equal(res.ok, true);
+  assert.equal(hutFireSpot(world, 30, 44, 0), -1);
+
+  // o giro vai no save; saves antigos mantêm o giro antigo
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  assert.equal(store.loadCheckpoint().structRot[spots[3][1] * S + spots[3][0]], 3);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.structRot;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.equal(legacy.structRot[44 * S + 44], 0);
+  assert.equal(legacy.structRot[44 * S + 30], (30 + 44) % 2);
 });

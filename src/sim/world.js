@@ -149,6 +149,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
   const dormantSpecies = new Uint8Array(n);
   const fruitTimer = new Float32Array(n); // segundos de ecologia desde o último fruto (GDD §7.12)
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
+  const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
@@ -446,6 +447,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     dormantSpecies,
     fruitTimer,
     wear,
+    structRot,
     pathMask,
     networkScore,
     struct,
