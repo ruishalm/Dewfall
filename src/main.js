@@ -597,6 +597,12 @@ function frame(now) {
 
   if (!document.hidden) {
     const simDt = realDt * uiState.speed;
+    // o clima que o jogador vê é o da região onde ele está (GDD §7.13)
+    const focusCell = renderer?.getPlayerSimCell?.();
+    if (focusCell) {
+      world.focusX = focusCell.gx;
+      world.focusY = focusCell.gy;
+    }
     if (simDt > 0 && !world.collapsed) {
       const substeps = Math.max(1, Math.ceil(simDt / 0.05));
       const subDt = simDt / substeps;
