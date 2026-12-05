@@ -367,6 +367,92 @@ function rehydrateWorld(data) {
   return world;
 }
 
+// ---------------------------------------------------------------------------
+// Arrays compactados no save (mapa 1080: 270×270 tiles). Cada array numérico grande vira
+// { $packed: 'f32rle', n, d }: os valores em float32, com repetições seguidas em um bloco só
+// (o deserto é quase tudo zero), em base64. O resto do código continua lendo arrays comuns.
+// ---------------------------------------------------------------------------
+const PACK_MIN_LENGTH = 256;
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Array de números → { $packed, n, d }. Blocos: L > 0 = L valores; L < 0 = o próximo valor repetido -L vezes. */
+export function packNumberArray(arr) {
+  const words = new Uint32Array(Float32Array.from(arr).buffer);
+  const out = [];
+  let i = 0;
+  const n = words.length;
+  while (i < n) {
+    let run = 1;
+    while (i + run < n && words[i + run] === words[i] && run < 0x7fffffff) run++;
+    if (run >= 3) {
+      out.push(-run, words[i]);
+      i += run;
+      continue;
+    }
+    // literais até a próxima repetição de 3 ou mais
+    const start = i;
+    while (i < n) {
+      if (i + 2 < n && words[i] === words[i + 1] && words[i] === words[i + 2]) break;
+      i++;
+    }
+    out.push(i - start);
+    for (let k = start; k < i; k++) out.push(words[k]);
+  }
+  const buf = new Uint32Array(out.length);
+  for (let k = 0; k < out.length; k++) buf[k] = out[k] >>> 0;
+  return { $packed: 'f32rle', n, d: bytesToBase64(new Uint8Array(buf.buffer)) };
+}
+
+/** { $packed, n, d } → array de números. */
+export function unpackNumberArray(p) {
+  const bytes = base64ToBytes(p.d);
+  const src = new Int32Array(bytes.buffer, 0, bytes.length >> 2);
+  const words = new Uint32Array(p.n);
+  let o = 0;
+  for (let k = 0; k < src.length && o < p.n;) {
+    const L = src[k++];
+    if (L < 0) {
+      words.fill(src[k++] >>> 0, o, Math.min(p.n, o - L));
+      o -= L;
+    } else {
+      for (let j = 0; j < L; j++) words[o++] = src[k++] >>> 0;
+    }
+  }
+  return Array.from(new Float32Array(words.buffer));
+}
+
+function packPayload(payload) {
+  const out = {};
+  for (const [key, value] of Object.entries(payload)) {
+    out[key] = Array.isArray(value) && value.length >= PACK_MIN_LENGTH && typeof value[0] === 'number'
+      ? packNumberArray(value)
+      : value;
+  }
+  return out;
+}
+
+function unpackPayload(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  for (const [key, value] of Object.entries(payload)) {
+    if (value && typeof value === 'object' && value.$packed === 'f32rle') payload[key] = unpackNumberArray(value);
+  }
+  return payload;
+}
+
 /**
  * Create a localStorage-backed persistence store for checkpoints and era remains.
  * @param {{ storage?: Storage|null }} [options]
@@ -388,7 +474,7 @@ export function createSaveStore({ storage } = {}) {
     const store = getStorage();
     if (!store) return false;
     try {
-      const payload = serializeWorld(world);
+      const payload = packPayload(serializeWorld(world));
       store.setItem(CHECKPOINT_KEY, JSON.stringify(payload));
       return true;
     } catch {
@@ -402,7 +488,7 @@ export function createSaveStore({ storage } = {}) {
     try {
       const raw = store.getItem(CHECKPOINT_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw);
+      const parsed = unpackPayload(JSON.parse(raw));
       return rehydrateWorld(parsed);
     } catch {
       return null;

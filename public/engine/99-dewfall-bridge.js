@@ -153,15 +153,19 @@
 
     const wellW = simCellToWorld(wellX, wellY);
     const springW = simCellToWorld(springX, springY);
+    // o desenho do vale foi feito para um mundo de ±256 unidades (grade 256); no mapão (1080)
+    // posições e larguras crescem junto. Poço e nascente não: são medidos em tiles.
+    const K = (HALF_GRID * VOX) / 256;
+    const P = (pts) => pts.map(([x, y]) => [x * K, y * K]);
 
     // Layer 1: Watershed Sloped Floor + Rolling Desert Dunes (all >= 7 so max waterTableH -0.05 never floods dunes)
     for (let my = 0; my < mh; my++) {
       const wy = (my - HALF_GRID + 0.5) * VOX;
       const row = my * mw;
-      const nsSlope = (1 - (wy + 220) / 440) * 3.0;
+      const nsSlope = (1 - (wy + 220 * K) / (440 * K)) * 3.0;
       for (let mx = 0; mx < mw; mx++) {
         const wx = (mx - HALF_GRID + 0.5) * VOX;
-        const ewBowl = Math.min(3.5, Math.abs(wx) / 68);
+        const ewBowl = Math.min(3.5, Math.abs(wx) / (68 * K));
         hmap[row + mx] = clampInt(
           Math.round(7.5 + nsSlope + ewBowl + fbm2dFast(wx * 0.012, wy * 0.012) * 2.2 + valueNoise2d(wx * 0.032, wy * 0.032) * 1.0),
           7,
@@ -172,43 +176,43 @@
 
     // Layer 2: Multi-level Terraced Canyon Ridges, Overlook Mesa & Dunes
     pullRidge(
-      [[-215, -45], [-195, -135], [-130, -195], [-40, -210]],
-      52,
+      P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
+      52 * K,
       [22, 30, 36, 32],
       { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
     );
     pullRidge(
-      [[42, -208], [135, -190], [202, -125], [218, -30]],
-      50,
+      P([[42, -208], [135, -190], [202, -125], [218, -30]]),
+      50 * K,
       [30, 36, 28, 20],
       { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
     );
 
-    pullPlateau(-165, 58, 52, 42, 16, 16, 0.14, false, MAT_STONE);
-    paintRampPath(-122, 46, 16, -78, 32, 7, 14, MAT_PATH);
+    pullPlateau(-165 * K, 58 * K, 52 * K, 42 * K, 16, 16, 0.14, false, MAT_STONE);
+    paintRampPath(-122 * K, 46 * K, 16, -78 * K, 32 * K, 7, 14, MAT_PATH);
 
     pullRidge(
-      [[-185, 130], [-110, 195], [-20, 212]],
-      40,
+      P([[-185, 130], [-110, 195], [-20, 212]]),
+      40 * K,
       [18, 22, 16],
       { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
     );
     pullRidge(
-      [[180, 125], [115, 195], [40, 205]],
-      36,
+      P([[180, 125], [115, 195], [40, 205]]),
+      36 * K,
       [16, 20, 14],
       { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
     );
 
     // 4 rolling sunlit dunes across the middle/south basin
-    pullHill(-76, -12, 54, 8.5, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(108, -28, 48, 8.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(-62, 115, 58, 9.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(92, 138, 44, 7.5, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(-76 * K, -12 * K, 54 * K, 8.5, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(108 * K, -28 * K, 48 * K, 8.0, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(-62 * K, 115 * K, 58 * K, 9.0, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(92 * K, 138 * K, 44 * K, 7.5, 1.3, 0.20, MAT_SAND, null, false);
 
     // Layer 3: Beaten Caravan Dirt Trail + Natural Thermal & Hydraulic Erosion on Ridges/Dunes
     paintOrganicPath(
-      [[155, 115], [78, 58], [wellW.wx - 10, wellW.wy + 16], [springW.wx - 10, springW.wy + 16]],
+      [[155 * K, 115 * K], [78 * K, 58 * K], [wellW.wx - 10, wellW.wy + 16], [springW.wx - 10, springW.wy + 16]],
       7.5,
       MAT_PATH
     );
@@ -221,14 +225,14 @@
 
     // Layer 4: Corner-to-Corner Wadi Riverbed with 4 Deep Pools (h=1..2) & Alternating Riffles (h=3..4)
     const wadiPts = [
-      [springW.wx - 10, -248],
+      [springW.wx - 10 * K, -248 * K],
       [springW.wx, springW.wy],
-      [springW.wx + 20, springW.wy + 46],
-      [springW.wx + 28, springW.wy + 102],
-      [springW.wx + 12, springW.wy + 165],
-      [-12, 68],
-      [16, 152],
-      [12, 248]
+      [springW.wx + 20 * K, springW.wy + 46 * K],
+      [springW.wx + 28 * K, springW.wy + 102 * K],
+      [springW.wx + 12 * K, springW.wy + 165 * K],
+      [-12 * K, 68 * K],
+      [16 * K, 152 * K],
+      [12 * K, 248 * K]
     ];
     const segLens = [];
     const cumLens = [0];
@@ -373,7 +377,7 @@
         const wx = (mx - HALF_GRID + 0.5) * VOX;
         const idx = row + mx;
         const wp = warp2d(wx, wy, 0.011, 22);
-        const rNorm = Math.hypot(wp.x / 236, wp.y / 232);
+        const rNorm = Math.hypot(wp.x / (236 * K), wp.y / (232 * K));
         if (rNorm > 1.0 || mx < 3 || my < 3 || mx >= mw - 3 || my >= mh - 3) {
           voidMask[idx] = 1;
           hmap[idx] = VOID_FLOOR_Z;
@@ -1667,8 +1671,11 @@
     syncEnvironment(simWorld);
   }
 
-  function syncDirty(simWorld) {
+  function syncDirty(simWorld, opts = null) {
     if (!simWorld) return;
+    // opts.spans: só estes trechos de tiles por linha de regiões (o resto do mapa dorme)
+    const spans = opts && opts.spans && opts.regionSize ? opts.spans : null;
+    const spanRS = spans ? opts.regionSize : 0;
     const size = simWorld.size;
     lastWorldSize = size;
     const n = size * size;
@@ -1697,8 +1704,10 @@
 
     const HEIGHT_WATER_MAT_MASK = (7 | (63 << 7) | (15 << 13)) >>> 0;
 
+    const fullRow = [0, size];
     for (let gy = 0; gy < size; gy++) {
-      for (let gx = 0; gx < size; gx++) {
+      const span = spans ? (spans[(gy / spanRS) | 0] || fullRow) : fullRow;
+      for (let k = 0; k < span.length; k += 2) for (let gx = span[k]; gx < span[k + 1]; gx++) {
         const i = gy * size + gx;
         const nextCellSig = cellSignature(simWorld, i);
         const prevCellSig = cellSigs[i];

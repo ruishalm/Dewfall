@@ -114,6 +114,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     fullSynced = true;
   }
 
+  let lastSyncedStep = -1;
   function syncStep(world, dt) {
     const bridge = getBridge();
     if (!bridge || !world) return;
@@ -122,7 +123,16 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       fullSynced = true;
       return;
     }
-    bridge.syncDirty(world);
+    // o mundo só muda num passo da simulação (4×/s) ou numa ferramenta (dt 0, compara tudo);
+    // num passo, só as regiões acordadas e vizinhas podem ter mudado (GDD §7.13)
+    const step = world._stepCount || 0;
+    if (dt === 0) {
+      bridge.syncDirty(world);
+      lastSyncedStep = step;
+    } else if (step !== lastSyncedStep) {
+      bridge.syncDirty(world, { spans: world._nearSpans, regionSize: world.regionSize });
+      lastSyncedStep = step;
+    }
     bridge.syncEnvironment(world);
     bridge.stepDewfallFx(world, dt);
   }
