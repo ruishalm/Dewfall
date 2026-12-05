@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-05 · **Versão:** v2.15 (Simulação localizada: lençol, clima e sono por região) · **Autoria:** Rafael
+**Data:** 2026-12-05 · **Versão:** v2.16 (Simulação localizada: lençol, clima e sono por região; 4 passos por segundo) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -283,7 +283,8 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Clima por região:** chuva, orvalho e areia dependem do verde da região e das 8 vizinhas (peso 0,5). A tempestade de areia e a memória de segurança também são por região. O HUD e o céu mostram o clima da região onde o jogador está.
 - **Deserto estável dorme:** região sem água, planta, fogo, cinza, umidade ou estrutura não é simulada; acorda quando algo chega.
 - **Medido (mapa 128, 12 plantas regadas 4 dias perto do poço, Lab):** no dia 10, lençol 100 nas 4 regiões do poço, 40–90 no anel em volta, 10 (basal) no resto; 28 de 64 regiões acordadas; ~1,6 ms por passo. A nascente (outra região) não despertou: para isso é preciso esverdear perto dela.
-- **Ainda falta para o mapa 1080:** a contagem de estatísticas e a cobertura ainda passam pelo mapa todo (dá para limitar às regiões acordadas); e a simulação num processo separado.
+- **Desempenho (v0.6.6):** todos os laços, o vento, a sombra/abrigo, o fogo e a contagem de estatísticas andam só pelas regiões acordadas (e o anel de vizinhas onde precisa). A simulação dá **4 passos por segundo** (passo fixo de 0,25 s, o mesmo dos testes), não um por quadro. Medido: mapa 270 (o 1080 da engine) no começo **1,2 ms por passo** (antes 10 ms); mapa 128 com o oásis do teste, ~1,2 ms. Por segundo: ~5 ms no 270, contra ~600 ms se fosse 60×/s sem regiões.
+- **Ainda falta para o mapa 1080:** a ponte com a engine (`syncDirty`) ainda compara o mapa todo a cada quadro; mudar o tamanho do mapa (gerar terreno, poço e leito no 270, câmera e chunks da engine). Processo separado (Web Worker) só se o oásis grande pesar: com 4×/s e regiões, provavelmente não precisa.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 
