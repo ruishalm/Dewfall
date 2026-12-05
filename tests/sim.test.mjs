@@ -26,6 +26,7 @@ import {
   recomputeCoverFields,
   recomputeStats,
   SAND_STORM_CONFIG,
+  regionOf,
   SPECIES,
   speciesAt,
   speciesById,
@@ -326,7 +327,9 @@ test('5. Spring awakening (manual & natural >= 75), canal drain (bare vs tree-sh
   stepWorld(wBare, 0.1);
   stepWorld(wSheltered, 0.1);
 
-  assert.ok(wBare.aquiferDrainRate > wSheltered.aquiferDrainRate, 'Unsheltered canals should drain aquifer faster than tree-sheltered canals');
+  // o canal drena o lençol das regiões por onde passa (GDD §7.13)
+  const canalDrain = (w) => w.regionStats.drain.reduce((a, b) => a + b, 0);
+  assert.ok(canalDrain(wBare) > canalDrain(wSheltered), 'Unsheltered canals should drain aquifer faster than tree-sheltered canals');
 
   // Bucket refill: Stone Well AND any natural water cell (water > 0.10)
   wBare.bucketWater = 1;
@@ -542,6 +545,7 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   const rawPayload = JSON.parse(storage.getItem(CHECKPOINT_KEY));
   delete rawPayload.waterTableH;
   delete rawPayload.aquiferRatio;
+  delete rawPayload.regionAquifer; // save de antes das regiões: um lençol só
   rawPayload.aquiferHp = 50;
   storage.setItem(CHECKPOINT_KEY, JSON.stringify(rawPayload));
   const migrated = store.loadCheckpoint();
@@ -1369,7 +1373,7 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
   assert.ok(maxStrength > 0.38, `Dry wind should include moderate breeze/gusts > 0.38 (got maxStrength=${maxStrength})`);
 
   // Sandstorm gale should reach > 0.70 in a bare, insecure valley (GDD §7.12)
-  wWind.flora.fill(FLORA.NONE); wWind.veg.fill(0); wWind.envSafetyPeak = 0;
+  wWind.flora.fill(FLORA.NONE); wWind.veg.fill(0); recomputeStats(wWind); wWind.regionSafetyPeak.fill(0);
   wWind.weatherOverride = 'sandstorm';
   let maxSandstormWind = 0;
   for (let s = 0; s < 40; s++) {
@@ -1379,7 +1383,7 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
   assert.ok(maxSandstormWind > 0.70, `Sandstorm wind should reach strong gale > 0.70 (got ${maxSandstormWind})`);
 });
 
-test('25. Sandstorm depends on how secure the valley is, and the valley remembers', () => {
+test('25. Sandstorm depends on how secure the region is, and each region remembers (GDD §7.12/§7.13)', () => {
   const countStorms = (w, seconds) => {
     let storm = 0;
     for (let t = 0; t < seconds; t += 0.5) { stepWorld(w, 0.5); if (w.weather === 'sandstorm') storm++; }
@@ -1391,7 +1395,7 @@ test('25. Sandstorm depends on how secure the valley is, and the valley remember
   assert.ok(bare.stats.sandRisk > 0.65, `bare valley should be at risk (got ${bare.stats.sandRisk})`);
   assert.ok(countStorms(bare, 720) > 0, 'a bare valley should see sandstorms');
 
-  // a grove of 12 trees: safe, no sand, even if the grass is still thin
+  // a grove of 12 trees around the player: that region is safe, no sand there
   const grove = createWorld({ size: 64, seed: 1337 });
   let placed = 0;
   for (let y = 40; y < 60 && placed < 12; y += 3) for (let x = 6; x < 30 && placed < 12; x += 3) {
@@ -1400,13 +1404,21 @@ test('25. Sandstorm depends on how secure the valley is, and the valley remember
     grove.flora[i] = FLORA.TREE; grove.veg[i] = 0.9; grove.plantStage[i] = 2; grove.plantHp[i] = 100; grove.moisture[i] = 0.6;
     placed++;
   }
+  grove.focusX = 16; grove.focusY = 48;
+  recomputeStats(grove);
   stepWorld(grove, 0.1);
-  assert.ok(grove.stats.sandRisk < SAND_STORM_CONFIG.RISK_NONE, `a grove should make the valley safe (risk ${grove.stats.sandRisk})`);
-  assert.equal(countStorms(grove, 720), 0, 'no sandstorm over a secure valley');
+  assert.ok(grove.stats.sandRisk < SAND_STORM_CONFIG.RISK_NONE, `a grove should make its region safe (risk ${grove.stats.sandRisk})`);
+  assert.equal(countStorms(grove, 720), 0, 'no sandstorm over a secure region');
 
-  // the valley remembers: losing the grove keeps most of the safety
-  const peak = grove.envSafetyPeak;
+  // far from the grove the desert keeps its risk
+  const far = regionOf(grove, 60, 4);
+  assert.ok(grove.regionStats.risk[far] > 0.5, `a far region stays at risk (got ${grove.regionStats.risk[far]})`);
+
+  // the region remembers: losing the grove keeps most of the safety
+  const r = regionOf(grove, 16, 48);
+  const peak = grove.regionSafetyPeak[r];
   for (let i = 0; i < 64 * 64; i++) if (grove.flora[i] === FLORA.TREE) { grove.flora[i] = FLORA.NONE; grove.veg[i] = 0; }
+  recomputeStats(grove);
   stepWorld(grove, 0.1);
   assert.ok(grove.stats.envSafety >= peak * SAND_STORM_CONFIG.MEMORY - 1e-6, 'safety memory should hold after a loss');
 
@@ -1415,8 +1427,9 @@ test('25. Sandstorm depends on how secure the valley is, and the valley remember
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
   const store = createSaveStore({ storage });
   assert.equal(store.saveCheckpoint(grove), true);
-  assert.equal(store.loadCheckpoint().envSafetyPeak, grove.envSafetyPeak);
+  assert.deepEqual(Array.from(store.loadCheckpoint().regionSafetyPeak), Array.from(grove.regionSafetyPeak));
 });
+
 
 test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural forest litter fertility, and save-store fallback', () => {
   assert.equal(ECOLOGY_CONFIG.DRY_BUSH_DECAY, 270);
@@ -1482,6 +1495,7 @@ test('20. Wave 2: Dried flora decay, dormant seed bank (desert bloom), natural f
   wBush.weatherOverride = 'rain';
   wBush.dormantTimer[dryIdx] = 0; // já esperou o mínimo
   wBush.moisture[dryIdx] = ECOLOGY_CONFIG.DORMANT_GERMINATE_MOISTURE + 0.05;
+  recomputeStats(wBush); // a região acorda com a umidade (GDD §7.13), como depois de uma ferramenta
   stepWorld(wBush, 0.25);
   assert.equal(wBush.flora[dryIdx], FLORA.BUSH, 'Moist dormant bush seed should bloom into FLORA.BUSH');
   assert.equal(wBush.plantStage[dryIdx], 0);
