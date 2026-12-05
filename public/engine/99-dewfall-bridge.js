@@ -577,6 +577,10 @@
     simWorld._sculptSynced = true;
   }
 
+  // cobertura da grama (tiles da engine): fração com grama baixa e com tufo alto/flor do bioma
+  const GRASS_LOW_SHARE = 0.18;
+  const GRASS_TALL_SHARE = 0.06;
+
   function writeSimCellToGrid(simWorld, gx, gy) {
     const size = simWorld.size;
     if (gx < 0 || gy < 0 || gx >= size || gy >= size) return;
@@ -676,13 +680,17 @@
             matMap[mIdx] = MAT_GRASS;
             noGrassMask[mIdx] = 0;
             cliffMask[mIdx] = 0;
-            // grama nova é baixa; crescida, ganha a cara do bioma de destino
-            const bCover = simVeg >= 0.36 && biomeId ? biomeCoverFor(biomeId, mx, my, flowerSlot) : 0;
-            if (bCover) coverMap[mIdx] = bCover;
-            else if (adjWater && simVeg >= 0.30) coverMap[mIdx] = 4;
-            else if (simVeg >= 0.70) coverMap[mIdx] = 5 | (flowerSlot << 4);
-            else if (simVeg >= 0.36) coverMap[mIdx] = 3;
-            else coverMap[mIdx] = 2;
+            // a grama é sobretudo o tile pintado de verde (cobertura 1, sem tufo). Um pouco vira grama
+            // baixa; tufos altos, capim e flores do bioma só salpicados, quando a grama está crescida
+            const gh = hash2i(mx + 911, my + 377);
+            const bCover = biomeId ? biomeCoverFor(biomeId, mx, my, flowerSlot) : 0;
+            if (simVeg >= 0.60 && gh < GRASS_TALL_SHARE) {
+              coverMap[mIdx] = bCover || (adjWater ? 4 : (simVeg >= 0.70 ? 5 | (flowerSlot << 4) : 3));
+            } else if (gh < GRASS_TALL_SHARE + GRASS_LOW_SHARE) {
+              coverMap[mIdx] = 2;
+            } else {
+              coverMap[mIdx] = 1;
+            }
           } else if (simMat === 3) {
             matMap[mIdx] = MAT_GRASS;
             coverMap[mIdx] = 11;
@@ -1306,10 +1314,11 @@
         } else if (fl === 4) {
           spawnManaged(i, gx, gy, [{ modelKey: 'tree_stump', scale: 0.82, harvestKind: 'stump', hp: 1 }]);
         } else if (fl === 1) {
-          if (v >= 0.72 && h % 2 === 0) {
+          // tufos 3D só de vez em quando: o chão verde é o tile pintado
+          if (v >= 0.85 && h % 37 === 0) {
             const modelKey = hasModel('grass_tuft_tall') ? 'grass_tuft_tall' : 'flower_tuft';
             spawnManaged(i, gx, gy, [{ modelKey, scale: 0.72 }]);
-          } else if (v >= 0.35 && h % 3 === 0) {
+          } else if (v >= 0.60 && h % 53 === 0) {
             const modelKey = hasModel('grass_tuft_short') ? 'grass_tuft_short' : 'flower_tuft';
             spawnManaged(i, gx, gy, [{ modelKey, scale: 0.68 }]);
           }
