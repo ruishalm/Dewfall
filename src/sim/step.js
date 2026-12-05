@@ -1143,6 +1143,10 @@ function stepWaterHydraulics(world, dt, weather) {
   }
 }
 
+// quanto a célula que doa umidade perde do que a vizinha ganha. 1 = conserva (a água fica
+// concentrada onde foi posta); antes era 0,25, e a umidade se multiplicava ao se espalhar
+const MOISTURE_DONOR_LOSS = 0.6;
+
 function stepMoistureDiffusion(world, dt) {
   const { size, hmap, water, moisture, mat, _moistDelta } = world;
   const n = size * size;
@@ -1173,7 +1177,7 @@ function stepMoistureDiffusion(world, dt) {
         if (!(mat[nb] === MAT.ROCK && hmap[nb] > 2.2) && mi > moisture[nb]) {
           const flux = (mi - moisture[nb]) * rate;
           _moistDelta[nb] += flux;
-          if (!hasWater) _moistDelta[i] -= flux * 0.25;
+          if (!hasWater) _moistDelta[i] -= flux * MOISTURE_DONOR_LOSS;
         }
       }
       if (x > 0) {
@@ -1181,7 +1185,7 @@ function stepMoistureDiffusion(world, dt) {
         if (!(mat[nb] === MAT.ROCK && hmap[nb] > 2.2) && mi > moisture[nb]) {
           const flux = (mi - moisture[nb]) * rate;
           _moistDelta[nb] += flux;
-          if (!hasWater) _moistDelta[i] -= flux * 0.25;
+          if (!hasWater) _moistDelta[i] -= flux * MOISTURE_DONOR_LOSS;
         }
       }
       if (y + 1 < size) {
@@ -1189,7 +1193,7 @@ function stepMoistureDiffusion(world, dt) {
         if (!(mat[nb] === MAT.ROCK && hmap[nb] > 2.2) && mi > moisture[nb]) {
           const flux = (mi - moisture[nb]) * rate;
           _moistDelta[nb] += flux;
-          if (!hasWater) _moistDelta[i] -= flux * 0.25;
+          if (!hasWater) _moistDelta[i] -= flux * MOISTURE_DONOR_LOSS;
         }
       }
       if (y > 0) {
@@ -1197,7 +1201,7 @@ function stepMoistureDiffusion(world, dt) {
         if (!(mat[nb] === MAT.ROCK && hmap[nb] > 2.2) && mi > moisture[nb]) {
           const flux = (mi - moisture[nb]) * rate;
           _moistDelta[nb] += flux;
-          if (!hasWater) _moistDelta[i] -= flux * 0.25;
+          if (!hasWater) _moistDelta[i] -= flux * MOISTURE_DONOR_LOSS;
         }
       }
     }
