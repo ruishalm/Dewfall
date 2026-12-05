@@ -39,7 +39,8 @@ import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
 import { createSaveStore } from './services/save-store.js';
 
-const WORLD_SIZE = 64;
+// tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
+const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
 // o Vale Seco é o laboratório: começa no ritmo do Lab (12x); o botão ⏱️ troca para o ritmo do jogo
 const DEFAULT_PACE = 'lab';
 const DEFAULT_SEED = 1337;
@@ -66,6 +67,8 @@ const WEATHER_LABELS = {
 
 const store = createSaveStore();
 let world = store.loadCheckpoint();
+// save de um mapa de outro tamanho (ex.: o vale 64 de antes do mapão): começa um vale novo
+if (world && world.size !== WORLD_SIZE) world = null;
 if (!world) {
   const savedRemains = store.loadRemains();
   world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE });

@@ -50,7 +50,7 @@ import {
   hasLivingTreeWithin
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
-import { createSaveStore, CHECKPOINT_KEY } from '../src/services/save-store.js';
+import { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';
 
 // as taxas da simulação foram calibradas no ritmo do Lab; os testes rodam nele
 // os testes antigos medem mecanismos sem bioma; o teste 24 cobre os biomas (keepBiomes)
@@ -874,7 +874,9 @@ test('13. Overflow lifecycle (bloom -> fruit -> wind dispersal captured by DRY_B
   const store = createSaveStore({ storage });
   assert.equal(store.saveCheckpoint(world), true);
   const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
-  assert.ok(Array.isArray(raw.plantHp) && Array.isArray(raw.plantStage));
+  // arrays grandes vão compactados (mapa 1080) e voltam iguais
+  assert.equal(raw.plantHp.$packed, 'f32rle');
+  assert.deepEqual(unpackNumberArray(raw.plantStage), Array.from(world.plantStage));
 
   delete raw.plantHp;
   delete raw.plantStage;
