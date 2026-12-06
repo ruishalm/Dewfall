@@ -362,25 +362,55 @@
     }
 
     // Layer 4: Wadi Riverbed (+ optional branch & downstream dry lake)
-    const wadiPts = shape === 'valley'
+    const sampleSpline = (ctrl, samples = 5) => {
+      if (!ctrl || ctrl.length < 3) return ctrl || [];
+      const out = [];
+      for (let i = 0; i < ctrl.length - 1; i++) {
+        const p0 = ctrl[Math.max(0, i - 1)];
+        const p1 = ctrl[i];
+        const p2 = ctrl[i + 1];
+        const p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
+        for (let s = 0; s < samples; s++) {
+          const t = s / samples, t2 = t * t, t3 = t2 * t;
+          out.push([
+            0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+            0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+          ]);
+        }
+      }
+      out.push(ctrl[ctrl.length - 1]);
+      return out;
+    };
+    const wadiPts = Array.isArray(simWorld.wadiPts) && simWorld.wadiPts.length >= 2
       ? [
-          [springW.wx - 22 * K, -248 * K],
-          [springW.wx, springW.wy],
-          [springW.wx + 32 * K, springW.wy + 70 * K],
-          [28 * K, 45 * K],
-          [68 * K, 145 * K],
-          [88 * K, 248 * K]
+          [simCellToWorld(simWorld.wadiPts[0][0], simWorld.wadiPts[0][1]).wx - 10 * K, -248 * K],
+          ...simWorld.wadiPts.map(([gx, gy]) => {
+            const p = simCellToWorld(gx, gy);
+            return [p.wx, p.wy];
+          }),
+          [simCellToWorld(simWorld.wadiPts[simWorld.wadiPts.length - 1][0], simWorld.wadiPts[simWorld.wadiPts.length - 1][1]).wx + 8 * K, 248 * K]
         ]
-      : [
-          [springW.wx - 10 * K + sShiftX * 0.4, -248 * K],
-          [springW.wx, springW.wy],
-          [springW.wx + 20 * K + sShiftX * 0.5, springW.wy + 46 * K],
-          [springW.wx + 28 * K - sShiftX * 0.4, springW.wy + 102 * K],
-          [springW.wx + 12 * K + sShiftX * 0.3, springW.wy + 165 * K],
-          [-12 * K + sShiftX * 0.5, 68 * K],
-          [16 * K - sShiftX * 0.3, 152 * K],
-          [12 * K, 248 * K]
-        ];
+      : sampleSpline(
+          shape === 'valley'
+            ? [
+                [springW.wx - 22 * K, -248 * K],
+                [springW.wx, springW.wy],
+                [springW.wx + 32 * K, springW.wy + 70 * K],
+                [wellW.wx + 76 * K, wellW.wy + 12 * K],
+                [68 * K, 145 * K],
+                [88 * K, 248 * K]
+              ]
+            : [
+                [springW.wx - 10 * K + sShiftX * 0.4, -248 * K],
+                [springW.wx, springW.wy],
+                [springW.wx + 24 * K + sShiftX * 0.5, springW.wy + 46 * K],
+                [wellW.wx + 82 * K, wellW.wy - 8 * K],
+                [wellW.wx + 74 * K, wellW.wy + 48 * K],
+                [18 * K + sShiftX * 0.4, 152 * K],
+                [12 * K, 248 * K]
+              ],
+          5
+        );
     const segLens = [];
     const cumLens = [0];
     let totalWadiLen = 0;
@@ -442,7 +472,7 @@
         const coreH = clampInt(Math.round(riffleH + (poolH - riffleH) * poolBlend), 1, 4);
 
         const d = Math.sqrt(minDSq);
-        const wobble = fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) * 2.5;
+        const wobble = (fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) - 0.5) * 3.8;
         const effD = d + wobble;
         const coreHalfW = 9.0;
         if (effD <= coreHalfW) {

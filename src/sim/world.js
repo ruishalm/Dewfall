@@ -5,7 +5,7 @@
 
 import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
-import { computeDestinationBiomes, wadiPoints } from './biomes.js';
+import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
 import {
   FLORA,
@@ -243,7 +243,7 @@ export function createWorld({
   }
 
   // 1b. Carve natural dry wadi riverbed (north-to-south/diagonal) with 4 deep pools & connecting riffles
-  const wadiPts = wadiPoints(size, springX, springY);
+  const wadiPts = wadiPoints(size, springX, springY, { wellX, wellY, seed, shape: safeShape });
   const segLens = [];
   const cumLens = [0];
   let totalWadiLen = 0;
@@ -284,7 +284,7 @@ export function createWorld({
       }
 
       const d = Math.sqrt(minDSq);
-      const wobble = (fbm2d(x * 0.14, y * 0.14, seed + 41) - 0.5) * 0.30;
+      const wobble = (fbm2d(x * 0.14, y * 0.14, seed + 41) - 0.5) * 0.45;
       const effD = d + wobble;
       if (effD > bankHalfW) continue;
 
@@ -317,12 +317,15 @@ export function createWorld({
   let lakeY = -1;
   let lakeRadius = 0;
   if (useBranch) {
-    const midPt = wadiPts[Math.floor(wadiPts.length * 0.5)] || [Math.floor(size * 0.5), Math.floor(size * 0.5)];
-    const branchPts = [
+    const midPt = wadiPts[Math.floor(wadiPts.length * 0.6)] || [Math.floor(size * 0.5), Math.floor(size * 0.5)];
+    const branchSide = midPt[0] >= wellX ? 1 : -1;
+    const bx1 = Math.max(4, Math.min(size - 5, Math.round(midPt[0] + branchSide * size * 0.12)));
+    const bx2 = Math.max(4, Math.min(size - 5, Math.round(midPt[0] + branchSide * size * 0.16)));
+    const branchPts = sampleCatmullRom([
       midPt,
-      [Math.floor(size * 0.68), Math.floor(size * 0.58)],
-      [Math.floor(size * 0.72), Math.floor(size * 0.74)]
-    ];
+      [bx1, Math.floor(size * 0.64)],
+      [bx2, Math.floor(size * 0.78)]
+    ], 5);
     for (let y = 2; y < size - 2; y++) {
       for (let x = 2; x < size - 2; x++) {
         const idx = y * size + x;
@@ -548,6 +551,7 @@ export function createWorld({
     wellX,
     wellY,
     shape: safeShape,
+    wadiPts,
     startMode: isOasisStart ? 'oasis' : 'legacy',
     oasisCells,
     wellBoosted: false,
