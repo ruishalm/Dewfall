@@ -1903,11 +1903,11 @@ test('22. The four species: Plantar tool, seed bank per species, and what makes 
 });
 
 test('23. Pace (Jogo vs Lab), one fruit every few days, dormant seeds that wait, and old age (GDD §7.12)', () => {
-  // ritmo: o Lab é 12x o jogo; o dia dura o mesmo
-  assert.equal(PACE.lab / PACE.jogo, 12);
+  // ritmo: o Lab é 40x o jogo; o dia dura o mesmo
+  assert.equal(PACE.lab / PACE.jogo, 40);
   const wGame = createWorldAtPace({ size: 48, seed: 7 });
   assert.equal(wGame.pace, 'jogo', 'new worlds start at game pace');
-  assert.equal(ecoScale(wGame), 1 / 12);
+  assert.equal(ecoScale(wGame), 1 / 40);
   assert.equal(ecoScale(createWorld({ size: 16, seed: 1 })), 1);
 
   // a lone seedling in the desert: in the Lab it dies in well under a minute, in the game ~12x later

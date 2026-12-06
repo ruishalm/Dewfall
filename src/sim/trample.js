@@ -6,7 +6,7 @@
 import { FLORA } from './world.js';
 import { regionOf, computeActiveSpans } from './regions.js';
 // pisar é coisa de gente: as marcas somem no relógio do dia (como o fogo), não no da ecologia
-const CLOCK_SECONDS_PER_DAY = 180;
+import { CLOCK_SECONDS_PER_DAY } from './flora.js';
 
 export const TRAMPLE_CONFIG = {
   // marcas por passagem (entrar no tile)

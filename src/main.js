@@ -43,7 +43,7 @@ import { createSaveStore } from './services/save-store.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
-// o Vale Seco é o laboratório: começa no ritmo do Lab (12x); o botão ⏱️ troca para o ritmo do jogo
+// o Vale Seco é o laboratório: começa no ritmo do Lab (40x); o botão ⏱️ troca para o ritmo do jogo
 const DEFAULT_PACE = 'lab';
 const DEFAULT_SEED = 1337;
 
@@ -488,7 +488,7 @@ const handlers = {
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast(world.pace === 'lab'
-      ? 'Ritmo: Lab — a natureza anda 12× mais rápido'
+      ? 'Ritmo: Lab — a natureza anda 40× mais rápido'
       : 'Ritmo: Jogo — a natureza anda no tempo de verdade');
   },
 

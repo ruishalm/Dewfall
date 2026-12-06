@@ -2289,7 +2289,7 @@ function stepCore(world, dt, batchRest = false) {
   const n = size * size;
 
   world.simTime += dt;
-  world.timeOfDay += (dt * 24) / 180;
+  world.timeOfDay += (dt * 24) / CLOCK_SECONDS_PER_DAY;
   if (world.timeOfDay >= 24) {
     world.timeOfDay -= 24;
     world.day += 1;
@@ -2409,7 +2409,7 @@ export function restUntilDawn(world) {
   if (!world.collapsed && (world.day < targetDay || (world.day === targetDay && world.timeOfDay < 5.8))) {
     const remainingHours = (targetDay - world.day) * 24 + (5.55 - world.timeOfDay);
     if (remainingHours > 0) {
-      world.simTime += remainingHours * (180 / 24);
+      world.simTime += remainingHours * (CLOCK_SECONDS_PER_DAY / 24);
       world.day = targetDay;
       world.timeOfDay = 5.55;
     }

@@ -69,10 +69,21 @@ export const ECOLOGY_CONFIG = {
  * (sede, chuva, seca, aquífero, crescimento, idade). O dia (luz, clima) dura o mesmo nos dois.
  * As taxas desta tabela foram calibradas no Lab: por isso a ecologia anda a PACE[pace] / LAB_SPEED.
  */
-export const PACE = { jogo: 1, lab: 12 };
+export const PACE = { jogo: 1, lab: 40 };
 export const LAB_SPEED = PACE.lab;
+/**
+ * Relógio do dia (GDD §7.17): 20 horas de jogo (10 de sol, 10 de noite), 30 s reais por hora,
+ * um ciclo de 600 s. Por baixo, world.timeOfDay continua num relógio solar de 24 h (o céu da
+ * engine e os limiares da simulação); o HUD mostra as horas na escala de 20.
+ */
+export const CLOCK_SECONDS_PER_DAY = 600;
+export const GAME_HOURS_PER_DAY = 20;
+/** Horas do relógio de jogo (0..20) a partir do relógio solar (0..24). */
+export function gameHourOf(solarHour) {
+  return (solarHour * GAME_HOURS_PER_DAY) / 24;
+}
 /** Segundos de ecologia (no relógio das taxas) que cabem num dia de jogo no ritmo do jogo. */
-export const ECO_SECONDS_PER_DAY = 180 / LAB_SPEED;
+export const ECO_SECONDS_PER_DAY = CLOCK_SECONDS_PER_DAY / LAB_SPEED;
 
 /**
  * Fator da ecologia para o ritmo do mundo: 1 no Lab, 1/12 no jogo.
