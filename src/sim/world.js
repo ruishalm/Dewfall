@@ -480,26 +480,26 @@ export function createWorld({
     }
   }
 
-  // C4. Procedural stone outcrops and ancient ruins scattered across large or non-basin maps
+  // C4. Procedural stone outcrops and ancient ruins scattered sparsely across large or non-basin maps
   if (size >= 100 || safeShape !== 'basin') {
-    const step = size >= 100 ? 11 : 7;
-    for (let y = 6; y < size - 6; y += step) {
-      for (let x = 6; x < size - 6; x += step) {
-        const jx = x + Math.floor(hash2i(x, y, seed + 601) * Math.max(1, step - 3));
-        const jy = y + Math.floor(hash2i(x, y, seed + 607) * Math.max(1, step - 3));
+    const step = size >= 100 ? 22 : 10;
+    for (let y = 8; y < size - 8; y += step) {
+      for (let x = 8; x < size - 8; x += step) {
+        const jx = x + Math.floor(hash2i(x, y, seed + 601) * Math.max(1, step - 4));
+        const jy = y + Math.floor(hash2i(x, y, seed + 607) * Math.max(1, step - 4));
         if (jx < 5 || jy < 5 || jx >= size - 5 || jy >= size - 5) continue;
         const idx = jy * size + jx;
         if (mat[idx] !== MAT.SAND || struct[idx] !== STRUCT.NONE || flora[idx] !== FLORA.NONE) continue;
         if (hmap[idx] < 0.22 || water[idx] > 0.05) continue;
-        if (Math.hypot(jx - wellX, jy - wellY) < 12) continue;
-        if (lakeRadius > 0 && Math.hypot(jx - lakeX, jy - lakeY) < lakeRadius + 3) continue;
+        if (Math.hypot(jx - wellX, jy - wellY) < 14) continue;
+        if (lakeRadius > 0 && Math.hypot(jx - lakeX, jy - lakeY) < lakeRadius + 4) continue;
         const roll = hash2i(jx, jy, seed + 613);
-        if (roll < 0.14) {
+        if (roll < 0.04) {
           // Harvestable low stone outcrop (hmap <= 2.2 so gather/harvest can mine it cleanly)
           mat[idx] = MAT.ROCK;
           hmap[idx] = 1.35 + hash2i(jx, jy, seed + 619) * 0.45;
-        } else if (roll < 0.175) {
-          struct[idx] = roll < 0.16 ? STRUCT.RUIN_HUT : STRUCT.RUIN_FIRE;
+        } else if (roll < 0.055) {
+          struct[idx] = roll < 0.048 ? STRUCT.RUIN_HUT : STRUCT.RUIN_FIRE;
         }
       }
     }

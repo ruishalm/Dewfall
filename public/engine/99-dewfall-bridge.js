@@ -256,66 +256,130 @@
       }
     }
 
-    // Layer 2: Multi-level Terraced Canyon Ridges, Overlook Mesa & Dunes
-    pullRidge(
-      P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
-      52 * K,
-      [22, 30, 36, 32],
-      { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
-    );
-    pullRidge(
-      P([[42, -208], [135, -190], [202, -125], [218, -30]]),
-      50 * K,
-      [30, 36, 28, 20],
-      { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
-    );
+    const shape = simWorld.shape || 'basin';
+    const seedNum = Number(simWorld.seed) || 1337;
+    const sShiftX = ((seedNum % 37) - 18) * 1.4 * K;
+    const sShiftY = (((Math.floor(seedNum / 37)) % 37) - 18) * 1.4 * K;
 
-    pullPlateau(-165 * K, 58 * K, 52 * K, 42 * K, 16, 16, 0.14, false, MAT_STONE);
-    paintRampPath(-122 * K, 46 * K, 16, -78 * K, 32 * K, 7, 14, MAT_PATH);
+    // Layer 2: Shape-specific ridges without flat grey stone plateaus
+    if (shape === 'valley') {
+      // Vale Alongado NW -> SE
+      pullRidge(
+        P([[-225, 25], [-165, 115], [-70, 185], [35, 220]]),
+        48 * K,
+        [24, 30, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.25, terraceStep: 8, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[-45, -220], [65, -185], [165, -110], [220, -15]]),
+        48 * K,
+        [22, 30, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.25, terraceStep: 8, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+    } else if (shape === 'canyon') {
+      // Cânion Aberto N <-> S com paredões leste/oeste
+      pullRidge(
+        P([[-205, -200], [-185, -70], [-192, 65], [-175, 195]]),
+        54 * K,
+        [28, 34, 30, 22],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[200, -195], [182, -65], [190, 75], [175, 200]]),
+        54 * K,
+        [28, 34, 30, 22],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+    } else if (shape === 'twin_basin') {
+      // Bacia Dupla com gargalo central arenoso
+      pullRidge(
+        P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
+        50 * K,
+        [22, 30, 34, 28],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[42, -208], [135, -190], [202, -125], [218, -30]]),
+        50 * K,
+        [28, 34, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[-185, 130], [-110, 195], [-20, 212]]),
+        40 * K,
+        [18, 22, 16],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[180, 125], [115, 195], [40, 205]]),
+        36 * K,
+        [16, 20, 14],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      // Gargalo central arenoso dividindo as duas bacias
+      pullHill(-55 * K + sShiftX, 42 * K, 48 * K, 12.5, 1.3, 0.24, MAT_SAND, null, false);
+      pullHill(62 * K + sShiftX, -38 * K, 48 * K, 12.5, 1.3, 0.24, MAT_SAND, null, false);
+    } else {
+      // Bacia Circular clássica (sem platô cinza plano no meio)
+      pullRidge(
+        P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
+        52 * K,
+        [22, 30, 36, 32],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[42, -208], [135, -190], [202, -125], [218, -30]]),
+        50 * K,
+        [30, 36, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[-185, 130], [-110, 195], [-20, 212]]),
+        40 * K,
+        [18, 22, 16],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[180, 125], [115, 195], [40, 205]]),
+        36 * K,
+        [16, 20, 14],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+    }
 
-    pullRidge(
-      P([[-185, 130], [-110, 195], [-20, 212]]),
-      40 * K,
-      [18, 22, 16],
-      { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
-    );
-    pullRidge(
-      P([[180, 125], [115, 195], [40, 205]]),
-      36 * K,
-      [16, 20, 14],
-      { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
-    );
+    // Dunas arenosas variadas pela seed
+    pullHill(-76 * K + sShiftX, -12 * K + sShiftY, 54 * K, 8.5, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(108 * K - sShiftX, -28 * K + sShiftY, 48 * K, 8.0, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(-62 * K + sShiftX, 115 * K - sShiftY, 58 * K, 9.0, 1.3, 0.20, MAT_SAND, null, false);
+    pullHill(92 * K - sShiftX, 138 * K - sShiftY, 44 * K, 7.5, 1.3, 0.20, MAT_SAND, null, false);
 
-    // 4 rolling sunlit dunes across the middle/south basin
-    pullHill(-76 * K, -12 * K, 54 * K, 8.5, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(108 * K, -28 * K, 48 * K, 8.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(-62 * K, 115 * K, 58 * K, 9.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(92 * K, 138 * K, 44 * K, 7.5, 1.3, 0.20, MAT_SAND, null, false);
-
-    // Layer 3: Beaten Caravan Dirt Trail + Natural Thermal & Hydraulic Erosion on Ridges/Dunes
-    paintOrganicPath(
-      [[155 * K, 115 * K], [78 * K, 58 * K], [wellW.wx - 10, wellW.wy + 16], [springW.wx - 10, springW.wy + 16]],
-      7.5,
-      MAT_PATH
-    );
-
+    // Layer 3: Natural Thermal & Hydraulic Erosion on Ridges/Dunes
     thermalAndHydraulicErosion(4, 180);
 
     for (let idx = 0; idx < mw * mh; idx++) {
       if (hmap[idx] < 7) hmap[idx] = 7;
     }
 
-    // Layer 4: Corner-to-Corner Wadi Riverbed with 4 Deep Pools (h=1..2) & Alternating Riffles (h=3..4)
-    const wadiPts = [
-      [springW.wx - 10 * K, -248 * K],
-      [springW.wx, springW.wy],
-      [springW.wx + 20 * K, springW.wy + 46 * K],
-      [springW.wx + 28 * K, springW.wy + 102 * K],
-      [springW.wx + 12 * K, springW.wy + 165 * K],
-      [-12 * K, 68 * K],
-      [16 * K, 152 * K],
-      [12 * K, 248 * K]
-    ];
+    // Layer 4: Wadi Riverbed (+ optional branch & downstream dry lake)
+    const wadiPts = shape === 'valley'
+      ? [
+          [springW.wx - 22 * K, -248 * K],
+          [springW.wx, springW.wy],
+          [springW.wx + 32 * K, springW.wy + 70 * K],
+          [28 * K, 45 * K],
+          [68 * K, 145 * K],
+          [88 * K, 248 * K]
+        ]
+      : [
+          [springW.wx - 10 * K + sShiftX * 0.4, -248 * K],
+          [springW.wx, springW.wy],
+          [springW.wx + 20 * K + sShiftX * 0.5, springW.wy + 46 * K],
+          [springW.wx + 28 * K - sShiftX * 0.4, springW.wy + 102 * K],
+          [springW.wx + 12 * K + sShiftX * 0.3, springW.wy + 165 * K],
+          [-12 * K + sShiftX * 0.5, 68 * K],
+          [16 * K - sShiftX * 0.3, 152 * K],
+          [12 * K, 248 * K]
+        ];
     const segLens = [];
     const cumLens = [0];
     let totalWadiLen = 0;
@@ -394,6 +458,32 @@
           if (targetH < hmap[idx]) hmap[idx] = targetH;
           if (hmap[idx] < 10 && matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
           cliffMask[idx] = 0;
+        }
+      }
+    }
+
+    // Layer 4b: Dry Lake depression in 3D terrain when lakeRadius > 0 (Bloco C3)
+    if (simWorld.lakeRadius > 0 && simWorld.lakeX >= 0 && simWorld.lakeY >= 0) {
+      const lakeW = simCellToWorld(simWorld.lakeX, simWorld.lakeY);
+      const rWorld = simWorld.lakeRadius * CELL_SUB * VOX;
+      const lx0 = Math.max(0, Math.floor((lakeW.wx - rWorld - 12) / VOX + HALF_GRID));
+      const lx1 = Math.min(mw - 1, Math.ceil((lakeW.wx + rWorld + 12) / VOX + HALF_GRID));
+      const ly0 = Math.max(0, Math.floor((lakeW.wy - rWorld - 12) / VOX + HALF_GRID));
+      const ly1 = Math.min(mh - 1, Math.ceil((lakeW.wy + rWorld + 12) / VOX + HALF_GRID));
+      for (let my = ly0; my <= ly1; my++) {
+        const wy = (my - HALF_GRID + 0.5) * VOX;
+        const row = my * mw;
+        for (let mx = lx0; mx <= lx1; mx++) {
+          const wx = (mx - HALF_GRID + 0.5) * VOX;
+          const d = Math.hypot(wx - lakeW.wx, wy - lakeW.wy) / Math.max(1, rWorld);
+          if (d < 1.15) {
+            const idx = row + mx;
+            const lh = clampInt(Math.round(1.5 + d * d * 5.0), 1, 7);
+            if (hmap[idx] > lh) hmap[idx] = lh;
+            if (matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
+            wadiMask[idx] = 1;
+            cliffMask[idx] = 0;
+          }
         }
       }
     }
