@@ -89,6 +89,7 @@ export function createHud(rootEl, handlers = {}) {
         <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
         <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada (podar, gravetos, plantas secas)"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
         <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
+        <span class="res-chip" title="Comida: bagas e frutos comestíveis"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
       </div>
     </div>
 
@@ -231,6 +232,7 @@ export function createHud(rootEl, handlers = {}) {
     resSeeds: rootEl.querySelector('#resSeeds'),
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
+    resFood: rootEl.querySelector('#resFood'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
     btnRotL: rootEl.querySelector('#btnRotL'),
@@ -740,6 +742,7 @@ export function createHud(rootEl, handlers = {}) {
       // fogueiras apagadas por falta de lenha: o chip avisa
       if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
+      if (refs.resFood) refs.resFood.textContent = `${Math.floor(state.resources.food ?? 0)}`;
 
       // 2b. Seed drawer (Plantar)
       if (Array.isArray(world.seedDrawer)) {

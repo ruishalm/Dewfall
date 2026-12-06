@@ -61,7 +61,13 @@ export {
   wellNoTreeRadius,
   inWellNoTreeZone,
   plantBlockReason,
-  PAVE_COST
+  PAVE_COST,
+  roadSpeedMultiplier,
+  ROAD_SPEED_MULT,
+  findPath,
+  tileMoveCost,
+  isHedgeInLine,
+  collectHydroClusterCores
 } from '../src/sim/step.js';
 export { serializeRemains } from '../src/sim/remains.js';
 export { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';

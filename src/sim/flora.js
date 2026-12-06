@@ -40,6 +40,8 @@ export const ECOLOGY_CONFIG = {
   // o jogador não planta colado no poço (acesso à água)
   WELL_PLANT_CLEARING_RADIUS: 3.5,
   DRY_WINDBREAK_RADIUS: 1,
+  HEDGE_LINE_MIN: 4,
+  HYDRO_CLUSTER_MIN: 4,
   HUT_STABILIZE_RADIUS: 3,
   CAMPFIRE_WARMTH_RADIUS: 3.5,
   // árvore adulta e saudável puxa água do lençol para o chão das raízes (GDD §7.16):
@@ -103,7 +105,10 @@ export const SPECIES = {
   ALGAROBA: 3,
   SALGUEIRO: 4,
   CIPRESTE: 5,
-  AROEIRA: 6
+  AROEIRA: 6,
+  FOOD_BUSH: 7,
+  HEDGE_BUSH: 8,
+  HYDRO_BUSH: 9
 };
 
 /*
@@ -420,8 +425,55 @@ const AROEIRA = {
   harvest: { wood: 5, seeds: 1 }
 };
 
+// Comida (Bloco B4): arbusto de bagas que gera alimento periódico perto do oásis/poço.
+const FOOD_BUSH = {
+  ...COMMON_BUSH,
+  id: SPECIES.FOOD_BUSH,
+  key: 'baga',
+  name: 'Baga',
+  role: 'Comida',
+  blurb: 'Arbusto frutífero: colhe +2 comida e sementes. Ideal na clareira do poço antes das roças.',
+  seedPool: 'baga',
+  fruitEveryDays: 5,
+  edibleYield: 2,
+  maxHp: 105
+};
+
+// Cerca-viva (Bloco B4): quebra-vento vivo; 4+ em linha reta se autossustentam de água.
+const HEDGE_BUSH = {
+  ...COMMON_BUSH,
+  id: SPECIES.HEDGE_BUSH,
+  key: 'cerca_viva',
+  name: 'Cerca-viva',
+  role: 'Vento',
+  blurb: 'Corta vento e areia sem gastar madeira. 4 ou mais em linha reta se autossustentam de água.',
+  seedPool: 'cerca_viva',
+  maxHp: 115,
+  shelter: [{ reach: 4, base: 0.78, perVeg: 0.15, minVeg: 0.25, lateral: true }],
+  shade: [{ reach: 1, base: 0.55, perVeg: 0.20, minVeg: 0.30 }],
+  resin: false
+};
+
+// Hídrico / Suculenta (Bloco B4): 4+ colados em bloco se autossustentam e abrem 1–2 tiles regados no miolo.
+const HYDRO_BUSH = {
+  ...COMMON_BUSH,
+  id: SPECIES.HYDRO_BUSH,
+  key: 'suculenta',
+  name: 'Suculenta',
+  role: 'Água',
+  blurb: 'Segura muita água. 4 ou 5 coladas em bloco se autossustentam e abrem 1–2 tiles regados no centro.',
+  seedPool: 'suculenta',
+  maxHp: 130,
+  thirst: [1.0, 1.4],
+  rainSponge: 0.095,
+  aquiferRegen: 0.025,
+  soilFloor: 0.45
+};
+
 const SPECIES_BY_ID = [];
-for (const sp of [COMMON_BUSH, COMMON_TREE, ALGAROBA, SALGUEIRO, CIPRESTE, AROEIRA]) SPECIES_BY_ID[sp.id] = sp;
+for (const sp of [COMMON_BUSH, COMMON_TREE, ALGAROBA, SALGUEIRO, CIPRESTE, AROEIRA, FOOD_BUSH, HEDGE_BUSH, HYDRO_BUSH]) {
+  SPECIES_BY_ID[sp.id] = sp;
+}
 
 /** All species definitions, in id order. */
 export const SPECIES_LIST = SPECIES_BY_ID.filter(Boolean);
@@ -438,10 +490,16 @@ export const TOOL_SPECIES = {
 };
 
 /** Species the Plantar tool offers, in drawer order. */
-export const PLANTABLE_SPECIES = [COMMON_BUSH, COMMON_TREE, ALGAROBA, SALGUEIRO, CIPRESTE, AROEIRA];
+export const PLANTABLE_SPECIES = [
+  COMMON_BUSH, FOOD_BUSH, HEDGE_BUSH, HYDRO_BUSH,
+  COMMON_TREE, ALGAROBA, SALGUEIRO, CIPRESTE, AROEIRA
+];
 
-/** Seeds of each special species the valley starts with (GDD §7.9). */
-export const STARTING_SEED_BANK = { algaroba: 3, salgueiro: 3, cipreste: 3, aroeira: 3 };
+/** Seeds of each special species the valley starts with (GDD §7.9 + Bloco B4). */
+export const STARTING_SEED_BANK = {
+  algaroba: 3, salgueiro: 3, cipreste: 3, aroeira: 3,
+  baga: 4, cerca_viva: 5, suculenta: 5
+};
 
 /**
  * Species definition by its key ('arbusto', 'algaroba', ...), or null.

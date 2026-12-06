@@ -125,6 +125,7 @@ function serializeWorld(world) {
     regionSafetyPeak: world.regionSafetyPeak ? Array.from(world.regionSafetyPeak) : null,
     wood: world.wood ?? 0,
     firewood: world.firewood ?? 0,
+    food: world.food ?? 0,
     firesLit: world.firesLit !== false,
     fireBurnDebt: world.fireBurnDebt ?? 0,
     stone: world.stone ?? 0,
@@ -219,6 +220,7 @@ function rehydrateWorld(data) {
     wood: Number.isFinite(data.wood) ? data.wood : 0,
     // lenha (v0.7.4): saves antigos começam com a lenha inicial
     firewood: Number.isFinite(data.firewood) ? data.firewood : 6,
+    food: Number.isFinite(data.food) ? data.food : 0,
     firesLit: data.firesLit !== false,
     fireBurnDebt: Number.isFinite(data.fireBurnDebt) ? data.fireBurnDebt : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,

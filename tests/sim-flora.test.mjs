@@ -41,6 +41,8 @@ import {
   countNearbyLivingFlora,
   wellNoTreeRadius,
   inWellNoTreeZone,
+  isHedgeInLine,
+  collectHydroClusterCores,
   serializeRemains,
   createSaveStore,
   CHECKPOINT_KEY,
@@ -1029,14 +1031,15 @@ test('22. The four species: Plantar tool, seed bank per species, and what makes 
   const at = (x, y) => y * size + x;
 
   // 1. the drawer lists the common pair plus the four; the valley starts with seeds of each
-  assert.deepEqual(PLANTABLE_SPECIES.map((sp) => sp.key), ['arbusto', 'arvore', 'algaroba', 'salgueiro', 'cipreste', 'aroeira']);
+  assert.deepEqual(PLANTABLE_SPECIES.map((sp) => sp.key), ['arbusto', 'baga', 'cerca_viva', 'suculenta', 'arvore', 'algaroba', 'salgueiro', 'cipreste', 'aroeira']);
   for (const key of ['algaroba', 'salgueiro', 'cipreste', 'aroeira']) {
     assert.equal(seedCount(w, speciesByKey(key)), STARTING_SEED_BANK[key]);
     assert.equal(speciesByKey(key).form, FLORA.TREE);
   }
   assert.equal(seedCount(w, speciesByKey('arbusto')), w.seeds, 'common bush and tree share world.seeds');
   assert.equal(seedCount(w, speciesByKey('arvore')), w.seeds);
-  assert.equal(totalSeeds(w), w.seeds + 12);
+  const bankTotal = Object.values(STARTING_SEED_BANK).reduce((a, b) => a + b, 0);
+  assert.equal(totalSeeds(w), w.seeds + bankTotal);
 
   // 2. Plantar spends the chosen species' seed and tags the cell with it
   assert.equal(applyTool(w, 'plant', cx, cy, {}).action, 'no_species');
@@ -1166,4 +1169,59 @@ test('24. Destination biomes (Studio brushes): Campina at the well, Mata ciliar 
   w.moisture[fi] = 0.6; w.water[fi] = 0; w.flora[fi] = 0;
   w.seedBank.aroeira = 3;
   assert.equal(applyTool(w, 'plant', fx, fy, { species: 'aroeira' }).ok, true, 'the player plants anywhere');
+});
+
+test('32. Bloco B4: 3 specialized bushes (Baga food, Cerca-viva line self-sustain, Suculenta cluster micro-oasis)', () => {
+  const w = createWorld({ size: 64, seed: 1337 });
+  const S = w.size;
+  for (let oy = -10; oy <= 10; oy++) for (let ox = -10; ox <= 10; ox++) {
+    const j = (44 + oy) * S + 44 + ox;
+    w.mat[j] = MAT.SAND; w.struct[j] = STRUCT.NONE; w.flora[j] = FLORA.NONE;
+    w.water[j] = 0; w.moisture[j] = 0; w.veg[j] = 0; w.fertility[j] = 0;
+  }
+
+  // 1. FOOD_BUSH ('baga') yields +2 food + 1 seed on fruit harvest & persists in save-store
+  const bagaSp = speciesByKey('baga');
+  assert.equal(bagaSp.id, SPECIES.FOOD_BUSH);
+  const fIdx = 44 * S + 40;
+  w.flora[fIdx] = FLORA.BUSH; w.species[fIdx] = bagaSp.id; w.plantStage[fIdx] = 1; w.veg[fIdx] = 0.8;
+  w.plantHp[fIdx] = bagaSp.maxHp; w.plantFlags[fIdx] = 4; // ripe fruit
+  const food0 = w.food;
+  const res = applyTool(w, 'plant', 40, 44, { species: 'baga' });
+  assert.equal(res.ok, true);
+  assert.equal(w.food, food0 + 2, 'Harvesting Baga fruit grants +2 food');
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.food, w.food, 'food persists across save/load');
+
+  // 2. HEDGE_BUSH ('cerca_viva'): line of 4 self-sustains in dry desert; isolated 3 drains
+  const hedgeSp = speciesByKey('cerca_viva');
+  for (let k = 0; k < 4; k++) {
+    const hi = 40 * S + (40 + k);
+    w.flora[hi] = FLORA.BUSH; w.species[hi] = hedgeSp.id; w.plantStage[hi] = 1; w.veg[hi] = 0.8; w.plantHp[hi] = 60;
+  }
+  const soloH = 50 * S + 36;
+  w.flora[soloH] = FLORA.BUSH; w.species[soloH] = hedgeSp.id; w.plantStage[soloH] = 1; w.veg[soloH] = 0.8; w.plantHp[soloH] = 60;
+  assert.equal(isHedgeInLine(w, 41, 40), true, '4 aligned hedges form a self-sustaining line');
+  assert.equal(isHedgeInLine(w, 36, 50), false, '1 isolated hedge is not a line');
+
+  // 3. HYDRO_BUSH ('suculenta'): 2x2 cluster (4) self-sustains and opens watered core tile
+  const hydroSp = speciesByKey('suculenta');
+  for (const [hx, hy] of [[46, 46], [47, 46], [46, 47], [47, 47]]) {
+    const hi = hy * S + hx;
+    w.flora[hi] = FLORA.BUSH; w.species[hi] = hydroSp.id; w.plantStage[hi] = 1; w.veg[hi] = 0.8; w.plantHp[hi] = 60;
+  }
+  w.weatherOverride = 'dry';
+  recomputeCoverFields(w); recomputeStats(w);
+  const clusters = collectHydroClusterCores(w);
+  assert.equal(clusters.members.size, 4);
+  assert.equal(clusters.cores.size, 1);
+
+  for (let k = 0; k < 30; k++) stepWorld(w, 0.25);
+  assert.ok(w.plantHp[40 * S + 41] >= 60, 'Aligned 4-hedge line self-sustains HP in drought');
+  assert.ok(w.plantHp[soloH] < 58, 'Isolated hedge loses HP in drought');
+  const coreIdx = [...clusters.cores][0];
+  assert.ok(w.moisture[coreIdx] >= 0.55, `Suculenta cluster waters core moisture (${w.moisture[coreIdx].toFixed(2)})`);
+  assert.ok(w.moisture[coreIdx + 1] >= 0.30, `Suculenta cluster opens adjacent watered tile (${w.moisture[coreIdx + 1].toFixed(2)})`);
 });

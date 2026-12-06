@@ -198,6 +198,14 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     return getBridge()?.walkPlayerToSimCell?.(gx, gy, rangeTiles, callbacks) ?? 0;
   }
 
+  function walkAlongCells(waypoints, rangeTiles, callbacks) {
+    return getBridge()?.walkPlayerAlongCells?.(waypoints, rangeTiles, callbacks) ?? 0;
+  }
+
+  function setMoveSpeedMul(mul) {
+    getBridge()?.setMoveSpeedMul?.(mul);
+  }
+
   function cancelWalk() {
     return getBridge()?.cancelWalk?.() ?? false;
   }
@@ -232,6 +240,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     collectLogsNearCell,
     getPlayerSimCell,
     walkToCell,
+    walkAlongCells,
+    setMoveSpeedMul,
     cancelWalk,
     getDebugSnapshot,
     destroy
