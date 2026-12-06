@@ -1884,38 +1884,57 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           }
         } else {
           // árvore adulta e saudável puxa água do lençol para o chão das raízes (GDD §7.16)
+          // arbusto sozinho não puxa água, mas em rede estável gera uma cruz (+) de umidade
+          const inStableNet = netScore >= ECOLOGY_CONFIG.GROVE_STABILITY_TARGET;
           let liftFloor = 0;
-          if (fl === FLORA.TREE && stage >= 1 && regionLift && plantHp[i] >= maxHp * ECOLOGY_CONFIG.TREE_LIFT_MIN_HP) {
+          let liftR = 0;
+          if (regionLift && plantHp[i] >= maxHp * ECOLOGY_CONFIG.TREE_LIFT_MIN_HP) {
             const aqRatio = world.regionAquifer[rIdx] / aqMax;
             if (aqRatio >= ECOLOGY_CONFIG.TREE_LIFT_MIN_AQUIFER) {
-              liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+              if (fl === FLORA.TREE && stage >= 1) {
+                liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+                liftR = ECOLOGY_CONFIG.TREE_LIFT_RADIUS;
+              } else if (fl === FLORA.BUSH && inStableNet) {
+                liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+                liftR = 1.0;
+              }
             }
           }
+          const liftR2 = liftR * liftR;
           const liftRate = ECOLOGY_CONFIG.TREE_LIFT_RATE * dt;
           let lifted = 0;
-          const rInt = Math.ceil(radius);
+          const loopR = liftFloor > 0 ? Math.max(radius, liftR) : radius;
+          const rInt = Math.ceil(loopR);
           const r2 = radius * radius;
           for (let oy = -rInt; oy <= rInt; oy++) {
             const ny = y + oy;
             if (ny < 0 || ny >= size) continue;
             for (let ox = -rInt; ox <= rInt; ox++) {
-              if (ox * ox + oy * oy > r2) continue;
+              const d2 = ox * ox + oy * oy;
+              const inRootScan = d2 <= r2;
+              const inLiftZone = liftFloor > 0 && d2 <= liftR2;
+              if (!inRootScan && !inLiftZone) continue;
               const nx = x + ox;
               if (nx < 0 || nx >= size) continue;
               const ni = ny * size + nx;
               if (mat[ni] === MAT.ROCK && hmap[ni] > 2.2) continue;
-              const avail = Math.min(1, moisture[ni] + water[ni] * 0.8);
-              availSum += avail;
-              if (avail > maxAvail) maxAvail = avail;
-              sampleCount++;
-              const moistFloor = hasNeighborWater(water, size, nx, ny) ? 0.15 : 0;
-              if (moisture[ni] > moistFloor) {
-                moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
+              if (inRootScan) {
+                const avail = Math.min(1, moisture[ni] + water[ni] * 0.8);
+                availSum += avail;
+                if (avail > maxAvail) maxAvail = avail;
+                sampleCount++;
+                const moistFloor = hasNeighborWater(water, size, nx, ny) ? 0.15 : 0;
+                if (moisture[ni] > moistFloor) {
+                  moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
+                }
               }
-              if (liftFloor > 0 && moisture[ni] < liftFloor && ox * ox + oy * oy <= LIFT_R2) {
+              if (inLiftZone && moisture[ni] < liftFloor) {
                 const add = Math.min(liftFloor - moisture[ni], liftRate);
                 moisture[ni] += add;
                 lifted += add;
+                if (inStableNet && fertility[ni] < 0.18) {
+                  fertility[ni] = Math.min(0.18, fertility[ni] + 0.02 * dt);
+                }
               }
             }
           }

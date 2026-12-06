@@ -2487,4 +2487,37 @@ test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and disma
   assert.equal(w.paved[pIdx], 0);
   assert.equal(w.stone, stoneBeforePave + 1);
   assert.ok(wearStage(w, pIdx) <= WEAR_STAGE.PATH);
+
+  // 5. Lone bush lifts 0 moisture; networked bush in stable grove lifts a '+' cross of moisture
+  const mkBushWorld = (withTrees) => {
+    const bw = createWorld({ size: 64, seed: 1337 });
+    const BS = bw.size;
+    for (let oy = -8; oy <= 8; oy++) for (let ox = -8; ox <= 8; ox++) {
+      const j = (44 + oy) * BS + 44 + ox;
+      bw.mat[j] = MAT.SAND; bw.struct[j] = STRUCT.NONE; bw.flora[j] = FLORA.NONE;
+      bw.water[j] = 0; bw.moisture[j] = 0; bw.veg[j] = 0; bw.fertility[j] = 0;
+    }
+    const bushSp = speciesByKey('arbusto');
+    const bIdx = 44 * BS + 44;
+    bw.flora[bIdx] = FLORA.BUSH; bw.species[bIdx] = bushSp.id; bw.plantStage[bIdx] = 1; bw.veg[bIdx] = 0.8; bw.plantHp[bIdx] = bushSp.maxHp;
+    if (withTrees) {
+      const tsp = speciesByKey('aroeira');
+      for (const [tx, ty] of [[39, 44], [39, 40], [44, 39]]) {
+        const ti = ty * BS + tx;
+        bw.flora[ti] = FLORA.TREE; bw.species[ti] = tsp.id; bw.plantStage[ti] = 2; bw.veg[ti] = 0.9; bw.plantHp[ti] = tsp.maxHp;
+      }
+    }
+    bw.weatherOverride = 'dry';
+    recomputeCoverFields(bw); recomputeStats(bw);
+    bw.regionAquifer.fill(80);
+    for (let k = 0; k < 40; k++) stepWorld(bw, 0.25);
+    return { bw, BS, bIdx };
+  };
+  const loneB = mkBushWorld(false);
+  assert.ok(loneB.bw.moisture[loneB.bIdx + 1] < 0.05, 'Lone bush does not lift water from aquifer');
+  const netB = mkBushWorld(true);
+  const crossAvg = (netB.bw.moisture[netB.bIdx + 1] + netB.bw.moisture[netB.bIdx - 1] + netB.bw.moisture[netB.bIdx + netB.BS] + netB.bw.moisture[netB.bIdx - netB.BS]) / 4;
+  assert.ok(crossAvg > 0.15, `Networked bush lifts '+' cross moisture (${crossAvg.toFixed(3)})`);
+  const diagVal = netB.bw.moisture[netB.bIdx + netB.BS + 1];
+  assert.ok(crossAvg > diagVal + 0.08, `Networked bush lift concentrates in '+' cross (${crossAvg.toFixed(3)}) vs diagonal (${diagVal.toFixed(3)})`);
 });
