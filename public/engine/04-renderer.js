@@ -1387,13 +1387,18 @@
       if (!customBg) drawSkyBackdrop(lowCtx, skyL, cosA, sinA);
 
       // 6. Upscale inteiro físico 1:N Nearest-Neighbor para o canvas principal + Balões Hi-Res
-      const physScale = Math.max(1, Math.round(pixelScale * dpr));
+      const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+      const physScale = Math.max(1, Math.round((Number.isFinite(pixelScale) ? pixelScale : 3) * safeDpr));
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(lowCanvas, 0, 0, LOW_W * physScale, LOW_H * physScale);
+      if (canvas.width > 0 && canvas.height > 0) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (lowCanvas.width > 0 && lowCanvas.height > 0) {
+          ctx.drawImage(lowCanvas, 0, 0, LOW_W * physScale, LOW_H * physScale);
+        }
+      }
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
       drawSpeechOverlaysHiRes(speechQueue);
       } finally {
         camX = prevCamX;
