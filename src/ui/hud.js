@@ -9,7 +9,7 @@ const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
 // botão da barra a que cada ferramenta pertence
 function toolGroup(tool) {
   if (tool === 'prune' || tool === 'harvest') return 'axe';
-  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'well' || tool === 'crop' || tool === 'kiln' || tool === 'oven' || tool === 'smith' || tool === 'dismantle') return 'build';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'bridge_plank' || tool === 'well' || tool === 'crop' || tool === 'kiln' || tool === 'oven' || tool === 'smith' || tool === 'dismantle') return 'build';
   return tool;
 }
 
@@ -36,7 +36,9 @@ const BUILD_CATEGORIES = [
   ] },
   { id: 'pave', name: 'Estrada', items: [
     { key: 'pave', icon: '🧱', name: 'Calçada', cost: '1 🪨',
-      blurb: 'Caminho de pedra permanente.' },
+      blurb: 'Caminho de pedra permanente (em leito de rio vira Ponte de Pedra).' },
+    { key: 'bridge_plank', icon: '🌉', name: 'Pinguela', cost: '1 🪵',
+      blurb: 'Lança pinguela sobre o leito do rio; o uso evolui até Ponte Reforçada.' },
     { key: 'roads_soon', icon: '🛤️', name: 'Caminhos', soon: true, blurb: 'Caminhos pavimentados avançados. Chega com os moradores.' }
   ] },
   { id: 'production', name: 'Produção', items: [

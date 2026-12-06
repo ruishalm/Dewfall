@@ -16,6 +16,8 @@ const FLOAT_FIELDS = [
   'fruitTimer',
   'wear',
   'wearIdle',
+  'bridgeWear',
+  'bridgeIdle',
   'water',
   'moisture',
   'fertility',
@@ -31,7 +33,7 @@ const FLOAT_FIELDS = [
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'bridgePaved'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -41,6 +43,9 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'wear',
   'wearIdle',
   'paved',
+  'bridgeWear',
+  'bridgeIdle',
+  'bridgePaved',
   'structRot',
   'plantHp',
   'plantAge',
@@ -390,6 +395,15 @@ function rehydrateWorld(data) {
   }
   world.paved = Array.isArray(data.paved) && data.paved.length === n
     ? rehydrateUint8Array(data.paved, n)
+    : new Uint8Array(n);
+  world.bridgeWear = Array.isArray(data.bridgeWear) && data.bridgeWear.length === n
+    ? rehydrateFloatArray(data.bridgeWear, n)
+    : new Float32Array(n);
+  world.bridgeIdle = Array.isArray(data.bridgeIdle) && data.bridgeIdle.length === n
+    ? rehydrateFloatArray(data.bridgeIdle, n)
+    : new Float32Array(n);
+  world.bridgePaved = Array.isArray(data.bridgePaved) && data.bridgePaved.length === n
+    ? rehydrateUint8Array(data.bridgePaved, n)
     : new Uint8Array(n);
   // bioma de destino: sai da semente e do terreno, então é recalculado ao carregar
   world.biome = computeDestinationBiomes(world, MAT);

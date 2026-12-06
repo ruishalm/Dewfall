@@ -34,11 +34,59 @@ export const TRAMPLE_CONFIG = {
 // multiplicador de velocidade do personagem por estágio do piso (GDD §7.14 / Bloco B2)
 export const ROAD_SPEED_MULT = [1.0, 1.0, 1.0, 1.15, 1.25, 1.35];
 
+// Pontes pelo Desejo: mesmos estágios orgânicos, com o DOBRO do tempo de decaimento dos caminhos
+export const BRIDGE_CONFIG = {
+  FORD_AT: 5,
+  PLANK_AT: 18,
+  WOOD_AT: 45,
+  REINFORCED_AT: 90,
+  MAX: 130,
+  GRACE_HOURS: 20, // 2x TRAMPLE_CONFIG.GRACE_HOURS (10h)
+  HOURS_PER_MARK: [2, 2, 4, 8, 14], // 2x TRAMPLE_CONFIG.HOURS_PER_MARK ([1, 1, 2, 4, 7])
+  FLOOD_WASH_WATER: 0.55
+};
+
+export const BRIDGE_STAGE = { NONE: 0, FORD: 1, PLANK: 2, WOOD: 3, REINFORCED: 4, STONE: 5 };
+export const BRIDGE_NAMES = ['', 'Vau', 'Pinguela', 'Ponte de Madeira', 'Ponte Reforçada', 'Ponte de Pedra'];
+export const BRIDGE_SPEED_MULT = [1.0, 1.0, 1.05, 1.15, 1.25, 1.35];
+
 export const WEAR_STAGE = { NONE: 0, PICADA: 1, TRAIL: 2, PATH: 3, ROAD: 4, PAVED: 5 };
 export const WEAR_NAMES = ['', 'Picada', 'Trilha', 'Caminho', 'Estradinha', 'Calçada'];
 
+function stageOfBridgeWear(w) {
+  const c = BRIDGE_CONFIG;
+  if (w >= c.REINFORCED_AT) return BRIDGE_STAGE.REINFORCED;
+  if (w >= c.WOOD_AT) return BRIDGE_STAGE.WOOD;
+  if (w >= c.PLANK_AT) return BRIDGE_STAGE.PLANK;
+  if (w >= c.FORD_AT) return BRIDGE_STAGE.FORD;
+  return BRIDGE_STAGE.NONE;
+}
+
 /**
- * Multiplicador de velocidade de caminhada no tile (gx, gy): +15% Caminho, +25% Estradinha, +35% Calçada.
+ * Estágio da ponte no tile i: 0 nada, 1 vau, 2 pinguela, 3 madeira, 4 reforçada, 5 pedra.
+ */
+export function bridgeStage(world, i) {
+  if (world.bridgePaved && world.bridgePaved[i] === 1) return BRIDGE_STAGE.STONE;
+  return stageOfBridgeWear(world.bridgeWear ? world.bridgeWear[i] : 0);
+}
+
+/**
+ * Detecta se (gx, gy) está em leito/depressão de rio com desnível ou água entre margens.
+ */
+export function isRiverbedDepression(world, gx, gy) {
+  const { size, hmap, water } = world;
+  if (!hmap || gx < 0 || gy < 0 || gx >= size || gy >= size) return false;
+  const i = gy * size + gx;
+  if (water && water[i] > 0.05) return true;
+  if (hmap[i] <= 0.12) return true;
+  const h = hmap[i];
+  const ewDip = gx > 0 && gx < size - 1 && hmap[i - 1] >= h + 0.25 && hmap[i + 1] >= h + 0.25;
+  const nsDip = gy > 0 && gy < size - 1 && hmap[i - size] >= h + 0.25 && hmap[i + size] >= h + 0.25;
+  return ewDip || nsDip;
+}
+
+/**
+ * Multiplicador de velocidade de caminhada no tile (gx, gy): +15% Caminho, +25% Estradinha, +35% Calçada/Ponte.
  * @param {object} world
  * @param {number} gx
  * @param {number} gy
@@ -46,7 +94,10 @@ export const WEAR_NAMES = ['', 'Picada', 'Trilha', 'Caminho', 'Estradinha', 'Cal
  */
 export function roadSpeedMultiplier(world, gx, gy) {
   if (!world || gx < 0 || gy < 0 || gx >= world.size || gy >= world.size) return 1.0;
-  const st = wearStage(world, Math.floor(gy) * world.size + Math.floor(gx));
+  const i = Math.floor(gy) * world.size + Math.floor(gx);
+  const bs = bridgeStage(world, i);
+  if (bs > 0) return BRIDGE_SPEED_MULT[bs] ?? 1.0;
+  const st = wearStage(world, i);
   return ROAD_SPEED_MULT[st] ?? 1.0;
 }
 
@@ -139,6 +190,10 @@ export function tramplePass(world, gx, gy, marks = TRAMPLE_CONFIG.PASS) {
   if (!world.wear || gx < 0 || gy < 0 || gx >= size || gy >= size) return 0;
   const i = gy * size + gx;
   addWear(world, i, marks);
+  if (world.bridgeWear && (isRiverbedDepression(world, gx, gy) || world.bridgeWear[i] > 0)) {
+    world.bridgeWear[i] = Math.min(BRIDGE_CONFIG.MAX, world.bridgeWear[i] + marks);
+    if (world.bridgeIdle) world.bridgeIdle[i] = 0;
+  }
   const stage = wearStage(world, i);
   if (stage >= WEAR_STAGE.PATH) {
     const spill = (stage >= WEAR_STAGE.ROAD ? TRAMPLE_CONFIG.SPILL_ROAD : TRAMPLE_CONFIG.SPILL_PATH) * marks;
@@ -184,6 +239,49 @@ export function stepTrampleDecay(world, dt) {
           world.fertility && world.fertility[i] >= 0.15) ? 2.0 : 1.0;
         const loss = (dt * moistRecover) / (hpm[st] * HOUR_SECONDS);
         wear[i] = w > loss ? w - loss : 0;
+      }
+    }
+  }
+}
+
+/**
+ * Decaimento das pontes orgânicas sem uso (no relógio do dia, com o DOBRO do tempo dos caminhos).
+ * Ponte de Pedra (`bridgePaved === 1`) não decai.
+ * @param {object} world
+ * @param {number} dt segundos do relógio do dia
+ */
+export function stepBridgeDecay(world, dt) {
+  const bw = world.bridgeWear;
+  if (!bw) return;
+  if (!world.bridgeIdle || world.bridgeIdle.length !== bw.length) {
+    world.bridgeIdle = new Float32Array(bw.length);
+  }
+  const idle = world.bridgeIdle;
+  const grace = BRIDGE_CONFIG.GRACE_HOURS * HOUR_SECONDS;
+  const hpm = BRIDGE_CONFIG.HOURS_PER_MARK;
+  const size = world.size, RS = world.regionSize, spans = world._activeSpans;
+  for (let y = 0; y < size; y++) {
+    const span = spans ? spans[(y / RS) | 0] : [0, size];
+    const row = y * size;
+    for (let k = 0; k < span.length; k += 2) {
+      for (let x = span[k]; x < span[k + 1]; x++) {
+        const i = row + x;
+        if (world.bridgePaved && world.bridgePaved[i] === 1) continue;
+        const w = bw[i];
+        if (w <= 0) continue;
+        const st = stageOfBridgeWear(w);
+        // Cheia forte pode desgastar vau/pinguela fraca; madeira/reforçada/pedra seguram
+        if (st <= BRIDGE_STAGE.PLANK && world.water && world.water[i] > BRIDGE_CONFIG.FLOOD_WASH_WATER) {
+          const wash = 1.5 * dt;
+          bw[i] = w > wash ? w - wash : 0;
+          continue;
+        }
+        if (idle[i] < grace) {
+          idle[i] += dt;
+          continue;
+        }
+        const loss = dt / (hpm[st] * HOUR_SECONDS);
+        bw[i] = w > loss ? w - loss : 0;
       }
     }
   }

@@ -5,7 +5,7 @@
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { FLORA, MAT, STRUCT } from './world.js';
-import { wearStage, WEAR_STAGE } from './trample.js';
+import { wearStage, WEAR_STAGE, bridgeStage, BRIDGE_STAGE } from './trample.js';
 
 const DIRS = [
   [1, 0, 1.0],
@@ -19,6 +19,7 @@ const DIRS = [
 ];
 
 const ROAD_STEP_COST = [1.0, 1.0, 0.95, 0.85, 0.75, 0.65];
+const BRIDGE_STEP_COST = [1.0, 1.0, 0.95, 0.85, 0.75, 0.65];
 
 /**
  * Step traversal cost for tile (x, y). Returns Infinity if impassable.
@@ -32,7 +33,8 @@ export function tileMoveCost(world, x, y) {
   if (x < 0 || y < 0 || x >= size || y >= size) return Infinity;
   const i = y * size + x;
   if (world.mat[i] === MAT.ROCK && world.hmap[i] > 2.2) return Infinity;
-  if (world.water[i] > 0.35) return Infinity;
+  const bs = bridgeStage(world, i);
+  if (world.water[i] > 0.35 && bs < BRIDGE_STAGE.PLANK) return Infinity;
   const st = world.struct[i];
   if (
     st === STRUCT.WELL ||
@@ -43,6 +45,8 @@ export function tileMoveCost(world, x, y) {
   ) {
     return Infinity;
   }
+
+  if (bs >= BRIDGE_STAGE.PLANK) return BRIDGE_STEP_COST[bs] ?? 0.95;
 
   const ws = wearStage(world, i);
   if (ws >= WEAR_STAGE.TRAIL) return ROAD_STEP_COST[ws] ?? 0.95;

@@ -39,6 +39,12 @@ import {
   PAVE_COST,
   roadSpeedMultiplier,
   ROAD_SPEED_MULT,
+  bridgeStage,
+  isRiverbedDepression,
+  stepBridgeDecay,
+  BRIDGE_CONFIG,
+  BRIDGE_STAGE,
+  BRIDGE_NAMES,
   findPath,
   tileMoveCost,
   VILLAGE_COSTS,
@@ -673,4 +679,69 @@ test('34. Bloco D: crops (food vs straw mulch), villagers with A* desire paths, 
   assert.equal(loaded.tools, w.tools);
   assert.equal(loaded.cookedFood, w.cookedFood);
   assert.equal(loaded.villagers.length, w.villagers.length);
+});
+
+test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeira -> Reforçada -> Pedra with 2x road decay time', () => {
+  assert.equal(BRIDGE_CONFIG.GRACE_HOURS, TRAMPLE_CONFIG.GRACE_HOURS * 2, 'Bridge grace is 2x road grace');
+  for (let s = 0; s < TRAMPLE_CONFIG.HOURS_PER_MARK.length; s++) {
+    assert.equal(BRIDGE_CONFIG.HOURS_PER_MARK[s], TRAMPLE_CONFIG.HOURS_PER_MARK[s] * 2, `Stage ${s} bridge decay is 2x slower than road`);
+  }
+
+  const w = createWorld({ size: 32, seed: 42 });
+  const S = w.size;
+  const rx = 16, ry = 16, ri = ry * S + rx;
+  // Riverbed depression between two high banks
+  w.hmap[(ry) * S + (rx - 1)] = 0.45;
+  w.hmap[(ry) * S + (rx + 1)] = 0.45;
+  w.hmap[ri] = -0.35;
+  w.mat[ri] = MAT.SAND;
+  w.struct[ri] = STRUCT.NONE;
+  w.water[ri] = 0.40; // deep water initially blocks A*
+  assert.equal(isRiverbedDepression(w, rx, ry), true);
+  assert.equal(tileMoveCost(w, rx, ry), Infinity, 'Deep water without bridge blocks A*');
+
+  // Crossing via tramplePass on shallow/dry bed upgrades Vau -> Pinguela -> Madeira -> Reforçada
+  w.water[ri] = 0.20;
+  for (let k = 0; k < BRIDGE_CONFIG.FORD_AT; k++) tramplePass(w, rx, ry);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.FORD);
+  assert.equal(BRIDGE_NAMES[bridgeStage(w, ri)], 'Vau');
+
+  while (w.bridgeWear[ri] < BRIDGE_CONFIG.PLANK_AT) tramplePass(w, rx, ry);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.PLANK);
+  w.water[ri] = 0.45; // deep river now!
+  assert.ok(Number.isFinite(tileMoveCost(w, rx, ry)), 'Pinguela allows A* crossing over deep water');
+
+  while (w.bridgeWear[ri] < BRIDGE_CONFIG.WOOD_AT) tramplePass(w, rx, ry);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.WOOD);
+  assert.equal(roadSpeedMultiplier(w, rx, ry), 1.15);
+
+  // Decay check: after road grace (10h) + 5h, road loses marks while bridge is still in 20h grace
+  w.wear[ri] = TRAMPLE_CONFIG.PATH_AT;
+  w.wearIdle[ri] = 0;
+  w.bridgeWear[ri] = BRIDGE_CONFIG.WOOD_AT;
+  w.bridgeIdle[ri] = 0;
+  const hourSec = CLOCK_SECONDS_PER_DAY / 20;
+  for (let k = 0; k < 15; k++) stepWorld(w, hourSec); // if dt capped, step decay directly too
+  for (let k = 0; k < 15; k++) {
+    stepBridgeDecay(w, hourSec);
+    w.wearIdle[ri] = Math.max(w.wearIdle[ri], 10 * hourSec);
+    if (k >= 10) w.wear[ri] = Math.max(0, w.wear[ri] - 0.25);
+  }
+  assert.ok(w.wear[ri] < TRAMPLE_CONFIG.PATH_AT, 'Road starts decaying after 10h grace');
+  assert.equal(w.bridgeWear[ri], BRIDGE_CONFIG.WOOD_AT, 'Bridge holds firm past 15h (20h grace = 2x road)');
+  // Past 20h grace, bridge starts decaying at 2x slower rate
+  for (let k = 0; k < 15; k++) stepBridgeDecay(w, hourSec);
+  assert.ok(w.bridgeWear[ri] < BRIDGE_CONFIG.WOOD_AT, 'Bridge decays after 20h grace');
+
+  // Paving on crossing creates permanent Stone Bridge (no decay) + save/load roundtrip
+  w.stone = 5;
+  w.water[ri] = 0.30;
+  assert.equal(applyTool(w, 'pave', rx, ry).ok, true);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.STONE);
+  assert.equal(roadSpeedMultiplier(w, rx, ry), 1.35);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
 });

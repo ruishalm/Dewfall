@@ -764,6 +764,50 @@
     return st;
   }
 
+  const BRIDGE_STAGE_AT = [5, 18, 45, 90];
+  function bridgeStageOf(simWorld, i) {
+    if (simWorld.bridgePaved && simWorld.bridgePaved[i] === 1) return 5;
+    const w = simWorld.bridgeWear ? simWorld.bridgeWear[i] : 0;
+    let st = 0;
+    while (st < 4 && w >= BRIDGE_STAGE_AT[st]) st++;
+    return st;
+  }
+
+  let lastBridgeSig = '';
+  function syncBridgeDecks(simWorld) {
+    if (typeof bridges === 'undefined' || typeof addArchBridge !== 'function' || !simWorld) return;
+    const bw = simWorld.bridgeWear;
+    const bp = simWorld.bridgePaved;
+    if (!bw && !bp) return;
+    const size = simWorld.size;
+    const list = [];
+    for (let i = 0; i < size * size; i++) {
+      const st = bridgeStageOf(simWorld, i);
+      if (st >= 2) list.push([i, st]);
+    }
+    const sig = list.map(([i, st]) => `${i}:${st}`).join(',');
+    if (sig === lastBridgeSig) return;
+    lastBridgeSig = sig;
+    bridges.length = 0;
+    const halfCell = CELL_SUB * VOX * 0.52;
+    for (let k = 0; k < list.length; k++) {
+      const [i, st] = list[k];
+      const gx = i % size;
+      const gy = (i / size) | 0;
+      const c = simCellToWorld(gx, gy);
+      const ewSpan = (gx > 0 && simWorld.hmap[i - 1] > simWorld.hmap[i]) || (gx < size - 1 && simWorld.hmap[i + 1] > simWorld.hmap[i]);
+      addArchBridge({
+        axis: ewSpan ? 'x' : 'y',
+        xMin: c.wx - halfCell,
+        xMax: c.wx + halfCell,
+        yMin: c.wy - halfCell,
+        yMax: c.wy + halfCell,
+        baseZ: 7,
+        archH: st >= 5 ? 3 : (st >= 3 ? 2 : 1)
+      });
+    }
+  }
+
   function writeSimCellToGrid(simWorld, gx, gy) {
     const size = simWorld.size;
     if (gx < 0 || gy < 0 || gx >= size || gy >= size) return;
@@ -1686,6 +1730,7 @@
     const floraVal = simWorld.flora ? (simWorld.flora[i] & 7) : 0;
     const wearVal = wearStageOf(simWorld, i) & 7;
     const pavedVal = (simWorld.paved && simWorld.paved[i] === 1) ? 1 : 0;
+    const bridgeVal = Math.min(3, bridgeStageOf(simWorld, i)) & 3;
     return (
       matVal |
       (structVal << 3) |
@@ -1696,7 +1741,8 @@
       (fireVal << 22) |
       (floraVal << 23) |
       (wearVal << 26) |
-      (pavedVal << 29)
+      (pavedVal << 29) |
+      (bridgeVal << 30)
     ) >>> 0;
   }
 
@@ -2095,6 +2141,7 @@
     }
 
     if (terrainChanged) {
+      syncBridgeDecks(simWorld);
       for (let gy = minGy; gy <= maxGy; gy++) {
         const row = gy * size;
         for (let gx = minGx; gx <= maxGx; gx++) {
@@ -2589,6 +2636,7 @@
     hut: { key: 'desert_hut', scale: 1.0 },
     campfire: { key: 'campfire', scale: 0.62 },
     windbreak: { key: 'windbreak_fence', scale: 1.0 },
+    bridge_plank: { key: 'windbreak_fence', scale: 0.85 },
     well: { key: 'stone_lantern', scale: 0.88 },
     crop: { key: 'bush_berry', scale: 0.82 },
     kiln: { key: 'boulder_large', scale: 0.78 },

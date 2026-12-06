@@ -35,6 +35,9 @@ import {
   FIREWOOD_CONFIG,
   wearStage,
   WEAR_NAMES,
+  bridgeStage,
+  BRIDGE_NAMES,
+  isRiverbedDepression,
   roadSpeedMultiplier,
   findPath,
   wellNoTreeRadius,
@@ -65,6 +68,7 @@ const ACTION_SFX = {
   twigs: 'build',
   windbreak: 'build',
   pave: 'build',
+  bridge_plank: 'build',
   well: 'build',
   crop: 'build',
   kiln: 'build',
@@ -271,7 +275,10 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'windbreak':
       return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
     case 'pave':
-      return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.25 && st === STRUCT.NONE && (w.paved ? w.paved[idx] !== 1 : true);
+      return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && st === STRUCT.NONE &&
+        ((isRiverbedDepression(w, x, y) || bridgeStage(w, idx) > 0) ? (wat < 0.65 && !(w.bridgePaved && w.bridgePaved[idx] === 1)) : (wat < 0.25 && !(w.paved && w.paved[idx] === 1)));
+    case 'bridge_plank':
+      return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && st === STRUCT.NONE && isRiverbedDepression(w, x, y);
     case 'well':
       return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 2 && st === STRUCT.NONE && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
     case 'crop':
@@ -295,7 +302,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
         ((fl === FLORA.NONE || fl === FLORA.GRASS) && st === STRUCT.NONE && w.fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY)
       );
     case 'dismantle':
-      return (st !== STRUCT.NONE && st !== STRUCT.WELL) || Boolean(w.paved && w.paved[idx] === 1);
+      return (st !== STRUCT.NONE && st !== STRUCT.WELL) || Boolean(w.paved && w.paved[idx] === 1) || Boolean(w.bridgePaved && w.bridgePaved[idx] === 1);
     case 'prune':
       // podar árvore adulta, gravetos debaixo de árvores, plantas secas, tocos e frutos
       return fl === FLORA.TREE || fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP || isFruiting ||
@@ -322,7 +329,9 @@ function refreshHoverPreview() {
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
     const sp = tool === 'plant' ? speciesByKey(uiState.plantSpecies) : null;
     // o chão pisado tem nome: picada, trilha, caminho, estradinha (GDD §7.14)
-    const groundName = WEAR_NAMES[wearStage(world, gy * world.size + gx)] || '';
+    const groundName = bridgeStage(world, gy * world.size + gx) > 0
+      ? BRIDGE_NAMES[bridgeStage(world, gy * world.size + gx)]
+      : (WEAR_NAMES[wearStage(world, gy * world.size + gx)] || '');
     const speciesLabel = sp ? `${sp.name} · ${biomeAt(world, gy * world.size + gx).name}${biomeAllows(world, gy * world.size + gx, sp) ? ' 🌿' : ''}` : '';
     // cabana ou quebra-vento: mostra o giro e onde vai a fogueirinha (se cabana)
     const fireSpot = tool === 'hut' ? hutFireSpot(world, gx, gy, uiState.buildRot) : -1;
@@ -507,7 +516,7 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak', 'pave', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
+    if (!['hut', 'campfire', 'windbreak', 'pave', 'bridge_plank', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
   },

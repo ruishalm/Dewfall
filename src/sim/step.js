@@ -36,10 +36,37 @@ import {
   ECO_SECONDS_PER_DAY
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
-import { isTrodden, stepTrampleDecay, wakeTileRegion, TRAMPLE_CONFIG } from './trample.js';
+import {
+  isTrodden,
+  stepTrampleDecay,
+  stepBridgeDecay,
+  bridgeStage,
+  isRiverbedDepression,
+  BRIDGE_CONFIG,
+  BRIDGE_STAGE,
+  BRIDGE_NAMES,
+  wakeTileRegion,
+  TRAMPLE_CONFIG
+} from './trample.js';
 import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
-export { tramplePass, wearStage, isTrodden, wakeTileRegion, roadSpeedMultiplier, ROAD_SPEED_MULT, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
+export {
+  tramplePass,
+  wearStage,
+  isTrodden,
+  wakeTileRegion,
+  roadSpeedMultiplier,
+  ROAD_SPEED_MULT,
+  bridgeStage,
+  isRiverbedDepression,
+  stepBridgeDecay,
+  BRIDGE_CONFIG,
+  BRIDGE_STAGE,
+  BRIDGE_NAMES,
+  TRAMPLE_CONFIG,
+  WEAR_STAGE,
+  WEAR_NAMES
+} from './trample.js';
 export { findPath, tileMoveCost } from './pathfind.js';
 import {
   VILLAGE_COSTS,
@@ -1126,6 +1153,14 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           message: `${back.name} desmontad${back.f ? 'a' : 'o'}!${gain ? ' ' + gain : ''}`
         };
       }
+      if (world.bridgePaved && world.bridgePaved[idx] === 1) {
+        world.bridgePaved[idx] = 0;
+        if (world.bridgeWear) world.bridgeWear[idx] = Math.min(world.bridgeWear[idx], BRIDGE_CONFIG.PLANK_AT);
+        world.stone = (world.stone || 0) + PAVE_COST.stone;
+        wakeTileRegion(world, idx);
+        recomputeStats(world);
+        return { ok: true, action: 'dismantle', message: `Ponte de pedra desfeita! +${PAVE_COST.stone} 🪨` };
+      }
       if (world.paved && world.paved[idx] === 1) {
         world.paved[idx] = 0;
         if (world.wear) world.wear[idx] = Math.min(world.wear[idx], TRAMPLE_CONFIG.PATH_AT);
@@ -1146,7 +1181,45 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       };
     }
 
+    case 'bridge_plank': {
+      if ((world.wood || 0) < 1) {
+        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1 🪵).' };
+      }
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK) {
+        return { ok: false, action: 'blocked', message: 'Aqui não dá para lançar pinguela.' };
+      }
+      if (!isRiverbedDepression(world, x, y)) {
+        return { ok: false, action: 'blocked', message: 'Use em leito de rio ou vala.' };
+      }
+      if (!world.bridgeWear) world.bridgeWear = new Float32Array(size * size);
+      world.wood -= 1;
+      world.bridgeWear[idx] = Math.max(world.bridgeWear[idx], BRIDGE_CONFIG.PLANK_AT);
+      if (world.bridgeIdle) world.bridgeIdle[idx] = 0;
+      wakeTileRegion(world, idx);
+      recomputeStats(world);
+      return { ok: true, action: 'bridge_plank', idx, message: 'Pinguela lançada! O uso fortalece a ponte.' };
+    }
+
     case 'pave': {
+      const crossing = isRiverbedDepression(world, x, y) || bridgeStage(world, idx) > 0;
+      if (crossing && water[idx] < 0.65) {
+        if (world.bridgePaved && world.bridgePaved[idx] === 1) {
+          return { ok: false, action: 'already_paved', message: 'Já é Ponte de Pedra.' };
+        }
+        if ((world.stone || 0) < PAVE_COST.stone) {
+          return { ok: false, action: 'no_stone', message: `Pedra insuficiente (precisa ${PAVE_COST.stone}).` };
+        }
+        if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK) {
+          return { ok: false, action: 'blocked', message: 'Aqui não dá para erguer ponte de pedra.' };
+        }
+        if (!world.bridgePaved) world.bridgePaved = new Uint8Array(size * size);
+        world.stone -= PAVE_COST.stone;
+        world.bridgePaved[idx] = 1;
+        if (world.bridgeWear) world.bridgeWear[idx] = Math.max(world.bridgeWear[idx], BRIDGE_CONFIG.REINFORCED_AT);
+        wakeTileRegion(world, idx);
+        recomputeStats(world);
+        return { ok: true, action: 'pave', idx, message: 'Ponte de Pedra permanente assentada!' };
+      }
       if (world.paved && world.paved[idx] === 1) {
         return { ok: false, action: 'already_paved', message: 'Já está calçado.' };
       }
@@ -2726,8 +2799,9 @@ function stepCore(world, dt, batchRest = false) {
     }
   }
   stepMoistureDiffusion(world, ecoDt);
-  // marcas de pisoteio somem sem uso, no relógio do dia, depois de uma folga (GDD §7.14)
+  // marcas de pisoteio e pontes orgânicas (2x mais lentas para decair) somem sem uso no relógio do dia
   stepTrampleDecay(world, dt);
+  stepBridgeDecay(world, dt);
   // fogueiras queimam lenha no relógio do dia (GDD §7.15)
   stepCampfireFuel(world, dt);
   // Bloco D: roças, moradores (A* + pisoteio), oficinas, fauna dispersora e caravana

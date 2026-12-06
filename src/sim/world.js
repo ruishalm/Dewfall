@@ -176,6 +176,9 @@ export function createWorld({
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const wearIdle = new Float32Array(n); // segundos do relógio desde a última pisada
   const paved = new Uint8Array(n); // calçada assentada (GDD §7.14)
+  const bridgeWear = new Float32Array(n); // pontes pelo desejo em leitos/desníveis
+  const bridgeIdle = new Float32Array(n); // tempo sem uso da ponte
+  const bridgePaved = new Uint8Array(n); // ponte de pedra permanente
   const crops = new Float32Array(n); // crescimento de canteiros/roças (Bloco D1)
   const cropMulch = new Uint8Array(n); // cobertura morta de palha/feno nos canteiros
   const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
@@ -605,6 +608,9 @@ export function createWorld({
     wear,
     wearIdle,
     paved,
+    bridgeWear,
+    bridgeIdle,
+    bridgePaved,
     crops,
     cropMulch,
     structRot,
