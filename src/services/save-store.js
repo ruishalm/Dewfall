@@ -31,7 +31,7 @@ const FLOAT_FIELDS = [
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -40,6 +40,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'fruitTimer',
   'wear',
   'wearIdle',
+  'paved',
   'structRot',
   'plantHp',
   'plantAge',
@@ -356,6 +357,9 @@ function rehydrateWorld(data) {
       if (world.struct[i] === STRUCT.HUT) world.structRot[i] = ((i % size) + ((i / size) | 0)) % 2;
     }
   }
+  world.paved = Array.isArray(data.paved) && data.paved.length === n
+    ? rehydrateUint8Array(data.paved, n)
+    : new Uint8Array(n);
   // bioma de destino: sai da semente e do terreno, então é recalculado ao carregar
   world.biome = computeDestinationBiomes(world, MAT);
 
