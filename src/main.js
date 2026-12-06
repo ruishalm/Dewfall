@@ -65,6 +65,10 @@ const ACTION_SFX = {
   windbreak: 'build',
   pave: 'build',
   well: 'build',
+  crop: 'build',
+  kiln: 'build',
+  oven: 'build',
+  smith: 'build',
   gather: 'harvest',
   dismantle: 'build',
   harvest_fruit: 'seed',
@@ -260,8 +264,17 @@ function canApplyToolPreview(w, tool, gx, gy) {
       return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.25 && st === STRUCT.NONE && (w.paved ? w.paved[idx] !== 1 : true);
     case 'well':
       return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 2 && st === STRUCT.NONE && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
+    case 'crop':
+      return (w.wood ?? 0) >= 1 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.20 && moist >= 0.15;
+    case 'kiln':
+      return (w.stone ?? 0) >= 3 && (w.wood ?? 0) >= 2 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
+    case 'oven':
+      return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 1 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
+    case 'smith':
+      return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 3 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
     case 'gather':
       return (
+        (st === STRUCT.CROP && w.crops && w.crops[idx] >= 1.0) ||
         m === MAT.ROCK ||
         fl === FLORA.DRY_TREE ||
         fl === FLORA.DRY_BUSH ||
@@ -484,7 +497,7 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak', 'pave', 'well'].includes(kind)) return;
+    if (!['hut', 'campfire', 'windbreak', 'pave', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
   },

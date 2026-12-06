@@ -70,7 +70,10 @@ export {
   findPath,
   tileMoveCost,
   isHedgeInLine,
-  collectHydroClusterCores
+  collectHydroClusterCores,
+  VILLAGE_COSTS,
+  harvestCrop,
+  tradeWithCaravan
 } from '../src/sim/step.js';
 export { serializeRemains } from '../src/sim/remains.js';
 export { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';
