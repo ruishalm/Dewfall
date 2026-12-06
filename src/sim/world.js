@@ -421,6 +421,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     wood: 10,
     // lenha: combustível das fogueiras (GDD §7.15)
     firewood: FIREWOOD_START,
+    food: 0,
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,

@@ -35,6 +35,8 @@ import {
   FIREWOOD_CONFIG,
   wearStage,
   WEAR_NAMES,
+  roadSpeedMultiplier,
+  findPath,
   wellNoTreeRadius,
   inWellNoTreeZone,
   triggerCollapse,
@@ -94,6 +96,9 @@ const PLANT_REACH = 2;
 // swatch colours of the seed drawer (leaf colour of each species' model)
 const SPECIES_SWATCH = {
   arbusto: '#3E8E3A',
+  baga: '#A855F7',
+  cerca_viva: '#15803D',
+  suculenta: '#0D9488',
   arvore: '#2D6A4F',
   algaroba: '#9AAF55',
   salgueiro: '#8CBF5A',
@@ -157,7 +162,8 @@ function buildHudSnapshot(w) {
       wood: w.wood,
       firewood: w.firewood ?? 0,
       firesLit: w.firesLit !== false,
-      stone: w.stone
+      stone: w.stone,
+      food: w.food ?? 0
     },
     seedDrawer: PLANTABLE_SPECIES.map((sp) => ({
       key: sp.key,
@@ -376,13 +382,18 @@ function plantAt(gx, gy) {
     plantNow();
     return;
   }
-  const walkId = renderer?.walkToCell?.(gx, gy, PLANT_REACH, {
+  const pCell = renderer?.getPlayerSimCell?.();
+  const path = pCell ? findPath(world, pCell.gx, pCell.gy, gx, gy, { rangeTiles: PLANT_REACH }) : null;
+  const walkCb = {
     // the engine calls back from inside its physics step: plant after that step ends
     onArrive: () => queueMicrotask(plantNow),
     onCancel: (reason) => {
       if (reason === 'blocked') hud.showToast('Não consigo chegar até lá.');
     }
-  });
+  };
+  const walkId = (path && path.length > 0 && renderer?.walkAlongCells)
+    ? renderer.walkAlongCells(path, PLANT_REACH, walkCb)
+    : renderer?.walkToCell?.(gx, gy, PLANT_REACH, walkCb);
   if (!walkId) plantNow();
 }
 
@@ -678,6 +689,8 @@ function frame(now) {
         if (lastTrampleCell !== -1) tramplePass(world, focusCell.gx, focusCell.gy);
         lastTrampleCell = cellKey;
       }
+      // bônus de velocidade em estradas/calçada (Bloco B2)
+      renderer?.setMoveSpeedMul?.(roadSpeedMultiplier(world, focusCell.gx, focusCell.gy));
     }
     // a simulação anda em passos fixos de SIM_TICK (4×/s), não a cada quadro (GDD §7.13):
     // mesmo passo dos testes do laboratório e ~15× menos trabalho por segundo

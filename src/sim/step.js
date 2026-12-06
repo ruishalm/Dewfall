@@ -22,6 +22,7 @@ import {
   addSeeds,
   atStage,
   seedCount,
+  SPECIES,
   speciesAt,
   speciesByKey,
   speciesFor,
@@ -38,7 +39,8 @@ import { biomeAllows } from './biomes.js';
 import { isTrodden, stepTrampleDecay, wakeTileRegion, TRAMPLE_CONFIG } from './trample.js';
 import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
-export { tramplePass, wearStage, isTrodden, wakeTileRegion, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
+export { tramplePass, wearStage, isTrodden, wakeTileRegion, roadSpeedMultiplier, ROAD_SPEED_MULT, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
+export { findPath, tileMoveCost } from './pathfind.js';
 import {
   regionOf,
   wellRegion,
@@ -289,20 +291,117 @@ function harvestTreeMessage(sp, seedsGot = sp.harvest.seeds) {
 }
 
 /**
- * Pick the ripe fruit of a plant: +1 seed of its species; the next fruit comes after the species' interval.
+ * Pick the ripe fruit of a plant: +1 seed of its species; edible bushes also yield food (Bloco B4).
  */
 function harvestFruit(world, idx, fl) {
   const sp = speciesAt(world, idx);
   const got = (world.plantFlags[idx] & 4) !== 0 ? 1 : 0;
   addSeeds(world, sp, got);
+  const foodGot = (got > 0 && sp.edibleYield > 0) ? sp.edibleYield : 0;
+  if (foodGot > 0) world.food = (world.food || 0) + foodGot;
   if (world.fruitTimer) world.fruitTimer[idx] = 0;
   if (world.plantHp) world.plantHp[idx] = getPlantMaxHp(fl, sp) * 0.92;
   world.plantFlags[idx] &= ~6;
   recomputeStats(world);
-  const message = sp.seedPool === 'common'
-    ? `Fruto colhido! +${got} 🌱`
-    : `Fruto colhido! +${got} semente de ${sp.name}`;
-  return { ok: true, action: 'harvest_fruit', message, species: sp.key };
+  const message = foodGot > 0
+    ? `Bagas colhidas! +${foodGot} 🫐 +${got} semente`
+    : (sp.seedPool === 'common'
+      ? `Fruto colhido! +${got} 🌱`
+      : `Fruto colhido! +${got} semente de ${sp.name}`);
+  return { ok: true, action: 'harvest_fruit', message, species: sp.key, food: foodGot };
+}
+
+/**
+ * True when (x, y) belongs to a contiguous straight line (horizontal or vertical) of
+ * >= ECOLOGY_CONFIG.HEDGE_LINE_MIN living HEDGE_BUSH cells (Bloco B4).
+ */
+export function isHedgeInLine(world, x, y) {
+  const { size, flora, species } = world;
+  if (!flora || !species) return false;
+  const minLen = ECOLOGY_CONFIG.HEDGE_LINE_MIN || 4;
+  const isHedge = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= size || cy >= size) return false;
+    const j = cy * size + cx;
+    return flora[j] === FLORA.BUSH && species[j] === SPECIES.HEDGE_BUSH;
+  };
+  if (!isHedge(x, y)) return false;
+  let hLen = 1;
+  for (let cx = x - 1; isHedge(cx, y); cx--) hLen++;
+  for (let cx = x + 1; isHedge(cx, y); cx++) hLen++;
+  if (hLen >= minLen) return true;
+  let vLen = 1;
+  for (let cy = y - 1; isHedge(x, cy); cy--) vLen++;
+  for (let cy = y + 1; isHedge(x, cy); cy++) vLen++;
+  return vLen >= minLen;
+}
+
+/**
+ * Find 4-connected clusters of >= ECOLOGY_CONFIG.HYDRO_CLUSTER_MIN living HYDRO_BUSH cells.
+ * Qualifying clusters self-sustain and open 1 (size 4) or 2 (size >= 5) watered core tiles.
+ * @param {object} world
+ * @returns {{ members: Set<number>, cores: Set<number> }}
+ */
+export function collectHydroClusterCores(world) {
+  const members = new Set();
+  const cores = new Set();
+  const { size, flora, species } = world;
+  if (!flora || !species) return { members, cores };
+  const minCluster = ECOLOGY_CONFIG.HYDRO_CLUSTER_MIN || 4;
+  const visited = new Set();
+  const spans = world._activeSpans;
+  const RS = world.regionSize;
+
+  for (let y = 0; y < size; y++) {
+    const span = spans ? spans[(y / RS) | 0] : [0, size];
+    const row = y * size;
+    for (let k = 0; k < span.length; k += 2) {
+      for (let x = span[k]; x < span[k + 1]; x++) {
+        const start = row + x;
+        if (visited.has(start)) continue;
+        if (flora[start] !== FLORA.BUSH || species[start] !== SPECIES.HYDRO_BUSH) continue;
+        const cluster = [];
+        const queue = [start];
+        visited.add(start);
+        while (queue.length > 0) {
+          const cur = queue.pop();
+          cluster.push(cur);
+          const cx = cur % size;
+          const cy = (cur / size) | 0;
+          for (let d = 0; d < 4; d++) {
+            const nx = cx + DIRS_4[d][0];
+            const ny = cy + DIRS_4[d][1];
+            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+            const ni = ny * size + nx;
+            if (visited.has(ni)) continue;
+            if (flora[ni] === FLORA.BUSH && species[ni] === SPECIES.HYDRO_BUSH) {
+              visited.add(ni);
+              queue.push(ni);
+            }
+          }
+        }
+        if (cluster.length >= minCluster) {
+          let sumX = 0, sumY = 0;
+          for (const idx of cluster) {
+            members.add(idx);
+            sumX += idx % size;
+            sumY += (idx / size) | 0;
+          }
+          const avgX = sumX / cluster.length;
+          const avgY = sumY / cluster.length;
+          cluster.sort((a, b) => {
+            const da = Math.hypot((a % size) - avgX, ((a / size) | 0) - avgY);
+            const db = Math.hypot((b % size) - avgX, ((b / size) | 0) - avgY);
+            return da - db || a - b;
+          });
+          const coreCount = cluster.length >= minCluster + 1 ? 2 : 1;
+          for (let c = 0; c < Math.min(coreCount, cluster.length); c++) {
+            cores.add(cluster[c]);
+          }
+        }
+      }
+    }
+  }
+  return { members, cores };
 }
 
 /** True when open water lies within `radius` tiles of (x, y). */
@@ -1652,6 +1751,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
   // fogueira apagada (sem lenha) não aquece nem solta cinza
   const campfireCells = campfiresLit(world) ? (world._campfireCells || []) : [];
   const hutCells = world._hutCells || [];
+  const hydroClusters = collectHydroClusterCores(world);
   const { plantHp, plantStage, plantFlags, plantAge, networkScore } = world;
 
   // Campfire ash aura: gently deposits ash up to 0.30 on bare sand within radius 2.2
@@ -2012,7 +2112,28 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
 
         // o fogo queima no relógio real; o resto, no da ecologia
         const fireDrain = fire[i] > 0.05 ? 18.0 : 0;
-        const hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain;
+        let hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain;
+        // Bloco B4: Cerca-viva em linha (4+) e Suculenta em bloco (4+) se autossustentam de água
+        if (fl === FLORA.BUSH) {
+          if (sp.id === SPECIES.HEDGE_BUSH && isHedgeInLine(world, x, y)) {
+            if (hpRate < 0.35 && frostDrain === 0) hpRate = 0.35;
+            if (moisture[i] < 0.30) moisture[i] = Math.min(0.30, moisture[i] + 0.04 * dt);
+          } else if (sp.id === SPECIES.HYDRO_BUSH && hydroClusters.members.has(i)) {
+            if (hpRate < 0.45 && frostDrain === 0) hpRate = 0.45;
+            if (hydroClusters.cores.has(i)) {
+              if (moisture[i] < 0.72) moisture[i] = Math.min(0.72, moisture[i] + 0.14 * dt);
+              if (fertility[i] < 0.25) fertility[i] = Math.min(0.25, fertility[i] + 0.04 * dt);
+              if (water[i] < 0.18) water[i] = Math.min(0.18, water[i] + 0.16 * dt);
+              for (let d = 0; d < 4; d++) {
+                const nx = x + DIRS_4[d][0];
+                const ny = y + DIRS_4[d][1];
+                if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+                const ni = ny * size + nx;
+                if (moisture[ni] < 0.48) moisture[ni] = Math.min(0.48, moisture[ni] + 0.08 * dt);
+              }
+            }
+          }
+        }
         let nextHp = plantHp[i] + hpRate * dt;
         if (hpRate > 0 && weather !== 'rain' && netScore < ECOLOGY_CONFIG.GROVE_STABILITY_TARGET) {
           nextHp = Math.min(nextHp, Math.max(plantHp[i], maxHp * 0.96));

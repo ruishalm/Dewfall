@@ -37,6 +37,10 @@ import {
   inWellNoTreeZone,
   plantBlockReason,
   PAVE_COST,
+  roadSpeedMultiplier,
+  ROAD_SPEED_MULT,
+  findPath,
+  tileMoveCost,
   createSaveStore,
   CHECKPOINT_KEY
 } from './helpers.mjs';
@@ -132,11 +136,12 @@ test('26. Trampling (GDD §7.14): picada, trilha, caminho, estradinha; the more 
   assert.equal(isTrodden(world, ti), false, 'a picada is only flattened mato: things still sprout');
   passTo(C.TRAIL_AT);
   assert.equal(wearStage(world, ti), WEAR_STAGE.TRAIL, 'eight passes make a trail');
-  assert.equal(world.flora[ti], FLORA.NONE, 'the grass is trampled away');
+  assert.ok(world.veg[ti] < 0.8, 'walking wears down grass gradually');
   assert.equal(canNaturallySproutAt(world, tx, ty, FLORA.GRASS), false, 'nothing sprouts on a trail');
   assert.equal(world.wear[ti + 1], 0, 'a trail stays narrow');
   passTo(C.PATH_AT + 4);
   assert.equal(wearStage(world, ti), WEAR_STAGE.PATH);
+  assert.equal(world.flora[ti], FLORA.NONE, 'heavy path tramples grass away completely');
   assert.ok(world.wear[ti + 1] > 0 && world.wear[ti - S] > 0, 'a path widens to the neighbours');
   passTo(C.ROAD_AT + 10);
   assert.equal(wearStage(world, ti), WEAR_STAGE.ROAD, 'a much used path becomes an estradinha');
@@ -539,4 +544,52 @@ test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and disma
   assert.ok(crossAvg > 0.15, `Networked bush lifts '+' cross moisture (${crossAvg.toFixed(3)})`);
   const diagVal = netB.bw.moisture[netB.bIdx + netB.BS + 1];
   assert.ok(crossAvg > diagVal + 0.08, `Networked bush lift concentrates in '+' cross (${crossAvg.toFixed(3)}) vs diagonal (${diagVal.toFixed(3)})`);
+});
+
+test('31. Bloco B1-B3: gentle garden trample, road speed multiplier, and weighted A* pathfinding', () => {
+  assert.ok(TRAMPLE_CONFIG.GRASS_LOSS <= 0.05, 'GRASS_LOSS is gentle on gardens');
+  const w = createWorld({ size: 32, seed: 42 });
+  const S = w.size;
+  const x = 16, y = 16, i = y * S + x;
+  w.mat[i] = MAT.SAND; w.struct[i] = STRUCT.NONE; w.water[i] = 0;
+  w.flora[i] = FLORA.GRASS; w.veg[i] = 0.5; w.moisture[i] = 0.4; w.fertility[i] = 0.3; w.shade[i] = 0.3;
+
+  // Walking casually across shaded moist garden resists wear and preserves grass
+  tramplePass(w, x, y);
+  assert.equal(w.flora[i], FLORA.GRASS);
+  assert.ok(w.veg[i] > 0.45, 'Gentle GRASS_LOSS preserves garden grass');
+  assert.ok(w.wear[i] < 1, 'Moist shaded grass halves casual wear increment');
+
+  // Road speed multipliers (+15% Caminho, +25% Estradinha, +35% Calçada)
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.0);
+  w.wear[i] = TRAMPLE_CONFIG.PATH_AT;
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.15);
+  w.wear[i] = TRAMPLE_CONFIG.ROAD_AT;
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.25);
+  w.paved[i] = 1;
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.35);
+
+  // Weighted A* detours around solid wall and prefers paved road
+  const pw = createWorld({ size: 32, seed: 42 });
+  for (let gy = 10; gy <= 22; gy++) {
+    for (let gx = 10; gx <= 22; gx++) {
+      const idx = gy * 32 + gx;
+      pw.mat[idx] = MAT.SAND; pw.struct[idx] = STRUCT.NONE; pw.flora[idx] = FLORA.NONE; pw.water[idx] = 0; pw.paved[idx] = 0;
+    }
+  }
+  // Vertical hut/windbreak barrier at x=16 from y=13..19
+  for (let gy = 13; gy <= 19; gy++) pw.struct[gy * 32 + 16] = STRUCT.WINDBREAK;
+  const detour = findPath(pw, 14, 16, 18, 16);
+  assert.ok(Array.isArray(detour) && detour.length >= 2, 'A* finds detour around barrier');
+  assert.equal(detour.some((p) => p.gx === 16 && p.gy >= 13 && p.gy <= 19), false, 'A* never steps through barrier');
+  assert.equal(tileMoveCost(pw, 16, 16), Infinity);
+
+  // Road preference: clear barrier, put paved road 1 row north + grass straight ahead
+  for (let gy = 13; gy <= 19; gy++) pw.struct[gy * 32 + 16] = STRUCT.NONE;
+  for (let gx = 12; gx <= 20; gx++) {
+    pw.flora[16 * 32 + gx] = FLORA.GRASS;
+    pw.paved[15 * 32 + gx] = 1;
+  }
+  const roadPath = findPath(pw, 12, 16, 20, 16);
+  assert.ok(roadPath && roadPath.some((p) => p.gy === 15), 'A* prefers paved road over grass');
 });

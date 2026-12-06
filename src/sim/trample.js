@@ -27,12 +27,28 @@ export const TRAMPLE_CONFIG = {
   // horas de jogo de abandono para sumir uma marca, pelo estágio atual
   // (nada, picada, trilha, caminho, estradinha)
   HOURS_PER_MARK: [1, 1, 2, 4, 7],
-  // quanto da grama cada passagem amassa
-  GRASS_LOSS: 0.2
+  // quanto da grama cada passagem amassa (suave para não arrancar o jardim ao regar)
+  GRASS_LOSS: 0.045
 };
+
+// multiplicador de velocidade do personagem por estágio do piso (GDD §7.14 / Bloco B2)
+export const ROAD_SPEED_MULT = [1.0, 1.0, 1.0, 1.15, 1.25, 1.35];
 
 export const WEAR_STAGE = { NONE: 0, PICADA: 1, TRAIL: 2, PATH: 3, ROAD: 4, PAVED: 5 };
 export const WEAR_NAMES = ['', 'Picada', 'Trilha', 'Caminho', 'Estradinha', 'Calçada'];
+
+/**
+ * Multiplicador de velocidade de caminhada no tile (gx, gy): +15% Caminho, +25% Estradinha, +35% Calçada.
+ * @param {object} world
+ * @param {number} gx
+ * @param {number} gy
+ * @returns {number}
+ */
+export function roadSpeedMultiplier(world, gx, gy) {
+  if (!world || gx < 0 || gy < 0 || gx >= world.size || gy >= world.size) return 1.0;
+  const st = wearStage(world, Math.floor(gy) * world.size + Math.floor(gx));
+  return ROAD_SPEED_MULT[st] ?? 1.0;
+}
 
 const HOUR_SECONDS = CLOCK_SECONDS_PER_DAY / GAME_HOURS_PER_DAY;
 
@@ -84,12 +100,22 @@ export function wakeTileRegion(world, i) {
 
 function addWear(world, i, amount) {
   const c = TRAMPLE_CONFIG;
-  world.wear[i] = Math.min(c.MAX, world.wear[i] + amount);
+  let effAmount = amount;
+  // jardim úmido sob copa resiste ao desgaste casual antes de virar trilha
+  if (
+    world.wear[i] < c.TRAIL_AT &&
+    world.flora && world.flora[i] === FLORA.GRASS &&
+    world.moisture && world.moisture[i] >= 0.25 &&
+    world.shade && world.shade[i] >= 0.15
+  ) {
+    effAmount *= 0.5;
+  }
+  world.wear[i] = Math.min(c.MAX, world.wear[i] + effAmount);
   // pisou: a folga recomeça
   if (world.wearIdle) world.wearIdle[i] = 0;
   // a grama amassada some aos poucos
   if (world.flora && world.flora[i] === FLORA.GRASS) {
-    world.veg[i] = Math.max(0, world.veg[i] - c.GRASS_LOSS * amount);
+    world.veg[i] = Math.max(0, world.veg[i] - c.GRASS_LOSS * effAmount);
     if (world.veg[i] < 0.05) {
       world.veg[i] = 0;
       world.flora[i] = FLORA.NONE;
@@ -152,7 +178,11 @@ export function stepTrampleDecay(world, dt) {
           idle[i] += dt;
           continue;
         }
-        const loss = dt / (hpm[stageOfWear(w)] * HOUR_SECONDS);
+        const st = stageOfWear(w);
+        const moistRecover = (st <= WEAR_STAGE.PICADA &&
+          world.moisture && world.moisture[i] >= 0.25 &&
+          world.fertility && world.fertility[i] >= 0.15) ? 2.0 : 1.0;
+        const loss = (dt * moistRecover) / (hpm[st] * HOUR_SECONDS);
         wear[i] = w > loss ? w - loss : 0;
       }
     }

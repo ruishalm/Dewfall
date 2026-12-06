@@ -13,16 +13,16 @@ Referência base do ecossistema e histórico: [`docs/gdd/dewfall.md`](./dewfall.
 ---
 
 ## Bloco B — Pisoteio Suave, Estradas com Velocidade, Pathfinding & "Era dos Arbustos"
-- [ ] **B1 — Pisoteio gentil no jardim (`trample.js`):**
+- [x] **B1 — Pisoteio gentil no jardim (`trample.js`):**
   - Reduzir `GRASS_LOSS` de `0.2` para `0.04–0.05` para não arrancar a grama ao cuidar do bosque.
   - Recuperação `2×` mais rápida da `Picada` em solo úmido/fértil (`moisture >= 0.25`) ou sob proteção de copa.
-- [ ] **B2 — Bônus de velocidade por estágio de estrada (`07-physics-movement.js` / bridge / `main.js`):**
+- [x] **B2 — Bônus de velocidade por estágio de estrada (`07-physics-movement.js` / bridge / `main.js`):**
   - `Caminho` (`3`): **+15%** de velocidade; `Estradinha` (`4`): **+25%**; `Calçada` (`5`): **+35%**.
   - Criar incentivo real para construir calçadas e seguir rotas traçadas sem cortar canteiros.
-- [ ] **B3 — Pathfinding ponderado A\* (`src/sim/pathfind.js`):**
+- [x] **B3 — Pathfinding ponderado A\* (`src/sim/pathfind.js`):**
   - Substituir o deslocamento em linha reta ao clicar no mapa por busca A\* leve em grid (com orçamento por frame e fallback suave).
   - Contornar rochas, água profunda e estruturas sólidas; reduzir custo de travessia em `Calçada`, `Estradinha` e `Caminho` para o personagem (e futuros aldeões) preferir naturalmente as estradas.
-- [ ] **B4 — 3 Arbustos Especializados ("Capítulo dos Arbustos" antes das árvores):**
+- [x] **B4 — 3 Arbustos Especializados ("Capítulo dos Arbustos" antes das árvores):**
   - **Arbusto de Comida** *(frutífero/bagas)*: gera alimento periódico de base (ponte para sustentar os primeiros moradores antes da roça).
   - **Arbusto Cerca-Viva:** `windShelter` alto + barreira de fogo viva; quando **`X` (`4–5`) ficam alinhados em linha reta** (N–S ou L–O), compartilham captura de orvalho e **se autossustentam de água**.
   - **Arbusto Hídrico / Suculento:** alta retenção (`rainSponge` + `aquiferRegen`); quando **`X` (`4–5`) ficam colados em bloco contíguo**, atingem massa crítica autossustentável e **abrem `1–2` tiles regados/encharcados** no centro (micro-oásis vivo).

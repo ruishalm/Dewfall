@@ -128,7 +128,16 @@
 
   // Anda até ficar a `rangeTiles` tiles da célula (gx, gy) e chama onArrive; onCancel(reason) se
   // travar, se o jogador usar o teclado ou se outro pedido substituir este.
+  let activePathSeq = 0;
+
+  function setMoveSpeedMul(mul) {
+    if (typeof ENGINE_TUNING !== 'undefined') {
+      ENGINE_TUNING.moveSpeedMul = Math.max(0.5, Math.min(2.0, Number(mul) || 1.0));
+    }
+  }
+
   function walkPlayerToSimCell(gx, gy, rangeTiles = 0, { onArrive, onCancel } = {}) {
+    activePathSeq++;
     if (typeof walkPlayerTo !== 'function') return 0;
     const w = simCellToWorld(gx, gy);
     const cellW = CELL_SUB * VOX;
@@ -139,7 +148,48 @@
     });
   }
 
+  // Segue uma lista de waypoints `{ gx, gy }` gerada pelo A* (Bloco B3).
+  function walkPlayerAlongCells(waypoints, rangeTiles = 0, { onArrive, onCancel } = {}) {
+    if (typeof walkPlayerTo !== 'function') return 0;
+    if (!Array.isArray(waypoints) || waypoints.length === 0) {
+      if (typeof onArrive === 'function') onArrive();
+      return ++activePathSeq;
+    }
+    const seq = ++activePathSeq;
+    const cellW = CELL_SUB * VOX;
+    let stepIdx = 0;
+    const goNext = () => {
+      if (seq !== activePathSeq) return;
+      const pt = waypoints[stepIdx];
+      const isLast = stepIdx === waypoints.length - 1;
+      const w = simCellToWorld(pt.gx, pt.gy);
+      const stopDist = isLast
+        ? cellW * Math.max(0.4, rangeTiles - 0.4)
+        : cellW * 0.45;
+      walkPlayerTo(w.wx, w.wy, {
+        stopDist,
+        onArrive: () => {
+          if (seq !== activePathSeq) return;
+          if (isLast) {
+            if (typeof onArrive === 'function') onArrive();
+          } else {
+            stepIdx++;
+            goNext();
+          }
+        },
+        onCancel: (reason) => {
+          if (seq !== activePathSeq) return;
+          activePathSeq++;
+          if (typeof onCancel === 'function') onCancel(reason);
+        }
+      });
+    };
+    goNext();
+    return seq;
+  }
+
   function cancelWalk() {
+    activePathSeq++;
     return typeof cancelPlayerWalk === 'function' ? cancelPlayerWalk('host') : false;
   }
 
@@ -1545,7 +1595,7 @@
     const hVal = clampInt(Math.round(simWorld.hmap[i] * 4), -8, 32) + 8;
     const stageVal = simWorld.plantStage ? (simWorld.plantStage[i] & 3) : 0;
     const flagsVal = simWorld.plantFlags ? ((simWorld.plantFlags[i] & 6) >> 1) : 0;
-    const speciesVal = simWorld.species ? (simWorld.species[i] & 7) : 0;
+    const speciesVal = simWorld.species ? (simWorld.species[i] & 15) : 0;
     const rotVal = simWorld.structRot ? (simWorld.structRot[i] & 3) : 0;
     const litVal = (st === 1 || st === 2) && simWorld.firesLit === false ? 1 : 0;
     return (
@@ -1558,8 +1608,8 @@
       (stageVal << 18) |
       (flagsVal << 20) |
       (speciesVal << 22) |
-      (rotVal << 25) |
-      (litVal << 27)
+      (rotVal << 26) |
+      (litVal << 28)
     ) >>> 0;
   }
 
@@ -2707,6 +2757,8 @@
     clearHoverPreview,
     getPlayerSimCell,
     walkPlayerToSimCell,
+    walkPlayerAlongCells,
+    setMoveSpeedMul,
     cancelWalk
   };
 })();

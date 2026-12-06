@@ -956,7 +956,10 @@
       const onPreBr = preBr && player.z >= getBridgeDeckZ(preBr, player.x, player.y) - AUTO_STEP_MAX - 1;
       const isWadingPre = !onPreBr && player.onGround && preCell && preCell.mat === MAT_SHALLOW;
       const wadingDrag = isWadingPre ? 0.86 : 1.0;
-      const speed = (player.onGround ? baseSpeed : Math.round(baseSpeed * 0.85)) * wadingDrag;
+      const roadSpeedMul = (typeof ENGINE_TUNING !== 'undefined' && Number.isFinite(ENGINE_TUNING.moveSpeedMul))
+        ? ENGINE_TUNING.moveSpeedMul
+        : 1.0;
+      const speed = (player.onGround ? baseSpeed : Math.round(baseSpeed * 0.85)) * wadingDrag * roadSpeedMul;
       if (walking) {
         const dx = moveWorldX * speed * dt;
         const dy = moveWorldY * speed * dt;
