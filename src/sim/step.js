@@ -448,7 +448,11 @@ const DISMANTLE_REFUND = {
   [STRUCT.HUT]: { name: 'Cabana', f: true, wood: 2, stone: 0, ash: 0 },
   [STRUCT.WINDBREAK]: { name: 'Quebra-vento', f: false, wood: 1, stone: 0, ash: 0 },
   [STRUCT.CAMPFIRE]: { name: 'Fogueira', f: true, wood: 0, stone: 0, ash: 0.25 },
-  [STRUCT.CAMPFIRE_RINGED]: { name: 'Fogueira', f: true, wood: 0, stone: 1, ash: 0.25 }
+  [STRUCT.CAMPFIRE_RINGED]: { name: 'Fogueira', f: true, wood: 0, stone: 1, ash: 0.25 },
+  [STRUCT.CROP]: { name: 'Canteiro', f: false, wood: 1, stone: 0, ash: 0 },
+  [STRUCT.KILN]: { name: 'Carvoaria', f: true, wood: 1, stone: 2, ash: 0.2 },
+  [STRUCT.OVEN]: { name: 'Forno', f: false, wood: 1, stone: 3, ash: 0 },
+  [STRUCT.SMITH]: { name: 'Ferreiro', f: false, wood: 2, stone: 3, ash: 0 }
 };
 
 function clampStructRot(rot) {
@@ -1104,6 +1108,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (back) {
         struct[idx] = STRUCT.NONE;
         if (world.structRot) world.structRot[idx] = 0;
+        if (st === STRUCT.CROP) {
+          if (world.crops) world.crops[idx] = 0;
+          if (world.cropMulch) world.cropMulch[idx] = 0;
+        }
         fire[idx] = 0;
         world.wood = (world.wood || 0) + back.wood;
         world.stone = (world.stone || 0) + back.stone;

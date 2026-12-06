@@ -39,6 +39,7 @@ import {
   findPath,
   wellNoTreeRadius,
   inWellNoTreeZone,
+  tradeWithCaravan,
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
@@ -70,6 +71,9 @@ const ACTION_SFX = {
   oven: 'build',
   smith: 'build',
   gather: 'harvest',
+  harvest_crop: 'seed',
+  harvest_crop_straw: 'build',
+  caravan_trade: 'build',
   dismantle: 'build',
   harvest_fruit: 'seed',
   campfire: 'build',
@@ -90,7 +94,7 @@ let world = store.loadCheckpoint();
 if (world && world.size !== WORLD_SIZE) world = null;
 if (!world) {
   const savedRemains = store.loadRemains();
-  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE });
+  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE, startMode: 'oasis' });
 } else {
   recomputeCoverFields(world);
   recomputeStats(world);
@@ -162,6 +166,8 @@ function buildHudSnapshot(w) {
     springActive: Boolean(w.springActive),
     treeCount: w.stats?.treeCount ?? 0,
     bushCount: w.stats?.bushCount ?? 0,
+    villagerCount: Array.isArray(w.villagers) ? w.villagers.length : 0,
+    caravan: w.caravan ? { active: Boolean(w.caravan.active), label: w.caravan.offer?.label || '' } : null,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -170,7 +176,11 @@ function buildHudSnapshot(w) {
       firewood: w.firewood ?? 0,
       firesLit: w.firesLit !== false,
       stone: w.stone,
-      food: w.food ?? 0
+      food: w.food ?? 0,
+      cookedFood: w.cookedFood ?? 0,
+      straw: w.straw ?? 0,
+      charcoal: w.charcoal ?? 0,
+      tools: w.tools ?? 0
     },
     seedDrawer: PLANTABLE_SPECIES.map((sp) => ({
       key: sp.key,
@@ -595,6 +605,13 @@ const handlers = {
   onSaveNow() {
     const saved = store.saveCheckpoint(world);
     hud.showToast(saved ? 'Progresso salvo localmente!' : 'Não foi possível salvar.');
+  },
+
+  onTradeCaravan() {
+    const res = tradeWithCaravan(world);
+    if (res.ok) audio.playSfx('build');
+    syncHud();
+    hud.showToast(res.message);
   },
 
   onSelectShape(shape) {

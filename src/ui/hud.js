@@ -96,7 +96,13 @@ export function createHud(rootEl, handlers = {}) {
         <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
         <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada (podar, gravetos, plantas secas)"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
         <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
-        <span class="res-chip" title="Comida: bagas e frutos comestíveis"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
+        <span class="res-chip" title="Comida: bagas e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
+        <span class="res-chip" title="Pão cozido no Forno"><span class="res-icon">🍞</span><span id="resBread">0</span></span>
+        <span class="res-chip" title="Palha / cobertura morta"><span class="res-icon">🌾</span><span id="resStraw">0</span></span>
+        <span class="res-chip" title="Carvão da Carvoaria"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
+        <span class="res-chip" title="Ferramentas do Ferreiro"><span class="res-icon">⚒️</span><span id="resTools">0</span></span>
+        <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
+        <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
       </div>
     </div>
 
@@ -251,6 +257,12 @@ export function createHud(rootEl, handlers = {}) {
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
     resFood: rootEl.querySelector('#resFood'),
+    resBread: rootEl.querySelector('#resBread'),
+    resStraw: rootEl.querySelector('#resStraw'),
+    resCharcoal: rootEl.querySelector('#resCharcoal'),
+    resTools: rootEl.querySelector('#resTools'),
+    resPop: rootEl.querySelector('#resPop'),
+    btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
     btnRotL: rootEl.querySelector('#btnRotL'),
@@ -597,6 +609,12 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
+  if (refs.btnCaravanTrade) {
+    refs.btnCaravanTrade.addEventListener('click', () => {
+      if (handlers.onTradeCaravan) handlers.onTradeCaravan();
+    });
+  }
+
   // 8. Debug Action Buttons
   refs.btnSparkTest.addEventListener('click', () => {
     if (handlers.onSparkTest) handlers.onSparkTest();
@@ -774,7 +792,19 @@ export function createHud(rootEl, handlers = {}) {
       // fogueiras apagadas por falta de lenha: o chip avisa
       if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
-      if (refs.resFood) refs.resFood.textContent = `${Math.floor(state.resources.food ?? 0)}`;
+      if (refs.resFood) refs.resFood.textContent = `${Math.floor(res.food ?? 0)}`;
+      if (refs.resBread) refs.resBread.textContent = `${Math.floor(res.cookedFood ?? 0)}`;
+      if (refs.resStraw) refs.resStraw.textContent = `${Math.floor(res.straw ?? 0)}`;
+      if (refs.resCharcoal) refs.resCharcoal.textContent = `${Math.floor(res.charcoal ?? 0)}`;
+      if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
+      if (refs.resPop) refs.resPop.textContent = `${world.villagerCount ?? 0}`;
+      if (refs.btnCaravanTrade) {
+        const activeCar = Boolean(world.caravan && world.caravan.active);
+        refs.btnCaravanTrade.classList.toggle('hidden', !activeCar);
+        if (activeCar && world.caravan.label) {
+          refs.btnCaravanTrade.title = `Caravana: ${world.caravan.label} (clique para trocar)`;
+        }
+      }
 
       // 2b. Seed drawer (Plantar)
       if (Array.isArray(world.seedDrawer)) {

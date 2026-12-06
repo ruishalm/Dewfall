@@ -1555,6 +1555,33 @@
       spawnManaged(i, gx, gy, [
         { modelKey: 'tree_stump', scale: 0.82 }
       ]);
+    } else if (st === 8) {
+      const growth = simWorld.crops ? simWorld.crops[i] : 0.2;
+      const mulched = simWorld.cropMulch && simWorld.cropMulch[i] === 1;
+      const specs = [];
+      if (mulched) specs.push({ modelKey: 'hay_bale', scale: 0.42, ox: -2.2, oy: -1.2 });
+      specs.push({
+        modelKey: growth >= 0.85 ? 'bush_berry' : (growth >= 0.45 ? 'grass_tuft_tall' : 'flower_tuft'),
+        scale: 0.55 + Math.min(0.45, growth * 0.45)
+      });
+      spawnManaged(i, gx, gy, specs);
+    } else if (st === 9) {
+      spawnManaged(i, gx, gy, [
+        { modelKey: 'boulder_large', scale: 0.78 },
+        { modelKey: campfireKey(simWorld), scale: 0.42, isFire: simWorld.firesLit !== false, ox: 2.8, oy: 1.5 }
+      ]);
+    } else if (st === 10) {
+      spawnManaged(i, gx, gy, [
+        { modelKey: 'boulder_large', scale: 0.85 },
+        { modelKey: 'campfire', scale: 0.44, isFire: true, ox: 2.8, oy: 1.4 },
+        { modelKey: 'hay_bale', scale: 0.36, ox: -2.8, oy: -1.4 }
+      ]);
+    } else if (st === 11) {
+      spawnManaged(i, gx, gy, [
+        { modelKey: 'stone_lantern', scale: 0.84 },
+        { modelKey: 'boulder_large', scale: 0.52, ox: 3.2, oy: 1.2 },
+        { modelKey: 'campfire', scale: 0.42, isFire: true, ox: -2.8, oy: -1.2 }
+      ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
       const rawStage = simWorld.plantStage ? simWorld.plantStage[i] : 0;
@@ -2562,6 +2589,11 @@
     hut: { key: 'desert_hut', scale: 1.0 },
     campfire: { key: 'campfire', scale: 0.62 },
     windbreak: { key: 'windbreak_fence', scale: 1.0 },
+    well: { key: 'stone_lantern', scale: 0.88 },
+    crop: { key: 'bush_berry', scale: 0.82 },
+    kiln: { key: 'boulder_large', scale: 0.78 },
+    oven: { key: 'boulder_large', scale: 0.85 },
+    smith: { key: 'stone_lantern', scale: 0.84 },
     tree: { key: 'pine_tree', scale: 1.0 },
     seed: { key: 'bush_green', scale: 0.95 }
   };
@@ -2855,6 +2887,32 @@
       } else if (hoverPreview.label) {
         // o nome do chão (picada, trilha...) nas outras ferramentas
         drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');
+      }
+
+      // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo
+      if (lastSimWorld && typeof project === 'function') {
+        const drawWorldTag = (gx, gy, label, bg, border) => {
+          const wp = simCellToWorld(gx, gy);
+          const gz = getHeightAt(wp.wx, wp.wy) ?? 6;
+          const sp = project(wp.wx, wp.wy, gz + 6);
+          if (!sp) return;
+          drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
+        };
+        if (Array.isArray(lastSimWorld.villagers)) {
+          for (let k = 0; k < lastSimWorld.villagers.length; k++) {
+            const v = lastSimWorld.villagers[k];
+            drawWorldTag(v.x, v.y, '🧑', 'rgba(30, 41, 59, 0.88)', '#93C5FD');
+          }
+        }
+        if (Array.isArray(lastSimWorld.fauna)) {
+          for (let k = 0; k < lastSimWorld.fauna.length; k++) {
+            const b = lastSimWorld.fauna[k];
+            drawWorldTag(b.x, b.y, '🐦', 'rgba(6, 78, 59, 0.82)', '#6EE7B7');
+          }
+        }
+        if (lastSimWorld.caravan && lastSimWorld.caravan.active) {
+          drawWorldTag(lastSimWorld.caravan.x, lastSimWorld.caravan.y, '🐪 Caravana', 'rgba(120, 53, 15, 0.92)', '#FBBF24');
+        }
       }
     } finally {
       ctx.globalAlpha = 1.0;
