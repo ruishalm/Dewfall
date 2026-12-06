@@ -29,6 +29,7 @@
   let lastMinimapBakeMs = 0;
   let minimapDirty = false;
   let lastWorldSize = 64;
+  let lastSimWorld = null;
   let lastWellX = Math.floor(64 * 0.36);
   let lastWellY = Math.floor(64 * 0.32);
   let lastSyncedWindX = NaN;
@@ -1996,6 +1997,7 @@
 
   function syncFullWorld(simWorld) {
     if (!simWorld) return;
+    lastSimWorld = simWorld;
     const size = simWorld.size;
     lastWorldSize = size;
     lastWellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
@@ -2073,6 +2075,7 @@
 
   function syncDirty(simWorld, opts = null) {
     if (!simWorld) return;
+    lastSimWorld = simWorld;
     // opts.spans: só estes trechos de tiles por linha de regiões (o resto do mapa dorme)
     const spans = opts && opts.spans && opts.regionSize ? opts.spans : null;
     const spanRS = spans ? opts.regionSize : 0;
