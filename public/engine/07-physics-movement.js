@@ -423,6 +423,16 @@
       return camZoom;
     }
 
+    function stepZoomByPixel(dir) {
+      const curDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const baseScale = Math.max(2, Math.min(4, Math.floor(Math.min(viewW, viewH) / 260) || 2));
+      const minPhys = Math.max(1, Math.ceil(CAM_ZOOM_MIN * baseScale * curDpr));
+      const maxPhys = Math.max(minPhys, Math.floor(3.0 * baseScale * curDpr));
+      const curPhys = Math.max(minPhys, Math.min(maxPhys, Math.round(baseScale * camZoom * curDpr)));
+      const nextPhys = Math.max(minPhys, Math.min(maxPhys, curPhys + (dir > 0 ? 1 : -1)));
+      return setCamZoom(nextPhys / (baseScale * curDpr));
+    }
+
     function adjustCamZoom(delta) {
       return setCamZoom(camZoom + (Number.isFinite(delta) ? delta : 0));
     }
@@ -433,9 +443,11 @@
       viewW = (host && host.clientWidth > 0) ? host.clientWidth : window.innerWidth;
       viewH = (host && host.clientHeight > 0) ? host.clientHeight : window.innerHeight;
       const baseScale = Math.max(2, Math.min(4, Math.floor(Math.min(viewW, viewH) / 260) || 2));
-      pixelScale = Math.max(1, Math.min(10, +(baseScale * camZoom).toFixed(2)));
-      LOW_W = Math.max(64, Math.ceil(viewW / pixelScale));
-      LOW_H = Math.max(64, Math.ceil(viewH / pixelScale));
+      // Escala inteira em pixels físicos evita pixels irregulares no zoom e em displays 125%/150%
+      const physScale = Math.max(1, Math.min(20, Math.round(baseScale * camZoom * dpr)));
+      pixelScale = physScale / dpr;
+      LOW_W = Math.max(64, Math.ceil((viewW * dpr) / physScale));
+      LOW_H = Math.max(64, Math.ceil((viewH * dpr) / physScale));
 
       for (const [cv, cx] of [[lowCanvas, lowCtx], [entityCanvas, entityCtx], [entitySilCanvas, entitySilCtx]]) {
         cv.width = LOW_W;
@@ -454,8 +466,8 @@
 
     canvas.addEventListener('wheel', (e) => {
       if (e.preventDefault) e.preventDefault();
-      if (e.deltaY < 0) setCamZoom(camZoom * 1.15);
-      else if (e.deltaY > 0) setCamZoom(camZoom / 1.15);
+      if (e.deltaY < 0) stepZoomByPixel(1);
+      else if (e.deltaY > 0) stepZoomByPixel(-1);
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {

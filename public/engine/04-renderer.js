@@ -1386,12 +1386,14 @@
       drawSceneLights(lowCtx, sceneLights, skyL);
       if (!customBg) drawSkyBackdrop(lowCtx, skyL, cosA, sinA);
 
-      // 6. Upscale 1:1 quadrado Nearest-Neighbor para o canvas principal + Balões Hi-Res
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 6. Upscale inteiro físico 1:N Nearest-Neighbor para o canvas principal + Balões Hi-Res
+      const physScale = Math.max(1, Math.round(pixelScale * dpr));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, viewW, viewH);
-      ctx.drawImage(lowCanvas, 0, 0, LOW_W * pixelScale, LOW_H * pixelScale);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(lowCanvas, 0, 0, LOW_W * physScale, LOW_H * physScale);
 
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawSpeechOverlaysHiRes(speechQueue);
       } finally {
         camX = prevCamX;
