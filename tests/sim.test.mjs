@@ -53,6 +53,7 @@ import {
   isTrodden,
   TRAMPLE_CONFIG,
   WEAR_STAGE,
+  WEAR_NAMES,
   FIREWOOD_CONFIG,
   CLOCK_SECONDS_PER_DAY,
   campfiresLit,
@@ -289,7 +290,8 @@ test('4. Hydrophobic Sponge Rain: dead sand does not flood or recharge aquifer; 
   assert.ok(wDeadRain.aquiferHp <= 29, `Dead desert rain should yield near-zero aquifer recharge (got ${wDeadRain.aquiferHp})`);
 
   assert.ok(wLivingRain.stats.spongeCells >= 25, 'Living oasis should register spongeCells');
-  assert.ok(wLivingRain.aquiferHp > wDeadRain.aquiferHp + 8, `Living sponge oasis should recharge aquiferHp strongly (${wLivingRain.aquiferHp} vs ${wDeadRain.aquiferHp})`);
+  // a chuva enche o lençol devagar (teto de RAIN_REGEN_MAX por segundo; GDD §7.16)
+  assert.ok(wLivingRain.aquiferHp > wDeadRain.aquiferHp + 1.5, `Living sponge oasis should recharge aquiferHp (${wLivingRain.aquiferHp} vs ${wDeadRain.aquiferHp})`);
 
   assert.ok(wDeadDry.aquiferHp < 35, `Dry dead desert should slowly decay aquiferHp toward basal low level (got ${wDeadDry.aquiferHp})`);
 });
@@ -1902,11 +1904,11 @@ test('22. The four species: Plantar tool, seed bank per species, and what makes 
 });
 
 test('23. Pace (Jogo vs Lab), one fruit every few days, dormant seeds that wait, and old age (GDD §7.12)', () => {
-  // ritmo: o Lab é 12x o jogo; o dia dura o mesmo
-  assert.equal(PACE.lab / PACE.jogo, 12);
+  // ritmo: o Lab é 40x o jogo; o dia dura o mesmo
+  assert.equal(PACE.lab / PACE.jogo, 40);
   const wGame = createWorldAtPace({ size: 48, seed: 7 });
   assert.equal(wGame.pace, 'jogo', 'new worlds start at game pace');
-  assert.equal(ecoScale(wGame), 1 / 12);
+  assert.equal(ecoScale(wGame), 1 / 40);
   assert.equal(ecoScale(createWorld({ size: 16, seed: 1 })), 1);
 
   // a lone seedling in the desert: in the Lab it dies in well under a minute, in the game ~12x later
@@ -2044,11 +2046,10 @@ test('24. Destination biomes (Studio brushes): Campina at the well, Mata ciliar 
   assert.equal(applyTool(w, 'plant', fx, fy, { species: 'aroeira' }).ok, true, 'the player plants anywhere');
 });
 
-test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothing sprouts there; unused, the mato comes back', () => {
+test('26. Trampling (GDD §7.14): picada, trilha, caminho, estradinha; the more developed, the slower it fades', () => {
   const world = createWorld({ size: 64, seed: 1337 });
   const n = world.size * world.size;
   const S = world.size;
-  // um tile de areia bem longe do poço, com grama
   let ti = -1;
   for (let i = 0; i < n; i++) {
     const x = i % S, y = (i / S) | 0;
@@ -2060,19 +2061,27 @@ test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothin
   assert.ok(ti >= 0);
   const tx = ti % S, ty = (ti / S) | 0;
   world.flora[ti] = FLORA.GRASS; world.veg[ti] = 0.8; world.moisture[ti] = 0.6; world.fertility[ti] = 0.5;
+  const C = TRAMPLE_CONFIG;
+  const passTo = (marks) => { while (world.wear[ti] < marks) tramplePass(world, tx, ty); };
 
-  assert.equal(wearStage(world, ti), WEAR_STAGE.NONE);
-  for (let k = 0; k < TRAMPLE_CONFIG.TRAIL_AT; k++) tramplePass(world, tx, ty);
+  passTo(C.PICADA_AT);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PICADA, 'three passes make a picada');
+  assert.equal(WEAR_NAMES[wearStage(world, ti)], 'Picada');
+  assert.equal(isTrodden(world, ti), false, 'a picada is only flattened mato: things still sprout');
+  passTo(C.TRAIL_AT);
   assert.equal(wearStage(world, ti), WEAR_STAGE.TRAIL, 'eight passes make a trail');
   assert.equal(world.flora[ti], FLORA.NONE, 'the grass is trampled away');
-  assert.equal(isTrodden(world, ti), true);
   assert.equal(canNaturallySproutAt(world, tx, ty, FLORA.GRASS), false, 'nothing sprouts on a trail');
   assert.equal(world.wear[ti + 1], 0, 'a trail stays narrow');
-
-  for (let k = TRAMPLE_CONFIG.TRAIL_AT; k < TRAMPLE_CONFIG.PATH_AT + 8; k++) tramplePass(world, tx, ty);
-  assert.equal(wearStage(world, ti), WEAR_STAGE.PATH, 'a much used trail becomes a path');
+  passTo(C.PATH_AT + 4);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PATH);
   assert.ok(world.wear[ti + 1] > 0 && world.wear[ti - S] > 0, 'a path widens to the neighbours');
-  assert.ok(world.wear[ti] <= TRAMPLE_CONFIG.MAX);
+  passTo(C.ROAD_AT + 10);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.ROAD, 'a much used path becomes an estradinha');
+  for (let k = 0; k < 30; k++) tramplePass(world, tx, ty);
+  assert.ok(world.wear[ti + 1] >= C.PATH_AT, 'with use an estradinha widens: the neighbours become a path');
+  for (let k = 0; k < 200; k++) tramplePass(world, tx, ty);
+  assert.equal(world.wear[ti], C.MAX);
 
   // save roundtrip; saves de antes do pisoteio carregam sem marcas
   const storage = createMemoryStorage();
@@ -2081,20 +2090,31 @@ test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothin
   const loaded = store.loadCheckpoint();
   assert.ok(Math.abs(loaded.wear[ti] - world.wear[ti]) < 0.01, 'wear survives a save');
   const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
-  delete raw.wear;
+  delete raw.wear; delete raw.wearIdle;
   storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
   const legacy = store.loadCheckpoint();
   assert.ok(legacy && legacy.wear && legacy.wear[ti] === 0, 'old saves load with no wear');
 
-  // sem uso, as marcas somem (4 por dia de jogo): o caminho vira trilha e depois some
-  const before = world.wear[ti];
-  const daySteps = Math.ceil(ECO_SECONDS_PER_DAY / ecoScale(world) / 0.25);
-  for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
-  const lostPerDay = before - world.wear[ti];
-  assert.ok(lostPerDay > TRAMPLE_CONFIG.DECAY_PER_DAY * 0.8 && lostPerDay < TRAMPLE_CONFIG.DECAY_PER_DAY * 1.2,
-    'about 4 marks fade per game day, lost ' + lostPerDay.toFixed(2));
-  for (let d = 0; d < 12; d++) for (let k = 0; k < daySteps; k++) stepWorld(world, 0.25);
-  assert.equal(world.wear[ti], 0, 'unused, the path fades away');
+  // abandono: folga de meio dia; depois cada marca leva as horas do estágio
+  const hour = Math.round(CLOCK_SECONDS_PER_DAY / 20 / 0.25);
+  const lossIn = (marks, hours) => {
+    world.wear[ti] = marks;
+    world.wearIdle[ti] = C.GRACE_HOURS * CLOCK_SECONDS_PER_DAY / 20;
+    for (let k = 0; k < hour * hours; k++) stepWorld(world, 0.25);
+    return marks - world.wear[ti];
+  };
+  world.wear[ti] = 50; world.wearIdle[ti] = 0;
+  for (let k = 0; k < hour * 5; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 50, 'nothing fades during the grace');
+  const near = (got, want, msg) => assert.ok(Math.abs(got - want) < 0.05, `${msg}: lost ${got.toFixed(3)}, want ${want}`);
+  near(lossIn(10, 2), 1, 'a trail loses 1 mark per 2 hours');
+  near(lossIn(50, 4), 1, 'a path loses 1 mark per 4 hours');
+  near(lossIn(100, 7), 1, 'an estradinha loses 1 mark per 7 hours');
+  tramplePass(world, tx, ty);
+  assert.equal(world.wearIdle[ti], 0, 'a pass restarts the grace');
+  world.wear[ti] = 1; world.wearIdle[ti] = 1e9;
+  for (let k = 0; k < hour * 2; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 0, 'unused, it fades away');
   assert.equal(isTrodden(world, ti), false, 'and the mato may come back');
 });
 
@@ -2219,4 +2239,38 @@ test('28. Cabana (GDD §7.15): turns to face any side and comes with a little ca
   const legacy = store.loadCheckpoint();
   assert.equal(legacy.structRot[44 * S + 44], 0);
   assert.equal(legacy.structRot[44 * S + 30], (30 + 44) % 2);
+});
+
+test('29. Aura (GDD §7.16): a healthy adult tree lifts water from the aquifer to its roots; dew is a film with a cap', () => {
+  const mk = (aq) => {
+    const w = createWorld({ size: 64, seed: 1337 });
+    const S = w.size, tx = 44, ty = 44, ti = ty * S + tx;
+    for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) {
+      const j = (ty + oy) * S + tx + ox;
+      w.mat[j] = MAT.SAND; w.struct[j] = STRUCT.NONE; w.flora[j] = FLORA.NONE; w.water[j] = 0; w.moisture[j] = 0; w.veg[j] = 0;
+    }
+    const sp = speciesByKey('aroeira');
+    w.flora[ti] = FLORA.TREE; w.species[ti] = sp.id; w.plantStage[ti] = 2; w.veg[ti] = 0.9; w.plantHp[ti] = sp.maxHp;
+    w.weatherOverride = 'dry';
+    recomputeCoverFields(w); recomputeStats(w);
+    w.regionAquifer.fill(aq);
+    return { w, ti, S };
+  };
+  const ring = (w, ti, S) => (w.moisture[ti + 1] + w.moisture[ti - 1] + w.moisture[ti + S] + w.moisture[ti - S]) / 4;
+
+  const full = mk(80);
+  for (let k = 0; k < 40; k++) stepWorld(full.w, 0.25);
+  const floor80 = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * 0.8;
+  assert.ok(ring(full.w, full.ti, full.S) > 0.15, `roots get water from the aquifer (${ring(full.w, full.ti, full.S).toFixed(3)})`);
+  assert.ok(ring(full.w, full.ti, full.S) <= floor80 + 0.12, 'but only up to the floor (plus dew)');
+
+  const empty = mk(2);
+  for (let k = 0; k < 40; k++) stepWorld(empty.w, 0.25);
+  assert.ok(ring(empty.w, empty.ti, empty.S) < 0.05, 'an empty aquifer gives nothing to lift');
+
+  // o orvalho não passa do teto: chão na sombra funda fica abaixo de 0,5 só com orvalho
+  const dew = mk(2);
+  dew.w.weatherOverride = 'dew';
+  for (let k = 0; k < 400; k++) stepWorld(dew.w, 0.25);
+  assert.ok(ring(dew.w, dew.ti, dew.S) <= 0.51, `dew is a film (${ring(dew.w, dew.ti, dew.S).toFixed(3)})`);
 });

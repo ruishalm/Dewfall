@@ -585,11 +585,13 @@
   const GRASS_TALL_SHARE = 0.06;
 
   // pisoteio (GDD §7.14): mesmos limites de TRAMPLE_CONFIG em src/sim/trample.js
-  const WEAR_TRAIL_AT = 8;
-  const WEAR_PATH_AT = 30;
+  // 1 picada, 2 trilha, 3 caminho, 4 estradinha
+  const WEAR_STAGE_AT = [3, 8, 30, 80];
   function wearStageOf(simWorld, i) {
     const w = simWorld.wear ? simWorld.wear[i] : 0;
-    return w >= WEAR_PATH_AT ? 2 : (w >= WEAR_TRAIL_AT ? 1 : 0);
+    let st = 0;
+    while (st < 4 && w >= WEAR_STAGE_AT[st]) st++;
+    return st;
   }
 
   function writeSimCellToGrid(simWorld, gx, gy) {
@@ -702,7 +704,10 @@
             // baixa; tufos altos, capim e flores do bioma só salpicados, quando a grama está crescida
             const gh = hash2i(mx + 911, my + 377);
             const bCover = biomeId ? biomeCoverFor(biomeId, mx, my, flowerSlot) : 0;
-            if (simVeg >= 0.60 && gh < GRASS_TALL_SHARE) {
+            if (wearSt === 1) {
+              // picada: o mato amassado, sem tufo
+              coverMap[mIdx] = 1;
+            } else if (simVeg >= 0.60 && gh < GRASS_TALL_SHARE) {
               coverMap[mIdx] = bCover || (adjWater ? 4 : (simVeg >= 0.70 ? 5 | (flowerSlot << 4) : 3));
             } else if (gh < GRASS_TALL_SHARE + GRASS_LOW_SHARE) {
               coverMap[mIdx] = 2;
@@ -749,12 +754,15 @@
     }
   }
 
-  // qual célula da engine (dx, dy dentro do tile) vira terra batida no estágio de pisoteio dado
+  // qual célula da engine (dx, dy dentro do tile) vira terra batida no estágio de pisoteio dado:
+  // picada, uns pontos de terra no meio; trilha, faixa no meio; caminho, quase tudo; estradinha, tudo
   function isTrodCell(wearSt, dx, dy, mx, my) {
     const h = hash2i(mx + 4241, my + 1777);
     const edge = dx === 0 || dy === 0 || dx === CELL_SUB - 1 || dy === CELL_SUB - 1;
-    if (wearSt >= 2) return !edge || h >= 0.15;
-    return !edge || h < 0.25;
+    if (wearSt >= 4) return true;
+    if (wearSt === 3) return !edge || h >= 0.15;
+    if (wearSt === 2) return !edge || h < 0.25;
+    return !edge && h < 0.2;
   }
 
   function removeManagedProp(key) {
@@ -2488,6 +2496,9 @@
         drawOverlayBadge('🛖 Solo ≥ 0', badgeAnchorX, badgeAnchorY, 'rgba(120, 53, 15, 0.90)', '#F59E0B', '#FEF3C7');
       } else if (tool === 'campfire') {
         drawOverlayBadge('🔥 Calor Noturno', badgeAnchorX, badgeAnchorY, 'rgba(124, 45, 18, 0.90)', '#FB923C', '#FFEDD5');
+      } else if (hoverPreview.label) {
+        // o nome do chão (picada, trilha...) nas outras ferramentas
+        drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');
       }
     } finally {
       ctx.globalAlpha = 1.0;
