@@ -237,8 +237,29 @@ export function createWorld({
       } else {
         const n1 = fbm2d(x * 0.07, y * 0.07, seed + 11);
         const n2 = fbm2d(x * 0.16, y * 0.16, seed + 29);
-        const h = 0.24 + n1 * 0.92 + (n2 - 0.5) * 0.34;
-        hmap[idx] = Math.max(0.20, Math.min(1.35, h));
+        let h = 0.24 + n1 * 0.92 + (n2 - 0.5) * 0.34;
+        // Morrinhos e platôzinhos escalonados no interior (longe do oásis)
+        const distWell = Math.hypot(x - wellX, y - wellY);
+        if (distWell > 8.5) {
+          const pSeed = (seed % 19) - 9;
+          const mounds = [
+            [size * 0.27 + pSeed * 0.25, size * 0.30, size * 0.095, 1.35],
+            [size * 0.72 - pSeed * 0.25, size * 0.35, size * 0.105, 1.45],
+            [size * 0.30 - pSeed * 0.2, size * 0.70, size * 0.09, 1.25],
+            [size * 0.70 + pSeed * 0.2, size * 0.68, size * 0.10, 1.40]
+          ];
+          for (let m = 0; m < mounds.length; m++) {
+            const [mx0, my0, mr, mh] = mounds[m];
+            const d = Math.hypot(x - mx0, y - my0) / Math.max(1, mr);
+            if (d < 1.15) {
+              const sm = 1 - smoothstep(0.35, 1.15, d);
+              // degrau tipo platô
+              const plateau = Math.round(sm * 3) / 3 * 0.55 + sm * 0.45;
+              h += mh * plateau;
+            }
+          }
+        }
+        hmap[idx] = Math.max(0.20, Math.min(2.65, h));
         mat[idx] = MAT.SAND;
       }
     }

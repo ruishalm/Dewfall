@@ -235,19 +235,35 @@ test('27. Lenha (GDD §7.15): prune and twigs without killing, campfires burn le
   assert.equal(world.wood, wood0 + sp.harvest.wood);
   assert.equal(world.firewood, fw0 + FIREWOOD_CONFIG.FELL_BRANCHES);
 
-  // fogueira: custa lenha, queima 1 por dia, apaga sem lenha e reacende com lenha
+  // fogueira: custa lenha, apaga de dia e queima 1 lenha a cada ~20h de noite (2 dias)
   world.firewood = FIREWOOD_CONFIG.CAMPFIRE_COST + 1;
   assert.equal(applyTool(world, 'campfire', 30, 30).ok, true);
   assert.equal(world.firewood, 1);
-  const daySteps = Math.ceil(CLOCK_SECONDS_PER_DAY / 0.25);
-  for (let k = 0; k < daySteps + 4; k++) stepWorld(world, 0.25);
-  assert.equal(world.firewood, 0, 'one day of fire burns one lenha');
-  assert.equal(campfiresLit(world), true);
-  for (let k = 0; k < daySteps + 4; k++) stepWorld(world, 0.25);
-  assert.equal(campfiresLit(world), false, 'no lenha: the fire goes out');
-  world.firewood = 2;
+  // De dia fica apagada e não gasta lenha
+  world.timeOfDay = 12.0;
   stepWorld(world, 0.25);
-  assert.equal(campfiresLit(world), true, 'lenha brings it back');
+  assert.equal(campfiresLit(world), false, 'campfire turns off during the day');
+  assert.equal(world.firewood, 1, 'daytime does not burn firewood');
+  // À noite acende e 20h de noite consomem 1 lenha
+  world.timeOfDay = 22.0;
+  stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), true, 'campfire lights up at night');
+  const twentyNightHoursSteps = Math.ceil((CLOCK_SECONDS_PER_DAY * (20 / 24)) / 0.25);
+  for (let k = 0; k < twentyNightHoursSteps + 4; k++) {
+    world.timeOfDay = 22.0;
+    stepWorld(world, 0.25);
+  }
+  assert.equal(world.firewood, 0, '20h of night fire burns one lenha');
+  assert.equal(campfiresLit(world), true);
+  for (let k = 0; k < twentyNightHoursSteps + 4; k++) {
+    world.timeOfDay = 22.0;
+    stepWorld(world, 0.25);
+  }
+  assert.equal(campfiresLit(world), false, 'no lenha: the fire goes out at night');
+  world.firewood = 2;
+  world.timeOfDay = 22.0;
+  stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), true, 'lenha brings it back at night');
   assert.equal(world.firewood, 1);
 
   // save
@@ -260,6 +276,7 @@ test('27. Lenha (GDD §7.15): prune and twigs without killing, campfires burn le
   delete raw.firewood; delete raw.firesLit; delete raw.fireBurnDebt;
   storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
   const legacy = store.loadCheckpoint();
+  legacy.timeOfDay = 22.0;
   assert.equal(legacy.firewood, FIREWOOD_CONFIG.START, 'old saves start with the starting lenha');
   assert.equal(campfiresLit(legacy), true);
 });
@@ -298,7 +315,7 @@ test('28. Cabana (GDD §7.15): turns to face any side and comes with a little ca
   }
   // sem lugar livre na frente: a cabana sai sem fogueira
   clear(30, 44);
-  for (let f = 3; f <= 4; f++) for (let s = -1; s <= 1; s++) world.mat[(44 + f) * S + 30 + s] = MAT.ROCK;
+  for (let f = 3; f <= 4; f++) for (let s = -2; s <= 2; s++) world.mat[(44 + f) * S + 30 + s] = MAT.ROCK;
   world.wood = 3;
   const res = applyTool(world, 'hut', 30, 44, { rot: 0 });
   assert.equal(res.ok, true);

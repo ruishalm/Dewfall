@@ -1329,7 +1329,7 @@ export function hutFireSpot(world, x, y, rot) {
   const { size, struct, mat, water } = world;
   const [fx, fy] = HUT_DOOR_DIR[clampStructRot(rot)];
   const sx = -fy, sy = fx; // lado direito de quem sai pela porta
-  const tries = [[3, 1], [3, -1], [3, 0], [4, 1], [4, -1], [4, 0]];
+  const tries = [[3, 2], [4, 2], [3, -2], [4, 1], [4, -1], [4, 0]];
   for (const [f, s] of tries) {
     const tx = x + fx * f + sx * s;
     const ty = y + fy * f + sy * s;

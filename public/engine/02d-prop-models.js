@@ -7,19 +7,21 @@
       propModels[key] = buildSliceSheet(entry.slices, entry.palette);
     }
 
-    // Coqueiro procedural para o Oásis (tronco curvo anelado + cocos + copa em leque)
+    // Coqueiro procedural adulto para o Oásis (23x23x30: tronco grosso curvado + cocos 2x2 + 6 frondes arqueadas)
     if (!propModels.coconut_palm && typeof buildSliceSheet === 'function') {
-      const pw = 15, ph = 15, pz = 24;
-      const pal = [null, '#6E472B', '#875938', '#3F2716', '#2D7A3A', '#3FA34D', '#62C368'];
+      const pw = 23, ph = 23, pz = 30;
+      const pal = [null, '#6E472B', '#8C5B39', '#3E2414', '#276B33', '#3AA14A', '#5EC464'];
       const palmSlices = [];
       for (let z = 0; z < pz; z++) {
         const rows = [];
         for (let y = 0; y < ph; y++) rows.push(new Array(pw).fill(0));
-        const leanX = Math.round(Math.sin((z / pz) * Math.PI * 0.65) * 1.8);
-        const cx = 7 + leanX;
-        const cy = 7;
-        if (z < 17) {
-          const r = z < 2 ? 1.3 : 0.85;
+        const t = z / 22;
+        const leanX = Math.round(Math.sin(Math.min(1, t) * Math.PI * 0.6) * 3.2);
+        const leanY = Math.round(Math.sin(Math.min(1, t) * Math.PI * 0.5) * 1.2);
+        const cx = 10 + leanX;
+        const cy = 11 + leanY;
+        if (z <= 22) {
+          const r = z < 3 ? 1.85 : (z < 8 ? 1.45 : 1.15);
           const trunkCol = (z % 3 === 0) ? 2 : 1;
           for (let y = 0; y < ph; y++) {
             for (let x = 0; x < pw; x++) {
@@ -27,25 +29,36 @@
             }
           }
         }
-        if (z === 15 || z === 16) {
+        // Cacho de cocos 2x2 visível logo abaixo da copa
+        if (z >= 19 && z <= 21) {
           for (const [ox, oy] of [[-1, 1], [1, 1], [0, -1]]) {
-            const bx = cx + ox, by = cy + oy;
-            if (bx >= 0 && bx < pw && by >= 0 && by < ph) rows[by][bx] = 3;
+            for (let dy = 0; dy <= 1; dy++) {
+              for (let dx = 0; dx <= 1; dx++) {
+                const bx = cx + ox + dx, by = cy + oy + dy;
+                if (bx >= 0 && bx < pw && by >= 0 && by < ph) rows[by][bx] = 3;
+              }
+            }
           }
         }
-        if (z >= 16) {
-          const dz = z - 16;
-          const reach = dz < 4 ? 2 + dz * 1.15 : Math.max(2, 6 - (dz - 4) * 0.9);
-          const droop = dz >= 5;
-          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.72, 0.72], [-0.72, -0.72], [0.72, -0.72], [-0.72, 0.72]];
-          for (let d = 0; d < dirs.length; d++) {
-            const [dx, dy] = dirs[d];
-            const startR = droop ? Math.max(1, reach - 2) : 0;
-            for (let step = startR; step <= reach; step += 0.6) {
-              const fx = Math.round(cx + dx * step);
-              const fy = Math.round(cy + dy * step);
-              if (fx >= 0 && fx < pw && fy >= 0 && fy < ph) {
-                rows[fy][fx] = step > reach - 1.5 ? 6 : (dz >= 4 ? 5 : 4);
+        // 6 frondes longas e arqueadas em leque aberto
+        if (z >= 20) {
+          const angles = [0.15, 1.2, 2.25, 3.3, 4.35, 5.4];
+          for (let a = 0; a < angles.length; a++) {
+            const ang = angles[a];
+            const cosA = Math.cos(ang), sinA = Math.sin(ang);
+            const perpX = -sinA, perpY = cosA;
+            for (let s = 1.0; s <= 9.5; s += 0.5) {
+              // Arco natural da folha de coqueiro: sobe até s=4.5, depois cai até s=9.5
+              const archZ = 22.5 + Math.sin((s / 9.5) * Math.PI * 0.85) * 5.2 - (s > 5.0 ? (s - 5.0) * 0.95 : 0);
+              if (Math.abs(z - archZ) <= 0.9) {
+                const width = s < 7.0 ? 1.1 : 0.45;
+                for (let w = -width; w <= width; w += 0.6) {
+                  const fx = Math.round(cx + cosA * s + perpX * w);
+                  const fy = Math.round(cy + sinA * s + perpY * w);
+                  if (fx >= 0 && fx < pw && fy >= 0 && fy < ph) {
+                    rows[fy][fx] = s > 7.2 ? 6 : (Math.abs(w) < 0.4 ? 4 : 5);
+                  }
+                }
               }
             }
           }

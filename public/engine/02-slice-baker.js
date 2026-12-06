@@ -36,11 +36,11 @@
     function pathRGB(mx, my, idx, nHash) {
       const style = typeof coverMap !== 'undefined' ? (coverMap[idx] & 15) : 0;
       mx += WORLD_OX; my += WORLD_OY;
-      if (style === 7) return PAL_DAMP[nHash & 1];
+      if (style === 7) return PAL_PATH[nHash & 1];
       if (style === 8) return PAL_GRAVEL[nHash % 3];
-      if (style === 12) return PAL_TRAMPLED[nHash & 1];
-      if (style === 13) return (nHash % 7 === 0) ? PAL_GRAVEL[nHash % 3] : PAL_TRAMPLED[nHash & 1];
-      if (style === 14) return (((mx + my) & 3) === 0) ? PAL_SUGGEST_DOT : PAL_TRAMPLED[0];
+      if (style === 12) return (nHash % 13 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_DAMP[nHash & 1];
+      if (style === 13) return (nHash % 7 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_DAMP[nHash & 1];
+      if (style === 14) return (((mx + my) & 3) === 0) ? PAL_SUGGEST_DOT : PAL_DAMP[0];
       if (style === 9) {
         const row = Math.floor(my / 3), off = (row & 1) * 2;
         if (_pmod(my, 3) === 0 || _pmod(mx + off, 4) === 0) return PAL_MORTAR;

@@ -348,11 +348,12 @@
       );
     }
 
-    // Dunas arenosas variadas pela seed
-    pullHill(-76 * K + sShiftX, -12 * K + sShiftY, 54 * K, 8.5, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(108 * K - sShiftX, -28 * K + sShiftY, 48 * K, 8.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(-62 * K + sShiftX, 115 * K - sShiftY, 58 * K, 9.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(92 * K - sShiftX, 138 * K - sShiftY, 44 * K, 7.5, 1.3, 0.20, MAT_SAND, null, false);
+    // Morrinhos e platôzinhos escalonados no interior (visíveis no 3D e no minimapa)
+    pullHill(-92 * K + sShiftX, -78 * K + sShiftY, 52 * K, 15.0, 1.4, 0.24, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(106 * K - sShiftX, -58 * K + sShiftY, 54 * K, 16.0, 1.4, 0.24, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(-78 * K + sShiftX, 108 * K - sShiftY, 52 * K, 14.0, 1.4, 0.22, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(96 * K - sShiftX, 118 * K - sShiftY, 50 * K, 15.5, 1.4, 0.22, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(42 * K + sShiftX * 0.5, -138 * K + sShiftY * 0.5, 40 * K, 12.0, 1.3, 0.20, MAT_SAND, { terraceStep: 4, terraceStrength: 0.55 }, false);
 
     // Layer 3: Natural Thermal & Hydraulic Erosion on Ridges/Dunes
     thermalAndHydraulicErosion(4, 180);
@@ -1608,12 +1609,14 @@
         { modelKey: hutKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
-      // sem lenha na vila, a fogueira fica apagada (GDD §7.15)
+      // de dia apaga; à noite acende se houver lenha (GDD §7.15)
+      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 18 || (simWorld.timeOfDay ?? 22) < 6);
       spawnManaged(i, gx, gy, [
-        { modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }
+        { modelKey: campfireKey(simWorld), scale: 0.62, isFire: nightOn }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }];
+      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 18 || (simWorld.timeOfDay ?? 22) < 6);
+      const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: nightOn }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({

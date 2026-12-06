@@ -99,11 +99,21 @@ export function pruneAt(world, x, y) {
 export function stepCampfireFuel(world, dt) {
   const fires = world._campfireCells ? world._campfireCells.length : 0;
   if (world.firewood === undefined) world.firewood = 0;
+  const tod = world.timeOfDay ?? 22;
+  const isNight = tod >= 18 || tod < 6;
+  if (!isNight) {
+    // De dia a fogueira apaga automaticamente e não consome lenha
+    world.firesLit = false;
+    return;
+  }
   if (!fires) {
     world.firesLit = world.firewood > 0;
     return;
   }
-  world.fireBurnDebt = (world.fireBurnDebt || 0) + fires * (FIREWOOD_CONFIG.BURN_PER_DAY / CLOCK_SECONDS_PER_DAY) * dt;
+  // 1 lenha mantém uma fogueira acesa por ~20h de noite (~2 dias/noites de jogo)
+  const nightBurnPerHour = 1 / 20;
+  const hoursDt = (dt / CLOCK_SECONDS_PER_DAY) * 24;
+  world.fireBurnDebt = (world.fireBurnDebt || 0) + fires * nightBurnPerHour * hoursDt;
   while (world.fireBurnDebt >= 1 && world.firewood >= 1) {
     world.firewood -= 1;
     world.fireBurnDebt -= 1;
@@ -117,7 +127,10 @@ export function stepCampfireFuel(world, dt) {
   }
 }
 
-/** As fogueiras estão acesas? (saves antigos: sim) */
+/** As fogueiras estão acesas? (à noite e com lenha; de dia apagam) */
 export function campfiresLit(world) {
-  return world.firesLit !== false;
+  if (!world) return false;
+  const tod = world.timeOfDay ?? 22;
+  const isNight = tod >= 18 || tod < 6;
+  return isNight && world.firesLit !== false;
 }
