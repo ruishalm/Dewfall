@@ -3079,7 +3079,7 @@
     triggerJump,
     getDebugSnapshot,
     setOnHarvestProp,
-    harvestPropNearCell(gx, gy, radiusTiles = 1.8) {
+    harvestPropNearCell(gx, gy, radiusTiles = 2.6) {
       if (typeof props === 'undefined' || !Array.isArray(props)) return false;
       const center = simCellToWorld(gx, gy);
       const maxDist = radiusTiles * CELL_SUB * VOX;
@@ -3090,7 +3090,11 @@
         if (!p || !p._dewfallHarvest) continue;
         const k = p._dewfallHarvest.kind;
         if (k !== 'boulder' && k !== 'stump' && k !== 'dry_tree' && k !== 'dry_bush' && k !== 'ruin') continue;
-        const d = Math.hypot(p.x - center.wx, p.y - center.wy);
+        const dWorld = Math.hypot(p.x - center.wx, p.y - center.wy);
+        const dGrid = (p._dewfallHarvest.gx !== undefined && p._dewfallHarvest.gy !== undefined)
+          ? Math.hypot(p._dewfallHarvest.gx - gx, p._dewfallHarvest.gy - gy) * CELL_SUB * VOX
+          : dWorld;
+        const d = Math.min(dWorld, dGrid);
         if (d <= bestDist) {
           bestDist = d;
           bestIdx = i;
@@ -3098,8 +3102,12 @@
       }
       if (bestIdx < 0) return false;
       const item = props[bestIdx];
-      const info = { ...item._dewfallHarvest, gx, gy };
+      const info = { ...item._dewfallHarvest };
       props.splice(bestIdx, 1);
+      if (info.key !== undefined && managedProps.has(info.key)) {
+        managedProps.delete(info.key);
+        invalidateShelter();
+      }
       if (onHarvestPropCallback) onHarvestPropCallback(info);
       return true;
     },

@@ -28,7 +28,7 @@ export const BIOME = {
 export const BIOMES = [
   { id: BIOME.NONE, key: 'deserto', name: 'Deserto', natural: ['arbusto', 'arvore', 'algaroba', 'salgueiro', 'cipreste', 'aroeira'], covers: [[2, 1]], swatch: '#E8D3A0' },
   { id: BIOME.FLORESTA, key: 'floresta', name: 'Floresta', natural: ['arvore', 'aroeira', 'cipreste', 'arbusto'], covers: [[11, 0.55], [2, 0.3], [3, 0.15]], swatch: '#2F6B2F' },
-  { id: BIOME.CAMPINA, key: 'campina', name: 'Campina', natural: [], covers: [[5, 0.6], [3, 0.4]], swatch: '#9BD45A' },
+  { id: BIOME.CAMPINA, key: 'campina', name: 'Campina', natural: ['baga'], covers: [[5, 0.6], [3, 0.4]], swatch: '#9BD45A' },
   { id: BIOME.MATAGAL, key: 'matagal', name: 'Matagal', natural: ['arbusto', 'algaroba'], covers: [[4, 0.7], [3, 0.3]], swatch: '#7D8F3A' },
   { id: BIOME.PEDREGAL, key: 'pedregal', name: 'Pedregal', natural: ['algaroba'], covers: [[6, 0.6], [4, 0.12], [2, 0.28]], swatch: '#8A8F98' },
   { id: BIOME.PRAIA, key: 'praia', name: 'Praia', natural: [], covers: [[2, 0.55], [6, 0.45]], swatch: '#F3DDA9' },

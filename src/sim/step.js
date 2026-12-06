@@ -2392,7 +2392,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           weather === 'rain' ? 0.10 :
           weather === 'dew' ? 0.55 : 1.0;
         const microRelief = 1 - 0.65 * netFactor;
-        const thirst = baseThirst * weatherThirstMul * microRelief;
+        const waitingWater = Boolean(sp.growMinMoisture) && stage === 0 && moisture[i] < sp.growMinMoisture && water[i] <= 0.02;
+        const thirst = baseThirst * weatherThirstMul * microRelief * (waitingWater ? 0.12 : 1.0);
 
         let weatherRecharge = 0;
         if (weather === 'rain') {
@@ -2407,7 +2408,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
 
         let frostDrain = 0;
         if (isNightFrost && stage < sp.frostHardyStage) {
-          let warmed = nearWaterDist <= 2.0;
+          let warmed = nearWaterDist <= 3.2;
           if (!warmed) {
             for (let c = 0; c < campfireCells.length; c++) {
               const cf = campfireCells[c];
