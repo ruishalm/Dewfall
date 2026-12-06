@@ -31,8 +31,8 @@ export const TRAMPLE_CONFIG = {
   GRASS_LOSS: 0.2
 };
 
-export const WEAR_STAGE = { NONE: 0, PICADA: 1, TRAIL: 2, PATH: 3, ROAD: 4 };
-export const WEAR_NAMES = ['', 'Picada', 'Trilha', 'Caminho', 'Estradinha'];
+export const WEAR_STAGE = { NONE: 0, PICADA: 1, TRAIL: 2, PATH: 3, ROAD: 4, PAVED: 5 };
+export const WEAR_NAMES = ['', 'Picada', 'Trilha', 'Caminho', 'Estradinha', 'Calçada'];
 
 const HOUR_SECONDS = CLOCK_SECONDS_PER_DAY / GAME_HOURS_PER_DAY;
 
@@ -51,6 +51,7 @@ function stageOfWear(w) {
  * @param {number} i
  */
 export function wearStage(world, i) {
+  if (world.paved && world.paved[i] === 1) return WEAR_STAGE.PAVED;
   return stageOfWear(world.wear ? world.wear[i] : 0);
 }
 
@@ -62,7 +63,23 @@ export function wearStage(world, i) {
  */
 export function isTrodden(world, i) {
   return (world.pathMask && world.pathMask[i] === 1) ||
+    (world.paved !== undefined && world.paved !== null && world.paved[i] === 1) ||
     (world.wear !== undefined && world.wear !== null && world.wear[i] >= TRAMPLE_CONFIG.TRAIL_AT);
+}
+
+/**
+ * Acorda a região do tile i (o chão mudou e precisa aparecer).
+ * @param {object} world
+ * @param {number} i
+ */
+export function wakeTileRegion(world, i) {
+  if (!world.regionActive) return;
+  const x = i % world.size, y = (i - x) / world.size;
+  const r = regionOf(world, x, y);
+  if (!world.regionActive[r]) {
+    world.regionActive[r] = 1;
+    computeActiveSpans(world);
+  }
 }
 
 function addWear(world, i, amount) {
@@ -79,14 +96,7 @@ function addWear(world, i, amount) {
     }
   }
   // a região acorda na hora (as marcas precisam sumir com o tempo e aparecer no chão)
-  if (world.regionActive) {
-    const x = i % world.size, y = (i - x) / world.size;
-    const r = regionOf(world, x, y);
-    if (!world.regionActive[r]) {
-      world.regionActive[r] = 1;
-      computeActiveSpans(world);
-    }
-  }
+  wakeTileRegion(world, i);
 }
 
 /**
@@ -135,6 +145,7 @@ export function stepTrampleDecay(world, dt) {
     for (let k = 0; k < span.length; k += 2) {
       for (let x = span[k]; x < span[k + 1]; x++) {
         const i = row + x;
+        if (world.paved && world.paved[i] === 1) continue;
         const w = wear[i];
         if (w <= 0) continue;
         if (idle[i] < grace) {

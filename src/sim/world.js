@@ -150,6 +150,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
   const fruitTimer = new Float32Array(n); // segundos de ecologia desde o último fruto (GDD §7.12)
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const wearIdle = new Float32Array(n); // segundos do relógio desde a última pisada
+  const paved = new Uint8Array(n); // calçada assentada (GDD §7.14)
   const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
@@ -347,7 +348,8 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     }
   }
 
-  const treeX = wellX + 4;
+  const noTreeR = ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS || 20;
+  const treeX = size >= 100 ? Math.min(size - 5, wellX + noTreeR + 1) : wellX + 4;
   const treeY = wellY - 1;
   if (treeX >= 0 && treeX < size && treeY >= 0 && treeY < size) {
     const tIdx = treeY * size + treeX;
@@ -449,6 +451,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     fruitTimer,
     wear,
     wearIdle,
+    paved,
     structRot,
     pathMask,
     networkScore,
@@ -1013,7 +1016,7 @@ const A = {
 const ACC_K = 21;
 
 function scanRegionStats(world, r, x0, x1, y0, y1, acc, spAcc, NSP) {
-  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, plantStage, species, ash, wear } = world;
+  const { size, mat, hmap, baseHmap, water, moisture, fertility, shade, windShelter, veg, dryFuel, fire, struct, flora, plantFlags, plantStage, species, ash, wear, paved } = world;
   const b = r * ACC_K;
   for (let k = 0; k < ACC_K; k++) acc[b + k] = 0;
   for (let s = 0; s < NSP; s++) spAcc[r * NSP + s] = 0;
@@ -1030,7 +1033,7 @@ function scanRegionStats(world, r, x0, x1, y0, y1, acc, spAcc, NSP) {
       const fl = flora ? flora[i] : FLORA.NONE;
       if (!alive && !(mat[i] === MAT.ROCK && hmap[i] > 2.2) && (
         water[i] > 0.005 || fire[i] > 0.01 || fl !== FLORA.NONE || veg[i] > 0.01 || dryFuel[i] > 0.01 ||
-        ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE || (wear && wear[i] > 0)
+        ash[i] > 0.005 || moisture[i] > sleepMoisture || struct[i] !== STRUCT.NONE || (wear && wear[i] > 0) || (paved && paved[i] === 1)
       )) alive = 1;
       if (fl === FLORA.DRY_TREE) acc[b + A.DRY_TREES]++;
       else if (fl === FLORA.DRY_BUSH) acc[b + A.DRY_BUSHES]++;

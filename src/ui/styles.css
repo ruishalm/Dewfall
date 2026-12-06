@@ -784,20 +784,83 @@ html, body, #app {
 .seed-card:has(.opt-icon) {
   grid-template-columns: 18px 1fr;
 }
+.build-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.build-dismantle-btn, .build-rotate {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 192, 125, 0.3);
+  background: rgba(38, 31, 24, 0.9);
+  color: #F5EFE6;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.build-dismantle-btn:hover, .build-rotate:hover {
+  background: rgba(232, 192, 125, 0.2);
+  border-color: #E8C07D;
+}
+
+.build-dismantle-btn.active {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #EF4444;
+  color: #FCA5A5;
+}
+
+.build-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.build-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.build-tab {
+  flex: 1;
+  min-width: 64px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 192, 125, 0.2);
+  background: rgba(38, 31, 24, 0.75);
+  color: rgba(245, 239, 230, 0.7);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.build-tab:hover {
+  background: rgba(232, 192, 125, 0.15);
+  border-color: rgba(232, 192, 125, 0.4);
+  color: #F5EFE6;
+}
+
+.build-tab.active {
+  background: rgba(94, 234, 212, 0.18);
+  border-color: #5EEAD4;
+  color: #5EEAD4;
+}
+
 .build-cats {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 46vh;
+  max-height: 40vh;
   overflow-y: auto;
-}
-.build-cat-name {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: rgba(232, 192, 125, 0.75);
-  margin: 0 2px 3px;
 }
 .seed-card.soon {
   opacity: 0.4;

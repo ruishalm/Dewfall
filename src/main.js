@@ -35,6 +35,8 @@ import {
   FIREWOOD_CONFIG,
   wearStage,
   WEAR_NAMES,
+  wellNoTreeRadius,
+  inWellNoTreeZone,
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
@@ -59,6 +61,8 @@ const ACTION_SFX = {
   prune: 'build',
   twigs: 'build',
   windbreak: 'build',
+  pave: 'build',
+  dismantle: 'build',
   harvest_fruit: 'seed',
   campfire: 'build',
   hut: 'build',
@@ -102,7 +106,7 @@ const uiState = {
   plantSpecies: 'arbusto',
   // Machado: 'prune' (podar, lenha sem matar) ou 'harvest' (derrubar)
   axeMode: 'prune',
-  // Construir: o que está escolhido ('hut', 'campfire', 'windbreak') e o giro da cabana (0..3)
+  // Construir: o que está escolhido ('hut', 'campfire', 'windbreak', 'pave') e o giro (0..3)
   buildKind: 'hut',
   buildRot: 0,
   panMode: false,
@@ -220,7 +224,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
       return canPlant || isFruiting || (fl === FLORA.BUSH && w.veg[idx] >= 0.85);
     case 'tree':
       if (isFruiting) return true;
-      return canPlant && !hasLivingTreeWithin(w, x, y, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS);
+      return canPlant && !inWellNoTreeZone(w, x, y) && !hasLivingTreeWithin(w, x, y, ECOLOGY_CONFIG.TREE_NO_SPREAD_RADIUS);
     case 'harvest':
       return (
         fl === FLORA.DRY_TREE ||
@@ -243,6 +247,10 @@ function canApplyToolPreview(w, tool, gx, gy) {
     }
     case 'windbreak':
       return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
+    case 'pave':
+      return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.25 && st === STRUCT.NONE && (w.paved ? w.paved[idx] !== 1 : true);
+    case 'dismantle':
+      return (st !== STRUCT.NONE && st !== STRUCT.WELL) || Boolean(w.paved && w.paved[idx] === 1);
     case 'prune':
       // podar árvore adulta, gravetos debaixo de árvores, plantas secas, tocos e frutos
       return fl === FLORA.TREE || fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP || isFruiting ||
@@ -271,10 +279,10 @@ function refreshHoverPreview() {
     // o chão pisado tem nome: picada, trilha, caminho, estradinha (GDD §7.14)
     const groundName = WEAR_NAMES[wearStage(world, gy * world.size + gx)] || '';
     const speciesLabel = sp ? `${sp.name} · ${biomeAt(world, gy * world.size + gx).name}${biomeAllows(world, gy * world.size + gx, sp) ? ' 🌿' : ''}` : '';
-    // cabana: mostra o giro e onde vai a fogueirinha
+    // cabana ou quebra-vento: mostra o giro e onde vai a fogueirinha (se cabana)
     const fireSpot = tool === 'hut' ? hutFireSpot(world, gx, gy, uiState.buildRot) : -1;
     renderer?.setHoverPreview({
-      rot: tool === 'hut' ? uiState.buildRot : 0,
+      rot: (tool === 'hut' || tool === 'windbreak') ? uiState.buildRot : 0,
       companion: fireSpot >= 0 ? { gx: fireSpot % world.size, gy: Math.floor(fireSpot / world.size) } : null,
       gx,
       gy,
@@ -282,6 +290,10 @@ function refreshHoverPreview() {
       valid,
       windAngle: world.windAngle,
       network,
+      wellClearingRadius: ECOLOGY_CONFIG.WELL_PLANT_CLEARING_RADIUS,
+      wellNoTreeRadius: (tool === 'tree' || (tool === 'plant' && sp?.form === FLORA.TREE)) ? wellNoTreeRadius(world) : 0,
+      wellNoTree: tool === 'tree' || (tool === 'plant' && sp?.form === FLORA.TREE),
+      wellClearing: tool === 'tree' || tool === 'seed' || tool === 'plant',
       // espécie e bioma de destino do tile (🌿 = a espécie nasce sozinha ali)
       label: [speciesLabel, groundName].filter(Boolean).join(' · '),
       reach: tool === 'plant' ? PLANT_REACH : 0,
@@ -445,12 +457,12 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak'].includes(kind)) return;
+    if (!['hut', 'campfire', 'windbreak', 'pave'].includes(kind)) return;
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
   },
 
-  // gira a cabana 90° (tecla R ou o botão na gaveta Construir)
+  // gira a cabana ou quebra-vento 90° (tecla R ou o botão na gaveta Construir)
   onRotateBuild() {
     uiState.buildRot = (uiState.buildRot + 1) % 4;
     refreshHoverPreview();
@@ -742,7 +754,7 @@ window.addEventListener('keydown', (e) => {
     hud.closeDrawers();
     return;
   }
-  if (e.code === 'KeyR' && uiState.activeTool === 'hut' && !uiState.panMode) {
+  if (e.code === 'KeyR' && (uiState.activeTool === 'hut' || uiState.activeTool === 'windbreak') && !uiState.panMode) {
     handlers.onRotateBuild();
     return;
   }
