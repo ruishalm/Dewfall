@@ -2170,6 +2170,42 @@
     const cosA = Math.cos(turn);
     const sinA = Math.sin(turn);
 
+    // Bloco C5: Entity Picking — testa silhueta projetada dos props (árvores, arbustos, pedras, cabanas)
+    // ordenados de frente para trás (maior screen Y) antes do raycast de terreno.
+    if (typeof project === 'function' && managedProps.size > 0) {
+      let bestHit = null;
+      let bestDepthY = -Infinity;
+      for (const [cellKey, entry] of managedProps.entries()) {
+        if (!entry || !Array.isArray(entry.items)) continue;
+        for (let k = 0; k < entry.items.length; k++) {
+          const item = entry.items[k];
+          if (!item || !item.harvestKind) continue;
+          const sc = item.scale || 1.0;
+          const p = project(item.wx, item.wy, item.wz || 0);
+          if (!p) continue;
+          const isTree = item.harvestKind === 'tree' || item.harvestKind === 'dry_tree';
+          const halfW = (isTree ? 11 : 7) * sc * camZoom;
+          const boxH = (isTree ? 28 : 14) * sc * camZoom;
+          if (Math.abs(px - p.x) <= halfW && py >= p.y - boxH && py <= p.y + 4 * camZoom) {
+            if (p.y > bestDepthY) {
+              bestDepthY = p.y;
+              const gx = clampInt(cellKey % simSize, 0, simSize - 1);
+              const gy = clampInt((cellKey / simSize) | 0, 0, simSize - 1);
+              bestHit = {
+                gx,
+                gy,
+                mx: clampInt(Math.floor((gx + 0.5) * CELL_SUB), 0, mw - 1),
+                my: clampInt(Math.floor((gy + 0.5) * CELL_SUB), 0, mh - 1),
+                entityHit: true,
+                harvestKind: item.harvestKind
+              };
+            }
+          }
+        }
+      }
+      if (bestHit) return bestHit;
+    }
+
     for (let z = 56; z >= -12; z -= 1.0) {
       const g = unprojectToGrid(px, py, z, cosA, sinA);
       const mx = Math.floor(g.gx);

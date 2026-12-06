@@ -9,7 +9,7 @@ const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
 // botão da barra a que cada ferramenta pertence
 function toolGroup(tool) {
   if (tool === 'prune' || tool === 'harvest') return 'axe';
-  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'dismantle') return 'build';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'well' || tool === 'dismantle') return 'build';
   return tool;
 }
 
@@ -40,6 +40,8 @@ const BUILD_CATEGORIES = [
     { key: 'roads_soon', icon: '🛤️', name: 'Caminhos', soon: true, blurb: 'Caminhos pavimentados avançados. Chega com os moradores.' }
   ] },
   { id: 'production', name: 'Produção', items: [
+    { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
+      blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
     { key: 'kiln', icon: '⚫', name: 'Carvoaria', soon: true, blurb: 'Lenha vira carvão para o ferreiro. Chega com os moradores.' },
     { key: 'oven', icon: '🍞', name: 'Forno', soon: true, blurb: 'Cozinha a comida da plantação com lenha. Chega com os moradores.' },
     { key: 'smith', icon: '⚒️', name: 'Ferreiro', soon: true, blurb: 'Ferramentas, gastando carvão. Chega com os moradores.' }
@@ -115,6 +117,13 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
       </div>
+      <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Formato do Novo Vale:</div>
+      <div class="debug-row" id="debugShapeRow">
+        <button class="debug-btn active" data-shape="basin">Bacia</button>
+        <button class="debug-btn" data-shape="valley">Vale</button>
+        <button class="debug-btn" data-shape="canyon">Cânion</button>
+        <button class="debug-btn" data-shape="twin_basin">Dupla</button>
+      </div>
       <div class="debug-row">
         <button class="debug-btn" id="btnSaveNow">💾 Salvar</button>
         <button class="debug-btn" id="btnResetNewDebug">↺ Novo Vale</button>
@@ -186,6 +195,10 @@ export function createHud(rootEl, handlers = {}) {
         <button class="tool-btn" data-tool="axe" title="Machado: Podar (lenha sem matar) ou Derrubar (tora e sementes). Toque de novo para trocar.">
           <span class="tool-icon">🪓</span>
           <span class="tool-label" id="axeLabel">Podar</span>
+        </button>
+        <button class="tool-btn" data-tool="gather" title="Coleta / Quebra (tecla 5): quebra afloramentos de pedra, recolhe plantas secas, tocos, ruínas, frutos e gravetos sem derrubar árvores vivas.">
+          <span class="tool-icon">⛏️</span>
+          <span class="tool-label">Coleta</span>
         </button>
         <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção">
           <span class="tool-icon" id="buildIcon">🛖</span>
@@ -275,6 +288,7 @@ export function createHud(rootEl, handlers = {}) {
     btnSimCollapse: rootEl.querySelector('#btnSimCollapse'),
     btnSaveNow: rootEl.querySelector('#btnSaveNow'),
     btnResetNewDebug: rootEl.querySelector('#btnResetNewDebug'),
+    debugShapeRow: rootEl.querySelector('#debugShapeRow'),
     debugWeatherRow: rootEl.querySelector('#debugWeatherRow'),
     debugSpeedRow: rootEl.querySelector('#debugSpeedRow')
   };
@@ -564,6 +578,19 @@ export function createHud(rootEl, handlers = {}) {
       if (handlers.onSetSpeed) handlers.onSetSpeed(mult);
     }
   });
+
+  // 7b. Debug Drawer Valley Shape buttons (Bloco C1)
+  if (refs.debugShapeRow) {
+    refs.debugShapeRow.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-shape]');
+      if (btn) {
+        const shape = btn.getAttribute('data-shape') || 'basin';
+        refs.debugShapeRow.querySelectorAll('[data-shape]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (handlers.onSelectShape) handlers.onSelectShape(shape);
+      }
+    });
+  }
 
   // 8. Debug Action Buttons
   refs.btnSparkTest.addEventListener('click', () => {

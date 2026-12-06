@@ -423,6 +423,7 @@ function hasOpenWaterWithin(world, x, y, radius) {
 }
 
 export const PAVE_COST = { stone: 1 };
+export const WELL_COST = { stone: 4, wood: 2 };
 
 const DISMANTLE_REFUND = {
   [STRUCT.HUT]: { name: 'Cabana', f: true, wood: 2, stone: 0, ash: 0 },
@@ -680,7 +681,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     case 'seed': {
       const fl = flora ? flora[idx] : FLORA.NONE;
       const { plantHp, plantStage, plantFlags } = world;
-      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && plantFlags && (plantFlags[idx] & 4) !== 0) {
+      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
         return harvestFruit(world, idx, fl);
       }
       if ((fl === FLORA.BUSH || !flora) && veg[idx] >= 0.85) {
@@ -743,7 +744,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       const { plantHp, plantStage, plantFlags } = world;
       const stage = plantStage ? plantStage[idx] : 0;
 
-      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && plantFlags && (plantFlags[idx] & 4) !== 0) {
+      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
         return harvestFruit(world, idx, fl);
       }
       if (fl === FLORA.DRY_TREE) {
@@ -969,6 +970,77 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         action: 'hut',
         message: firePos >= 0 ? 'Cabana construída, com uma fogueirinha na porta!' : 'Cabana construída!'
       };
+    }
+
+    // Poço de Pedra (Bloco C2): constrói poço em área distante ou sobre o Oásis para aumentar yield
+    case 'well': {
+      if ((world.stone || 0) < WELL_COST.stone || (world.wood || 0) < WELL_COST.wood) {
+        return {
+          ok: false,
+          action: 'no_resources',
+          message: `Precisa ${WELL_COST.stone} 🪨 e ${WELL_COST.wood} 🪵 para construir um Poço.`
+        };
+      }
+      if (struct[idx] !== STRUCT.NONE || (mat[idx] === MAT.ROCK && hmap[idx] > 2.2)) {
+        return { ok: false, action: 'blocked', message: 'Terreno impróprio para Poço.' };
+      }
+      const nearOasis = Array.isArray(world.oasisCells) && world.oasisCells.some((oi) => {
+        const ox = oi % size, oy = (oi / size) | 0;
+        return Math.hypot(ox - x, oy - y) <= 2.2;
+      });
+      if (!nearOasis && water[idx] >= 0.25) {
+        return { ok: false, action: 'blocked', message: 'Água funda demais para construir Poço.' };
+      }
+      world.stone -= WELL_COST.stone;
+      world.wood -= WELL_COST.wood;
+      struct[idx] = STRUCT.WELL;
+      if (nearOasis) {
+        world.wellBoosted = true;
+      }
+      veg[idx] = 0;
+      if (flora) flora[idx] = FLORA.NONE;
+      clearDormantSeed(world, idx);
+      dryFuel[idx] = 0;
+      fire[idx] = 0;
+      wakeTileRegion(world, idx);
+      recomputeCoverFields(world);
+      recomputeStats(world);
+      return {
+        ok: true,
+        action: 'well',
+        boosted: nearOasis,
+        message: nearOasis
+          ? 'Poço erguido no Oásis! Rendimento de água aumentado!'
+          : 'Poço de pedra construído!'
+      };
+    }
+
+    // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos e gravetos
+    case 'gather': {
+      const fl = flora ? flora[idx] : FLORA.NONE;
+      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
+        return harvestFruit(world, idx, fl);
+      }
+      if (struct[idx] === STRUCT.RUIN_HUT || struct[idx] === STRUCT.RUIN_FIRE) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      if (fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      if (mat[idx] === MAT.ROCK) {
+        world.stone += 2;
+        if (hmap[idx] <= 2.2) {
+          mat[idx] = MAT.SAND;
+          hmap[idx] = Math.min(hmap[idx], 0.45);
+          wakeTileRegion(world, idx);
+        }
+        recomputeStats(world);
+        return { ok: true, action: 'gather', message: 'Pedra quebrada! +2 🪨' };
+      }
+      if ((fl === FLORA.NONE || fl === FLORA.GRASS) && struct[idx] === STRUCT.NONE && fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY) {
+        return pruneAt(world, x, y);
+      }
+      return { ok: false, action: 'empty', message: 'Nada para coletar ou quebrar aqui.' };
     }
 
     case 'dismantle': {
@@ -2589,6 +2661,18 @@ function stepCore(world, dt, batchRest = false) {
   // dia, clima, vento e fogo, no relógio real
   const ecoDt = dt * ecoScale(world);
   stepWaterHydraulics(world, ecoDt, weather);
+  // Bloco C2: Oásis natural nunca seca; Poço no Oásis aumenta rendimento
+  if (Array.isArray(world.oasisCells) && world.oasisCells.length > 0) {
+    const minW = world.wellBoosted ? 0.50 : 0.34;
+    const minM = world.wellBoosted ? 0.85 : 0.68;
+    for (let k = 0; k < world.oasisCells.length; k++) {
+      const oi = world.oasisCells[k];
+      if (oi >= 0 && oi < world.water.length) {
+        if (world.water[oi] < minW) world.water[oi] = minW;
+        if (world.moisture[oi] < minM) world.moisture[oi] = minM;
+      }
+    }
+  }
   stepMoistureDiffusion(world, ecoDt);
   // marcas de pisoteio somem sem uso, no relógio do dia, depois de uma folga (GDD §7.14)
   stepTrampleDecay(world, dt);

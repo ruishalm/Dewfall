@@ -34,7 +34,9 @@ export {
   totalSeeds,
   PLANTABLE_SPECIES,
   STARTING_SEED_BANK,
-  plantFormOf
+  plantFormOf,
+  MAP_SHAPES,
+  MAP_SHAPE_LABELS
 } from '../src/sim/world.js';
 export {
   applyTool,
@@ -62,6 +64,7 @@ export {
   inWellNoTreeZone,
   plantBlockReason,
   PAVE_COST,
+  WELL_COST,
   roadSpeedMultiplier,
   ROAD_SPEED_MULT,
   findPath,

@@ -30,17 +30,17 @@ Referência base do ecossistema e histórico: [`docs/gdd/dewfall.md`](./dewfall.
 ---
 
 ## Bloco C — Mapa Procedural Configurável, Oásis Central, Rio/Lago & Picking por Entidade
-- [ ] **C1 — Seletor de Macroforma no Novo Vale:**
+- [x] **C1 — Seletor de Macroforma no Novo Vale:**
   - Jogador escolhe no modal/início o formato do vale (sem RNG cego): *Bacia Circular*, *Vale Alongado*, *Cânion Aberto*, *Bacia Dupla*.
-- [ ] **C2 — Oásis Central + Poço como Construção/Upgrade:**
+- [x] **C2 — Oásis Central + Poço como Construção/Upgrade:**
   - Trocar o Poço inicial por um **Oásis natural que não seca**, posicionado mais próximo do centro do vale.
   - Transformar o **Poço de Pedra** em construção desbloqueável/fabricável: pode ser erguido em regiões distantes para puxar água local **ou sobre o próprio Oásis para aumentar o rendimento (*yield*) da água**.
-- [ ] **C3 — Nascente, Rio Ramificado & Lago Seco:**
+- [x] **C3 — Nascente, Rio Ramificado & Lago Seco:**
   - Direção da nascente e serpentear do wadi variam de verdade conforme a seed e macroforma.
   - Suporte a **bifurcação do rio** (quando o relevo da seed abre braços secundários) e bacia de **lago inicialmente seco** que enche gradualmente quando a nascente e o lençol despertam.
-- [ ] **C4 — Afloramentos, Jazidas & Ruínas Esparsas:**
+- [x] **C4 — Afloramentos, Jazidas & Ruínas Esparsas:**
   - Distribuir pedreiras/afloramentos, manchas férteis e ruínas pelo mapa `270×270` para recompensar exploração.
-- [ ] **C5 — Ferramenta de Coleta/Quebra (`⛏️`) + Picking por Entidade:**
+- [x] **C5 — Ferramenta de Coleta/Quebra (`⛏️`) + Picking por Entidade:**
   - Separar coleta de troncos/gravetos e quebra de pedras/afloramentos do Machado em ferramenta explícita (`⛏️ Coleta/Quebra`).
   - Melhorar raycast/picking na bridge (`99-dewfall-bridge.js`) para o jogador poder **clicar diretamente na silhueta/modelo visual da árvore, arbusto, pedra ou prop** em vez de precisar acertar o tile exato da base.
 
