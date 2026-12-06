@@ -2286,22 +2286,22 @@ test('29. Aura (GDD §7.16): a healthy adult tree lifts water from the aquifer t
 
 test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and dismantle refunds', () => {
   // 1. wellNoTreeRadius & inWellNoTreeZone scaling and tree vs bush behavior
-  assert.equal(ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS, 20);
+  assert.equal(ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS, 10);
   assert.equal(wellNoTreeRadius({ size: 32 }), 8, '32x32 scales down to WELL_KEEP_OUT_RADIUS + 1 (8)');
-  assert.equal(wellNoTreeRadius({ size: 270 }), 20, '270x270 caps at WELL_NO_TREE_RADIUS (20)');
+  assert.equal(wellNoTreeRadius({ size: 270 }), 10, '270x270 caps at WELL_NO_TREE_RADIUS (10)');
 
-  // Starter tree stays near well on small test maps, moves outside WELL_NO_TREE_RADIUS on large maps
+  // Starter tree is forced near the well (wellX + 4) on every map size, including large maps
   const wSmall = createWorld({ size: 32, seed: 42 });
   assert.equal(wSmall.flora[(wSmall.wellY - 1) * wSmall.size + (wSmall.wellX + 4)], FLORA.TREE);
   const wLarge = createWorldAtPace({ size: 120, seed: 42 });
-  const largeTreeX = wLarge.wellX + ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS + 1;
+  const largeTreeX = wLarge.wellX + 4;
   assert.equal(wLarge.flora[(wLarge.wellY - 1) * wLarge.size + largeTreeX], FLORA.TREE);
-  assert.equal(inWellNoTreeZone(wLarge, largeTreeX, wLarge.wellY - 1), false);
+  assert.equal(inWellNoTreeZone(wLarge, largeTreeX, wLarge.wellY - 1), true);
 
   const w = createWorld({ size: 64, seed: 1337 });
   const S = w.size;
-  const r64 = wellNoTreeRadius(w); // floor(64 * 0.22) = 14
-  assert.equal(r64, 14);
+  const r64 = wellNoTreeRadius(w); // min(10, floor(64 * 0.22)) = 10
+  assert.equal(r64, 10);
 
   // Clear ring around (wellX + 5..15, wellY) so terrain/water never interferes
   for (let ox = 4; ox <= 16; ox++) {
@@ -2331,7 +2331,7 @@ test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and disma
   // Natural sprouting & dormant germination: distance 9 (> WELL_KEEP_OUT_RADIUS, <= wellNoTreeRadius)
   assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.TREE), false);
   assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.BUSH), true);
-  assert.equal(canNaturallySproutAt(w, w.wellX + 15, w.wellY, FLORA.TREE), true);
+  assert.equal(canNaturallySproutAt(w, w.wellX + 11, w.wellY, FLORA.TREE), true);
 
   const dormTreeIdx = w.wellY * S + (w.wellX + 9);
   const dormBushIdx = w.wellY * S + (w.wellX + 10);

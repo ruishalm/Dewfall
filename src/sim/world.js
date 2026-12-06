@@ -348,8 +348,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     }
   }
 
-  const noTreeR = ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS || 20;
-  const treeX = size >= 100 ? Math.min(size - 5, wellX + noTreeR + 1) : wellX + 4;
+  const treeX = wellX + 4;
   const treeY = wellY - 1;
   if (treeX >= 0 && treeX < size && treeY >= 0 && treeY < size) {
     const tIdx = treeY * size + treeX;

@@ -343,7 +343,7 @@ function clampStructRot(rot) {
  * @returns {number}
  */
 export function wellNoTreeRadius(world) {
-  const cfg = ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS || 20;
+  const cfg = ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS || 10;
   return Math.min(cfg, Math.max((ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS || 7) + 1, Math.floor((world.size || 0) * 0.22)));
 }
 

@@ -36,7 +36,7 @@ export const ECOLOGY_CONFIG = {
   // árvore e arbusto não nascem sozinhos perto de cabana/poço (a grama baixa nasce)
   CLEARING_KEEP_OUT_RADIUS: 4,
   WELL_KEEP_OUT_RADIUS: 7,
-  WELL_NO_TREE_RADIUS: 20,
+  WELL_NO_TREE_RADIUS: 10,
   // o jogador não planta colado no poço (acesso à água)
   WELL_PLANT_CLEARING_RADIUS: 3.5,
   DRY_WINDBREAK_RADIUS: 1,

@@ -2498,7 +2498,7 @@
         const noTreeR = hoverPreview.wellNoTreeRadius > 5
           ? hoverPreview.wellNoTreeRadius
           : (hoverPreview.wellNoTree
-            ? (hoverPreview.wellNoTreeRadius > 0 ? hoverPreview.wellNoTreeRadius : Math.max(7, Math.round(lastWorldSize * (20 / 270))))
+            ? (hoverPreview.wellNoTreeRadius > 0 ? hoverPreview.wellNoTreeRadius : Math.max(7, Math.round(lastWorldSize * (10 / 270))))
             : 0);
         if (!isBushPlant && (isTreeHover || hoverPreview.wellNoTree) && noTreeR > 0) {
           drawRadiusHalo(
