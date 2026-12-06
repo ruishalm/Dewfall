@@ -56,8 +56,9 @@
       const walking = !!who.isWalking;
       const cosC = Math.cos(who.selfAngle);
       const sinC = Math.sin(who.selfAngle);
-      const carrying = typeof carriedDrop !== 'undefined' && !!carriedDrop;
-      const swinging = typeof swingTimer !== 'undefined' && swingTimer > 0;
+      const isPlayer = typeof player !== 'undefined' && who === player;
+      const carrying = isPlayer && typeof carriedDrop !== 'undefined' && !!carriedDrop;
+      const swinging = isPlayer && typeof swingTimer !== 'undefined' && swingTimer > 0;
       let maxTop = -Infinity;
 
       const part = (model, lx, ly, zOff, depthBias) => {

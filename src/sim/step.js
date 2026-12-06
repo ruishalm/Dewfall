@@ -67,6 +67,7 @@ export {
   WEAR_STAGE,
   WEAR_NAMES
 } from './trample.js';
+import { findPath } from './pathfind.js';
 export { findPath, tileMoveCost } from './pathfind.js';
 import {
   VILLAGE_COSTS,
@@ -1257,13 +1258,52 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         return { ok: false, action: 'blocked', message: 'Não é possível sugerir caminho em rocha alta.' };
       }
       if (!world.suggestedPath) world.suggestedPath = new Uint8Array(size * size);
+      if (!Array.isArray(world.waypoints)) world.waypoints = [];
+      if (!Array.isArray(world.waypointEdges)) world.waypointEdges = [];
+
+      const findOrCreateWp = (wx, wy) => {
+        for (let k = 0; k < world.waypoints.length; k++) {
+          const wp = world.waypoints[k];
+          if (Math.hypot(wp.x - wx, wp.y - wy) <= 1.5) return wp;
+        }
+        const wp = { id: world.waypoints.length + 1, x: wx, y: wy };
+        world.waypoints.push(wp);
+        return wp;
+      };
+
+      if (opts.fromX !== undefined && opts.fromY !== undefined) {
+        const wpA = findOrCreateWp(Math.floor(opts.fromX), Math.floor(opts.fromY));
+        const wpB = findOrCreateWp(x, y);
+        const path = findPath(world, wpA.x, wpA.y, wpB.x, wpB.y, { maxNodes: 1800 });
+        const cells = [];
+        if (Array.isArray(path) && path.length > 0) {
+          for (let k = 0; k < path.length; k++) {
+            const c = path[k];
+            const ci = c.gy * size + c.gx;
+            if (mat[ci] !== MAT.ROCK || hmap[ci] <= 2.2) {
+              world.suggestedPath[ci] = 1;
+              cells.push({ gx: c.gx, gy: c.gy });
+            }
+          }
+        }
+        world.suggestedPath[wpA.y * size + wpA.x] = 1;
+        world.suggestedPath[wpB.y * size + wpB.x] = 1;
+        world.waypointEdges.push({ a: wpA.id, b: wpB.id, cells });
+        recomputeStats(world);
+        return {
+          ok: true,
+          action: 'suggest_path',
+          message: `Caminho sugerido conectado (${cells.length} tiles)! Moradores vão seguir e pisotear.`
+        };
+      }
+
       const next = world.suggestedPath[idx] ? 0 : 1;
       world.suggestedPath[idx] = next;
       recomputeStats(world);
       return {
         ok: true,
         action: 'suggest_path',
-        message: next ? 'Caminho sugerido! Moradores vão priorizar e pisotear esta rota.' : 'Sugestão de caminho removida.'
+        message: next ? 'Caminho sugerido!' : 'Sugestão de caminho removida.'
       };
     }
 

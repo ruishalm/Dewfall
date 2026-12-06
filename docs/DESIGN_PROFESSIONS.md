@@ -5,8 +5,10 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 ---
 
 ## 1. Princípio Central
-- **O jogador é guia e planejador, não construtor braçal:** o jogador escolhe onde plantar, onde erguer marcos e **sugere caminhos** no chão; os moradores executam o trabalho no dia a dia, caminham entre moradia, armazém e destino, e transformam rotas em trilhas, pontes e ruas vivas.
+- **O jogador decide sua própria casa, o Armazém Geral e sugere caminhos:** quem chega na vila constrói a própria cabana (consumindo **5 comidas + 5 madeiras** estocadas), enquanto os moradores caminham entre moradia, armazém e destino, transformando rotas em trilhas, pontes e ruas vivas.
+- **Pedreiro & crescimento orgânico (roadmap de diálogo):** por ora automático perto das estradas consolidadas/sugeridas; quando tivermos sistema de personagem/diálogo, o **Pedreiro** virá perguntar ao jogador antes de erguer novas casas.
 - **Toda profissão cria fluxo espacial:** cada ofício tem origem (Cabana / Armazém) e destino (bosque, roça, caverna, fogueiras, oficinas), garantindo circulação orgânica pelo vale.
+- **Ociosidade:** quando um aldeão está sem tarefa da sua profissão, assume o papel de **Aguadeiro** (puxa água no poço/oásis e rega mudas e canteiros secos).
 
 ---
 

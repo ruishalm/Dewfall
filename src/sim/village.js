@@ -147,28 +147,107 @@ function collectStructCells(world, targetStruct) {
   return out;
 }
 
+function findSelfBuildHutSpot(world) {
+  const { size, struct, mat, water, flora } = world;
+  const cx = world.wellX ?? Math.floor(size * 0.48);
+  const cy = world.wellY ?? Math.floor(size * 0.46);
+  let best = null;
+  let bestScore = -Infinity;
+  for (let y = 5; y < size - 5; y++) {
+    for (let x = 5; x < size - 5; x++) {
+      const idx = y * size + x;
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.12) continue;
+      if (flora && flora[idx] !== FLORA.NONE && flora[idx] !== FLORA.GRASS) continue;
+      const distWell = Math.hypot(x - cx, y - cy);
+      if (distWell < 5 || distWell > 20) continue;
+      let nearHut = false;
+      let nearRoad = false;
+      for (let oy = -3; oy <= 3; oy++) {
+        for (let ox = -3; ox <= 3; ox++) {
+          const nx = x + ox, ny = y + oy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const ni = ny * size + nx;
+          if (struct[ni] === STRUCT.HUT && Math.hypot(ox, oy) < 3.2) nearHut = true;
+          if ((world.suggestedPath?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8 || world.paved?.[ni] === 1) && Math.hypot(ox, oy) <= 2.5) {
+            nearRoad = true;
+          }
+        }
+      }
+      if (nearHut) continue;
+      const score = (nearRoad ? 12 : 0) - Math.abs(distWell - 9);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x, y, idx };
+      }
+    }
+  }
+  return best;
+}
+
+function findDryPlantTarget(world) {
+  const { size, flora, moisture, veg, mat } = world;
+  if (!flora) return null;
+  let best = null;
+  let lowestM = 0.28;
+  for (let y = 2; y < size - 2; y++) {
+    for (let x = 2; x < size - 2; x++) {
+      const i = y * size + x;
+      const fl = flora[i];
+      if ((fl === FLORA.TREE || fl === FLORA.BUSH) && mat[i] !== MAT.ROCK && veg[i] > 0) {
+        if (moisture[i] < lowestM) {
+          lowestM = moisture[i];
+          best = { x, y, idx: i };
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /**
- * Advance villagers: arrival per hut+food, weighted A* desire-path walking, daily eating, and workshop crafting (Bloco D2).
+ * Advance villagers: arrival (consumes 5 food + 5 wood, keeps player's 1st hut), weighted A* walking,
+ * water-carrier idle fallback, daily eating, and workshop crafting (Bloco D2).
  */
 export function stepVillagers(world, dt) {
   if (!Array.isArray(world.villagers)) world.villagers = [];
   const huts = world._hutCells || collectStructCells(world, STRUCT.HUT);
   const totalFood = (world.food || 0) + (world.cookedFood || 0);
+  world._arrivalCooldown = Math.max(0, (world._arrivalCooldown || 0) - dt);
 
-  // Arrival: up to 1 resident per hut when village has >= 4 food
-  if (huts.length > world.villagers.length && totalFood >= 4) {
+  // A 1a cabana pertence ao jogador; novos aldeões consomem 5 comidas + 5 madeiras e erguem a própria casa
+  if (huts.length >= 1 && world._arrivalCooldown <= 0 && totalFood >= 5 && (world.wood || 0) >= 5 && world.villagers.length < 12) {
     const usedHomes = new Set(world.villagers.map((v) => v.homeIdx));
-    const freeHut = huts.find((h) => !usedHomes.has(h.y * world.size + h.x));
-    if (freeHut) {
-      const homeIdx = freeHut.y * world.size + freeHut.x;
+    const extraHuts = huts.slice(1);
+    let home = extraHuts.find((h) => !usedHomes.has(h.y * world.size + h.x)) || null;
+    if (!home) {
+      const spot = findSelfBuildHutSpot(world);
+      if (spot) {
+        world.struct[spot.idx] = STRUCT.HUT;
+        if (world.flora) world.flora[spot.idx] = FLORA.NONE;
+        if (world.veg) world.veg[spot.idx] = 0;
+        if (world.structRot) world.structRot[spot.idx] = 0;
+        home = { x: spot.x, y: spot.y, idx: spot.idx };
+      }
+    }
+    if (home) {
+      // Consome 5 comidas + 5 madeiras ao chegar para evitar loop infinito
+      let foodNeed = 5;
+      const takeRaw = Math.min(foodNeed, world.food || 0);
+      world.food = Math.max(0, (world.food || 0) - takeRaw);
+      foodNeed -= takeRaw;
+      if (foodNeed > 0) world.cookedFood = Math.max(0, (world.cookedFood || 0) - foodNeed);
+      world.wood = Math.max(0, (world.wood || 0) - 5);
+      world._arrivalCooldown = 45;
+
       const jobs = ['forager', 'kiln', 'oven', 'smith', 'miner'];
       const job = jobs[world.villagers.length % jobs.length];
       world.villagers.push({
         id: world.villagers.length + 1,
-        x: freeHut.x,
-        y: freeHut.y,
-        homeIdx,
+        x: home.x,
+        y: home.y,
+        homeIdx: home.idx ?? (home.y * world.size + home.x),
         job,
+        activeTask: job,
         targetX: world.wellX,
         targetY: world.wellY,
         path: [],
@@ -229,9 +308,26 @@ export function stepVillagers(world, dt) {
         const homeY = (v.homeIdx / world.size) | 0;
         const atHome = Math.hypot(v.x - homeX, v.y - homeY) <= 2;
         const destPool = [...kilns, ...ovens, ...smiths, ...cropBeds];
-        const workDest = (v.job === 'miner' && (world.quarryX ?? -1) >= 0)
-          ? { x: world.quarryX, y: world.quarryY }
-          : (destPool.length > 0 ? destPool[v.id % destPool.length] : { x: world.wellX, y: world.wellY });
+        let workDest = null;
+        if (v.job === 'miner' && (world.quarryX ?? -1) >= 0) {
+          workDest = { x: world.quarryX, y: world.quarryY };
+          v.activeTask = 'miner';
+        } else if (destPool.length > 0) {
+          workDest = destPool[v.id % destPool.length];
+          v.activeTask = v.job;
+        } else {
+          // Ociosidade suprida pelo Aguadeiro: busca água no oásis/poço e irriga planta seca
+          const dryPlant = findDryPlantTarget(world);
+          if (dryPlant) {
+            if (Math.hypot(v.x - dryPlant.x, v.y - dryPlant.y) <= 1.5 && world.moisture) {
+              world.moisture[dryPlant.idx] = Math.min(1, world.moisture[dryPlant.idx] + 0.25);
+            }
+            workDest = dryPlant;
+          } else {
+            workDest = { x: world.wellX, y: world.wellY };
+          }
+          v.activeTask = 'water';
+        }
         const goal = atHome ? workDest : { x: homeX, y: homeY };
         v.targetX = goal.x;
         v.targetY = goal.y;

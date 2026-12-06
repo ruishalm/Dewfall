@@ -129,6 +129,7 @@ const uiState = {
   // Construir: o que está escolhido ('hut', 'campfire', 'windbreak', 'pave') e o giro (0..3)
   buildKind: 'hut',
   buildRot: 0,
+  waypointAnchor: null,
   valleyShape: 'basin',
   panMode: false,
   speed: 1,
@@ -324,12 +325,43 @@ function canApplyToolPreview(w, tool, gx, gy) {
   }
 }
 
+function snapToWaypoint(w, gx, gy) {
+  if (!Array.isArray(w.waypoints)) return { gx, gy, wp: null };
+  let best = null;
+  let bestD = 1.55;
+  for (let i = 0; i < w.waypoints.length; i++) {
+    const wp = w.waypoints[i];
+    const d = Math.hypot(wp.x - gx, wp.y - gy);
+    if (d <= bestD) {
+      bestD = d;
+      best = wp;
+    }
+  }
+  return best ? { gx: best.x, gy: best.y, wp: best } : { gx, gy, wp: null };
+}
+
 function refreshHoverPreview() {
   if (uiState.panMode) {
     renderer?.clearHoverPreview();
   } else if (lastHoverCell) {
-    const { gx, gy } = lastHoverCell;
+    let { gx, gy } = lastHoverCell;
     const tool = uiState.activeTool;
+    let waypointPath = null;
+    if (tool === 'suggest_path') {
+      const snap = snapToWaypoint(world, gx, gy);
+      gx = snap.gx;
+      gy = snap.gy;
+      if (uiState.waypointAnchor) {
+        waypointPath = findPath(world, uiState.waypointAnchor.x, uiState.waypointAnchor.y, gx, gy, { maxNodes: 1500 }) || [];
+      } else if (snap.wp && Array.isArray(world.waypointEdges)) {
+        waypointPath = [];
+        for (const edge of world.waypointEdges) {
+          if ((edge.a === snap.wp.id || edge.b === snap.wp.id) && Array.isArray(edge.cells)) {
+            waypointPath.push(...edge.cells);
+          }
+        }
+      }
+    }
     const valid = canApplyToolPreview(world, tool, gx, gy);
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
@@ -345,6 +377,8 @@ function refreshHoverPreview() {
     renderer?.setHoverPreview({
       rot: (tool === 'hut' || tool === 'windbreak') ? uiState.buildRot : 0,
       companion: fireSpot >= 0 ? { gx: fireSpot % world.size, gy: Math.floor(fireSpot / world.size) } : null,
+      waypointAnchor: tool === 'suggest_path' ? uiState.waypointAnchor : null,
+      waypointPath,
       gx,
       gy,
       tool,
@@ -700,6 +734,29 @@ renderer = createEngine3dAdapter(canvas, () => world, {
     if (uiState.activeTool === 'plant') {
       hud.closeSeedDrawer();
       plantAt(gx, gy);
+      return;
+    }
+    if (uiState.activeTool === 'suggest_path') {
+      const snap = snapToWaypoint(world, gx, gy);
+      if (!uiState.waypointAnchor) {
+        uiState.waypointAnchor = { x: snap.gx, y: snap.gy };
+        hud.showToast('Bandeira fixada — clique no destino (ou em outra bandeira) para sugerir a rota!');
+        refreshHoverPreview();
+        return;
+      }
+      if (uiState.waypointAnchor.x === snap.gx && uiState.waypointAnchor.y === snap.gy) {
+        uiState.waypointAnchor = null;
+        hud.showToast('Seleção de bandeira encerrada.');
+        refreshHoverPreview();
+        return;
+      }
+      const res = applyTool(world, 'suggest_path', snap.gx, snap.gy, {
+        fromX: uiState.waypointAnchor.x,
+        fromY: uiState.waypointAnchor.y
+      });
+      if (res.ok) uiState.waypointAnchor = { x: snap.gx, y: snap.gy };
+      reportToolResult(res, snap.gx, snap.gy, 'suggest_path', pickedLogs);
+      refreshHoverPreview();
       return;
     }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });

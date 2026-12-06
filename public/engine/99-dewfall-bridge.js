@@ -1609,13 +1609,13 @@
         { modelKey: hutKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
-      // de dia apaga; à noite acende se houver lenha (GDD §7.15)
-      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 18 || (simWorld.timeOfDay ?? 22) < 6);
+      // de dia apaga (06h-20h); à noite (20h-06h) acende se houver lenha (GDD §7.15)
+      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 20 || (simWorld.timeOfDay ?? 22) < 6);
       spawnManaged(i, gx, gy, [
         { modelKey: campfireKey(simWorld), scale: 0.62, isFire: nightOn }
       ]);
     } else if (st === 2) {
-      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 18 || (simWorld.timeOfDay ?? 22) < 6);
+      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 20 || (simWorld.timeOfDay ?? 22) < 6);
       const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: nightOn }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
@@ -3001,12 +3001,33 @@
           if (!sp) return;
           drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
         };
+        const npcList = [];
+        const JOB_ICON = { forager: '🌾', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', lumberjack: '🪓', keeper: '🕯️' };
         if (Array.isArray(lastSimWorld.villagers)) {
+          const nowSec = performance.now() * 0.001;
           for (let k = 0; k < lastSimWorld.villagers.length; k++) {
             const v = lastSimWorld.villagers[k];
-            drawWorldTag(v.x, v.y, '🧑', 'rgba(30, 41, 59, 0.88)', '#93C5FD');
+            const wPos = simCellToWorld(v.x, v.y);
+            const gz = typeof groundHeightAt === 'function' ? groundHeightAt(wPos.wx, wPos.wy) : 7;
+            const ang = (typeof v.targetX === 'number' && typeof v.targetY === 'number')
+              ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
+              : 0;
+            const moving = Array.isArray(v.path) && v.path.length > 0;
+            npcList.push({
+              x: wPos.wx,
+              y: wPos.wy,
+              z: gz,
+              scale: 0.92,
+              walkPhase: moving ? (nowSec * 8 + k * 1.7) : 0,
+              onGround: true,
+              isWalking: moving,
+              selfAngle: ang
+            });
+            const jIcon = JOB_ICON[v.activeTask || v.job] || '🧑';
+            drawWorldTag(v.x, v.y, jIcon, 'rgba(30, 41, 59, 0.84)', '#93C5FD');
           }
         }
+        window.__DEWFALL_NPCS__ = npcList;
         if (Array.isArray(lastSimWorld.fauna)) {
           for (let k = 0; k < lastSimWorld.fauna.length; k++) {
             const b = lastSimWorld.fauna[k];
@@ -3015,6 +3036,24 @@
         }
         if (lastSimWorld.caravan && lastSimWorld.caravan.active) {
           drawWorldTag(lastSimWorld.caravan.x, lastSimWorld.caravan.y, '🐪 Caravana', 'rgba(120, 53, 15, 0.92)', '#FBBF24');
+        }
+        // Bandeirinhas de Waypoint (Sugerir Caminho) + fantasminha A*
+        if (hoverPreview && Array.isArray(hoverPreview.waypointPath)) {
+          for (let wi = 0; wi < hoverPreview.waypointPath.length; wi++) {
+            const wc = hoverPreview.waypointPath[wi];
+            const tile = drawIsoDiamond(wc.gx, wc.gy, 'rgba(250, 204, 21, 0.28)', 'rgba(250, 204, 21, 0.85)', 1.5);
+            if (!tile) continue;
+          }
+        }
+        if (Array.isArray(lastSimWorld.waypoints)) {
+          for (let wi = 0; wi < lastSimWorld.waypoints.length; wi++) {
+            const wp = lastSimWorld.waypoints[wi];
+            const isActive = hoverPreview?.waypointAnchor && hoverPreview.waypointAnchor.x === wp.x && hoverPreview.waypointAnchor.y === wp.y;
+            drawWorldTag(wp.x, wp.y, '🚩', isActive ? 'rgba(180, 83, 9, 0.95)' : 'rgba(30, 41, 59, 0.88)', isActive ? '#FBBF24' : '#F59E0B');
+          }
+        }
+        if (hoverPreview?.waypointAnchor && !(lastSimWorld.waypoints || []).some((w) => w.x === hoverPreview.waypointAnchor.x && w.y === hoverPreview.waypointAnchor.y)) {
+          drawWorldTag(hoverPreview.waypointAnchor.x, hoverPreview.waypointAnchor.y, '🚩', 'rgba(180, 83, 9, 0.95)', '#FBBF24');
         }
       }
     } finally {

@@ -675,6 +675,8 @@ export function createWorld({
     wearIdle,
     paved,
     suggestedPath,
+    waypoints: [],
+    waypointEdges: [],
     bridgeWear,
     bridgeIdle,
     bridgePaved,

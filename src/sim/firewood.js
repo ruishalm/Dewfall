@@ -100,7 +100,7 @@ export function stepCampfireFuel(world, dt) {
   const fires = world._campfireCells ? world._campfireCells.length : 0;
   if (world.firewood === undefined) world.firewood = 0;
   const tod = world.timeOfDay ?? 22;
-  const isNight = tod >= 18 || tod < 6;
+  const isNight = tod >= 20 || tod < 6;
   if (!isNight) {
     // De dia a fogueira apaga automaticamente e não consome lenha
     world.firesLit = false;
@@ -131,6 +131,6 @@ export function stepCampfireFuel(world, dt) {
 export function campfiresLit(world) {
   if (!world) return false;
   const tod = world.timeOfDay ?? 22;
-  const isNight = tod >= 18 || tod < 6;
+  const isNight = tod >= 20 || tod < 6;
   return isNight && world.firesLit !== false;
 }
