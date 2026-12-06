@@ -83,6 +83,8 @@
     }
     hoverPreview.network = info.network || null;
     hoverPreview.reach = Number.isFinite(info.reach) ? info.reach : 0;
+    hoverPreview.waypointAnchor = info.waypointAnchor || null;
+    hoverPreview.waypointPath = Array.isArray(info.waypointPath) ? info.waypointPath : null;
     hoverPreview.label = typeof info.label === 'string' ? info.label : '';
     hoverPreview.inReach = info.inReach !== false;
     // cabana / quebra-vento: o giro (0..3) e onde vai a fogueirinha
@@ -3041,8 +3043,8 @@
         if (hoverPreview && Array.isArray(hoverPreview.waypointPath)) {
           for (let wi = 0; wi < hoverPreview.waypointPath.length; wi++) {
             const wc = hoverPreview.waypointPath[wi];
-            const tile = drawIsoDiamond(wc.gx, wc.gy, 'rgba(250, 204, 21, 0.28)', 'rgba(250, 204, 21, 0.85)', 1.5);
-            if (!tile) continue;
+            const tile = projectCellDiamond(wc.gx, wc.gy);
+            strokeFillDiamond(tile.corners, 'rgba(250, 204, 21, 0.28)', 'rgba(250, 204, 21, 0.88)', 1.6);
           }
         }
         if (Array.isArray(lastSimWorld.waypoints)) {
@@ -3077,6 +3079,30 @@
     triggerJump,
     getDebugSnapshot,
     setOnHarvestProp,
+    harvestPropNearCell(gx, gy, radiusTiles = 1.8) {
+      if (typeof props === 'undefined' || !Array.isArray(props)) return false;
+      const center = simCellToWorld(gx, gy);
+      const maxDist = radiusTiles * CELL_SUB * VOX;
+      let bestIdx = -1;
+      let bestDist = maxDist;
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (!p || !p._dewfallHarvest) continue;
+        const k = p._dewfallHarvest.kind;
+        if (k !== 'boulder' && k !== 'stump' && k !== 'dry_tree' && k !== 'dry_bush' && k !== 'ruin') continue;
+        const d = Math.hypot(p.x - center.wx, p.y - center.wy);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx < 0) return false;
+      const item = props[bestIdx];
+      const info = { ...item._dewfallHarvest, gx, gy };
+      props.splice(bestIdx, 1);
+      if (onHarvestPropCallback) onHarvestPropCallback(info);
+      return true;
+    },
     setOnPickupLog,
     collectLogsNearCell,
     setHoverPreview,

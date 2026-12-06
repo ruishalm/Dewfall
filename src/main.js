@@ -760,6 +760,9 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       return;
     }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
+    if (uiState.activeTool === 'gather' && !res.ok && res.action === 'empty') {
+      if (renderer?.harvestPropNearCell?.(gx, gy, 2.0)) return;
+    }
     reportToolResult(res, gx, gy, uiState.activeTool, pickedLogs);
   },
   onCellHover(gx, gy) {
@@ -795,7 +798,7 @@ syncHud();
 let lastTime = performance.now();
 // passo fixo da simulação (segundos de jogo) e o máximo de passos por quadro
 const SIM_TICK = 0.25;
-const SIM_MAX_TICKS_PER_FRAME = 8;
+const SIM_MAX_TICKS_PER_FRAME = 24;
 let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);

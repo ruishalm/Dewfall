@@ -185,6 +185,10 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     return getBridge()?.collectLogsNearCell?.(gx, gy, radiusWorld) ?? { count: 0 };
   }
 
+  function harvestPropNearCell(gx, gy, radiusTiles = 1.8) {
+    return getBridge()?.harvestPropNearCell?.(gx, gy, radiusTiles) ?? false;
+  }
+
   function getPlayerSimCell() {
     const world = typeof getWorld === 'function' ? getWorld() : null;
     return getBridge()?.getPlayerSimCell?.(world?.size ?? 64) ?? null;
@@ -238,6 +242,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     clearHoverPreview,
     setOnPickupLog,
     collectLogsNearCell,
+    harvestPropNearCell,
     getPlayerSimCell,
     walkToCell,
     walkAlongCells,

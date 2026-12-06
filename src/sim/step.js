@@ -1140,6 +1140,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
 
     // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos, canteiros e gravetos
     case 'gather': {
+      if (struct[idx] === STRUCT.QUARRY) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
       if (struct[idx] === STRUCT.CROP && world.crops && world.crops[idx] >= 1.0) {
         const res = harvestCrop(world, x, y, { asStraw: Boolean(opts.asStraw) });
         if (res.ok) recomputeStats(world);
@@ -1167,6 +1170,20 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       if ((fl === FLORA.NONE || fl === FLORA.GRASS) && struct[idx] === STRUCT.NONE && fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY) {
         return pruneAt(world, x, y);
+      }
+      // Tolerância de 1 tile para clique isométrico na base de Pedreira/Toco
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (ox === 0 && oy === 0) continue;
+          const nx = x + ox, ny = y + oy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const ni = ny * size + nx;
+          if (struct[ni] === STRUCT.QUARRY) return applyTool(world, 'harvest', nx, ny, opts);
+          const nfl = flora ? flora[ni] : FLORA.NONE;
+          if (nfl === FLORA.DRY_TREE || nfl === FLORA.DRY_BUSH || nfl === FLORA.STUMP) {
+            return applyTool(world, 'harvest', nx, ny, opts);
+          }
+        }
       }
       return { ok: false, action: 'empty', message: 'Nada para coletar ou quebrar aqui.' };
     }
