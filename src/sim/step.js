@@ -36,9 +36,9 @@ import {
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
 import { isTrodden, stepTrampleDecay } from './trample.js';
-import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit } from './firewood.js';
+import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
-export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE } from './trample.js';
+export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
 import {
   regionOf,
   wellRegion,
@@ -1214,6 +1214,14 @@ function stepWaterHydraulics(world, dt, weather) {
 // quanto a célula que doa umidade perde do que a vizinha ganha. 1 = conserva (a água fica
 // concentrada onde foi posta); antes era 0,25, e a umidade se multiplicava ao se espalhar
 const MOISTURE_DONOR_LOSS = 0.6;
+// fração do dia que é madrugada de orvalho (5h30–7h00)
+const DAWN_FRACTION = 1.5 / 24;
+// umidade por segundo de ecologia no clima de orvalho, debaixo de sombra ou mato
+const DEW_WEATHER_MOISTURE = 0.01;
+// o orvalho molha até DEW_CAP_BASE + DEW_CAP_SHADE × sombra (0,30 no aberto, 0,50 na sombra funda)
+const DEW_CAP_BASE = 0.30;
+const DEW_CAP_SHADE = 0.20;
+const LIFT_R2 = ECOLOGY_CONFIG.TREE_LIFT_RADIUS * ECOLOGY_CONFIG.TREE_LIFT_RADIUS;
 
 function stepMoistureDiffusion(world, dt) {
   const { size, hmap, water, moisture, mat, _moistDelta } = world;
@@ -1465,7 +1473,7 @@ function findOverflowDispersalTarget(world, x, y, fl, sp, minStep, maxStep) {
 
 
 // dt = relógio da ecologia; realDt = relógio real (fogo)
-function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
+function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul = isDawnDew ? 1 : 0) {
   const {
     size, seed, springX, springY,
     hmap, baseHmap, water, moisture, fertility, ash, veg, dryFuel, fire,
@@ -1503,6 +1511,9 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
   const RS = world.regionSize, rw = world.regionW, active = world.regionActive;
   const regionRecharge = world.regionStats.recharge;
   regionRecharge.fill(0);
+  const regionLift = world.regionStats.lift;
+  if (regionLift) regionLift.fill(0);
+  const aqMax = world.aquiferMax ?? 100;
   const timeBucket = Math.floor(world.simTime * 2);
 
   let coverDirty = false;
@@ -1577,16 +1588,23 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
           moisture[i] = Math.min(0.65, moisture[i] + 0.18 * dt);
           regionRecharge[rIdx] += 0.001;
         } else {
-          // Dead hydrophobic desert sand: lightly moistens surface, zero aquifer recharge
-          moisture[i] = Math.min(0.45, moisture[i] + 0.14 * dt);
+          // areia morta é hidrofóbica: a chuva escorre, molha só a pele (não acorda a região) e não recarrega
+          const cap = ECOLOGY_CONFIG.DEAD_SAND_RAIN_MOISTURE;
+          if (moisture[i] < cap) moisture[i] = Math.min(cap, moisture[i] + 0.14 * dt);
         }
       }
 
-      if (isDawnDew && (shade[i] > 0 || windShelter[i] > 0.2)) {
-        const dewBoost = (0.045 + 0.045 * shade[i] + 0.035 * windShelter[i]) * dewRegimeMul * dt;
-        moisture[i] = Math.min(1, moisture[i] + dewBoost);
-      } else if (weather === 'dew' && (shade[i] > 0.1 || veg[i] > 0.25)) {
-        moisture[i] = Math.min(1, moisture[i] + 0.01 * dt);
+      // orvalho é uma película: molha só até um teto, mais alto na sombra funda (GDD §7.16)
+      const dewCap = DEW_CAP_BASE + DEW_CAP_SHADE * shade[i];
+      if (moisture[i] < dewCap) {
+        // madrugada (dewMul: 1 na madrugada; no Lab, espalhado o dia todo)
+        if (dewMul > 0 && (shade[i] > 0 || windShelter[i] > 0.2)) {
+          const dewBoost = (0.045 + 0.045 * shade[i] + 0.035 * windShelter[i]) * dewRegimeMul * dewMul * dt;
+          moisture[i] = Math.min(dewCap, moisture[i] + dewBoost);
+        }
+        if (!isDawnDew && weather === 'dew' && (shade[i] > 0.1 || veg[i] > 0.25)) {
+          moisture[i] = Math.min(dewCap, moisture[i] + DEW_WEATHER_MOISTURE * dt);
+        }
       }
 
       const dxS = x - springX;
@@ -1735,6 +1753,16 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
             moisture[i] = Math.max(moistFloor, moisture[i] - consumeRate);
           }
         } else {
+          // árvore adulta e saudável puxa água do lençol para o chão das raízes (GDD §7.16)
+          let liftFloor = 0;
+          if (fl === FLORA.TREE && stage >= 1 && regionLift && plantHp[i] >= maxHp * ECOLOGY_CONFIG.TREE_LIFT_MIN_HP) {
+            const aqRatio = world.regionAquifer[rIdx] / aqMax;
+            if (aqRatio >= ECOLOGY_CONFIG.TREE_LIFT_MIN_AQUIFER) {
+              liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+            }
+          }
+          const liftRate = ECOLOGY_CONFIG.TREE_LIFT_RATE * dt;
+          let lifted = 0;
           const rInt = Math.ceil(radius);
           const r2 = radius * radius;
           for (let oy = -rInt; oy <= rInt; oy++) {
@@ -1754,8 +1782,14 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
               if (moisture[ni] > moistFloor) {
                 moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
               }
+              if (liftFloor > 0 && moisture[ni] < liftFloor && ox * ox + oy * oy <= LIFT_R2) {
+                const add = Math.min(liftFloor - moisture[ni], liftRate);
+                moisture[ni] += add;
+                lifted += add;
+              }
             }
           }
+          if (lifted > 0) regionLift[rIdx] += lifted;
         }
 
         const avgAvail = sampleCount > 0 ? availSum / sampleCount : 0;
@@ -1793,11 +1827,12 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt) {
         let weatherRecharge = 0;
         if (weather === 'rain') {
           weatherRecharge = sp.recharge.rain;
-        } else if (isDawnDew) {
-          const coverBoost = 0.7 + 0.3 * Math.max(shade[i], windShelter[i]);
-          weatherRecharge = sp.recharge.dawnDew * coverBoost;
-        } else if (weather === 'dew') {
-          weatherRecharge = sp.recharge.dew;
+        } else {
+          if (dewMul > 0) {
+            const coverBoost = 0.7 + 0.3 * Math.max(shade[i], windShelter[i]);
+            weatherRecharge += sp.recharge.dawnDew * coverBoost * dewMul;
+          }
+          if (!isDawnDew && weather === 'dew') weatherRecharge += sp.recharge.dew;
         }
 
         let frostDrain = 0;
@@ -2228,10 +2263,10 @@ function stepFireAndAsh(world, dt) {
   return coverDirty;
 }
 
-function stepAquifer(world, dt, isDawnDew) {
+function stepAquifer(world, dt, isDawnDew, dewMul = isDawnDew ? 1 : 0) {
   const sr = springRegion(world);
   const springBefore = world.regionAquifer[sr];
-  stepRegionAquifers(world, dt, isDawnDew);
+  stepRegionAquifers(world, dt, isDawnDew, dewMul);
   const springHp = world.regionAquifer[sr];
 
   // a nascente desperta e seca pelo lençol da região dela (GDD §7.13)
@@ -2254,7 +2289,7 @@ function stepCore(world, dt, batchRest = false) {
   const n = size * size;
 
   world.simTime += dt;
-  world.timeOfDay += (dt * 24) / 180;
+  world.timeOfDay += (dt * 24) / CLOCK_SECONDS_PER_DAY;
   if (world.timeOfDay >= 24) {
     world.timeOfDay -= 24;
     world.day += 1;
@@ -2284,15 +2319,19 @@ function stepCore(world, dt, batchRest = false) {
   const ecoDt = dt * ecoScale(world);
   stepWaterHydraulics(world, ecoDt, weather);
   stepMoistureDiffusion(world, ecoDt);
-  // marcas de pisoteio somem sem uso (GDD §7.14)
-  stepTrampleDecay(world, ecoDt);
+  // marcas de pisoteio somem sem uso, no relógio do dia, depois de uma folga (GDD §7.14)
+  stepTrampleDecay(world, dt);
   // fogueiras queimam lenha no relógio do dia (GDD §7.15)
   stepCampfireFuel(world, dt);
 
   const isDawnDew = world.timeOfDay >= 5.5 && world.timeOfDay <= 7.0;
   world.dewPulseActive = isDawnDew;
+  // no Lab passam ~12 dias de ecologia por dia do relógio: as 12 madrugadas viram orvalho
+  // espalhado (senão é uma pancada que transborda e 11 dias secos; GDD §7.16)
+  const ecoDaysPerClockDay = ecoScale(world) * CLOCK_SECONDS_PER_DAY / ECO_SECONDS_PER_DAY;
+  const dewMul = ecoDaysPerClockDay > 1.5 ? DAWN_FRACTION : (isDawnDew ? 1 : 0);
 
-  const evapResult = stepEvapAndGrowth(world, ecoDt, isDawnDew, batchRest, dt);
+  const evapResult = stepEvapAndGrowth(world, ecoDt, isDawnDew, batchRest, dt, dewMul);
   let coverDirty = evapResult.coverDirty;
 
   if (evapResult.needFirePass) {
@@ -2317,7 +2356,7 @@ function stepCore(world, dt, batchRest = false) {
   }
   // só as regiões acordadas e as vizinhas mudam neste passo (GDD §7.13)
   recomputeStats(world, true);
-  stepAquifer(world, ecoDt, isDawnDew);
+  stepAquifer(world, ecoDt, isDawnDew, dewMul);
   if (!batchRest) {
     updateWorldFacts(world);
   }
@@ -2370,7 +2409,7 @@ export function restUntilDawn(world) {
   if (!world.collapsed && (world.day < targetDay || (world.day === targetDay && world.timeOfDay < 5.8))) {
     const remainingHours = (targetDay - world.day) * 24 + (5.55 - world.timeOfDay);
     if (remainingHours > 0) {
-      world.simTime += remainingHours * (180 / 24);
+      world.simTime += remainingHours * (CLOCK_SECONDS_PER_DAY / 24);
       world.day = targetDay;
       world.timeOfDay = 5.55;
     }

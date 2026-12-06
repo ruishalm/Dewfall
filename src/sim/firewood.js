@@ -5,7 +5,7 @@
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { FLORA, STRUCT } from './world.js';
-import { ECO_SECONDS_PER_DAY, speciesAt } from './flora.js';
+import { ECO_SECONDS_PER_DAY, CLOCK_SECONDS_PER_DAY, speciesAt } from './flora.js';
 
 export const FIREWOOD_CONFIG = {
   // lenha no começo do jogo
@@ -29,8 +29,7 @@ export const FIREWOOD_CONFIG = {
   FELL_BRANCHES: 1
 };
 
-// segundos de simulação num dia do relógio (o mesmo de stepCore)
-export const CLOCK_SECONDS_PER_DAY = 180;
+export { CLOCK_SECONDS_PER_DAY };
 
 function isAdultTree(world, i) {
   if (!world.flora || world.flora[i] !== FLORA.TREE) return false;

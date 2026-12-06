@@ -33,6 +33,8 @@ import {
   tramplePass,
   hutFireSpot,
   FIREWOOD_CONFIG,
+  wearStage,
+  WEAR_NAMES,
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
@@ -43,7 +45,7 @@ import { createSaveStore } from './services/save-store.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
-// o Vale Seco é o laboratório: começa no ritmo do Lab (12x); o botão ⏱️ troca para o ritmo do jogo
+// o Vale Seco é o laboratório: começa no ritmo do Lab (40x); o botão ⏱️ troca para o ritmo do jogo
 const DEFAULT_PACE = 'lab';
 const DEFAULT_SEED = 1337;
 
@@ -266,6 +268,9 @@ function refreshHoverPreview() {
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
     const sp = tool === 'plant' ? speciesByKey(uiState.plantSpecies) : null;
+    // o chão pisado tem nome: picada, trilha, caminho, estradinha (GDD §7.14)
+    const groundName = WEAR_NAMES[wearStage(world, gy * world.size + gx)] || '';
+    const speciesLabel = sp ? `${sp.name} · ${biomeAt(world, gy * world.size + gx).name}${biomeAllows(world, gy * world.size + gx, sp) ? ' 🌿' : ''}` : '';
     // cabana: mostra o giro e onde vai a fogueirinha
     const fireSpot = tool === 'hut' ? hutFireSpot(world, gx, gy, uiState.buildRot) : -1;
     renderer?.setHoverPreview({
@@ -278,7 +283,7 @@ function refreshHoverPreview() {
       windAngle: world.windAngle,
       network,
       // espécie e bioma de destino do tile (🌿 = a espécie nasce sozinha ali)
-      label: sp ? `${sp.name} · ${biomeAt(world, gy * world.size + gx).name}${biomeAllows(world, gy * world.size + gx, sp) ? ' 🌿' : ''}` : '',
+      label: [speciesLabel, groundName].filter(Boolean).join(' · '),
       reach: tool === 'plant' ? PLANT_REACH : 0,
       inReach: tool === 'plant' ? isWithinReach(gx, gy) : true
     });
@@ -488,7 +493,7 @@ const handlers = {
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast(world.pace === 'lab'
-      ? 'Ritmo: Lab — a natureza anda 12× mais rápido'
+      ? 'Ritmo: Lab — a natureza anda 40× mais rápido'
       : 'Ritmo: Jogo — a natureza anda no tempo de verdade');
   },
 

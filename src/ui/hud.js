@@ -74,7 +74,7 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
           <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
-          <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (lento) ou Lab (12× mais rápido). O dia dura o mesmo." aria-label="Alternar ritmo">⏱️ Lab 12×</button>
+          <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
         </div>
       </div>
@@ -604,10 +604,15 @@ export function createHud(rootEl, handlers = {}) {
       }
     }
 
-    if (hours >= 5 && hours < 8) icon = '🌅';
-    else if (hours >= 8 && hours < 17) icon = '☀️';
-    else if (hours >= 17 && hours < 20) icon = '🌇';
+    // relógio de 20 h (GDD §7.17): o sol nasce às 5h e se põe às 15h
+    const solar = hours + minutes / 60;
+    const game = (solar * 20) / 24;
+    if (solar >= 5 && solar < 8) icon = '🌅';
+    else if (solar >= 8 && solar < 17) icon = '☀️';
+    else if (solar >= 17 && solar < 19) icon = '🌇';
     else icon = '🌙';
+    hours = Math.floor(game);
+    minutes = Math.floor((game % 1) * 60);
 
     const hh = String(hours).padStart(2, '0');
     const mm = String(minutes).padStart(2, '0');
@@ -663,7 +668,7 @@ export function createHud(rootEl, handlers = {}) {
       const greenRatio = typeof world.greenRatio === 'number' ? world.greenRatio : 0;
       if (refs.btnPace) {
         const lab = world.pace === 'lab';
-        const label = lab ? '⏱️ Lab 12×' : '⏱️ Jogo';
+        const label = lab ? '⏱️ Lab 40×' : '⏱️ Jogo';
         if (refs.btnPace.textContent !== label) refs.btnPace.textContent = label;
       }
       if (refs.pillGreen) {
