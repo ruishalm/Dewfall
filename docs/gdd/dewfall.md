@@ -1,6 +1,6 @@
 # GDD — Dewfall
 
-**Data:** 2026-12-05 · **Versão:** v2.19 (Lenha e fogueiras que gastam; Machado podar/derrubar; Construir por categoria; cabana girável com fogueirinha) · **Autoria:** Rafael
+**Data:** 2026-12-05 · **Versão:** v2.21 (Dia de 20 h em 10 min, Lab 40×; pisoteio picada → trilha → caminho → estradinha, abandono por estágio; aura das árvores) · **Autoria:** Rafael
 
 > **Estado do documento:** rascunho vivo. Decisões fechadas estão marcadas como **Decidido**; números iniciais e sugestões de design estão marcados como **Proposta** ou **[sugerido]**; pontos em aberto ficam listados em **Questões em aberto**.
 
@@ -288,14 +288,15 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Água concentrada e grama baixa (v0.7.2):** a umidade que passa para a vizinha agora sai de quem doa (60% do que a vizinha ganha; antes 25%, e a umidade se multiplicava ao se espalhar). Um ponto regado 2 dias: ~65 tiles úmidos em vez de ~215, e a área para de crescer quando se para de regar; bosques abandonados continuam se sustentando (8–13 árvores em ~1 ano de jogo). O chão verde é sobretudo o tile pintado de verde; grama baixa em ~18% e tufos/flores do bioma em ~6% (só grama crescida); tufos 3D raros.
 - **Próximos no mapão:** o vale escalado é o mesmo desenho, só maior: falta conteúdo para o espaço novo (mais cristas, oásis antigos, ruínas), de preferência desenhado no Studio. Processo separado (Web Worker) só se precisar.
 
-### 7.14 Pisoteio (v2.18, implementado para o jogador)
+### 7.14 Pisoteio (v2.21, implementado para o jogador)
 
-- **Marcas:** cada tile em que o jogador entra ganha 1 marca de pisoteio (até 60). A grama pisada perde viço a cada passagem e some.
-- **Trilha (8 marcas):** uma faixa estreita de terra batida no meio do tile; ali nada nasce sozinho (como a trilha da caravana).
-- **Caminho (30 marcas):** o tile todo vira terra batida e cada passagem também marca os 4 vizinhos (¼ de marca), então o caminho alarga com o uso.
-- **Sem uso:** as marcas contam no **relógio do dia** (pisar é coisa de gente; no Lab o relógio da ecologia corria 12× e a trilha sumia enquanto era feita). Depois de **2 dias sem ninguém pisar**, somem 2 marcas por dia: uma trilha some em 2–6 dias, um caminho batido vira trilha em ~11 e some em ~17. Aí o mato volta pelos caminhos normais.
-- **Regiões:** pisar acorda a região na hora; um tile com marcas mantém a região acordada até elas sumirem. As marcas vão no save (saves antigos começam sem marcas).
-- **Ainda não feito:** moradores pisando, rua de pedra (Pedreiro), ferramenta Caminhos (sugerir/proibir) e o pisoteio mudar o bioma para Campina.
+- **Marcas:** cada tile em que alguém entra ganha 1 marca (teto 120: a rota muito usada acumula crédito e aguenta mais tempo largada). A grama pisada perde viço a cada passagem e some.
+- **Estágios:** **picada** (3 marcas: mato amassado, sem tufo, uns pontos de terra; ainda nasce coisa) → **trilha** (8: faixa estreita de terra; nada nasce sozinho) → **caminho** (30: o tile todo; cada passagem marca ¼ nos 4 vizinhos, e ele alarga) → **estradinha** (80: o tile todo, e ½ nos vizinhos: com uso fica com 2 tiles). Depois: **pavimentada**, feita pelo Pedreiro.
+- **A estradinha nasce só do uso:** é o topo do "caminho do desejo". Sozinho, o jogador a faz na rota de todo dia (cabana ↔ poço) depois de vários dias; com os moradores, as rotas da vila viram estradinha; a **carroça** (futuro) marca 3 por passada.
+- **Abandono (Decidido):** criar custa passadas, desfazer custa tempo, e mais quanto mais desenvolvido. Conta no **relógio do dia** (pisar é coisa de gente). Depois de **meio dia (10 h)** sem ninguém pisar, cada marca some em: picada 1 h, trilha 2 h, caminho 4 h, estradinha 7 h (pelo estágio atual: a estradinha desce a caminho, depois a trilha, cada vez mais rápido). Do zero: trilha ~16 h, caminho ~5 dias, estradinha ~20 dias. **Pavimentada:** 20× mais (fica "rua velha", com mato entre as pedras, mas não some), a menos que seja destruída.
+- **O que destrói (Proposta):** tempestade de areia cobre a terra batida nas regiões inseguras; enchente apaga trilha e caminho; o jogador desfaz (Construir) ou arranca as pedras (machado, devolve pedra).
+- **Nome no chão:** passar o mouse mostra Picada, Trilha, Caminho ou Estradinha.
+- **Ainda não feito:** moradores pisando, pavimentada (Pedreiro), carroça, ferramenta Caminhos (sugerir/proibir, aproximada) e o pisoteio mudar o bioma para Campina.
 - **Caminhos sugeridos são aproximados (Decidido):** a ferramenta Caminhos não traça linhas retas. As estacas marcam uma **faixa larga** (~3 tiles) que a busca de caminho prefere, mas cada tile tem um pequeno custo de ruído, então os moradores andam "mais ou menos por ali". O caminho de verdade é o que o pisoteio desenha: curvo, contornando pedras e árvores, e um pouco diferente a cada vez. Entre duas estacas a guia é uma curva suave, não uma reta.
 
 ### 7.15 Lenha, Machado e Construir (v2.19, implementado)
@@ -316,6 +317,12 @@ Técnico (**implementado**): `world.species` guarda a espécie de cada planta, e
 - **Lab = Jogo:** no Lab passam ~12 dias de ecologia por dia do relógio; as 12 madrugadas viram orvalho espalhado ao longo do dia (antes era uma pancada que transbordava, seguida de 11 dias secos).
 - **Chuva:** região verde chove ~30% do tempo (antes ~42%), o resto é orvalho. A chuva recarrega o lençol com 25% do que o solo vivo absorve, até 0,6 por segundo (antes até 3,5: o lençol ia de 34 a 100 em 2 dias). Na areia morta a chuva escorre: molha só até 0,05, abaixo do que acorda a região.
 - **Resultado (bosque de 7 aroeiras, Lab e Jogo):** começando de areia seca e sem fertilidade, a grama fecha 2 tiles em volta das árvores em 8–12 dias e para por volta do 3º; o lençol da região desce ao piso (10) enquanto o chão seco é molhado pela primeira vez e depois volta a subir.
+
+### 7.17 Relógio do dia (v2.21, implementado)
+
+- **Dia de 20 horas:** 10 de sol (nasce às 5h, se põe às 15h) e 10 de noite; **30 s reais por hora**, um ciclo de **10 minutos** (antes 3 min). Por baixo, a simulação e o céu da engine usam um relógio solar de 24 h; o HUD mostra a escala de 20.
+- **Ritmos:** Jogo = 1 dia de natureza por dia; **Lab = 40×** (1 dia de natureza a cada 15 s, a mesma velocidade de natureza do Lab de antes).
+- **No relógio do dia:** fogo e lenha (1 por fogueira por dia), pisoteio, clima e vento. **No relógio da natureza:** água, solo, plantas, lençol.
 
 ## 8. Blueprint do Jogo Completo / Vila & Roadmap (`**Proposta**`)
 

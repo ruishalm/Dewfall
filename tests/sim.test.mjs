@@ -53,6 +53,7 @@ import {
   isTrodden,
   TRAMPLE_CONFIG,
   WEAR_STAGE,
+  WEAR_NAMES,
   FIREWOOD_CONFIG,
   CLOCK_SECONDS_PER_DAY,
   campfiresLit,
@@ -2045,11 +2046,10 @@ test('24. Destination biomes (Studio brushes): Campina at the well, Mata ciliar 
   assert.equal(applyTool(w, 'plant', fx, fy, { species: 'aroeira' }).ok, true, 'the player plants anywhere');
 });
 
-test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothing sprouts there; unused, the mato comes back', () => {
+test('26. Trampling (GDD §7.14): picada, trilha, caminho, estradinha; the more developed, the slower it fades', () => {
   const world = createWorld({ size: 64, seed: 1337 });
   const n = world.size * world.size;
   const S = world.size;
-  // um tile de areia bem longe do poço, com grama
   let ti = -1;
   for (let i = 0; i < n; i++) {
     const x = i % S, y = (i / S) | 0;
@@ -2061,19 +2061,27 @@ test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothin
   assert.ok(ti >= 0);
   const tx = ti % S, ty = (ti / S) | 0;
   world.flora[ti] = FLORA.GRASS; world.veg[ti] = 0.8; world.moisture[ti] = 0.6; world.fertility[ti] = 0.5;
+  const C = TRAMPLE_CONFIG;
+  const passTo = (marks) => { while (world.wear[ti] < marks) tramplePass(world, tx, ty); };
 
-  assert.equal(wearStage(world, ti), WEAR_STAGE.NONE);
-  for (let k = 0; k < TRAMPLE_CONFIG.TRAIL_AT; k++) tramplePass(world, tx, ty);
+  passTo(C.PICADA_AT);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PICADA, 'three passes make a picada');
+  assert.equal(WEAR_NAMES[wearStage(world, ti)], 'Picada');
+  assert.equal(isTrodden(world, ti), false, 'a picada is only flattened mato: things still sprout');
+  passTo(C.TRAIL_AT);
   assert.equal(wearStage(world, ti), WEAR_STAGE.TRAIL, 'eight passes make a trail');
   assert.equal(world.flora[ti], FLORA.NONE, 'the grass is trampled away');
-  assert.equal(isTrodden(world, ti), true);
   assert.equal(canNaturallySproutAt(world, tx, ty, FLORA.GRASS), false, 'nothing sprouts on a trail');
   assert.equal(world.wear[ti + 1], 0, 'a trail stays narrow');
-
-  for (let k = TRAMPLE_CONFIG.TRAIL_AT; k < TRAMPLE_CONFIG.PATH_AT + 8; k++) tramplePass(world, tx, ty);
-  assert.equal(wearStage(world, ti), WEAR_STAGE.PATH, 'a much used trail becomes a path');
+  passTo(C.PATH_AT + 4);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PATH);
   assert.ok(world.wear[ti + 1] > 0 && world.wear[ti - S] > 0, 'a path widens to the neighbours');
-  assert.ok(world.wear[ti] <= TRAMPLE_CONFIG.MAX);
+  passTo(C.ROAD_AT + 10);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.ROAD, 'a much used path becomes an estradinha');
+  for (let k = 0; k < 30; k++) tramplePass(world, tx, ty);
+  assert.ok(world.wear[ti + 1] >= C.PATH_AT, 'with use an estradinha widens: the neighbours become a path');
+  for (let k = 0; k < 200; k++) tramplePass(world, tx, ty);
+  assert.equal(world.wear[ti], C.MAX);
 
   // save roundtrip; saves de antes do pisoteio carregam sem marcas
   const storage = createMemoryStorage();
@@ -2082,27 +2090,31 @@ test('26. Trampling (GDD §7.14): passes make a trail, then a wider path; nothin
   const loaded = store.loadCheckpoint();
   assert.ok(Math.abs(loaded.wear[ti] - world.wear[ti]) < 0.01, 'wear survives a save');
   const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
-  delete raw.wear;
+  delete raw.wear; delete raw.wearIdle;
   storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
   const legacy = store.loadCheckpoint();
   assert.ok(legacy && legacy.wear && legacy.wear[ti] === 0, 'old saves load with no wear');
 
-  // sem uso: nada some durante a folga; depois, 2 marcas por dia do relógio (GDD §7.14)
-  const before = world.wear[ti];
-  const clockDay = Math.ceil(CLOCK_SECONDS_PER_DAY / 0.25);
-  for (let k = 0; k < clockDay; k++) stepWorld(world, 0.25);
-  assert.equal(world.wear[ti], before, 'one day without use: the trail stays');
+  // abandono: folga de meio dia; depois cada marca leva as horas do estágio
+  const hour = Math.round(CLOCK_SECONDS_PER_DAY / 20 / 0.25);
+  const lossIn = (marks, hours) => {
+    world.wear[ti] = marks;
+    world.wearIdle[ti] = C.GRACE_HOURS * CLOCK_SECONDS_PER_DAY / 20;
+    for (let k = 0; k < hour * hours; k++) stepWorld(world, 0.25);
+    return marks - world.wear[ti];
+  };
+  world.wear[ti] = 50; world.wearIdle[ti] = 0;
+  for (let k = 0; k < hour * 5; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 50, 'nothing fades during the grace');
+  const near = (got, want, msg) => assert.ok(Math.abs(got - want) < 0.05, `${msg}: lost ${got.toFixed(3)}, want ${want}`);
+  near(lossIn(10, 2), 1, 'a trail loses 1 mark per 2 hours');
+  near(lossIn(50, 4), 1, 'a path loses 1 mark per 4 hours');
+  near(lossIn(100, 7), 1, 'an estradinha loses 1 mark per 7 hours');
   tramplePass(world, tx, ty);
   assert.equal(world.wearIdle[ti], 0, 'a pass restarts the grace');
-  // pula a folga
-  for (let i = 0; i < world.wearIdle.length; i++) if (world.wear[i] > 0) world.wearIdle[i] = TRAMPLE_CONFIG.GRACE_DAYS * CLOCK_SECONDS_PER_DAY;
-  const w0 = world.wear[ti];
-  for (let k = 0; k < clockDay; k++) stepWorld(world, 0.25);
-  const lostPerDay = w0 - world.wear[ti];
-  assert.ok(Math.abs(lostPerDay - TRAMPLE_CONFIG.DECAY_PER_DAY) < 0.2, 'about 2 marks fade per clock day, lost ' + lostPerDay.toFixed(2));
-  world.wear[ti] = 1;
-  for (let k = 0; k < clockDay; k++) stepWorld(world, 0.25);
-  assert.equal(world.wear[ti], 0, 'unused, the path fades away');
+  world.wear[ti] = 1; world.wearIdle[ti] = 1e9;
+  for (let k = 0; k < hour * 2; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 0, 'unused, it fades away');
   assert.equal(isTrodden(world, ti), false, 'and the mato may come back');
 });
 

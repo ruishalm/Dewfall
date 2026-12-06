@@ -1,45 +1,62 @@
 /**
- * Pisoteio (GDD §7.12/§7.14): cada passagem marca o tile. Com uso vira trilha, depois caminho mais
- * largo; sem uso, as marcas somem devagar e o mato volta. (A rua de pedra vem com o Pedreiro.)
+ * Pisoteio (GDD §7.14): cada passagem marca o tile. Com uso vira picada, trilha, caminho e
+ * estradinha; sem uso, as marcas somem, e quanto mais desenvolvido o estágio, mais devagar
+ * (criar custa passadas, desfazer custa tempo). A estrada pavimentada vem com o Pedreiro.
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { FLORA } from './world.js';
 import { regionOf, computeActiveSpans } from './regions.js';
 // pisar é coisa de gente: as marcas somem no relógio do dia (como o fogo), não no da ecologia
-import { CLOCK_SECONDS_PER_DAY } from './flora.js';
+import { CLOCK_SECONDS_PER_DAY, GAME_HOURS_PER_DAY } from './flora.js';
 
 export const TRAMPLE_CONFIG = {
   // marcas por passagem (entrar no tile)
   PASS: 1,
-  // marcas para virar trilha e caminho
+  // marcas para cada estágio
+  PICADA_AT: 3,
   TRAIL_AT: 8,
   PATH_AT: 30,
-  // teto das marcas
-  MAX: 60,
-  // num caminho, cada passagem também marca os 4 vizinhos (o caminho alarga)
-  SPILL: 0.25,
-  // dias do relógio sem ninguém pisar antes de as marcas começarem a sumir
-  GRACE_DAYS: 2,
-  // marcas que somem por dia do relógio depois da folga
-  DECAY_PER_DAY: 2,
+  ROAD_AT: 80,
+  // teto das marcas: a rota muito usada acumula crédito e aguenta mais tempo largada
+  MAX: 120,
+  // cada passagem também marca os 4 vizinhos: o caminho alarga; a estradinha fica com 2 tiles
+  SPILL_PATH: 0.25,
+  SPILL_ROAD: 0.5,
+  // horas de jogo sem uso antes de as marcas começarem a sumir (meio dia)
+  GRACE_HOURS: 10,
+  // horas de jogo de abandono para sumir uma marca, pelo estágio atual
+  // (nada, picada, trilha, caminho, estradinha)
+  HOURS_PER_MARK: [1, 1, 2, 4, 7],
   // quanto da grama cada passagem amassa
   GRASS_LOSS: 0.2
 };
 
-export const WEAR_STAGE = { NONE: 0, TRAIL: 1, PATH: 2 };
+export const WEAR_STAGE = { NONE: 0, PICADA: 1, TRAIL: 2, PATH: 3, ROAD: 4 };
+export const WEAR_NAMES = ['', 'Picada', 'Trilha', 'Caminho', 'Estradinha'];
+
+const HOUR_SECONDS = CLOCK_SECONDS_PER_DAY / GAME_HOURS_PER_DAY;
+
+function stageOfWear(w) {
+  const c = TRAMPLE_CONFIG;
+  if (w >= c.ROAD_AT) return WEAR_STAGE.ROAD;
+  if (w >= c.PATH_AT) return WEAR_STAGE.PATH;
+  if (w >= c.TRAIL_AT) return WEAR_STAGE.TRAIL;
+  if (w >= c.PICADA_AT) return WEAR_STAGE.PICADA;
+  return WEAR_STAGE.NONE;
+}
 
 /**
- * Estágio do pisoteio no tile i: 0 nada, 1 trilha, 2 caminho.
+ * Estágio do pisoteio no tile i: 0 nada, 1 picada, 2 trilha, 3 caminho, 4 estradinha.
  * @param {object} world
  * @param {number} i
  */
 export function wearStage(world, i) {
-  const w = world.wear ? world.wear[i] : 0;
-  return w >= TRAMPLE_CONFIG.PATH_AT ? WEAR_STAGE.PATH : (w >= TRAMPLE_CONFIG.TRAIL_AT ? WEAR_STAGE.TRAIL : WEAR_STAGE.NONE);
+  return stageOfWear(world.wear ? world.wear[i] : 0);
 }
 
 /**
- * O tile é chão de passagem (trilha da caravana ou pisoteio)? Ali nada nasce sozinho.
+ * O tile é chão de passagem (trilha da caravana ou pisoteio a partir da trilha)? Ali nada nasce
+ * sozinho. A picada é só mato amassado: ainda nasce.
  * @param {object} world
  * @param {number} i
  */
@@ -73,19 +90,22 @@ function addWear(world, i, amount) {
 }
 
 /**
- * Alguém passou pelo tile (gx, gy): uma marca de pisoteio; no caminho, os vizinhos também.
+ * Alguém passou pelo tile (gx, gy): uma marca de pisoteio; no caminho e na estradinha, os
+ * vizinhos também.
  * @param {object} world
  * @param {number} gx
  * @param {number} gy
+ * @param {number} [marks] marcas desta passagem (a carroça, no futuro, marca mais)
  * @returns {number} estágio do tile depois da passagem
  */
-export function tramplePass(world, gx, gy) {
+export function tramplePass(world, gx, gy, marks = TRAMPLE_CONFIG.PASS) {
   const { size } = world;
   if (!world.wear || gx < 0 || gy < 0 || gx >= size || gy >= size) return 0;
   const i = gy * size + gx;
-  addWear(world, i, TRAMPLE_CONFIG.PASS);
-  if (world.wear[i] >= TRAMPLE_CONFIG.PATH_AT) {
-    const spill = TRAMPLE_CONFIG.SPILL * TRAMPLE_CONFIG.PASS;
+  addWear(world, i, marks);
+  const stage = wearStage(world, i);
+  if (stage >= WEAR_STAGE.PATH) {
+    const spill = (stage >= WEAR_STAGE.ROAD ? TRAMPLE_CONFIG.SPILL_ROAD : TRAMPLE_CONFIG.SPILL_PATH) * marks;
     if (gx > 0) addWear(world, i - 1, spill);
     if (gx < size - 1) addWear(world, i + 1, spill);
     if (gy > 0) addWear(world, i - size, spill);
@@ -95,7 +115,9 @@ export function tramplePass(world, gx, gy) {
 }
 
 /**
- * Sem uso, depois da folga, as marcas somem (no relógio do dia), só nas regiões acordadas.
+ * Sem uso, depois da folga, as marcas somem no relógio do dia, só nas regiões acordadas; cada
+ * marca leva as horas do estágio em que o tile está (a estradinha desce a caminho, depois a
+ * trilha, cada vez mais rápido).
  * @param {object} world
  * @param {number} dt segundos do relógio do dia
  */
@@ -104,8 +126,8 @@ export function stepTrampleDecay(world, dt) {
   if (!wear) return;
   if (!world.wearIdle || world.wearIdle.length !== wear.length) world.wearIdle = new Float32Array(wear.length);
   const idle = world.wearIdle;
-  const grace = TRAMPLE_CONFIG.GRACE_DAYS * CLOCK_SECONDS_PER_DAY;
-  const loss = (TRAMPLE_CONFIG.DECAY_PER_DAY / CLOCK_SECONDS_PER_DAY) * dt;
+  const grace = TRAMPLE_CONFIG.GRACE_HOURS * HOUR_SECONDS;
+  const hpm = TRAMPLE_CONFIG.HOURS_PER_MARK;
   const size = world.size, RS = world.regionSize, spans = world._activeSpans;
   for (let y = 0; y < size; y++) {
     const span = spans ? spans[(y / RS) | 0] : [0, size];
@@ -113,10 +135,14 @@ export function stepTrampleDecay(world, dt) {
     for (let k = 0; k < span.length; k += 2) {
       for (let x = span[k]; x < span[k + 1]; x++) {
         const i = row + x;
-        if (wear[i] > 0) {
-          if (idle[i] < grace) idle[i] += dt;
-          else wear[i] = wear[i] > loss ? wear[i] - loss : 0;
+        const w = wear[i];
+        if (w <= 0) continue;
+        if (idle[i] < grace) {
+          idle[i] += dt;
+          continue;
         }
+        const loss = dt / (hpm[stageOfWear(w)] * HOUR_SECONDS);
+        wear[i] = w > loss ? w - loss : 0;
       }
     }
   }

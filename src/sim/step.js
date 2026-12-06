@@ -38,7 +38,7 @@ import { biomeAllows } from './biomes.js';
 import { isTrodden, stepTrampleDecay } from './trample.js';
 import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
-export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE } from './trample.js';
+export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
 import {
   regionOf,
   wellRegion,
