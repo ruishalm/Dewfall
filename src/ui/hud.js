@@ -4,12 +4,12 @@
  */
 
 // ferramentas com gaveta
-const DRAWER_TOOLS = ['plant', 'axe', 'build'];
+const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
 
 // botão da barra a que cada ferramenta pertence
 function toolGroup(tool) {
   if (tool === 'prune' || tool === 'harvest') return 'axe';
-  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak') return 'build';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'dismantle') return 'build';
   return tool;
 }
 
@@ -20,21 +20,26 @@ const AXE_OPTIONS = [
     blurb: 'Derruba árvore adulta: tora, galhos (lenha) e 1 a 3 sementes. Também tira pedra da rocha.' }
 ];
 
-// Construir (GDD §7.15): por categoria; Produção chega com os moradores
+// Construir (GDD §7.15): 5 categorias em ordem
 const BUILD_CATEGORIES = [
-  { name: 'Moradia', items: [
+  { id: 'hut', name: 'Moradia', items: [
     { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
       blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' }
   ] },
-  { name: 'Fogo', items: [
+  { id: 'campfire', name: 'Fogo', items: [
     { key: 'campfire', icon: '🔥', name: 'Fogueira', cost: '2 lenha',
       blurb: 'Aquece brotos à noite e solta cinza fértil. Queima 1 lenha por dia; sem lenha, apaga.' }
   ] },
-  { name: 'Proteção', items: [
+  { id: 'windbreak', name: 'Proteção', items: [
     { key: 'windbreak', icon: '🪵', name: 'Quebra-vento', cost: '1 🪵',
       blurb: 'Cerca de madeira que corta o vento e a areia.' }
   ] },
-  { name: 'Produção', items: [
+  { id: 'pave', name: 'Estrada', items: [
+    { key: 'pave', icon: '🧱', name: 'Calçada', cost: '1 🪨',
+      blurb: 'Caminho de pedra permanente.' },
+    { key: 'roads_soon', icon: '🛤️', name: 'Caminhos', soon: true, blurb: 'Caminhos pavimentados avançados. Chega com os moradores.' }
+  ] },
+  { id: 'production', name: 'Produção', items: [
     { key: 'kiln', icon: '⚫', name: 'Carvoaria', soon: true, blurb: 'Lenha vira carvão para o ferreiro. Chega com os moradores.' },
     { key: 'oven', icon: '🍞', name: 'Forno', soon: true, blurb: 'Cozinha a comida da plantação com lenha. Chega com os moradores.' },
     { key: 'smith', icon: '⚒️', name: 'Ferreiro', soon: true, blurb: 'Ferramentas, gastando carvão. Chega com os moradores.' }
@@ -158,8 +163,12 @@ export function createHud(rootEl, handlers = {}) {
       <div class="seed-drawer hidden" id="buildDrawer">
         <div class="seed-drawer-head">
           <span class="seed-drawer-title">Construir</span>
-          <button class="build-rotate" id="btnBuildRotate" title="Girar a cabana 90° (tecla R)">↻ Girar <span id="buildRotLabel">0°</span></button>
+          <div class="build-header-actions">
+            <button class="build-dismantle-btn" id="btnBuildDismantle" title="Desfazer / Destruir estrutura ou calçada">🔨 Desfazer</button>
+            <button class="build-rotate" id="btnBuildRotate" title="Girar a cabana ou quebra-vento 90° (tecla R)">↻ Girar <span id="buildRotLabel">0°</span></button>
+          </div>
         </div>
+        <div class="build-tabs" id="buildTabs" role="tablist"></div>
         <div class="build-cats" id="buildList"></div>
         <div class="seed-blurb" id="buildBlurb"></div>
       </div>
@@ -241,11 +250,13 @@ export function createHud(rootEl, handlers = {}) {
     axeList: rootEl.querySelector('#axeList'),
     axeLabel: rootEl.querySelector('#axeLabel'),
     buildDrawer: rootEl.querySelector('#buildDrawer'),
+    buildTabs: rootEl.querySelector('#buildTabs'),
     buildList: rootEl.querySelector('#buildList'),
     buildBlurb: rootEl.querySelector('#buildBlurb'),
     buildIcon: rootEl.querySelector('#buildIcon'),
     buildRotLabel: rootEl.querySelector('#buildRotLabel'),
     btnBuildRotate: rootEl.querySelector('#btnBuildRotate'),
+    btnBuildDismantle: rootEl.querySelector('#btnBuildDismantle'),
     btnPan: rootEl.querySelector('#btnPan'),
     btnDawn: rootEl.querySelector('#btnDawn'),
     collapseOverlay: rootEl.querySelector('#collapseOverlay'),
@@ -279,6 +290,7 @@ export function createHud(rootEl, handlers = {}) {
   let openDrawer = null; // 'plant' | 'axe' | 'build' | null
   let axeMode = 'prune';
   let buildKind = 'hut';
+  let activeBuildTab = 'hut';
   let buildRot = 0;
 
   // Event Listeners setup
@@ -351,7 +363,14 @@ export function createHud(rootEl, handlers = {}) {
     refs.axeLabel.textContent = (AXE_OPTIONS.find((o) => o.key === axeMode) || AXE_OPTIONS[0]).name;
   }
 
-  // 1d. Construir: categorias; "em breve" não seleciona
+  // 1d. Construir: abas horizontais e categorias
+  refs.buildTabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('.build-tab[data-tab]');
+    if (!tab) return;
+    activeBuildTab = tab.getAttribute('data-tab');
+    renderBuildList();
+  });
+
   refs.buildList.addEventListener('click', (e) => {
     const card = e.target.closest('.seed-card[data-build]');
     if (!card || card.classList.contains('soon')) return;
@@ -368,6 +387,11 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnBuildRotate.addEventListener('click', () => {
     if (handlers.onRotateBuild) handlers.onRotateBuild();
   });
+  refs.btnBuildDismantle.addEventListener('click', () => {
+    setOpenDrawer(null);
+    setActiveTool('dismantle');
+    if (handlers.onSelectTool) handlers.onSelectTool('dismantle');
+  });
 
   function buildItem(key) {
     for (const cat of BUILD_CATEGORIES) {
@@ -383,22 +407,29 @@ export function createHud(rootEl, handlers = {}) {
   }
 
   function renderBuildList() {
-    refs.buildList.innerHTML = BUILD_CATEGORIES.map((cat) => `
+    // Render horizontal tabs
+    refs.buildTabs.innerHTML = BUILD_CATEGORIES.map((cat) => `
+      <button class="build-tab${cat.id === activeBuildTab ? ' active' : ''}" data-tab="${cat.id}" role="tab" aria-selected="${cat.id === activeBuildTab}">
+        ${cat.name}
+      </button>`).join('');
+
+    const currentCat = BUILD_CATEGORIES.find((c) => c.id === activeBuildTab) || BUILD_CATEGORIES[0];
+    refs.buildList.innerHTML = `
       <div class="build-cat">
-        <div class="build-cat-name">${cat.name}</div>
-        <div class="seed-list">${cat.items.map((it) => `
+        <div class="seed-list">${currentCat.items.map((it) => `
           <button class="seed-card${it.key === buildKind ? ' active' : ''}${it.soon ? ' soon' : ''}" data-build="${it.key}"
             title="${it.name}: ${it.blurb}">
             <span class="opt-icon">${it.icon}</span>
             <span class="seed-name">${it.name}</span>
             <span class="seed-role">${it.soon ? 'em breve' : it.cost}</span>
           </button>`).join('')}</div>
-      </div>`).join('');
+      </div>`;
     showBuildBlurb(buildKind);
     const sel = buildItem(buildKind);
     if (sel) refs.buildIcon.textContent = sel.icon;
     refs.buildRotLabel.textContent = ROT_ARROWS[buildRot] || '0°';
-    refs.btnBuildRotate.disabled = buildKind !== 'hut';
+    refs.btnBuildRotate.disabled = buildKind !== 'hut' && buildKind !== 'windbreak';
+    refs.btnBuildDismantle.classList.toggle('active', activeTool === 'dismantle');
   }
 
   function showBlurb(key) {
@@ -572,6 +603,9 @@ export function createHud(rootEl, handlers = {}) {
         btn.classList.remove('active');
       }
     });
+    if (refs.btnBuildDismantle) {
+      refs.btnBuildDismantle.classList.toggle('active', tool === 'dismantle');
+    }
   }
 
   // Weather formatting helper

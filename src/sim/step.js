@@ -35,10 +35,10 @@ import {
   ECO_SECONDS_PER_DAY
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
-import { isTrodden, stepTrampleDecay } from './trample.js';
+import { isTrodden, stepTrampleDecay, wakeTileRegion, TRAMPLE_CONFIG } from './trample.js';
 import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
-export { tramplePass, wearStage, isTrodden, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
+export { tramplePass, wearStage, isTrodden, wakeTileRegion, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
 import {
   regionOf,
   wellRegion,
@@ -323,18 +323,57 @@ function hasOpenWaterWithin(world, x, y, radius) {
   return false;
 }
 
+export const PAVE_COST = { stone: 1 };
+
+const DISMANTLE_REFUND = {
+  [STRUCT.HUT]: { name: 'Cabana', f: true, wood: 2, stone: 0, ash: 0 },
+  [STRUCT.WINDBREAK]: { name: 'Quebra-vento', f: false, wood: 1, stone: 0, ash: 0 },
+  [STRUCT.CAMPFIRE]: { name: 'Fogueira', f: true, wood: 0, stone: 0, ash: 0.25 },
+  [STRUCT.CAMPFIRE_RINGED]: { name: 'Fogueira', f: true, wood: 0, stone: 1, ash: 0.25 }
+};
+
+function clampStructRot(rot) {
+  return ((rot | 0) % 4 + 4) % 4;
+}
+
+/**
+ * Radius around the Well where trees cannot be planted or sprout naturally,
+ * scaled on tiny test maps and capped at ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS.
+ * @param {object} world
+ * @returns {number}
+ */
+export function wellNoTreeRadius(world) {
+  const cfg = ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS || 10;
+  return Math.min(cfg, Math.max((ECOLOGY_CONFIG.WELL_KEEP_OUT_RADIUS || 7) + 1, Math.floor((world.size || 0) * 0.22)));
+}
+
+/**
+ * Return true when (x, y) lies inside the Well's bush/grass-only keep-out radius for trees.
+ * @param {object} world
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
+export function inWellNoTreeZone(world, x, y) {
+  return world.wellX !== undefined && world.wellY !== undefined &&
+    Math.hypot(x - world.wellX, y - world.wellY) <= wellNoTreeRadius(world);
+}
+
 /**
  * Why a species cannot be planted at (x, y), or null if it can. Spends nothing.
  * @param {object} world
  * @param {number} x
  * @param {number} y
- * @param {object} sp
- * @returns {{ ok: false, action: string, message: string }|null}
+ * @param {object|number|string} sp
+ * @returns {{ ok: false, action: string, reason?: string, message: string }|null}
  */
 export function plantBlockReason(world, x, y, sp) {
   const { size, struct, mat, water, fire, moisture } = world;
   const idx = y * size + x;
-  if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT) {
+  const spObj = typeof sp === 'string'
+    ? (TOOL_SPECIES[sp] || speciesByKey(sp))
+    : (sp === FLORA.TREE ? TOOL_SPECIES.tree : sp === FLORA.BUSH ? TOOL_SPECIES.seed : sp);
+  if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT || (world.paved && world.paved[idx] === 1)) {
     return { ok: false, action: 'blocked', message: 'Não é possível plantar sobre estruturas.' };
   }
   if (
@@ -343,6 +382,14 @@ export function plantBlockReason(world, x, y, sp) {
     Math.hypot(x - world.wellX, y - world.wellY) <= ECOLOGY_CONFIG.WELL_PLANT_CLEARING_RADIUS
   ) {
     return { ok: false, action: 'well_clearing', message: 'Mantenha a clareira ao redor do poço livre!' };
+  }
+  if (spObj && spObj.form === FLORA.TREE && inWellNoTreeZone(world, x, y)) {
+    return {
+      ok: false,
+      action: 'well_no_tree',
+      reason: 'well_no_tree',
+      message: 'Muito perto do Poço para árvores — plante mais longe.'
+    };
   }
   if (mat[idx] === MAT.ROCK) {
     return { ok: false, action: 'blocked', message: 'Não é possível plantar em rocha.' };
@@ -353,24 +400,24 @@ export function plantBlockReason(world, x, y, sp) {
   if (fire[idx] > 0.01) {
     return { ok: false, action: 'burning', message: 'Apague o fogo antes de plantar.' };
   }
-  if (moisture[idx] < sp.plantRule.minMoisture) {
+  if (moisture[idx] < spObj.plantRule.minMoisture) {
     return { ok: false, action: 'dry_soil', message: 'Solo seco demais! Irrigue antes de plantar.' };
   }
-  if (sp.plantRule.needsWaterWithin > 0 && !hasOpenWaterWithin(world, x, y, sp.plantRule.needsWaterWithin)) {
+  if (spObj.plantRule.needsWaterWithin > 0 && !hasOpenWaterWithin(world, x, y, spObj.plantRule.needsWaterWithin)) {
     return {
       ok: false,
       action: 'needs_water',
-      message: `${sp.name} só pega perto de água (até ${sp.plantRule.needsWaterWithin} tiles).`
+      message: `${spObj.name} só pega perto de água (até ${spObj.plantRule.needsWaterWithin} tiles).`
     };
   }
-  if (seedCount(world, sp) <= 0) {
-    return { ok: false, action: 'no_seeds', message: sp.seedPool === 'common' ? 'Sem sementes disponíveis.' : `Sem sementes de ${sp.name}.` };
+  if (seedCount(world, spObj) <= 0) {
+    return { ok: false, action: 'no_seeds', message: spObj.seedPool === 'common' ? 'Sem sementes disponíveis.' : `Sem sementes de ${spObj.name}.` };
   }
-  if (sp.form === FLORA.TREE && hasLivingTreeWithin(world, x, y, sp.noSpreadRadius)) {
+  if (spObj.form === FLORA.TREE && hasLivingTreeWithin(world, x, y, spObj.noSpreadRadius)) {
     return {
       ok: false,
       action: 'too_close_tree',
-      message: `Muito perto de outra árvore! (Espaço mínimo: ${sp.noSpreadRadius} tiles)`
+      message: `Muito perto de outra árvore! (Espaço mínimo: ${spObj.noSpreadRadius} tiles)`
     };
   }
   return null;
@@ -762,8 +809,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       world.wood -= 1;
       struct[idx] = STRUCT.WINDBREAK;
+      if (world.structRot) world.structRot[idx] = clampStructRot(opts.rot);
       fire[idx] = 0;
       clearDormantSeed(world, idx);
+      wakeTileRegion(world, idx);
       recomputeCoverFields(world);
       recomputeStats(world);
       return { ok: true, action: 'windbreak', message: 'Quebra-vento erguido!' };
@@ -787,6 +836,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (world.plantAge) world.plantAge[idx] = 0;
       clearDormantSeed(world, idx);
       dryFuel[idx] = 0;
+      wakeTileRegion(world, idx);
       recomputeCoverFields(world);
       recomputeStats(world);
       return { ok: true, action: 'campfire', message: 'Fogueira acesa! Aquece brotos à noite e gera cinzas férteis.' };
@@ -802,7 +852,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       world.wood -= 3;
       struct[idx] = STRUCT.HUT;
-      const rot = ((opts.rot | 0) % 4 + 4) % 4;
+      const rot = clampStructRot(opts.rot);
       if (world.structRot) world.structRot[idx] = rot;
       const firePos = hutFireSpot(world, x, y, rot);
       if (firePos >= 0) placeFreeCampfire(world, firePos);
@@ -812,6 +862,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       clearDormantSeed(world, idx);
       dryFuel[idx] = 0;
       fire[idx] = 0;
+      wakeTileRegion(world, idx);
       recomputeCoverFields(world);
       recomputeStats(world);
       return {
@@ -819,6 +870,84 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         action: 'hut',
         message: firePos >= 0 ? 'Cabana construída, com uma fogueirinha na porta!' : 'Cabana construída!'
       };
+    }
+
+    case 'dismantle': {
+      const st = struct[idx];
+      if (st === STRUCT.WELL) {
+        return {
+          ok: false,
+          action: 'dismantle',
+          reason: 'O Poço não pode ser desfeito',
+          message: 'O Poço não pode ser desfeito.'
+        };
+      }
+      if (st === STRUCT.RUIN_HUT || st === STRUCT.RUIN_FIRE) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      const back = DISMANTLE_REFUND[st];
+      if (back) {
+        struct[idx] = STRUCT.NONE;
+        if (world.structRot) world.structRot[idx] = 0;
+        fire[idx] = 0;
+        world.wood = (world.wood || 0) + back.wood;
+        world.stone = (world.stone || 0) + back.stone;
+        if (back.ash) ash[idx] = Math.min(1, ash[idx] + back.ash);
+        wakeTileRegion(world, idx);
+        recomputeCoverFields(world);
+        recomputeStats(world);
+        const gain = [back.wood ? `+${back.wood} 🪵` : '', back.stone ? `+${back.stone} 🪨` : ''].filter(Boolean).join(' ');
+        return {
+          ok: true,
+          action: 'dismantle',
+          message: `${back.name} desmontad${back.f ? 'a' : 'o'}!${gain ? ' ' + gain : ''}`
+        };
+      }
+      if (world.paved && world.paved[idx] === 1) {
+        world.paved[idx] = 0;
+        if (world.wear) world.wear[idx] = Math.min(world.wear[idx], TRAMPLE_CONFIG.PATH_AT);
+        world.stone = (world.stone || 0) + PAVE_COST.stone;
+        wakeTileRegion(world, idx);
+        recomputeStats(world);
+        return {
+          ok: true,
+          action: 'dismantle',
+          message: `Calçada desfeita! +${PAVE_COST.stone} 🪨`
+        };
+      }
+      return {
+        ok: false,
+        action: 'dismantle',
+        reason: 'Nada para desfazer aqui',
+        message: 'Nada para desfazer aqui.'
+      };
+    }
+
+    case 'pave': {
+      if (world.paved && world.paved[idx] === 1) {
+        return { ok: false, action: 'already_paved', message: 'Já está calçado.' };
+      }
+      if ((world.stone || 0) < PAVE_COST.stone) {
+        return { ok: false, action: 'no_stone', message: `Pedra insuficiente (precisa ${PAVE_COST.stone}).` };
+      }
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || mat[idx] === MAT.WATER || water[idx] >= 0.15) {
+        return { ok: false, action: 'blocked', message: 'Aqui não dá para calçar.' };
+      }
+      const fl = flora ? flora[idx] : FLORA.NONE;
+      if (fl !== FLORA.NONE && fl !== FLORA.GRASS) {
+        return { ok: false, action: 'occupied', message: 'Tem planta aqui: limpe o chão antes.' };
+      }
+      if (!world.paved) world.paved = new Uint8Array(size * size);
+      world.stone -= PAVE_COST.stone;
+      world.paved[idx] = 1;
+      veg[idx] = 0;
+      if (flora) flora[idx] = FLORA.NONE;
+      clearDormantSeed(world, idx);
+      dryFuel[idx] = 0;
+      if (world.wear) world.wear[idx] = Math.max(world.wear[idx], TRAMPLE_CONFIG.ROAD_AT);
+      wakeTileRegion(world, idx);
+      recomputeStats(world);
+      return { ok: true, action: 'pave', idx, message: 'Calçada assentada!' };
     }
 
     default:
@@ -835,7 +964,7 @@ export const HUT_DOOR_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
  */
 export function hutFireSpot(world, x, y, rot) {
   const { size, struct, mat, water } = world;
-  const [fx, fy] = HUT_DOOR_DIR[((rot | 0) % 4 + 4) % 4];
+  const [fx, fy] = HUT_DOOR_DIR[clampStructRot(rot)];
   const sx = -fy, sy = fx; // lado direito de quem sai pela porta
   const tries = [[3, 1], [3, -1], [3, 0], [4, 1], [4, -1], [4, 0]];
   for (const [f, s] of tries) {
@@ -1349,6 +1478,7 @@ export function canNaturallySproutAt(world, tx, ty, fl, sp = speciesFor(fl)) {
   if (world.wellX !== undefined && world.wellY !== undefined) {
     if (Math.hypot(x - world.wellX, y - world.wellY) <= wellKeepOutR) return false;
   }
+  if (fl === FLORA.TREE && inWellNoTreeZone(world, x, y)) return false;
   const hutCells = world._hutCells;
   if (hutCells && hutCells.length > 0) {
     for (let k = 0; k < hutCells.length; k++) {
@@ -1754,38 +1884,57 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           }
         } else {
           // árvore adulta e saudável puxa água do lençol para o chão das raízes (GDD §7.16)
+          // arbusto sozinho não puxa água, mas em rede estável gera uma cruz (+) de umidade
+          const inStableNet = netScore >= ECOLOGY_CONFIG.GROVE_STABILITY_TARGET;
           let liftFloor = 0;
-          if (fl === FLORA.TREE && stage >= 1 && regionLift && plantHp[i] >= maxHp * ECOLOGY_CONFIG.TREE_LIFT_MIN_HP) {
+          let liftR = 0;
+          if (regionLift && plantHp[i] >= maxHp * ECOLOGY_CONFIG.TREE_LIFT_MIN_HP) {
             const aqRatio = world.regionAquifer[rIdx] / aqMax;
             if (aqRatio >= ECOLOGY_CONFIG.TREE_LIFT_MIN_AQUIFER) {
-              liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+              if (fl === FLORA.TREE && stage >= 1) {
+                liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+                liftR = ECOLOGY_CONFIG.TREE_LIFT_RADIUS;
+              } else if (fl === FLORA.BUSH && inStableNet) {
+                liftFloor = ECOLOGY_CONFIG.TREE_LIFT_FLOOR_MIN + ECOLOGY_CONFIG.TREE_LIFT_FLOOR_PER_AQUIFER * aqRatio;
+                liftR = 1.0;
+              }
             }
           }
+          const liftR2 = liftR * liftR;
           const liftRate = ECOLOGY_CONFIG.TREE_LIFT_RATE * dt;
           let lifted = 0;
-          const rInt = Math.ceil(radius);
+          const loopR = liftFloor > 0 ? Math.max(radius, liftR) : radius;
+          const rInt = Math.ceil(loopR);
           const r2 = radius * radius;
           for (let oy = -rInt; oy <= rInt; oy++) {
             const ny = y + oy;
             if (ny < 0 || ny >= size) continue;
             for (let ox = -rInt; ox <= rInt; ox++) {
-              if (ox * ox + oy * oy > r2) continue;
+              const d2 = ox * ox + oy * oy;
+              const inRootScan = d2 <= r2;
+              const inLiftZone = liftFloor > 0 && d2 <= liftR2;
+              if (!inRootScan && !inLiftZone) continue;
               const nx = x + ox;
               if (nx < 0 || nx >= size) continue;
               const ni = ny * size + nx;
               if (mat[ni] === MAT.ROCK && hmap[ni] > 2.2) continue;
-              const avail = Math.min(1, moisture[ni] + water[ni] * 0.8);
-              availSum += avail;
-              if (avail > maxAvail) maxAvail = avail;
-              sampleCount++;
-              const moistFloor = hasNeighborWater(water, size, nx, ny) ? 0.15 : 0;
-              if (moisture[ni] > moistFloor) {
-                moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
+              if (inRootScan) {
+                const avail = Math.min(1, moisture[ni] + water[ni] * 0.8);
+                availSum += avail;
+                if (avail > maxAvail) maxAvail = avail;
+                sampleCount++;
+                const moistFloor = hasNeighborWater(water, size, nx, ny) ? 0.15 : 0;
+                if (moisture[ni] > moistFloor) {
+                  moisture[ni] = Math.max(moistFloor, moisture[ni] - consumeRate);
+                }
               }
-              if (liftFloor > 0 && moisture[ni] < liftFloor && ox * ox + oy * oy <= LIFT_R2) {
+              if (inLiftZone && moisture[ni] < liftFloor) {
                 const add = Math.min(liftFloor - moisture[ni], liftRate);
                 moisture[ni] += add;
                 lifted += add;
+                if (inStableNet && fertility[ni] < 0.18) {
+                  fertility[ni] = Math.min(0.18, fertility[ni] + 0.02 * dt);
+                }
               }
             }
           }
@@ -2130,6 +2279,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           if (
             sp &&
             (sp.form === FLORA.BUSH || sp.form === FLORA.TREE) &&
+            !(sp.form === FLORA.TREE && inWellNoTreeZone(world, x, y)) &&
             biomeAllows(world, i, sp) &&
             (!sp.dry.dormantNeedsClearance || !hasPlantMatching(world, x, y, sp.noSpreadRadius, i, false, sp.form))
           ) {

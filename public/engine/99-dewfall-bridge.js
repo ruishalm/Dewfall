@@ -29,6 +29,8 @@
   let lastMinimapBakeMs = 0;
   let minimapDirty = false;
   let lastWorldSize = 64;
+  let lastWellX = Math.floor(64 * 0.36);
+  let lastWellY = Math.floor(64 * 0.32);
   let lastSyncedWindX = NaN;
   let lastSyncedWindY = NaN;
   let onHarvestPropCallback = null;
@@ -42,7 +44,15 @@
     windAngle: 1.1,
     network: null,
     reach: 0,
-    inReach: true
+    inReach: true,
+    rot: 0,
+    companion: null,
+    wellX: null,
+    wellY: null,
+    wellClearing: false,
+    wellClearingRadius: 0,
+    wellNoTree: null,
+    wellNoTreeRadius: 0
   };
 
   function setOnHarvestProp(fn) {
@@ -74,9 +84,28 @@
     hoverPreview.reach = Number.isFinite(info.reach) ? info.reach : 0;
     hoverPreview.label = typeof info.label === 'string' ? info.label : '';
     hoverPreview.inReach = info.inReach !== false;
-    // cabana: o giro (0..3) e onde vai a fogueirinha
+    // cabana / quebra-vento: o giro (0..3) e onde vai a fogueirinha
     hoverPreview.rot = Number.isFinite(info.rot) ? info.rot : 0;
     hoverPreview.companion = info.companion || null;
+    const wnt = info.wellNoTree;
+    hoverPreview.wellClearing = info.wellClearing !== undefined ? info.wellClearing : false;
+    hoverPreview.wellClearingRadius = Number.isFinite(info.wellClearingRadius)
+      ? info.wellClearingRadius
+      : (Number.isFinite(info.wellClearing) ? info.wellClearing : 0);
+    hoverPreview.wellX = Number.isFinite(info.wellX)
+      ? info.wellX
+      : (wnt && Number.isFinite(wnt.wellX) ? wnt.wellX : (wnt && Number.isFinite(wnt.gx) ? wnt.gx : (wnt && Number.isFinite(wnt.x) ? wnt.x : null)));
+    hoverPreview.wellY = Number.isFinite(info.wellY)
+      ? info.wellY
+      : (wnt && Number.isFinite(wnt.wellY) ? wnt.wellY : (wnt && Number.isFinite(wnt.gy) ? wnt.gy : (wnt && Number.isFinite(wnt.y) ? wnt.y : null)));
+    hoverPreview.wellNoTree = wnt || null;
+    hoverPreview.wellNoTreeRadius = Number.isFinite(info.wellNoTreeRadius)
+      ? info.wellNoTreeRadius
+      : (Number.isFinite(wnt)
+        ? wnt
+        : (wnt && Number.isFinite(wnt.wellNoTreeRadius)
+          ? wnt.wellNoTreeRadius
+          : (wnt && Number.isFinite(wnt.radius) ? wnt.radius : 0)));
   }
 
   function clearHoverPreview() {
@@ -585,9 +614,10 @@
   const GRASS_TALL_SHARE = 0.06;
 
   // pisoteio (GDD §7.14): mesmos limites de TRAMPLE_CONFIG em src/sim/trample.js
-  // 1 picada, 2 trilha, 3 caminho, 4 estradinha
+  // 1 picada, 2 trilha, 3 caminho, 4 estradinha, 5 calçamento
   const WEAR_STAGE_AT = [3, 8, 30, 80];
   function wearStageOf(simWorld, i) {
+    if (simWorld.paved && simWorld.paved[i] === 1) return 5;
     const w = simWorld.wear ? simWorld.wear[i] : 0;
     let st = 0;
     while (st < 4 && w >= WEAR_STAGE_AT[st]) st++;
@@ -683,6 +713,11 @@
           } else if (simMat === 4) {
             matMap[mIdx] = MAT_PATH;
             coverMap[mIdx] = 8;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
+          } else if (wearSt === 5) {
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 9;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
           } else if (wearSt > 0 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
@@ -1098,12 +1133,85 @@
     return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
   }
 
+  // quebra-vento (GDD §7.15): uma cerca de varas trançadas, um tile de comprido; vizinhas se emendam
+  function buildWindbreakModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 16;
+    const h = 8;
+    const count = 16;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#3B2616', // 1: estaca, sombra
+      '#5E3D22', // 2: estaca
+      '#7F5631', // 3: estaca, luz / ponta
+      '#6E5634', // 4: vara trançada, sombra
+      '#9A7A4A', // 5: vara trançada
+      '#BFA06A', // 6: vara trançada, luz
+      '#8A7442', // 7: palha seca, sombra
+      '#C2A55E', // 8: palha seca
+      '#5A4A36'  // 9: terra amontoada no pé
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const set = (x, y, z, c) => {
+      if (x < 0 || y < 0 || z < 0 || x >= w || y >= h || z >= count) return;
+      vol[z][y * w + x] = c;
+    };
+    const hash = (x, y, z) => (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0) % 97 / 97;
+    const y0 = 3; // o painel ocupa y0 e y0 + 1
+    // terra amontoada no pé, com palha
+    for (let x = 0; x < w; x++) {
+      for (let y = y0 - 1; y <= y0 + 2; y++) {
+        const r = hash(x, y, 1);
+        if ((y === y0 - 1 || y === y0 + 2) && r < 0.35) continue;
+        set(x, y, 0, r < 0.3 ? 8 : 9);
+      }
+    }
+    // painel de varas: faixas de 2 de altura que passam na frente e atrás das estacas
+    for (let z = 1; z <= 11; z++) {
+      const band = (z - 1) >> 1;
+      const top = ((z - 1) & 1) === 1;
+      for (let x = 1; x <= 14; x++) {
+        // a borda de cima fica irregular
+        if (z === 11 && hash(x, 0, z) < 0.4) continue;
+        const front = (((x >> 1) + band) & 1) === 0;
+        set(x, y0, z, front ? (top ? 6 : 5) : (top ? 5 : 4));
+        set(x, y0 + 1, z, front ? 4 : (top ? 5 : 4));
+      }
+    }
+    // estacas finas que furam o topo
+    for (const x of [3, 5, 10, 12]) {
+      const top = 12 + Math.floor(hash(x, 2, 3) * 2);
+      for (let z = 11; z <= top; z++) set(x, y0 + (x & 1), z, z === top ? 3 : 2);
+    }
+    // mourões 2×2 nas pontas e no meio
+    for (const px of [0, 7, 14]) {
+      const top = px === 7 ? 14 : 15;
+      for (let z = 0; z <= top; z++) {
+        for (let dx = 0; dx < 2; dx++) {
+          for (let dy = 0; dy < 2; dy++) {
+            if (z === top && (dx + dy) > 0) continue;
+            set(px + dx, y0 + dy, z, z === top ? 3 : (dx === 0 && dy === 0 ? 3 : (dy === 1 ? 1 : 2)));
+          }
+        }
+      }
+    }
+    // tufos de palha seca encostados no pé
+    for (const [x, y, hh] of [[2, y0 - 1, 2], [4, y0 + 2, 3], [9, y0 - 1, 3], [12, y0 + 2, 2], [11, y0 - 1, 1]]) {
+      for (let z = 1; z <= hh; z++) set(x, y, z, z === hh ? 8 : 7);
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
   function initWave3ModelsAndMeta() {
     if (typeof propModels === 'undefined') return;
 
     const hutModel = buildDesertHutModel();
     if (hutModel) {
       propModels.desert_hut = hutModel;
+    }
+    const windbreakModel = buildWindbreakModel();
+    if (windbreakModel) {
+      propModels.windbreak_fence = windbreakModel;
     }
 
     // fogueira apagada (GDD §7.15): o mesmo modelo, a brasa vira carvão e a chama some
@@ -1220,6 +1328,7 @@
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
       PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 15.5, halfD: 15.5, h: 45, shadowR: 22 };
+      PROP_COLLIDER_META.windbreak_fence = { mode: 'box', halfW: 7.5, halfD: 1.5, h: 13, shadowR: 7 };
       if (PROP_COLLIDER_META.campfire) PROP_COLLIDER_META.campfire_out = { ...PROP_COLLIDER_META.campfire };
     }
 
@@ -1292,8 +1401,10 @@
       }
       spawnManaged(i, gx, gy, specs);
     } else if (st === 3) {
+      const fenceKey = (typeof propModels !== 'undefined' && propModels.windbreak_fence) ? 'windbreak_fence' : 'hay_bale';
       spawnManaged(i, gx, gy, [
-        { modelKey: 'hay_bale', scale: 0.85 }
+        // a cerca corre na direção de structRot (0: leste-oeste, 1: norte-sul, ...)
+        { modelKey: fenceKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : 0) * (Math.PI * 0.5) }
       ]);
     } else if (st === 5) {
       spawnManaged(i, gx, gy, [
@@ -1406,7 +1517,8 @@
     const fuelVal = Math.min(3, Math.round(simWorld.dryFuel[i] * 3));
     const fireVal = simWorld.fire[i] > 0.05 ? 1 : 0;
     const floraVal = simWorld.flora ? (simWorld.flora[i] & 7) : 0;
-    const wearVal = wearStageOf(simWorld, i);
+    const wearVal = wearStageOf(simWorld, i) & 7;
+    const pavedVal = (simWorld.paved && simWorld.paved[i] === 1) ? 1 : 0;
     return (
       matVal |
       (structVal << 3) |
@@ -1416,7 +1528,8 @@
       (fuelVal << 20) |
       (fireVal << 22) |
       (floraVal << 23) |
-      (wearVal << 26)
+      (wearVal << 26) |
+      (pavedVal << 29)
     ) >>> 0;
   }
 
@@ -1672,6 +1785,8 @@
     if (!simWorld) return;
     const size = simWorld.size;
     lastWorldSize = size;
+    lastWellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
+    lastWellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const n = size * size;
 
     props.length = 0;
@@ -1750,6 +1865,8 @@
     const spanRS = spans ? opts.regionSize : 0;
     const size = simWorld.size;
     lastWorldSize = size;
+    lastWellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
+    lastWellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const n = size * size;
     if (!cellSigs || cellSigs.length !== n || !propSigs || propSigs.length !== n) {
       syncFullWorld(simWorld);
@@ -2268,6 +2385,7 @@
   const GHOST_MODEL_SPECS = {
     hut: { key: 'desert_hut', scale: 1.0 },
     campfire: { key: 'campfire', scale: 0.62 },
+    windbreak: { key: 'windbreak_fence', scale: 1.0 },
     tree: { key: 'pine_tree', scale: 1.0 },
     seed: { key: 'bush_green', scale: 0.95 }
   };
@@ -2280,7 +2398,7 @@
     const surfZ = gz !== null && gz !== undefined ? gz : 6;
     const z = surfZ + 0.45;
     const radiusWorld = radius * CELL_SUB * VOX;
-    const segments = 40;
+    const segments = Math.max(40, Math.min(96, Math.round(radius * 3)));
 
     ctx.save();
     ctx.beginPath();
@@ -2353,6 +2471,47 @@
           { lineWidth: 1.5, lineDash: [2, 5] });
       }
 
+      // 1a. Well keeping-out / clearing halo & tree-exclusion boundary
+      const isBushPlant = tool === 'seed' || (
+        tool === 'plant' &&
+        (hoverPreview.label.startsWith('Arbusto') || (network && network.radius > 0 && network.radius < 4.5))
+      );
+      const isTreeHover = tool === 'tree' || (tool === 'plant' && !isBushPlant);
+      if (tool === 'tree' || tool === 'seed' || tool === 'plant' || hoverPreview.wellClearing || hoverPreview.wellNoTree || hoverPreview.wellNoTreeRadius > 0) {
+        const wx = Number.isFinite(hoverPreview.wellX) ? hoverPreview.wellX : lastWellX;
+        const wy = Number.isFinite(hoverPreview.wellY) ? hoverPreview.wellY : lastWellY;
+        const clearingR = hoverPreview.wellClearingRadius > 0
+          ? hoverPreview.wellClearingRadius
+          : (hoverPreview.wellNoTreeRadius > 0 && hoverPreview.wellNoTreeRadius <= 5 && !hoverPreview.wellNoTree
+            ? hoverPreview.wellNoTreeRadius
+            : 3.5);
+        if (hoverPreview.wellClearing !== false && (hoverPreview.wellClearing || tool === 'tree' || tool === 'seed' || tool === 'plant')) {
+          drawRadiusHalo(
+            wx,
+            wy,
+            clearingR,
+            'rgba(248, 113, 113, 0.08)',
+            'rgba(248, 113, 113, 0.65)',
+            { lineWidth: 1.6, lineDash: [4, 4] }
+          );
+        }
+        const noTreeR = hoverPreview.wellNoTreeRadius > 5
+          ? hoverPreview.wellNoTreeRadius
+          : (hoverPreview.wellNoTree
+            ? (hoverPreview.wellNoTreeRadius > 0 ? hoverPreview.wellNoTreeRadius : Math.max(7, Math.round(lastWorldSize * (10 / 270))))
+            : 0);
+        if (!isBushPlant && (isTreeHover || hoverPreview.wellNoTree) && noTreeR > 0) {
+          drawRadiusHalo(
+            wx,
+            wy,
+            noTreeR,
+            null,
+            'rgba(249, 115, 22, 0.88)',
+            { lineWidth: 2.0, lineDash: [7, 5] }
+          );
+        }
+      }
+
       // 1. Ecological radius ring for tree / seed / hut / campfire
       if (tool === 'tree' || tool === 'seed' || tool === 'plant') {
         const netRadius = network?.radius ?? (tool === 'tree' ? 6 : 3.5);
@@ -2381,13 +2540,31 @@
 
       // 2. Primary hovered tile diamond (gx, gy) — water is strictly 1-tile in v0.5
       const mainTile = projectCellDiamond(gx, gy);
+      const isDismantle = tool === 'dismantle';
       const primaryStroke = tool === 'water'
         ? (valid ? '#38BDF8' : '#F87171')
-        : (valid ? '#4ADE80' : '#F87171');
+        : (isDismantle
+          ? (valid ? '#FB923C' : '#F87171')
+          : (valid ? '#4ADE80' : '#F87171'));
       const primaryFill = tool === 'water'
         ? (valid ? 'rgba(56, 189, 248, 0.28)' : 'rgba(248, 113, 113, 0.24)')
-        : (valid ? 'rgba(74, 222, 128, 0.22)' : 'rgba(248, 113, 113, 0.24)');
-      strokeFillDiamond(mainTile.corners, primaryFill, primaryStroke, 2.2);
+        : (isDismantle
+          ? (valid ? 'rgba(251, 146, 60, 0.32)' : 'rgba(248, 113, 113, 0.16)')
+          : (valid ? 'rgba(74, 222, 128, 0.22)' : 'rgba(248, 113, 113, 0.24)'));
+      strokeFillDiamond(mainTile.corners, primaryFill, primaryStroke, isDismantle && valid ? 2.6 : 2.2);
+      if (isDismantle && valid) {
+        const c = mainTile.corners;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(254, 215, 170, 0.90)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(c[0].x * pixelScale, c[0].y * pixelScale);
+        ctx.lineTo(c[2].x * pixelScale, c[2].y * pixelScale);
+        ctx.moveTo(c[1].x * pixelScale, c[1].y * pixelScale);
+        ctx.lineTo(c[3].x * pixelScale, c[3].y * pixelScale);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // 3. Luminous dotted network links from (gx, gy) to neighbors
       if ((tool === 'tree' || tool === 'seed' || tool === 'plant') && Array.isArray(network?.links) && network.links.length > 0) {
@@ -2443,7 +2620,7 @@
         if (model) {
           const imp = getPropImpostor(
             model,
-            tool === 'hut' ? (hoverPreview.rot || 0) * Math.PI * 0.5 : 0,
+            (tool === 'hut' || tool === 'windbreak') ? (hoverPreview.rot || 0) * Math.PI * 0.5 : 0,
             ghostSpec.scale,
             Math.ceil(model.count * ghostSpec.scale),
             model.count - 1,
@@ -2496,6 +2673,9 @@
         drawOverlayBadge('🛖 Solo ≥ 0', badgeAnchorX, badgeAnchorY, 'rgba(120, 53, 15, 0.90)', '#F59E0B', '#FEF3C7');
       } else if (tool === 'campfire') {
         drawOverlayBadge('🔥 Calor Noturno', badgeAnchorX, badgeAnchorY, 'rgba(124, 45, 18, 0.90)', '#FB923C', '#FFEDD5');
+      } else if (tool === 'dismantle' && valid) {
+        const dismantleLabel = hoverPreview.label ? `🔨 Desmontar · ${hoverPreview.label}` : '🔨 Desmontar';
+        drawOverlayBadge(dismantleLabel, badgeAnchorX, badgeAnchorY, 'rgba(124, 45, 18, 0.90)', '#FB923C', '#FFEDD5');
       } else if (hoverPreview.label) {
         // o nome do chão (picada, trilha...) nas outras ferramentas
         drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');

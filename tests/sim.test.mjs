@@ -58,7 +58,11 @@ import {
   CLOCK_SECONDS_PER_DAY,
   campfiresLit,
   hutFireSpot,
-  HUT_DOOR_DIR
+  HUT_DOOR_DIR,
+  wellNoTreeRadius,
+  inWellNoTreeZone,
+  plantBlockReason,
+  PAVE_COST
 } from '../src/sim/step.js';
 import { serializeRemains } from '../src/sim/remains.js';
 import { createSaveStore, CHECKPOINT_KEY, unpackNumberArray } from '../src/services/save-store.js';
@@ -500,7 +504,7 @@ test('7. Shelter protection, wind-advected fire & wet firebreak, and ash -> fert
 test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains, and save-store waterTableH fallback', () => {
   const world = createWorld({ size: 32, seed: 42 });
   const x = 10;
-  const y = 18;
+  const y = 19;
   const idx = y * world.size + x;
 
   world.moisture[idx] = 0.5;
@@ -1098,29 +1102,34 @@ test('16. v0.5.2 Crown Shyness (4/2.5), pathMask/WELL/HUT keep-out, and core vs 
   assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.TREE), false, 'pathMask=1 must block TREE sprout');
   assert.equal(canNaturallySproutAt(world, 21, 16, FLORA.BUSH), false, 'pathMask=1 must block BUSH sprout');
 
-  // WELL_KEEP_OUT_RADIUS (7) blocks natural tree/bush sprouting; the player only can't plant within WELL_PLANT_CLEARING_RADIUS (3.5)
+  // WELL_KEEP_OUT_RADIUS (7) blocks natural bush sprouting (trees also respect wellNoTreeRadius); the player can't plant within WELL_PLANT_CLEARING_RADIUS (3.5)
   const wellFree = (dx, dy) => { const j = (world.wellY + dy) * world.size + world.wellX + dx; world.flora[j] = 0; world.mat[j] = 3; world.water[j] = 0; world.struct[j] = 0; };
-  for (const [dx, dy] of [[2, 0], [0, -3], [3, 1], [6, 2], [-8, 0], [0, 8]]) wellFree(dx, dy);
+  for (const [dx, dy] of [[2, 0], [0, -3], [3, 1], [6, 2], [-8, 0], [0, 8], [0, 9]]) wellFree(dx, dy);
   assert.equal(canNaturallySproutAt(world, world.wellX + 2, world.wellY, FLORA.BUSH), false, 'Within WELL_KEEP_OUT_RADIUS of WELL must block');
   assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY - 3, FLORA.BUSH), false, 'Distance 3 <= WELL_KEEP_OUT_RADIUS (7) must block');
   assert.equal(canNaturallySproutAt(world, world.wellX + 6, world.wellY + 2, FLORA.TREE), false, 'Distance ~6.3 <= WELL_KEEP_OUT_RADIUS (7) must block');
-  assert.equal(canNaturallySproutAt(world, world.wellX - 8, world.wellY, FLORA.BUSH), true, 'Distance 8 > WELL_KEEP_OUT_RADIUS (7) is allowed');
-  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY + 8, FLORA.TREE), true, 'Distance 8 > WELL_KEEP_OUT_RADIUS (7) is allowed');
+  assert.equal(canNaturallySproutAt(world, world.wellX - 8, world.wellY, FLORA.BUSH), true, 'Distance 8 > WELL_KEEP_OUT_RADIUS (7) is allowed for BUSH');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY + 8, FLORA.TREE), false, 'Distance 8 <= wellNoTreeRadius(32) blocks TREE');
+  assert.equal(canNaturallySproutAt(world, world.wellX, world.wellY + 9, FLORA.TREE), true, 'Distance 9 > wellNoTreeRadius(32) is allowed for TREE');
 
   world.seeds = 5;
   world.moisture[world.wellY * world.size + (world.wellX - 3)] = 0.5;
   world.moisture[(world.wellY + 3) * world.size + world.wellX] = 0.5;
   world.moisture[world.wellY * world.size + (world.wellX - 4)] = 0.5;
   world.moisture[(world.wellY + 4) * world.size + world.wellX] = 0.5;
+  world.moisture[(world.wellY + 9) * world.size + world.wellX] = 0.5;
   const blockedSeedWell = applyTool(world, 'seed', world.wellX - 3, world.wellY);
   assert.equal(blockedSeedWell.ok, false);
   assert.equal(blockedSeedWell.action, 'well_clearing');
   const blockedTreeWell = applyTool(world, 'tree', world.wellX, world.wellY + 3);
   assert.equal(blockedTreeWell.ok, false);
   assert.equal(blockedTreeWell.action, 'well_clearing');
+  const blockedTreeZone = applyTool(world, 'tree', world.wellX, world.wellY + 4);
+  assert.equal(blockedTreeZone.ok, false);
+  assert.equal(blockedTreeZone.action, 'well_no_tree');
   assert.equal(world.seeds, 5, 'Blocked well-clearing planting must not spend seeds');
   assert.equal(applyTool(world, 'seed', world.wellX - 4, world.wellY).ok, true, 'Manual seed at >= 4 tiles from WELL should succeed');
-  assert.equal(applyTool(world, 'tree', world.wellX, world.wellY + 4).ok, true, 'Manual tree at >= 4 tiles from WELL should succeed');
+  assert.equal(applyTool(world, 'tree', world.wellX, world.wellY + 9).ok, true, 'Manual tree outside wellNoTreeRadius should succeed');
 
   world.wood = 10;
   assert.equal(applyTool(world, 'hut', 20, 20).ok, true);
@@ -1289,7 +1298,7 @@ test('19. Wave 1: Tree inner circle (4 tiles) blocks close planting & maturation
   clearAllSponge(world);
 
   const tx = 12;
-  const ty = 16;
+  const ty = 19;
   const tIdx = ty * world.size + tx;
   world.flora[tIdx] = FLORA.TREE;
   world.veg[tIdx] = 0.85;
@@ -1674,8 +1683,8 @@ test('21. Species table: every plant carries a species id that survives stump, d
     if (w.flora[i] === FLORA.TREE) assert.equal(w.species[i], SPECIES.COMMON_TREE);
     if (w.flora[i] === FLORA.BUSH) assert.equal(w.species[i], SPECIES.COMMON_BUSH);
   }
-  const tx = w.wellX + 8;
-  const ty = w.wellY + 6;
+  const tx = w.wellX - 10;
+  const ty = w.wellY + 12;
   const tIdx = ty * w.size + tx;
   w.moisture[tIdx] = 0.6;
   assert.equal(applyTool(w, 'tree', tx, ty).ok, true);
@@ -2039,7 +2048,7 @@ test('24. Destination biomes (Studio brushes): Campina at the well, Mata ciliar 
   assert.equal(canNaturallySproutAt(w, ci % w.size, Math.floor(ci / w.size), FLORA.TREE, sp('arvore')), false);
 
   // o jogador planta qualquer espécie em qualquer bioma
-  const fi = w.biome.findIndex((v, i) => v === BIOME.CAMPINA && w.mat[i] !== MAT.ROCK && Math.hypot(i % 64 - w.wellX, Math.floor(i / 64) - w.wellY) > 5);
+  const fi = w.biome.findIndex((v, i) => v === BIOME.CAMPINA && w.mat[i] !== MAT.ROCK && !inWellNoTreeZone(w, i % 64, Math.floor(i / 64)));
   const fx = fi % 64, fy = Math.floor(fi / 64);
   w.moisture[fi] = 0.6; w.water[fi] = 0; w.flora[fi] = 0;
   w.seedBank.aroeira = 3;
@@ -2273,4 +2282,242 @@ test('29. Aura (GDD §7.16): a healthy adult tree lifts water from the aquifer t
   dew.w.weatherOverride = 'dew';
   for (let k = 0; k < 400; k++) stepWorld(dew.w, 0.25);
   assert.ok(ring(dew.w, dew.ti, dew.S) <= 0.51, `dew is a film (${ring(dew.w, dew.ti, dew.S).toFixed(3)})`);
+});
+
+test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and dismantle refunds', () => {
+  // 1. wellNoTreeRadius & inWellNoTreeZone scaling and tree vs bush behavior
+  assert.equal(ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS, 10);
+  assert.equal(wellNoTreeRadius({ size: 32 }), 8, '32x32 scales down to WELL_KEEP_OUT_RADIUS + 1 (8)');
+  assert.equal(wellNoTreeRadius({ size: 270 }), 10, '270x270 caps at WELL_NO_TREE_RADIUS (10)');
+
+  // Starter tree is forced near the well (wellX + 4) on every map size, including large maps
+  const wSmall = createWorld({ size: 32, seed: 42 });
+  assert.equal(wSmall.flora[(wSmall.wellY - 1) * wSmall.size + (wSmall.wellX + 4)], FLORA.TREE);
+  const wLarge = createWorldAtPace({ size: 120, seed: 42 });
+  const largeTreeX = wLarge.wellX + 4;
+  assert.equal(wLarge.flora[(wLarge.wellY - 1) * wLarge.size + largeTreeX], FLORA.TREE);
+  assert.equal(inWellNoTreeZone(wLarge, largeTreeX, wLarge.wellY - 1), true);
+
+  const w = createWorld({ size: 64, seed: 1337 });
+  const S = w.size;
+  const r64 = wellNoTreeRadius(w); // min(10, floor(64 * 0.22)) = 10
+  assert.equal(r64, 10);
+
+  // Clear ring around (wellX + 5..15, wellY) so terrain/water never interferes
+  for (let ox = 4; ox <= 16; ox++) {
+    const j = w.wellY * S + (w.wellX + ox);
+    w.mat[j] = MAT.SAND;
+    w.struct[j] = STRUCT.NONE;
+    w.flora[j] = FLORA.NONE;
+    w.water[j] = 0;
+    w.moisture[j] = 0.6;
+  }
+
+  // Distance 5: inside (WELL_PLANT_CLEARING_RADIUS, wellNoTreeRadius] -> trees blocked, bushes allowed
+  assert.equal(inWellNoTreeZone(w, w.wellX + 5, w.wellY), true);
+  const blockTreeSp = plantBlockReason(w, w.wellX + 5, w.wellY, speciesByKey('arvore'));
+  assert.ok(blockTreeSp && blockTreeSp.action === 'well_no_tree');
+  assert.equal(plantBlockReason(w, w.wellX + 5, w.wellY, FLORA.TREE).action, 'well_no_tree');
+  assert.equal(plantBlockReason(w, w.wellX + 5, w.wellY, 'tree').action, 'well_no_tree');
+  assert.equal(plantBlockReason(w, w.wellX + 5, w.wellY, speciesByKey('arbusto')), null);
+
+  const seeds0 = w.seeds;
+  assert.equal(applyTool(w, 'plant', w.wellX + 5, w.wellY, { species: 'arvore' }).ok, false);
+  assert.equal(applyTool(w, 'tree', w.wellX + 5, w.wellY).ok, false);
+  assert.equal(w.seeds, seeds0, 'Blocked well-no-tree planting must not spend seeds');
+  assert.equal(applyTool(w, 'plant', w.wellX + 5, w.wellY, { species: 'arbusto' }).ok, true);
+  assert.equal(w.flora[w.wellY * S + (w.wellX + 5)], FLORA.BUSH);
+
+  // Natural sprouting & dormant germination: distance 9 (> WELL_KEEP_OUT_RADIUS, <= wellNoTreeRadius)
+  assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.TREE), false);
+  assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.BUSH), true);
+  assert.equal(canNaturallySproutAt(w, w.wellX + 11, w.wellY, FLORA.TREE), true);
+
+  const dormTreeIdx = w.wellY * S + (w.wellX + 9);
+  const dormBushIdx = w.wellY * S + (w.wellX + 10);
+  w.dormantSeed[dormTreeIdx] = FLORA.TREE;
+  w.dormantSpecies[dormTreeIdx] = SPECIES.COMMON_TREE;
+  w.dormantTimer[dormTreeIdx] = 0;
+  w.dormantSeed[dormBushIdx] = FLORA.BUSH;
+  w.dormantSpecies[dormBushIdx] = SPECIES.COMMON_BUSH;
+  w.dormantTimer[dormBushIdx] = 0;
+  w.weatherOverride = 'rain';
+  stepWorld(w, 0.25);
+  assert.equal(w.flora[dormTreeIdx], FLORA.NONE, 'Dormant tree seed must not germinate inside wellNoTreeRadius');
+  assert.equal(w.flora[dormBushIdx], FLORA.BUSH, 'Dormant bush seed germinates outside WELL_KEEP_OUT_RADIUS');
+
+  // 2. pave tool, WEAR_STAGE.PAVED, isTrodden, decay immunity, sprout blocking, and save-store roundtrip
+  assert.equal(PAVE_COST.stone, 1);
+  assert.equal(WEAR_STAGE.PAVED, 5);
+  assert.equal(WEAR_NAMES[WEAR_STAGE.PAVED], 'Calçada');
+
+  const px = 44;
+  const py = 44;
+  const pIdx = py * S + px;
+  for (let oy = -2; oy <= 2; oy++) {
+    for (let ox = -2; ox <= 2; ox++) {
+      const j = (py + oy) * S + (px + ox);
+      w.mat[j] = MAT.SAND;
+      w.struct[j] = STRUCT.NONE;
+      w.flora[j] = FLORA.NONE;
+      w.water[j] = 0;
+      w.moisture[j] = 0.6;
+      w.fertility[j] = 0.5;
+    }
+  }
+  w.stone = 0;
+  assert.equal(applyTool(w, 'pave', px, py).action, 'no_stone');
+  assert.equal(applyTool(w, 'pave', w.wellX, w.wellY).ok, false);
+
+  w.stone = 2;
+  const paveRes = applyTool(w, 'pave', px, py);
+  assert.equal(paveRes.ok, true);
+  assert.equal(paveRes.action, 'pave');
+  assert.equal(paveRes.idx, pIdx);
+  assert.equal(w.stone, 1);
+  assert.equal(w.paved[pIdx], 1);
+  assert.equal(wearStage(w, pIdx), WEAR_STAGE.PAVED);
+  assert.equal(isTrodden(w, pIdx), true);
+  assert.equal(applyTool(w, 'pave', px, py).action, 'already_paved');
+  assert.equal(canNaturallySproutAt(w, px, py, FLORA.GRASS), false, 'Paved tile blocks natural grass');
+  assert.equal(canNaturallySproutAt(w, px, py, FLORA.BUSH), false, 'Paved tile blocks natural bush');
+  assert.equal(canNaturallySproutAt(w, px, py, FLORA.TREE), false, 'Paved tile blocks natural tree');
+
+  // Survives trample decay without decaying
+  const hourSteps = Math.round(CLOCK_SECONDS_PER_DAY / 20 / 0.25);
+  w.wearIdle[pIdx] = 1e9;
+  const wearBeforeDecay = w.wear[pIdx];
+  for (let k = 0; k < hourSteps * 10; k++) stepWorld(w, 0.25);
+  assert.equal(w.paved[pIdx], 1);
+  assert.equal(wearStage(w, pIdx), WEAR_STAGE.PAVED);
+  assert.equal(isTrodden(w, pIdx), true);
+  assert.equal(w.wear[pIdx], wearBeforeDecay, 'Paved tile wear must not decay');
+
+  // Save/load preserves paved; legacy save without paved defaults to 0
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(w), true);
+  const loaded = store.loadCheckpoint();
+  assert.ok(loaded);
+  assert.equal(loaded.paved[pIdx], 1);
+  const rawSave = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete rawSave.paved;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(rawSave));
+  const legacySave = store.loadCheckpoint();
+  assert.ok(legacySave);
+  assert.equal(legacySave.paved[pIdx], 0);
+
+  // 3. windbreak stores world.structRot[idx]
+  const wbX = 46;
+  const wbY = 44;
+  const wbIdx = wbY * S + wbX;
+  w.wood = 5;
+  assert.equal(applyTool(w, 'windbreak', wbX, wbY, { rot: 3 }).ok, true);
+  assert.equal(w.struct[wbIdx], STRUCT.WINDBREAK);
+  assert.equal(w.structRot[wbIdx], 3);
+
+  // 4. dismantle on hut, windbreak, campfire (normal & ringed), paved, well, and empty tile
+  const wellDismantle = applyTool(w, 'dismantle', w.wellX, w.wellY);
+  assert.equal(wellDismantle.ok, false);
+  assert.equal(wellDismantle.action, 'dismantle');
+  assert.equal(wellDismantle.reason, 'O Poço não pode ser desfeito');
+
+  const emptyDismantle = applyTool(w, 'dismantle', 48, 48);
+  assert.equal(emptyDismantle.ok, false);
+  assert.equal(emptyDismantle.action, 'dismantle');
+  assert.equal(emptyDismantle.reason, 'Nada para desfazer aqui');
+
+  // Dismantle windbreak -> +1 wood, clears structRot
+  const woodBeforeWb = w.wood;
+  assert.equal(applyTool(w, 'dismantle', wbX, wbY).ok, true);
+  assert.equal(w.struct[wbIdx], STRUCT.NONE);
+  assert.equal(w.structRot[wbIdx], 0);
+  assert.equal(w.wood, woodBeforeWb + 1);
+
+  // Dismantle hut -> +2 wood, clears structRot
+  const hX = 44;
+  const hY = 48;
+  const hIdx = hY * S + hX;
+  for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) {
+    const j = (hY + oy) * S + (hX + ox);
+    w.mat[j] = MAT.SAND; w.struct[j] = STRUCT.NONE; w.flora[j] = FLORA.NONE; w.water[j] = 0;
+  }
+  w.wood = 3;
+  assert.equal(applyTool(w, 'hut', hX, hY, { rot: 2 }).ok, true);
+  assert.equal(w.struct[hIdx], STRUCT.HUT);
+  assert.equal(w.structRot[hIdx], 2);
+  const woodBeforeHut = w.wood;
+  assert.equal(applyTool(w, 'dismantle', hX, hY).ok, true);
+  assert.equal(w.struct[hIdx], STRUCT.NONE);
+  assert.equal(w.structRot[hIdx], 0);
+  assert.equal(w.wood, woodBeforeHut + 2);
+
+  // Dismantle normal campfire -> +0.25 ash, 0 wood, 0 stone
+  const cfX = 48;
+  const cfY = 44;
+  const cfIdx = cfY * S + cfX;
+  w.firewood = 5;
+  w.ash[cfIdx] = 0;
+  assert.equal(applyTool(w, 'campfire', cfX, cfY).ok, true);
+  const woodBeforeCf = w.wood;
+  const stoneBeforeCf = w.stone;
+  assert.equal(applyTool(w, 'dismantle', cfX, cfY).ok, true);
+  assert.equal(w.struct[cfIdx], STRUCT.NONE);
+  assert.ok(Math.abs(w.ash[cfIdx] - 0.25) < 1e-6);
+  assert.equal(w.wood, woodBeforeCf);
+  assert.equal(w.stone, stoneBeforeCf);
+
+  // Dismantle ringed campfire -> +0.25 ash, +1 stone, 0 wood
+  const cfrX = 48;
+  const cfrY = 46;
+  const cfrIdx = cfrY * S + cfrX;
+  w.struct[cfrIdx] = STRUCT.CAMPFIRE_RINGED;
+  w.ash[cfrIdx] = 0;
+  const woodBeforeCfr = w.wood;
+  const stoneBeforeCfr = w.stone;
+  assert.equal(applyTool(w, 'dismantle', cfrX, cfrY).ok, true);
+  assert.equal(w.struct[cfrIdx], STRUCT.NONE);
+  assert.ok(Math.abs(w.ash[cfrIdx] - 0.25) < 1e-6);
+  assert.equal(w.wood, woodBeforeCfr);
+  assert.equal(w.stone, stoneBeforeCfr + 1);
+
+  // Dismantle paved tile -> +1 stone, paved[pIdx] = 0
+  const stoneBeforePave = w.stone;
+  assert.equal(applyTool(w, 'dismantle', px, py).ok, true);
+  assert.equal(w.paved[pIdx], 0);
+  assert.equal(w.stone, stoneBeforePave + 1);
+  assert.ok(wearStage(w, pIdx) <= WEAR_STAGE.PATH);
+
+  // 5. Lone bush lifts 0 moisture; networked bush in stable grove lifts a '+' cross of moisture
+  const mkBushWorld = (withTrees) => {
+    const bw = createWorld({ size: 64, seed: 1337 });
+    const BS = bw.size;
+    for (let oy = -8; oy <= 8; oy++) for (let ox = -8; ox <= 8; ox++) {
+      const j = (44 + oy) * BS + 44 + ox;
+      bw.mat[j] = MAT.SAND; bw.struct[j] = STRUCT.NONE; bw.flora[j] = FLORA.NONE;
+      bw.water[j] = 0; bw.moisture[j] = 0; bw.veg[j] = 0; bw.fertility[j] = 0;
+    }
+    const bushSp = speciesByKey('arbusto');
+    const bIdx = 44 * BS + 44;
+    bw.flora[bIdx] = FLORA.BUSH; bw.species[bIdx] = bushSp.id; bw.plantStage[bIdx] = 1; bw.veg[bIdx] = 0.8; bw.plantHp[bIdx] = bushSp.maxHp;
+    if (withTrees) {
+      const tsp = speciesByKey('aroeira');
+      for (const [tx, ty] of [[39, 44], [39, 40], [44, 39]]) {
+        const ti = ty * BS + tx;
+        bw.flora[ti] = FLORA.TREE; bw.species[ti] = tsp.id; bw.plantStage[ti] = 2; bw.veg[ti] = 0.9; bw.plantHp[ti] = tsp.maxHp;
+      }
+    }
+    bw.weatherOverride = 'dry';
+    recomputeCoverFields(bw); recomputeStats(bw);
+    bw.regionAquifer.fill(80);
+    for (let k = 0; k < 40; k++) stepWorld(bw, 0.25);
+    return { bw, BS, bIdx };
+  };
+  const loneB = mkBushWorld(false);
+  assert.ok(loneB.bw.moisture[loneB.bIdx + 1] < 0.05, 'Lone bush does not lift water from aquifer');
+  const netB = mkBushWorld(true);
+  const crossAvg = (netB.bw.moisture[netB.bIdx + 1] + netB.bw.moisture[netB.bIdx - 1] + netB.bw.moisture[netB.bIdx + netB.BS] + netB.bw.moisture[netB.bIdx - netB.BS]) / 4;
+  assert.ok(crossAvg > 0.15, `Networked bush lifts '+' cross moisture (${crossAvg.toFixed(3)})`);
+  const diagVal = netB.bw.moisture[netB.bIdx + netB.BS + 1];
+  assert.ok(crossAvg > diagVal + 0.08, `Networked bush lift concentrates in '+' cross (${crossAvg.toFixed(3)}) vs diagonal (${diagVal.toFixed(3)})`);
 });
