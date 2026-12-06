@@ -41,6 +41,9 @@ import {
   ROAD_SPEED_MULT,
   findPath,
   tileMoveCost,
+  VILLAGE_COSTS,
+  harvestCrop,
+  tradeWithCaravan,
   createSaveStore,
   CHECKPOINT_KEY
 } from './helpers.mjs';
@@ -592,4 +595,82 @@ test('31. Bloco B1-B3: gentle garden trample, road speed multiplier, and weighte
   }
   const roadPath = findPath(pw, 12, 16, 20, 16);
   assert.ok(roadPath && roadPath.some((p) => p.gy === 15), 'A* prefers paved road over grass');
+});
+
+test('34. Bloco D: crops (food vs straw mulch), villagers with A* desire paths, workshops (kiln/oven/smith), disperser birds, and caravan trade', () => {
+  const w = createWorld({ size: 64, seed: 1337 });
+  const S = w.size;
+  for (let gy = 20; gy <= 38; gy++) {
+    for (let gx = 20; gx <= 38; gx++) {
+      const idx = gy * S + gx;
+      w.mat[idx] = MAT.SAND; w.struct[idx] = STRUCT.NONE; w.flora[idx] = FLORA.NONE;
+      w.water[idx] = 0; w.moisture[idx] = 0.5; w.fertility[idx] = 0.4; w.wear[idx] = 0;
+    }
+  }
+  w.wood = 30; w.stone = 30; w.firewood = 20; w.food = 10;
+
+  // 1. D1: Crop planting, growth, food harvest vs straw mulch harvest
+  assert.equal(applyTool(w, 'crop', 28, 28).ok, true);
+  const cIdx = 28 * S + 28;
+  assert.equal(w.struct[cIdx], STRUCT.CROP);
+  w.crops[cIdx] = 1.0;
+  const f0 = w.food;
+  assert.equal(applyTool(w, 'gather', 28, 28).ok, true, 'gather harvests ripe crop');
+  assert.equal(w.food, f0 + 3, 'Normal crop harvest yields +3 food');
+  assert.equal(w.straw, 1, 'Normal crop harvest yields +1 straw');
+
+  w.crops[cIdx] = 1.0;
+  const mulRes = harvestCrop(w, 28, 28, { asStraw: true });
+  assert.equal(mulRes.ok, true);
+  assert.equal(w.cropMulch[cIdx], 1, 'Mulch harvest marks crop bed with straw mulch');
+  assert.ok(w.straw >= 4);
+
+  // 2. D2: Build hut + Kiln + Oven + Smith -> villager arrives, walks A* desire paths, and crafts
+  assert.equal(applyTool(w, 'hut', 24, 28).ok, true);
+  assert.equal(applyTool(w, 'kiln', 30, 28).ok, true);
+  assert.equal(applyTool(w, 'oven', 32, 28).ok, true);
+  assert.equal(applyTool(w, 'smith', 34, 28).ok, true);
+
+  for (let k = 0; k < 200; k++) stepWorld(w, 0.25); // 50s clock time
+  assert.ok(w.villagers.length >= 1, 'Villager arrives when hut + food >= 4');
+  let trampledBetween = 0;
+  for (let gx = 24; gx <= 34; gx++) {
+    for (let gy = 26; gy <= 30; gy++) {
+      if (w.wear[gy * S + gx] > 0) trampledBetween++;
+    }
+  }
+  assert.ok(trampledBetween >= 2, 'Villager walking along A* route tramples desire paths');
+  assert.ok(w.charcoal >= 1, `Kiln crafts charcoal from firewood (${w.charcoal})`);
+
+  // Oven & Smith crafting with available inputs
+  w.firewood = 2; // < 4 so kiln skips and oven runs
+  w.food = 6;
+  for (let k = 0; k < 140; k++) stepWorld(w, 0.25);
+  assert.ok(w.cookedFood >= 4, `Oven bakes food into cookedFood (${w.cookedFood})`);
+  w.food = 0; // oven skips so smith runs
+  w.charcoal = 2; w.stone = 5;
+  for (let k = 0; k < 140; k++) stepWorld(w, 0.25);
+  assert.ok(w.tools >= 1, `Smith forges tools from charcoal + stone (${w.tools})`);
+
+  // 3. D3: Disperser birds spawn with >= 3 trees & Caravan arrives and trades
+  const tsp = speciesByKey('aroeira');
+  for (let k = 0; k < 4; k++) {
+    const ti = 22 * S + (22 + k * 4);
+    w.flora[ti] = FLORA.TREE; w.species[ti] = tsp.id; w.plantStage[ti] = 2; w.veg[ti] = 0.9; w.plantHp[ti] = tsp.maxHp;
+  }
+  recomputeStats(w);
+  stepWorld(w, 0.25);
+  assert.ok(w.fauna.length >= 1, 'Disperser birds appear once >= 3 trees exist');
+  assert.ok(w.caravan && w.caravan.active && w.caravan.offer, 'Caravan visits valley with hut');
+  const offer = w.caravan.offer;
+  w[offer.give] = (w[offer.give] || 0) + offer.giveQty;
+  assert.equal(tradeWithCaravan(w).ok, true, 'Asymmetric caravan trade succeeds');
+
+  // Save/load roundtrip preserves Bloco D state
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.tools, w.tools);
+  assert.equal(loaded.cookedFood, w.cookedFood);
+  assert.equal(loaded.villagers.length, w.villagers.length);
 });

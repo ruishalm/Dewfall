@@ -47,6 +47,6 @@ Referência base do ecossistema e histórico: [`docs/gdd/dewfall.md`](./dewfall.
 ---
 
 ## Bloco D — Vila, Roças, Moradores & Nuvem (Pós-Bloco C)
-- [ ] **D1 — Cultivo / Roças & Comida:** canteiros dedicados separados da flora ambiental; dilema cobertura morta (`palha/feno`) vs colheita.
-- [ ] **D2 — Moradores com Ofícios & Estradas Orgânicas:** chegada de aldeões ligada a cabanas + comida; aldeões usam o A\* de B3 e pisoteiam rotas da vila; destravar `Carvoaria`, `Forno`, `Ferreiro` e `Caminhos`.
-- [ ] **D3 — Fauna, Caravanas/Escambo & Persistência em Nuvem:** aves dispersoras, viajantes/trocas assimétricas e ativação das regras em `firestore.rules`.
+- [x] **D1 — Cultivo / Roças & Comida:** canteiros dedicados separados da flora ambiental; dilema cobertura morta (`palha/feno`) vs colheita.
+- [x] **D2 — Moradores com Ofícios & Estradas Orgânicas:** chegada de aldeões ligada a cabanas + comida; aldeões usam o A\* de B3 e pisoteiam rotas da vila; destravar `Carvoaria`, `Forno`, `Ferreiro` e `Caminhos`.
+- [x] **D3 — Fauna, Caravanas/Escambo & Persistência em Nuvem:** aves dispersoras, viajantes/trocas assimétricas e ativação das regras em `firestore.rules`.

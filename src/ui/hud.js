@@ -9,7 +9,7 @@ const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
 // botão da barra a que cada ferramenta pertence
 function toolGroup(tool) {
   if (tool === 'prune' || tool === 'harvest') return 'axe';
-  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'well' || tool === 'dismantle') return 'build';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'well' || tool === 'crop' || tool === 'kiln' || tool === 'oven' || tool === 'smith' || tool === 'dismantle') return 'build';
   return tool;
 }
 
@@ -42,9 +42,14 @@ const BUILD_CATEGORIES = [
   { id: 'production', name: 'Produção', items: [
     { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
       blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
-    { key: 'kiln', icon: '⚫', name: 'Carvoaria', soon: true, blurb: 'Lenha vira carvão para o ferreiro. Chega com os moradores.' },
-    { key: 'oven', icon: '🍞', name: 'Forno', soon: true, blurb: 'Cozinha a comida da plantação com lenha. Chega com os moradores.' },
-    { key: 'smith', icon: '⚒️', name: 'Ferreiro', soon: true, blurb: 'Ferramentas, gastando carvão. Chega com os moradores.' }
+    { key: 'crop', icon: '🌾', name: 'Canteiro', cost: '1 🪵',
+      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' },
+    { key: 'kiln', icon: '⚫', name: 'Carvoaria', cost: '3 🪨 2 🪵',
+      blurb: 'Moradores transformam 4 lenha em 1 carvão para o Ferreiro.' },
+    { key: 'oven', icon: '🍞', name: 'Forno', cost: '4 🪨 1 🪵',
+      blurb: 'Moradores assam 2 comida + 1 lenha em 4 pães (dobro de rendimento).' },
+    { key: 'smith', icon: '⚒️', name: 'Ferreiro', cost: '4 🪨 3 🪵',
+      blurb: 'Moradores forjam 1 carvão + 1 pedra em 1 ferramenta (bônus na colheita).' }
   ] }
 ];
 

@@ -89,7 +89,11 @@ export const STRUCT = {
   HUT: 4,
   RUIN_HUT: 5,
   RUIN_FIRE: 6,
-  WELL: 7
+  WELL: 7,
+  CROP: 8,
+  KILN: 9,
+  OVEN: 10,
+  SMITH: 11
 };
 
 // player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
@@ -172,6 +176,8 @@ export function createWorld({
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const wearIdle = new Float32Array(n); // segundos do relógio desde a última pisada
   const paved = new Uint8Array(n); // calçada assentada (GDD §7.14)
+  const crops = new Float32Array(n); // crescimento de canteiros/roças (Bloco D1)
+  const cropMulch = new Uint8Array(n); // cobertura morta de palha/feno nos canteiros
   const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
@@ -562,6 +568,13 @@ export function createWorld({
     // lenha: combustível das fogueiras (GDD §7.15)
     firewood: FIREWOOD_START,
     food: 0,
+    cookedFood: 0,
+    straw: 0,
+    charcoal: 0,
+    tools: 0,
+    villagers: [],
+    fauna: [],
+    caravan: null,
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,
@@ -592,6 +605,8 @@ export function createWorld({
     wear,
     wearIdle,
     paved,
+    crops,
+    cropMulch,
     structRot,
     pathMask,
     networkScore,

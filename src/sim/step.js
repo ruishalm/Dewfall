@@ -42,6 +42,25 @@ export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from '.
 export { tramplePass, wearStage, isTrodden, wakeTileRegion, roadSpeedMultiplier, ROAD_SPEED_MULT, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
 export { findPath, tileMoveCost } from './pathfind.js';
 import {
+  VILLAGE_COSTS,
+  plantCrop,
+  harvestCrop,
+  buildWorkshop,
+  stepVillageSystems
+} from './village.js';
+export {
+  VILLAGE_COSTS,
+  plantCrop,
+  harvestCrop,
+  buildWorkshop,
+  stepCrops,
+  stepVillagers,
+  stepFauna,
+  stepCaravan,
+  tradeWithCaravan,
+  stepVillageSystems
+} from './village.js';
+import {
   regionOf,
   wellRegion,
   springRegion,
@@ -1015,8 +1034,33 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       };
     }
 
-    // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos e gravetos
+    case 'crop': {
+      const res = plantCrop(world, x, y);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    case 'kiln':
+    case 'oven':
+    case 'smith': {
+      const res = buildWorkshop(world, tool, x, y);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos, canteiros e gravetos
     case 'gather': {
+      if (struct[idx] === STRUCT.CROP && world.crops && world.crops[idx] >= 1.0) {
+        const res = harvestCrop(world, x, y, { asStraw: Boolean(opts.asStraw) });
+        if (res.ok) recomputeStats(world);
+        return res;
+      }
       const fl = flora ? flora[idx] : FLORA.NONE;
       if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
         return harvestFruit(world, idx, fl);
@@ -2678,6 +2722,8 @@ function stepCore(world, dt, batchRest = false) {
   stepTrampleDecay(world, dt);
   // fogueiras queimam lenha no relógio do dia (GDD §7.15)
   stepCampfireFuel(world, dt);
+  // Bloco D: roças, moradores (A* + pisoteio), oficinas, fauna dispersora e caravana
+  stepVillageSystems(world, dt, ecoDt);
 
   const isDawnDew = world.timeOfDay >= 5.5 && world.timeOfDay <= 7.0;
   world.dewPulseActive = isDawnDew;
