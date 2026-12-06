@@ -2406,31 +2406,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           if (!isDawnDew && weather === 'dew') weatherRecharge += sp.recharge.dew;
         }
 
-        let frostDrain = 0;
-        if (isNightFrost && stage < sp.frostHardyStage) {
-          let warmed = nearWaterDist <= 3.2;
-          if (!warmed) {
-            for (let c = 0; c < campfireCells.length; c++) {
-              const cf = campfireCells[c];
-              if (Math.hypot(x - cf.x, y - cf.y) <= ECOLOGY_CONFIG.CAMPFIRE_WARMTH_RADIUS) {
-                warmed = true;
-                break;
-              }
-            }
-          }
-          if (!warmed) {
-            for (let h = 0; h < hutCells.length; h++) {
-              const ht = hutCells[h];
-              if (Math.hypot(x - ht.x, y - ht.y) <= ECOLOGY_CONFIG.HUT_STABILIZE_RADIUS) {
-                warmed = true;
-                break;
-              }
-            }
-          }
-          if (!warmed) {
-            frostDrain = 1.35;
-          }
-        }
+        // Geada noturna afeta apenas plantações (STRUCT.CROP), não flora nativa do vale
+        const frostDrain = 0;
 
         // o fogo queima no relógio real; o resto, no da ecologia
         const fireDrain = fire[i] > 0.05 ? 18.0 : 0;

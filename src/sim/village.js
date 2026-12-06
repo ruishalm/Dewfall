@@ -116,6 +116,7 @@ export function buildWorkshop(world, kind, x, y) {
 export function stepCrops(world, ecoDt) {
   const { size, struct, crops, cropMulch, moisture, fertility } = world;
   if (!crops || ecoDt <= 0) return;
+  const isNightFrost = ((world.timeOfDay >= 21.0 || world.timeOfDay < 5.5) && world.weather !== 'rain');
   const spans = world._activeSpans;
   const RS = world.regionSize;
   for (let y = 0; y < size; y++) {
@@ -129,7 +130,28 @@ export function stepCrops(world, ecoDt) {
         if (mulched && moisture[i] < 0.30) {
           moisture[i] = Math.min(0.30, moisture[i] + 0.015 * ecoDt);
         }
-        if (moisture[i] >= 0.18) {
+        let frostProtected = mulched;
+        if (isNightFrost && !frostProtected) {
+          for (let oy = -3; oy <= 3 && !frostProtected; oy++) {
+            const ny = y + oy;
+            if (ny < 0 || ny >= size) continue;
+            for (let ox = -3; ox <= 3; ox++) {
+              const nx = x + ox;
+              if (nx < 0 || nx >= size) continue;
+              const ni = ny * size + nx;
+              const st = struct[ni];
+              const d = Math.hypot(ox, oy);
+              if (((st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED || st === STRUCT.HUT) && d <= 3.5) ||
+                  (world.water && world.water[ni] > 0.08 && d <= 3.0)) {
+                frostProtected = true;
+                break;
+              }
+            }
+          }
+        }
+        if (isNightFrost && !frostProtected) {
+          crops[i] = Math.max(0, crops[i] - 0.012 * ecoDt);
+        } else if (moisture[i] >= 0.18) {
           const rate = (0.018 + 0.025 * fertility[i]) * (mulched ? 1.25 : 1.0);
           crops[i] = Math.min(1.0, crops[i] + rate * ecoDt);
         }

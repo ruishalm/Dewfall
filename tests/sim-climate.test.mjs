@@ -156,46 +156,38 @@ test('7. Shelter protection, wind-advected fire & wet firebreak, and ash -> fert
   assert.ok(world.windShelter[tIdx + 1] > 0.4, 'Mature tree should cast leeward windShelter');
 });
 
-test('14. Night frost drains exposed sprouts vs campfire warmth radius (3.5) and ash aura (radius 2.2)', () => {
+test('14. Night frost drains exposed crops only (wild sprouts stay safe) vs campfire warmth radius (3.5) and ash aura (radius 2.2)', () => {
   const world = createWorld({ size: 32, seed: 42 });
   clearAllSponge(world);
   world.weatherOverride = 'dry';
   world.timeOfDay = 23.0; // Night frost active
   world.wood = 4;
 
-  // Exposed sprout at (8, 16)
+  // Exposed wild sprout at (8, 16) is NOT drained by night frost
   const expIdx = 16 * world.size + 8;
   world.flora[expIdx] = FLORA.TREE;
   world.veg[expIdx] = 0.22;
   world.plantStage[expIdx] = 0;
   world.plantHp[expIdx] = 65;
 
-  // Warmed sprout at (22, 16), campfire at (20, 16) -> distance 2.0 <= 3.5
-  const cfIdx = 16 * world.size + 20;
+  // Exposed crop at (8, 22) vs warmed crop at (22, 16) near campfire at (20, 16)
+  const expCropIdx = 22 * world.size + 8;
+  world.struct[expCropIdx] = STRUCT.CROP;
+  world.crops[expCropIdx] = 0.60;
+  world.moisture[expCropIdx] = 0.50;
+
   assert.equal(applyTool(world, 'campfire', 20, 16).ok, true);
-  const warmIdx = 16 * world.size + 22;
-  world.flora[warmIdx] = FLORA.TREE;
-  world.veg[warmIdx] = 0.22;
-  world.plantStage[warmIdx] = 0;
-  world.plantHp[warmIdx] = 65;
+  const warmCropIdx = 16 * world.size + 22;
+  world.struct[warmCropIdx] = STRUCT.CROP;
+  world.crops[warmCropIdx] = 0.60;
+  world.moisture[warmCropIdx] = 0.50;
   recomputeCoverFields(world);
 
-  // Run 40 steps (10s) in night frost to compare exact HP drain before exposed hits 0
-  for (let s = 0; s < 40; s++) {
+  for (let s = 0; s < 80; s++) {
     stepWorld(world, 0.25);
   }
-  assert.ok(
-    world.plantHp[warmIdx] > world.plantHp[expIdx] + 10,
-    `Campfire should protect sprout from frost drain (warm=${world.plantHp[warmIdx]}, exposed=${world.plantHp[expIdx]})`
-  );
-
-  // Run 40 more steps (20s total): exposed dies to DRY_TREE while warmed sprout survives; ash aura reaches > 0.12
-  for (let s = 0; s < 40; s++) {
-    stepWorld(world, 0.25);
-  }
-  assert.equal(world.flora[expIdx], FLORA.NONE, 'Exposed sprout should freeze during prolonged night frost (a dried sprout vanishes)');
-  assert.equal(world.flora[warmIdx], FLORA.TREE, 'Warmed sprout within 3.5 radius of campfire should survive');
-  assert.ok(world.plantHp[warmIdx] > 15);
+  assert.equal(world.flora[expIdx], FLORA.TREE, 'Wild sprout does not freeze at night');
+  assert.ok(world.crops[warmCropIdx] > world.crops[expCropIdx], 'Campfire protects nearby crop from night frost while exposed crop loses growth');
 
   // Campfire ash aura on sand within radius 2.2 turns -2 sand into -1 ash
   const ashNearIdx = 16 * world.size + 21;
