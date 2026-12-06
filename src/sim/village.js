@@ -161,7 +161,7 @@ export function stepVillagers(world, dt) {
     const freeHut = huts.find((h) => !usedHomes.has(h.y * world.size + h.x));
     if (freeHut) {
       const homeIdx = freeHut.y * world.size + freeHut.x;
-      const jobs = ['forager', 'kiln', 'oven', 'smith'];
+      const jobs = ['forager', 'kiln', 'oven', 'smith', 'miner'];
       const job = jobs[world.villagers.length % jobs.length];
       world.villagers.push({
         id: world.villagers.length + 1,
@@ -200,7 +200,10 @@ export function stepVillagers(world, dt) {
     v.workTimer = (v.workTimer || 0) + dt;
     if (v.workTimer >= 30) {
       v.workTimer -= 30;
-      if (kilns.length > 0 && (world.firewood || 0) >= 4) {
+      if (v.job === 'miner' && (world.quarryX ?? -1) >= 0) {
+        world.stone = (world.stone || 0) + 2;
+        world.charcoal = (world.charcoal || 0) + 1;
+      } else if (kilns.length > 0 && (world.firewood || 0) >= 4) {
         world.firewood -= 4;
         world.charcoal = (world.charcoal || 0) + 1;
       } else if (ovens.length > 0 && (world.food || 0) >= 2 && (world.firewood || 0) >= 1) {
@@ -226,9 +229,9 @@ export function stepVillagers(world, dt) {
         const homeY = (v.homeIdx / world.size) | 0;
         const atHome = Math.hypot(v.x - homeX, v.y - homeY) <= 2;
         const destPool = [...kilns, ...ovens, ...smiths, ...cropBeds];
-        const workDest = destPool.length > 0
-          ? destPool[v.id % destPool.length]
-          : { x: world.wellX, y: world.wellY };
+        const workDest = (v.job === 'miner' && (world.quarryX ?? -1) >= 0)
+          ? { x: world.quarryX, y: world.quarryY }
+          : (destPool.length > 0 ? destPool[v.id % destPool.length] : { x: world.wellX, y: world.wellY });
         const goal = atHome ? workDest : { x: homeX, y: homeY };
         v.targetX = goal.x;
         v.targetY = goal.y;

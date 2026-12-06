@@ -67,6 +67,7 @@ const ACTION_SFX = {
   prune: 'build',
   twigs: 'build',
   windbreak: 'build',
+  suggest_path: 'build',
   pave: 'build',
   bridge_plank: 'build',
   well: 'build',
@@ -122,7 +123,7 @@ const SPECIES_SWATCH = {
 
 const uiState = {
   activeTool: 'water',
-  plantSpecies: 'arbusto',
+  plantSpecies: 'algaroba',
   // Machado: 'prune' (podar, lenha sem matar) ou 'harvest' (derrubar)
   axeMode: 'prune',
   // Construir: o que está escolhido ('hut', 'campfire', 'windbreak', 'pave') e o giro (0..3)
@@ -186,16 +187,19 @@ function buildHudSnapshot(w) {
       charcoal: w.charcoal ?? 0,
       tools: w.tools ?? 0
     },
-    seedDrawer: PLANTABLE_SPECIES.map((sp) => ({
-      key: sp.key,
-      name: sp.name,
-      role: sp.role || (sp.form === FLORA.BUSH ? 'Arbusto' : 'Comum'),
-      blurb: sp.blurb || (sp.form === FLORA.BUSH
-        ? 'Quebra-vento baixo; fecha rede com as árvores. Usa as sementes comuns.'
-        : 'A árvore de sempre: bosque, sombra e madeira. Usa as sementes comuns.'),
-      color: SPECIES_SWATCH[sp.key] || '#4ADE80',
-      count: seedCount(w, sp)
-    }))
+    seedDrawer: PLANTABLE_SPECIES
+      .filter((sp) => sp.key !== 'arbusto')
+      .map((sp) => ({
+        key: sp.key,
+        name: sp.name,
+        group: sp.form === FLORA.BUSH ? 'bushes' : 'trees',
+        role: sp.role || (sp.form === FLORA.BUSH ? 'Arbusto' : 'Comum'),
+        blurb: sp.blurb || (sp.form === FLORA.BUSH
+          ? 'Quebra-vento baixo; fecha rede com as árvores.'
+          : 'A árvore de sempre: bosque, sombra e madeira. Usa as sementes comuns.'),
+        color: SPECIES_SWATCH[sp.key] || '#4ADE80',
+        count: seedCount(w, sp)
+      }))
   };
 }
 
@@ -274,6 +278,8 @@ function canApplyToolPreview(w, tool, gx, gy) {
     }
     case 'windbreak':
       return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
+    case 'suggest_path':
+      return !(m === MAT.ROCK && w.hmap[idx] > 2.2);
     case 'pave':
       return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && st === STRUCT.NONE &&
         ((isRiverbedDepression(w, x, y) || bridgeStage(w, idx) > 0) ? (wat < 0.65 && !(w.bridgePaved && w.bridgePaved[idx] === 1)) : (wat < 0.25 && !(w.paved && w.paved[idx] === 1)));
@@ -291,6 +297,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
       return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 3 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
     case 'gather':
       return (
+        st === STRUCT.QUARRY ||
         (st === STRUCT.CROP && w.crops && w.crops[idx] >= 1.0) ||
         m === MAT.ROCK ||
         fl === FLORA.DRY_TREE ||
@@ -516,7 +523,7 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak', 'pave', 'bridge_plank', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
+    if (!['hut', 'campfire', 'windbreak', 'suggest_path', 'pave', 'bridge_plank', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
   },

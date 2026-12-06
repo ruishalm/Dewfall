@@ -46,10 +46,18 @@ export function tileMoveCost(world, x, y) {
     return Infinity;
   }
 
-  if (bs >= BRIDGE_STAGE.PLANK) return BRIDGE_STEP_COST[bs] ?? 0.95;
+  if (bs >= BRIDGE_STAGE.PLANK) {
+    const baseB = BRIDGE_STEP_COST[bs] ?? 0.95;
+    return world.suggestedPath?.[i] === 1 ? baseB * 0.7 : baseB;
+  }
 
   const ws = wearStage(world, i);
-  if (ws >= WEAR_STAGE.TRAIL) return ROAD_STEP_COST[ws] ?? 0.95;
+  const suggested = world.suggestedPath?.[i] === 1;
+  if (ws >= WEAR_STAGE.TRAIL) {
+    const baseR = ROAD_STEP_COST[ws] ?? 0.95;
+    return suggested ? baseR * 0.65 : baseR;
+  }
+  if (suggested) return 0.42;
 
   const fl = world.flora ? world.flora[i] : FLORA.NONE;
   if (fl === FLORA.TREE || fl === FLORA.BUSH) return 1.65;

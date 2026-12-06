@@ -1,0 +1,89 @@
+# Dewfall — Design das Profissões & Cadeia da Vila
+
+Documento vivo de planejamento das profissões de moradores, suas rotas naturais pelo vale (pisoteio, pontes e estradas) e conexões com ecologia, clima e estoque.
+
+---
+
+## 1. Princípio Central
+- **O jogador é guia e planejador, não construtor braçal:** o jogador escolhe onde plantar, onde erguer marcos e **sugere caminhos** no chão; os moradores executam o trabalho no dia a dia, caminham entre moradia, armazém e destino, e transformam rotas em trilhas, pontes e ruas vivas.
+- **Toda profissão cria fluxo espacial:** cada ofício tem origem (Cabana / Armazém) e destino (bosque, roça, caverna, fogueiras, oficinas), garantindo circulação orgânica pelo vale.
+
+---
+
+## 2. Profissões Planejadas (9 base)
+
+### 1. Lenhador (`lumberjack`)
+- **Papel:** manejo florestal do vale.
+- **Rotina:**
+  - Poda árvores adultas saudáveis (gera `lenha` sem matar a árvore).
+  - Rega mudas/árvores jovens que estejam crescendo ou começando a secar (puxa água do poço/oásis).
+  - Derruba árvores mortas/secas (`DRY_TREE`) para limpar espaço e recuperar madeira/lenha.
+- **Impacto:** mantém o bosque vivo contra secas leves e abastece lenha contínua para fogueiras e forno.
+
+### 2. Fazendeiro (`farmer`)
+- **Papel:** cuidado completo das roças e canteiros (`CROP`).
+- **Rotina:**
+  - Rega canteiros secos ou em crescimento.
+  - Aplica palha / cobertura morta (`straw`) para segurar umidade.
+  - Colhe canteiros maduros (`comida` e `palha`) e leva ao Armazém.
+- **Impacto:** transforma a agricultura em fonte estável sem microgerenciamento constante do jogador.
+
+### 3. Pedreiro (`mason`)
+- **Papel:** construção e pavimentação orgânica da vila.
+- **Rotina:**
+  - Constrói/finaliza cabanas e oficinas marcadas pelo jogador (levando `pedra` e `madeira`).
+  - **Pavimenta com pedra** trechos de trilha muito usados / **caminhos sugeridos** pelo jogador (e consolida pontes de pedra no leito do rio).
+- **Impacto:** realiza fisicamente as ruas que o jogador apenas sugeriu.
+
+### 4. Mantenedor / Lampeiro (`keeper`)
+- **Papel:** fogo, calor noturno e iluminação das vias.
+- **Rotina:**
+  - Ao entardecer/noite, reabastece e acende **fogueiras** com `lenha`.
+  - Acende e mantém **tochas de rua** ao longo das estradas desenvolvidas (com custo recorrente de combustível conforme a rede cresce).
+  - Durante o dia, ajuda na manutenção leve de ordem/limpeza das fogueiras (ou apaga/economiza lenha ao amanhecer, conforme regra de ciclo).
+- **Impacto:** protege a vila e brotos próximos contra geada noturna e dá vida visual às estradas à noite.
+
+### 5. Mineiro (`miner`)
+- **Papel:** extração contínua de recursos minerais na **Caverninha / Pedreira** (borda rochosa).
+- **Rotina:**
+  - Caminha da vila até a entrada da caverna/pedreira (formando rota longa e ponte até a rocha).
+  - Extrai `pedra` e `carvão mineral` (e futuramente `minério` para o Ferreiro).
+  - Deposita os lotes no Armazém.
+- **Impacto:** resolve o fim finito das pedras soltas do mapa e cria uma artéria econômica distante do oásis.
+
+### 6. Ferreiro (`smith`)
+- **Papel:** produção de ferramentas e melhoria contínua da infraestrutura.
+- **Rotina:**
+  - Busca `carvão`, `pedra` (e eventual `minério`) no Armazém/Pedreira e forja `ferramentas` na oficina (`SMITH`).
+  - Circula pela vila equipando/melhorando eficiência das estações e reparos mecânicos da cidade.
+- **Impacto:** multiplica o rendimento de coleta/mineração/lenha e puxa o fluxo de materiais pesados.
+
+### 7. Zelador (`caretaker`)
+- **Papel:** logística e organização do **Armazém Central**.
+- **Rotina:**
+  - Recebe, organiza e redistribui estoques do Armazém (lenha, pedra, comida, ferramentas, palha).
+  - Leva insumos básicos do Armazém até pontos de consumo ou recolhe pilhas deixadas pelo caminho.
+- **Impacto:** ancora o inventário físico da vila no mapa (evitando barra de HUD inflada) e reduz viagens perdidas dos outros trabalhadores.
+
+### 8. Cozinheiro (`cook`)
+- **Papel:** preparo de alimentos no **Forno** (`OVEN`).
+- **Rotina:**
+  - Pega `comida` bruta (bagas, colheitas, cocos) + `lenha` e assa `pães` / refeições (dobro de rendimento nutricional).
+  - Abastece a reserva de comida da vila.
+- **Impacto:** sustenta o crescimento populacional com menos pressão sobre a terra.
+
+### 9. Carvoeiro (`kiln`)
+- **Papel:** conversão de madeira/lenha em carvão na **Carvoaria** (`KILN`).
+- **Rotina:**
+  - Queima `lenha` excedente para produzir `carvão vegetal` para o Ferreiro (complementando o carvão mineral do Mineiro).
+- **Impacto:** fecha o elo entre manejo florestal (Lenhador) e metalurgia (Ferreiro).
+
+---
+
+## 3. Sugestões Extras para Avaliar (Fechando Lacunas)
+
+| Profissão | Função | Por que considerar |
+|---|---|---|
+| **Aguadeiro (`water_carrier`)** | Enche baldes/cântaros no **Oásis/Poço/Nascente** e reabastece reservatórios, suculentas e pontos secos distantes (onde o Lenhador/Fazendeiro não dão conta). | No Dewfall a água é o recurso mais crítico; tirar o peso de levar água longe só nas costas do jogador cria rotas lindas do poço pro deserto. |
+| **Viveirista / Botânico (`planter`)** | Recolhe sementes caídas/dispersas, planta mudas nas zonas de bioma ou áreas marcadas e protege brotos novos. | Ajuda a regenerar o vale organicamente quando a vila já está madura, sem tirar o protagonismo do jogador no início. |
+| **Carpinteiro (`carpenter`)** | Transforma toras em tábuas/estruturas leves (cabanas, cercas quebra-vento, **pontes de madeira** iniciais antes do Pedreiro pavimentar). | Cria um degrau intermediário entre madeira bruta e pedra, dividindo bem obra de madeira (Carpinteiro) e obra de pedra (Pedreiro). |

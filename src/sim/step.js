@@ -343,22 +343,33 @@ function harvestFruit(world, idx, fl) {
   const sp = speciesAt(world, idx);
   const got = (world.plantFlags[idx] & 4) !== 0 ? 1 : 0;
   addSeeds(world, sp, got);
-  const foodGot = (got > 0 && sp.edibleYield > 0) ? sp.edibleYield : 0;
+  const isOasisCoco = world.oasisTreeIdx === idx;
+  const edible = isOasisCoco ? 2 : (sp.edibleYield || 0);
+  const foodGot = (got > 0 && edible > 0) ? edible : 0;
   if (foodGot > 0) world.food = (world.food || 0) + foodGot;
   if (world.fruitTimer) world.fruitTimer[idx] = 0;
   if (world.plantHp) world.plantHp[idx] = getPlantMaxHp(fl, sp) * 0.92;
   world.plantFlags[idx] &= ~6;
   recomputeStats(world);
-  const message = foodGot > 0
-    ? `Bagas colhidas! +${foodGot} 🫐 +${got} semente`
-    : (sp.seedPool === 'common'
-      ? `Fruto colhido! +${got} 🌱`
-      : `Fruto colhido! +${got} semente de ${sp.name}`);
+  const message = isOasisCoco && foodGot > 0
+    ? `Coco colhido! +${foodGot} 🫐 +${got} semente`
+    : (foodGot > 0
+      ? `Bagas colhidas! +${foodGot} 🫐 +${got} semente`
+      : (sp.seedPool === 'common'
+        ? `Fruto colhido! +${got} 🌱`
+        : `Fruto colhido! +${got} semente de ${sp.name}`));
   return { ok: true, action: 'harvest_fruit', message, species: sp.key, food: foodGot };
 }
 
+const HEDGE_AXES = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [1, -1]
+];
+
 /**
- * True when (x, y) belongs to a contiguous straight line (horizontal or vertical) of
+ * True when (x, y) belongs to a contiguous straight or diagonal line of
  * >= ECOLOGY_CONFIG.HEDGE_LINE_MIN living HEDGE_BUSH cells (Bloco B4).
  */
 export function isHedgeInLine(world, x, y) {
@@ -371,14 +382,48 @@ export function isHedgeInLine(world, x, y) {
     return flora[j] === FLORA.BUSH && species[j] === SPECIES.HEDGE_BUSH;
   };
   if (!isHedge(x, y)) return false;
-  let hLen = 1;
-  for (let cx = x - 1; isHedge(cx, y); cx--) hLen++;
-  for (let cx = x + 1; isHedge(cx, y); cx++) hLen++;
-  if (hLen >= minLen) return true;
-  let vLen = 1;
-  for (let cy = y - 1; isHedge(x, cy); cy--) vLen++;
-  for (let cy = y + 1; isHedge(x, cy); cy++) vLen++;
-  return vLen >= minLen;
+  for (let a = 0; a < HEDGE_AXES.length; a++) {
+    const [dx, dy] = HEDGE_AXES[a];
+    let len = 1;
+    for (let k = 1; isHedge(x + dx * k, y + dy * k); k++) len++;
+    for (let k = 1; isHedge(x - dx * k, y - dy * k); k++) len++;
+    if (len >= minLen) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the T-shaped moisture target cells extending from free tips of a hedge line (>= 4).
+ */
+function getHedgeTipTargets(world, x, y) {
+  const { size, flora, species } = world;
+  if (!flora || !species) return [];
+  const minLen = ECOLOGY_CONFIG.HEDGE_LINE_MIN || 4;
+  const isHedge = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= size || cy >= size) return false;
+    const j = cy * size + cx;
+    return flora[j] === FLORA.BUSH && species[j] === SPECIES.HEDGE_BUSH;
+  };
+  if (!isHedge(x, y)) return [];
+  const targets = [];
+  for (let a = 0; a < HEDGE_AXES.length; a++) {
+    const [dx, dy] = HEDGE_AXES[a];
+    let fwd = 0;
+    while (isHedge(x + dx * (fwd + 1), y + dy * (fwd + 1))) fwd++;
+    let bwd = 0;
+    while (isHedge(x - dx * (bwd + 1), y - dy * (bwd + 1))) bwd++;
+    if (1 + fwd + bwd < minLen) continue;
+    // Perpendicular vector for the T crossbar
+    const px = -dy;
+    const py = dx;
+    if (fwd === 0) {
+      targets.push([x + dx, y + dy], [x + px, y + py], [x - px, y - py]);
+    }
+    if (bwd === 0) {
+      targets.push([x - dx, y - dy], [x + px, y + py], [x - px, y - py]);
+    }
+  }
+  return targets;
 }
 
 /**
@@ -774,6 +819,13 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     }
 
     case 'harvest': {
+      if (struct[idx] === STRUCT.QUARRY) {
+        const stoneGain = (world.tools || 0) > 0 ? 3 : 2;
+        world.stone = (world.stone || 0) + stoneGain;
+        world.charcoal = (world.charcoal || 0) + 1;
+        recomputeStats(world);
+        return { ok: true, action: 'gather', message: `Pedreira minerada! +${stoneGain} 🪨 +1 ⚫` };
+      }
       if (struct[idx] === STRUCT.WINDBREAK || struct[idx] === STRUCT.RUIN_FIRE) {
         struct[idx] = STRUCT.NONE;
         world.wood += 1;
@@ -1198,6 +1250,21 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       wakeTileRegion(world, idx);
       recomputeStats(world);
       return { ok: true, action: 'bridge_plank', idx, message: 'Pinguela lançada! O uso fortalece a ponte.' };
+    }
+
+    case 'suggest_path': {
+      if (mat[idx] === MAT.ROCK && hmap[idx] > 2.2) {
+        return { ok: false, action: 'blocked', message: 'Não é possível sugerir caminho em rocha alta.' };
+      }
+      if (!world.suggestedPath) world.suggestedPath = new Uint8Array(size * size);
+      const next = world.suggestedPath[idx] ? 0 : 1;
+      world.suggestedPath[idx] = next;
+      recomputeStats(world);
+      return {
+        ok: true,
+        action: 'suggest_path',
+        message: next ? 'Caminho sugerido! Moradores vão priorizar e pisotear esta rota.' : 'Sugestão de caminho removida.'
+      };
     }
 
     case 'pave': {
@@ -2310,23 +2377,41 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
         // o fogo queima no relógio real; o resto, no da ecologia
         const fireDrain = fire[i] > 0.05 ? 18.0 : 0;
         let hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain;
-        // Bloco B4: Cerca-viva em linha (4+) e Suculenta em bloco (4+) se autossustentam de água
+        // Cerca-viva em linha/diagonal (4+): economiza sede e umedece apenas as pontas livres em T;
+        // Suculenta adulta/hidratada: reservatório 5x5; Baga: consome umidade do solo.
         if (fl === FLORA.BUSH) {
+          if (sp.moistureDrain > 0 && moisture[i] > 0) {
+            moisture[i] = Math.max(0, moisture[i] - sp.moistureDrain * dt);
+          }
           if (sp.id === SPECIES.HEDGE_BUSH && isHedgeInLine(world, x, y)) {
-            if (hpRate < 0.35 && frostDrain === 0) hpRate = 0.35;
-            if (moisture[i] < 0.30) moisture[i] = Math.min(0.30, moisture[i] + 0.04 * dt);
-          } else if (sp.id === SPECIES.HYDRO_BUSH && hydroClusters.members.has(i)) {
-            if (hpRate < 0.45 && frostDrain === 0) hpRate = 0.45;
-            if (hydroClusters.cores.has(i)) {
-              if (moisture[i] < 0.72) moisture[i] = Math.min(0.72, moisture[i] + 0.14 * dt);
-              if (fertility[i] < 0.25) fertility[i] = Math.min(0.25, fertility[i] + 0.04 * dt);
-              if (water[i] < 0.18) water[i] = Math.min(0.18, water[i] + 0.16 * dt);
-              for (let d = 0; d < 4; d++) {
-                const nx = x + DIRS_4[d][0];
-                const ny = y + DIRS_4[d][1];
-                if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+            if (hpRate < 0 && frostDrain === 0) hpRate *= 0.45;
+            if (veg[i] >= 0.35 && (moisture[i] >= 0.16 || water[i] > 0.02)) {
+              const tips = getHedgeTipTargets(world, x, y);
+              for (let t = 0; t < tips.length; t++) {
+                const tx = tips[t][0];
+                const ty = tips[t][1];
+                if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+                const ti = ty * size + tx;
+                if (mat[ti] === MAT.ROCK) continue;
+                if (moisture[ti] < 0.34) moisture[ti] = Math.min(0.34, moisture[ti] + 0.06 * dt);
+              }
+            }
+          } else if (sp.id === SPECIES.HYDRO_BUSH && (stage >= 1 || veg[i] >= 0.45) && (moisture[i] >= 0.14 || water[i] > 0.02 || hydroClusters.members.has(i))) {
+            if (hpRate < 0.25 && frostDrain === 0) hpRate = 0.25;
+            if (moisture[i] < 0.62) moisture[i] = Math.min(0.62, moisture[i] + 0.10 * dt);
+            for (let oy = -2; oy <= 2; oy++) {
+              const ny = y + oy;
+              if (ny < 0 || ny >= size) continue;
+              for (let ox = -2; ox <= 2; ox++) {
+                if (ox === 0 && oy === 0) continue;
+                const nx = x + ox;
+                if (nx < 0 || nx >= size) continue;
                 const ni = ny * size + nx;
-                if (moisture[ni] < 0.48) moisture[ni] = Math.min(0.48, moisture[ni] + 0.08 * dt);
+                if (mat[ni] === MAT.ROCK) continue;
+                const cheb = Math.max(Math.abs(ox), Math.abs(oy));
+                const cap = cheb <= 1 ? 0.42 : 0.28;
+                const rate = cheb <= 1 ? 0.07 : 0.04;
+                if (moisture[ni] < cap) moisture[ni] = Math.min(cap, moisture[ni] + rate * dt);
               }
             }
           }
@@ -2417,7 +2502,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
               }
             }
 
-            if (hp >= maxHp * 0.40) {
+            const hasWaterToGrow = !sp.growMinMoisture || moisture[i] >= sp.growMinMoisture || water[i] > 0.02;
+            if (hp >= maxHp * 0.40 && hasWaterToGrow) {
               const growRate = (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * Math.max(moisture[i], hp / maxHp));
               const prevV = veg[i];
               const growth = sp.growSpeed * growRate * dt;
@@ -2786,15 +2872,32 @@ function stepCore(world, dt, batchRest = false) {
   // dia, clima, vento e fogo, no relógio real
   const ecoDt = dt * ecoScale(world);
   stepWaterHydraulics(world, ecoDt, weather);
-  // Bloco C2: Oásis natural nunca seca; Poço no Oásis aumenta rendimento
+  // Bloco C2: Oásis natural nunca seca; Poço no Oásis aumenta rendimento + anel úmido no pé do Oásis
   if (Array.isArray(world.oasisCells) && world.oasisCells.length > 0) {
     const minW = world.wellBoosted ? 0.50 : 0.34;
     const minM = world.wellBoosted ? 0.85 : 0.68;
+    const S = world.size;
     for (let k = 0; k < world.oasisCells.length; k++) {
       const oi = world.oasisCells[k];
       if (oi >= 0 && oi < world.water.length) {
         if (world.water[oi] < minW) world.water[oi] = minW;
         if (world.moisture[oi] < minM) world.moisture[oi] = minM;
+        const ox0 = oi % S;
+        const oy0 = (oi / S) | 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = oy0 + dy;
+          if (ny < 0 || ny >= S) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = ox0 + dx;
+            if (nx < 0 || nx >= S) continue;
+            const ni = ny * S + nx;
+            if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
+            const d2 = dx * dx + dy * dy;
+            const ringM = d2 <= 2 ? 0.44 : 0.32;
+            if (world.moisture[ni] < ringM) world.moisture[ni] = ringM;
+          }
+        }
       }
     }
   }

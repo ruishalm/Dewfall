@@ -935,10 +935,20 @@
             coverMap[mIdx] = 9;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
-          } else if (wearSt > 0 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
-            // trilha: uma faixa de terra batida no meio do tile; caminho: o tile todo
+          } else if (wearSt === 4 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
             matMap[mIdx] = MAT_PATH;
-            coverMap[mIdx] = 1;
+            coverMap[mIdx] = 13;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
+          } else if (wearSt > 0 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
+            // trilha/estrada batida distinta do solo úmido
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 12;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
+          } else if (simWorld.suggestedPath && simWorld.suggestedPath[i] === 1 && bMat !== MAT_STONE && dx >= 1 && dx <= 2 && dy >= 1 && dy <= 2) {
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 14;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
           } else if (fl === 4 || fl === 3 || fl === 2) {
@@ -1657,6 +1667,11 @@
         { modelKey: 'boulder_large', scale: 0.52, ox: 3.2, oy: 1.2 },
         { modelKey: 'campfire', scale: 0.42, isFire: true, ox: -2.8, oy: -1.2 }
       ]);
+    } else if (st === 12) {
+      const qModel = (typeof propModels !== 'undefined' && propModels.quarry_cave) ? 'quarry_cave' : 'boulder_large';
+      spawnManaged(i, gx, gy, [
+        { modelKey: qModel, scale: 1.05, harvestKind: 'quarry' }
+      ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
       const rawStage = simWorld.plantStage ? simWorld.plantStage[i] : 0;
@@ -1664,7 +1679,11 @@
       const hasModel = (k) => typeof propModels !== 'undefined' && Boolean(propModels[k]);
       if (simWorld.flora) {
         const speciesModel = fl === 3 && simWorld.species ? SPECIES_TREE_MODELS[simWorld.species[i]] : null;
-        if (fl === 3 && speciesModel && hasModel(speciesModel)) {
+        if (fl === 3 && simWorld.oasisTreeIdx === i && hasModel('coconut_palm')) {
+          const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
+          const pScale = stage === 0 ? 0.35 : (stage === 1 ? 0.68 : 1.05);
+          spawnManaged(i, gx, gy, [{ modelKey: 'coconut_palm', scale: pScale, harvestKind: stage >= 2 ? 'tree' : null, hp: 2, drops: 2, dropKey: 'wood_log' }]);
+        } else if (fl === 3 && speciesModel && hasModel(speciesModel)) {
           // espécies do vale: o broto e a jovem são a adulta em escala menor
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {

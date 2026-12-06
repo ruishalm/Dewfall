@@ -33,7 +33,7 @@ const FLOAT_FIELDS = [
   'networkScore'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'bridgePaved'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'suggestedPath', 'bridgePaved'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -43,6 +43,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'wear',
   'wearIdle',
   'paved',
+  'suggestedPath',
   'bridgeWear',
   'bridgeIdle',
   'bridgePaved',
@@ -395,6 +396,9 @@ function rehydrateWorld(data) {
   }
   world.paved = Array.isArray(data.paved) && data.paved.length === n
     ? rehydrateUint8Array(data.paved, n)
+    : new Uint8Array(n);
+  world.suggestedPath = Array.isArray(data.suggestedPath) && data.suggestedPath.length === n
+    ? rehydrateUint8Array(data.suggestedPath, n)
     : new Uint8Array(n);
   world.bridgeWear = Array.isArray(data.bridgeWear) && data.bridgeWear.length === n
     ? rehydrateFloatArray(data.bridgeWear, n)

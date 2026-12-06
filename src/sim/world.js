@@ -93,7 +93,8 @@ export const STRUCT = {
   CROP: 8,
   KILN: 9,
   OVEN: 10,
-  SMITH: 11
+  SMITH: 11,
+  QUARRY: 12
 };
 
 // player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
@@ -176,6 +177,7 @@ export function createWorld({
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const wearIdle = new Float32Array(n); // segundos do relógio desde a última pisada
   const paved = new Uint8Array(n); // calçada assentada (GDD §7.14)
+  const suggestedPath = new Uint8Array(n); // trilha sugerida pelo jogador
   const bridgeWear = new Float32Array(n); // pontes pelo desejo em leitos/desníveis
   const bridgeIdle = new Float32Array(n); // tempo sem uso da ponte
   const bridgePaved = new Uint8Array(n); // ponte de pedra permanente
@@ -468,11 +470,13 @@ export function createWorld({
     }
   }
 
+  let oasisTreeIdx = -1;
   const treeX = wellX + 4;
   const treeY = wellY - 1;
   if (treeX >= 0 && treeX < size && treeY >= 0 && treeY < size) {
     const tIdx = treeY * size + treeX;
     if (mat[tIdx] !== MAT.ROCK && mat[tIdx] !== MAT.WATER && struct[tIdx] === STRUCT.NONE) {
+      oasisTreeIdx = tIdx;
       flora[tIdx] = FLORA.TREE;
       species[tIdx] = SPECIES.COMMON_TREE;
       veg[tIdx] = 0.82;
@@ -484,6 +488,40 @@ export function createWorld({
       dryFuel[tIdx] = 0;
       mat[tIdx] = MAT.FERTILE;
     }
+  }
+
+  // C5. Caverninha / Pedreira encostada na borda rochosa (fonte contínua de pedra e carvão)
+  let quarryX = -1;
+  let quarryY = -1;
+  if (size >= 32) {
+    const qyMin = Math.floor(size * 0.36);
+    const qyMax = Math.floor(size * 0.64);
+    const qxMin = 3;
+    const qxMax = Math.floor(size * 0.28);
+    for (let y = qyMin; y <= qyMax && quarryX < 0; y++) {
+      for (let x = qxMin; x <= qxMax; x++) {
+        const idx = y * size + x;
+        if (mat[idx] !== MAT.SAND || struct[idx] !== STRUCT.NONE || water[idx] > 0.05) continue;
+        if (Math.hypot(x - wellX, y - wellY) < 9) continue;
+        const leftRock = x > 0 && mat[y * size + (x - 1)] === MAT.ROCK;
+        const rightSand = x + 1 < size && mat[y * size + (x + 1)] === MAT.SAND;
+        if (leftRock && rightSand) {
+          quarryX = x;
+          quarryY = y;
+          break;
+        }
+      }
+    }
+    if (quarryX < 0) {
+      quarryX = Math.max(3, Math.floor(size * 0.17));
+      quarryY = Math.floor(size * 0.50);
+    }
+    const qIdx = quarryY * size + quarryX;
+    mat[qIdx] = MAT.SAND;
+    hmap[qIdx] = Math.max(0.35, Math.min(1.1, hmap[qIdx]));
+    flora[qIdx] = FLORA.NONE;
+    veg[qIdx] = 0;
+    struct[qIdx] = STRUCT.QUARRY;
   }
 
   // C4. Procedural stone outcrops and ancient ruins scattered sparsely across large or non-basin maps
@@ -554,6 +592,9 @@ export function createWorld({
     wadiPts,
     startMode: isOasisStart ? 'oasis' : 'legacy',
     oasisCells,
+    oasisTreeIdx,
+    quarryX,
+    quarryY,
     wellBoosted: false,
     lakeX,
     lakeY,
@@ -612,6 +653,7 @@ export function createWorld({
     wear,
     wearIdle,
     paved,
+    suggestedPath,
     bridgeWear,
     bridgeIdle,
     bridgePaved,

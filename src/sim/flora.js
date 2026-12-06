@@ -304,7 +304,8 @@ const ALGAROBA = {
   death: { regrow: { veg: 0.22, hp: 40 }, dryFuel: 0.80, dryVeg: 0.35 },
   dry: { decay: 540, fertility: 0.30, dormantNeedsClearance: true },
   stumpRegrowHp: 40,
-  plantRule: { minMoisture: 0.07, needsWaterWithin: 0 },
+  plantRule: { minMoisture: 0, needsWaterWithin: 0 },
+  growMinMoisture: 0.14,
   seedPool: 'algaroba',
   lifeDays: 96,
   fruitEveryDays: 12,
@@ -425,43 +426,46 @@ const AROEIRA = {
   harvest: { wood: 5, seeds: 1 }
 };
 
-// Comida (Bloco B4): arbusto de bagas que gera alimento periódico perto do oásis/poço.
+// Comida (Bloco B4): arbusto de bagas que gera alimento periódico e consome umidade do solo.
 const FOOD_BUSH = {
   ...COMMON_BUSH,
   id: SPECIES.FOOD_BUSH,
   key: 'baga',
   name: 'Baga',
   role: 'Comida',
-  blurb: 'Arbusto frutífero: colhe +2 comida e sementes. Ideal na clareira do poço antes das roças.',
+  blurb: 'Arbusto frutífero: colhe +2 comida e sementes, mas consome umidade do solo.',
   seedPool: 'baga',
   fruitEveryDays: 5,
   edibleYield: 2,
+  moistureDrain: 0.018,
   maxHp: 105
 };
 
-// Cerca-viva (Bloco B4): quebra-vento vivo; 4+ em linha reta se autossustentam de água.
+// Cerca-viva (Bloco B4): quebra-vento vivo; planta no seco, cresce com água, funciona em linha/diagonal (4+) e umedece as pontas em T.
 const HEDGE_BUSH = {
   ...COMMON_BUSH,
   id: SPECIES.HEDGE_BUSH,
   key: 'cerca_viva',
   name: 'Cerca-viva',
   role: 'Vento',
-  blurb: 'Corta vento e areia sem gastar madeira. 4 ou mais em linha reta se autossustentam de água.',
+  blurb: 'Corta vento e areia (linha reta ou diagonal 4+). Planta no seco, cresce com água e umedece em T nas pontas.',
   seedPool: 'cerca_viva',
   maxHp: 115,
+  plantRule: { minMoisture: 0, needsWaterWithin: 0 },
+  growMinMoisture: 0.14,
   shelter: [{ reach: 4, base: 0.78, perVeg: 0.15, minVeg: 0.25, lateral: true }],
   shade: [{ reach: 1, base: 0.55, perVeg: 0.20, minVeg: 0.30 }],
   resin: false
 };
 
-// Hídrico / Suculenta (Bloco B4): 4+ colados em bloco se autossustentam e abrem 1–2 tiles regados no miolo.
+// Hídrico / Suculenta (Bloco B4): reservatório vivo que segura umidade em um grid 5x5 (2 tiles ao redor).
 const HYDRO_BUSH = {
   ...COMMON_BUSH,
   id: SPECIES.HYDRO_BUSH,
   key: 'suculenta',
   name: 'Suculenta',
   role: 'Água',
-  blurb: 'Segura muita água. 4 ou 5 coladas em bloco se autossustentam e abrem 1–2 tiles regados no centro.',
+  blurb: 'Reservatório vivo: quando hidratada/adulta, mantém um micro-oásis úmido de 5×5 (2 tiles em volta).',
   seedPool: 'suculenta',
   maxHp: 130,
   thirst: [1.0, 1.4],
