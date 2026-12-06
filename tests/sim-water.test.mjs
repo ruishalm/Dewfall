@@ -18,7 +18,9 @@ import {
   applyTool,
   stepWorld,
   awakenSpring,
-  tryAutoRefillAt
+  tryAutoRefillAt,
+  MAP_SHAPES,
+  WELL_COST
 } from './helpers.mjs';
 
 test('1. Basin creation + wadi 4 deep pools & riffles + dunes >= +0.20 + Stone Well + computeWaterTableH + RNG', () => {
@@ -367,4 +369,62 @@ test('29. Aura (GDD §7.16): a healthy adult tree lifts water from the aquifer t
   dew.w.weatherOverride = 'dew';
   for (let k = 0; k < 400; k++) stepWorld(dew.w, 0.25);
   assert.ok(ring(dew.w, dew.ti, dew.S) <= 0.51, `dew is a film (${ring(dew.w, dew.ti, dew.S).toFixed(3)})`);
+});
+
+test('33. Bloco C: procedural map shapes, central non-drying Oasis + buildable Well, branching river + dry lake, outcrops, and gather tool', () => {
+  assert.deepEqual(MAP_SHAPES, ['basin', 'valley', 'canyon', 'twin_basin']);
+
+  // 1. Different shapes produce distinct rock silhouettes & non-basin creates dry lake + outcrops
+  const wBasin = createWorld({ size: 64, seed: 777, shape: 'basin', startMode: 'oasis' });
+  const wValley = createWorld({ size: 64, seed: 777, shape: 'valley', startMode: 'oasis' });
+  const wCanyon = createWorld({ size: 64, seed: 777, shape: 'canyon', startMode: 'oasis' });
+  const wTwin = createWorld({ size: 64, seed: 777, shape: 'twin_basin', startMode: 'oasis' });
+  const countRock = (w) => {
+    let c = 0;
+    for (let i = 0; i < w.mat.length; i++) if (w.mat[i] === MAT.ROCK) c++;
+    return c;
+  };
+  assert.notEqual(countRock(wBasin), countRock(wValley), 'Valley silhouette differs from Basin');
+  assert.notEqual(countRock(wBasin), countRock(wCanyon), 'Canyon silhouette differs from Basin');
+  assert.notEqual(countRock(wBasin), countRock(wTwin), 'Twin basin silhouette differs from Basin');
+
+  // 2. Central Oasis never dries out, starts without pre-built Stone Well, and Well built on Oasis boosts yield
+  assert.ok(wValley.oasisCells.length >= 2, 'Oasis start mode creates natural oasis tiles');
+  assert.equal(wValley.struct[wValley.wellY * wValley.size + wValley.wellX], STRUCT.NONE, 'Oasis starts without stone well');
+  assert.ok(wValley.wellX >= Math.floor(64 * 0.45), 'Oasis is positioned near center');
+  wValley.weatherOverride = 'dry';
+  wValley.regionAquifer.fill(2);
+  for (let k = 0; k < 20; k++) stepWorld(wValley, 0.25);
+  assert.ok(wValley.water[wValley.oasisCells[0]] >= 0.30, 'Natural Oasis never dries out even in drought');
+
+  // Build Stone Well adjacent to Oasis -> boosts yield
+  wValley.stone = 10; wValley.wood = 10;
+  const wx = wValley.wellX - 1, wy = wValley.wellY;
+  wValley.mat[wy * 64 + wx] = MAT.SAND; wValley.struct[wy * 64 + wx] = STRUCT.NONE; wValley.water[wy * 64 + wx] = 0;
+  const wellRes = applyTool(wValley, 'well', wx, wy);
+  assert.equal(wellRes.ok, true);
+  assert.equal(wellRes.boosted, true, 'Well built next to Oasis boosts Oasis yield');
+  assert.equal(wValley.wellBoosted, true);
+  assert.equal(wValley.stone, 10 - WELL_COST.stone);
+  assert.equal(wValley.wood, 10 - WELL_COST.wood);
+  stepWorld(wValley, 0.25);
+  assert.ok(wValley.water[wValley.oasisCells[0]] >= 0.45, 'Boosted Oasis maintains higher water yield');
+
+  // 3. Dry lake basin exists on valley and fills when water table rises
+  assert.ok(wValley.lakeRadius >= 3 && wValley.lakeX > 0 && wValley.lakeY > 0, 'Valley creates downstream dry lake');
+  const lakeIdx = wValley.lakeY * 64 + wValley.lakeX;
+  assert.ok(wValley.hmap[lakeIdx] <= -0.5, 'Dry lakebed is depressed below dunes');
+
+  // 4. Explicit gather tool mines low rock outcrop (+2 stone) without cutting living healthy trees
+  const gx = 32, gy = 32, gi = gy * 64 + gx;
+  wBasin.mat[gi] = MAT.ROCK; wBasin.hmap[gi] = 1.5; wBasin.struct[gi] = STRUCT.NONE; wBasin.flora[gi] = FLORA.NONE;
+  const st0 = wBasin.stone;
+  const gRes = applyTool(wBasin, 'gather', gx, gy);
+  assert.equal(gRes.ok, true);
+  assert.equal(wBasin.stone, st0 + 2, 'gather breaks outcrop for +2 stone');
+  assert.equal(wBasin.mat[gi], MAT.SAND, 'low outcrop clears to sand after breaking');
+
+  // Living tree is protected from gather tool (must use axe/harvest)
+  wBasin.flora[gi] = FLORA.TREE; wBasin.plantStage[gi] = 2; wBasin.plantFlags[gi] = 0;
+  assert.equal(applyTool(wBasin, 'gather', gx, gy).ok, false, 'gather does not chop living healthy trees');
 });

@@ -64,6 +64,8 @@ const ACTION_SFX = {
   twigs: 'build',
   windbreak: 'build',
   pave: 'build',
+  well: 'build',
+  gather: 'harvest',
   dismantle: 'build',
   harvest_fruit: 'seed',
   campfire: 'build',
@@ -114,6 +116,7 @@ const uiState = {
   // Construir: o que está escolhido ('hut', 'campfire', 'windbreak', 'pave') e o giro (0..3)
   buildKind: 'hut',
   buildRot: 0,
+  valleyShape: 'basin',
   panMode: false,
   speed: 1,
   audioEnabled: false
@@ -255,6 +258,19 @@ function canApplyToolPreview(w, tool, gx, gy) {
       return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
     case 'pave':
       return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.25 && st === STRUCT.NONE && (w.paved ? w.paved[idx] !== 1 : true);
+    case 'well':
+      return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 2 && st === STRUCT.NONE && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
+    case 'gather':
+      return (
+        m === MAT.ROCK ||
+        fl === FLORA.DRY_TREE ||
+        fl === FLORA.DRY_BUSH ||
+        fl === FLORA.STUMP ||
+        isFruiting ||
+        st === STRUCT.RUIN_HUT ||
+        st === STRUCT.RUIN_FIRE ||
+        ((fl === FLORA.NONE || fl === FLORA.GRASS) && st === STRUCT.NONE && w.fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY)
+      );
     case 'dismantle':
       return (st !== STRUCT.NONE && st !== STRUCT.WELL) || Boolean(w.paved && w.paved[idx] === 1);
     case 'prune':
@@ -468,7 +484,7 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak', 'pave'].includes(kind)) return;
+    if (!['hut', 'campfire', 'windbreak', 'pave', 'well'].includes(kind)) return;
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
   },
@@ -568,13 +584,23 @@ const handlers = {
     hud.showToast(saved ? 'Progresso salvo localmente!' : 'Não foi possível salvar.');
   },
 
+  onSelectShape(shape) {
+    uiState.valleyShape = shape || 'basin';
+  },
+
   onResetNew() {
     store.clearSave();
-    world = createWorld({ size: WORLD_SIZE, seed: Date.now() % 100000, pace: world.pace || DEFAULT_PACE });
+    world = createWorld({
+      size: WORLD_SIZE,
+      seed: Date.now() % 100000,
+      pace: world.pace || DEFAULT_PACE,
+      shape: uiState.valleyShape || 'basin',
+      startMode: 'oasis'
+    });
     renderer?.syncFull(world);
     store.saveCheckpoint(world);
     syncHud();
-    hud.showToast('Novo vale gerado!');
+    hud.showToast('Novo vale gerado com Oásis central!');
   },
 
   onRestartRemains() {
@@ -752,7 +778,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // atalhos: 1 Água, 2 Plantar, 3 Machado, 4 Construir
-const HOTKEY_TOOLS = ['water', 'plant', 'axe', 'build'];
+const HOTKEY_TOOLS = ['water', 'plant', 'axe', 'gather', 'build'];
 const KEY_TOOL_MAP = {};
 HOTKEY_TOOLS.forEach((tool, k) => {
   KEY_TOOL_MAP[`Digit${k + 1}`] = tool;
