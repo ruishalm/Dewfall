@@ -101,7 +101,7 @@ import {
   stepRegionAquifers
 } from './regions.js';
 import { sampleWind, hash2i } from './rng.js';
-import { placeSocialLotAt, placeWarehouseAt, registerPlayerHutLot } from './city-grid.js';
+import { placeSocialLotAt, placeWarehouseAt, registerPlayerHutLot, isInsideSocialLot } from './city-grid.js';
 
 const DIRS_4 = [
   [1, 0],
@@ -1016,8 +1016,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (world.wood < 1) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1).' };
       }
-      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
-        return { ok: false, action: 'blocked', message: 'Terreno impróprio para quebra-vento.' };
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
+        return { ok: false, action: 'blocked', message: 'Terreno impróprio ou ocupado para quebra-vento.' };
       }
       world.wood -= 1;
       struct[idx] = STRUCT.WINDBREAK;
@@ -1038,8 +1038,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if ((world.firewood || 0) < fireCost) {
         return { ok: false, action: 'no_firewood', message: `Lenha insuficiente (precisa ${fireCost}). Pode ou junte gravetos.` };
       }
-      if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
-        return { ok: false, action: 'blocked', message: 'Terreno impróprio para fogueira.' };
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
+        return { ok: false, action: 'blocked', message: 'Terreno impróprio ou ocupado para fogueira.' };
       }
       world.firewood -= fireCost;
       struct[idx] = STRUCT.CAMPFIRE;
@@ -1054,13 +1054,13 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       return { ok: true, action: 'campfire', message: 'Fogueira acesa! Aquece brotos à noite e gera cinzas férteis.' };
     }
 
-    // Cabana: vira para opts.rot (0..3, a porta) e já vem com uma fogueirinha do lado da porta
+    // Cabana: vira para opts.rot (0..3, a porta) e já vem com fogueira + vaso oposto
     case 'hut': {
       if (world.wood < 3) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 3).' };
       }
-      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
-        return { ok: false, action: 'blocked', message: 'Terreno impróprio para cabana.' };
+      if (!canPlaceHutAt(world, x, y)) {
+        return { ok: false, action: 'blocked', message: 'Terreno ocupado ou muito perto de outra estrutura.' };
       }
       world.wood -= 3;
       struct[idx] = STRUCT.HUT;
@@ -1428,6 +1428,29 @@ export function hutFireSpot(world, x, y, rot) {
     return ti;
   }
   return -1;
+}
+
+export function canPlaceHutAt(world, x, y) {
+  if (!world) return false;
+  const { size, struct, mat, water } = world;
+  if (x < 0 || y < 0 || x >= size || y >= size) return false;
+  const idx = y * size + x;
+  if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.15) return false;
+  if (isInsideSocialLot(world, x, y)) return false;
+  for (let dy = -4; dy <= 4; dy++) {
+    const ny = y + dy;
+    if (ny < 0 || ny >= size) continue;
+    for (let dx = -4; dx <= 4; dx++) {
+      const nx = x + dx;
+      if (nx < 0 || nx >= size) continue;
+      const st = struct[ny * size + nx];
+      if (st === STRUCT.NONE) continue;
+      const d = Math.hypot(dx, dy);
+      if ((st === STRUCT.HUT || st === STRUCT.WAREHOUSE || st === STRUCT.WELL) && d < 5) return false;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return false;
+    }
+  }
+  return true;
 }
 
 export function hutPotSpot(world, x, y, rot) {
@@ -3006,6 +3029,24 @@ function stepCore(world, dt, batchRest = false) {
             const ringM = d2 <= 2 ? 0.44 : 0.32;
             if (world.moisture[ni] < ringM) world.moisture[ni] = ringM;
           }
+        }
+      }
+    }
+    // Umedecer redondo do Oásis: mantém 1 tile além do halo redondo (raio 11)
+    if (world.startMode === 'oasis' && Number.isFinite(world.wellX) && Number.isFinite(world.wellY)) {
+      const rMax = 11;
+      for (let dy = -rMax; dy <= rMax; dy++) {
+        const ny = world.wellY + dy;
+        if (ny < 0 || ny >= S) continue;
+        for (let dx = -rMax; dx <= rMax; dx++) {
+          const nx = world.wellX + dx;
+          if (nx < 0 || nx >= S) continue;
+          const d = Math.hypot(dx, dy);
+          if (d > rMax) continue;
+          const ni = ny * S + nx;
+          if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
+          const targetM = d <= 6 ? 0.50 : (d <= 9 ? 0.40 : 0.30);
+          if (world.moisture[ni] < targetM) world.moisture[ni] = targetM;
         }
       }
     }

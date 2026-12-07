@@ -24,6 +24,7 @@ import { serializeRemains } from './sim/remains.js';
 import {
   applyTool,
   awakenSpring,
+  canPlaceHutAt,
   harvestNaturalProp,
   hasLivingTreeWithin,
   igniteCell,
@@ -275,13 +276,13 @@ function canApplyToolPreview(w, tool, gx, gy) {
         m === MAT.ROCK
       );
     case 'campfire': {
-      if (st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED) {
+      if (st !== STRUCT.NONE) {
         return false;
       }
-      return (w.firewood ?? 0) >= FIREWOOD_CONFIG.CAMPFIRE_COST && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
+      return (w.firewood ?? 0) >= FIREWOOD_CONFIG.CAMPFIRE_COST && m !== MAT.ROCK && wat < 0.15;
     }
     case 'windbreak':
-      return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
+      return (w.wood ?? 0) >= 1 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.2;
     case 'suggest_path':
       return !(m === MAT.ROCK && w.hmap[idx] > 2.2);
     case 'pave':
@@ -321,7 +322,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'hut': {
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
       const soilOk = getSoilRetention(w, idx) >= -2;
-      return soilOk && woodCount >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+      return soilOk && woodCount >= 3 && canPlaceHutAt(w, x, y);
     }
     default:
       return true;

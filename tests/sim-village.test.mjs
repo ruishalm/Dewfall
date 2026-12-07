@@ -948,4 +948,6 @@ test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker
   const phRes = applyTool(w, 'hut', 18, 96, { rot: 0 });
   assert.equal(phRes.ok, true);
   assert.equal(w.lots.some((l) => l.job === 'player_hut' && l.modules.length === 2), true, 'Player hut registers 2x1 lot');
+  // Collision check: cannot stack another hut on top of/near an existing hut
+  assert.equal(applyTool(w, 'hut', 19, 96, { rot: 0 }).ok, false, 'Cannot stack huts on top of each other');
 });

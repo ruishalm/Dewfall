@@ -2856,15 +2856,36 @@
           : (hoverPreview.wellNoTreeRadius > 0 && hoverPreview.wellNoTreeRadius <= 5 && !hoverPreview.wellNoTree
             ? hoverPreview.wellNoTreeRadius
             : 3.5);
+        const drawSquareHalo = (cx, cy, minOff, maxOff, fillStyle, strokeStyle, lineWidth = 1.8, lineDash = [6, 4]) => {
+          const c0 = projectCellDiamond(cx + minOff, cy + minOff).corners[0];
+          const c1 = projectCellDiamond(cx + maxOff, cy + minOff).corners[1];
+          const c2 = projectCellDiamond(cx + maxOff, cy + maxOff).corners[2];
+          const c3 = projectCellDiamond(cx + minOff, cy + maxOff).corners[3];
+          ctx.save();
+          ctx.setLineDash(lineDash);
+          if (fillStyle) {
+            ctx.fillStyle = fillStyle;
+            ctx.beginPath();
+            ctx.moveTo(c0.x * pixelScale, c0.y * pixelScale);
+            ctx.lineTo(c1.x * pixelScale, c1.y * pixelScale);
+            ctx.lineTo(c2.x * pixelScale, c2.y * pixelScale);
+            ctx.lineTo(c3.x * pixelScale, c3.y * pixelScale);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineWidth;
+          ctx.beginPath();
+          ctx.moveTo(c0.x * pixelScale, c0.y * pixelScale);
+          ctx.lineTo(c1.x * pixelScale, c1.y * pixelScale);
+          ctx.lineTo(c2.x * pixelScale, c2.y * pixelScale);
+          ctx.lineTo(c3.x * pixelScale, c3.y * pixelScale);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        };
         if (hoverPreview.wellClearing !== false && (hoverPreview.wellClearing || tool === 'tree' || tool === 'seed' || tool === 'plant')) {
-          drawRadiusHalo(
-            wx,
-            wy,
-            clearingR,
-            'rgba(248, 113, 113, 0.08)',
-            'rgba(248, 113, 113, 0.65)',
-            { lineWidth: 1.6, lineDash: [4, 4] }
-          );
+          drawSquareHalo(wx, wy, -3, 3, 'rgba(248, 113, 113, 0.08)', 'rgba(248, 113, 113, 0.65)', 1.6, [4, 4]);
         }
         const noTreeR = hoverPreview.wellNoTreeRadius > 5
           ? hoverPreview.wellNoTreeRadius
@@ -2872,14 +2893,8 @@
             ? (hoverPreview.wellNoTreeRadius > 0 ? hoverPreview.wellNoTreeRadius : Math.max(7, Math.round(lastWorldSize * (10 / 270))))
             : 0);
         if (!isBushPlant && (isTreeHover || hoverPreview.wellNoTree) && noTreeR > 0) {
-          drawRadiusHalo(
-            wx,
-            wy,
-            noTreeR,
-            null,
-            'rgba(249, 115, 22, 0.88)',
-            { lineWidth: 2.0, lineDash: [7, 5] }
-          );
+          // Área quadrada do Oásis 18x18 (2x2 módulos de 9x9)
+          drawSquareHalo(wx, wy, -9, 8, null, 'rgba(249, 115, 22, 0.88)', 2.0, [7, 5]);
         }
       }
 
@@ -2956,6 +2971,10 @@
             ctx.restore();
           };
           drawLotBox(gx, gy, valid ? 'rgba(251, 191, 36, 0.85)' : 'rgba(248, 113, 113, 0.75)');
+          const hasPlayerLot = lastSimWorld && Array.isArray(lastSimWorld.lots) && lastSimWorld.lots.some((l) => l.job === 'player_hut');
+          if (!hasPlayerLot) {
+            drawLotBox(gx + 9, gy, valid ? 'rgba(94, 234, 212, 0.75)' : 'rgba(248, 113, 113, 0.60)');
+          }
           if (lastSimWorld && lastSimWorld.struct) {
             const S = lastSimWorld.size || 64;
             for (let hi = 0; hi < lastSimWorld.struct.length; hi++) {
