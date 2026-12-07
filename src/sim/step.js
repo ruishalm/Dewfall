@@ -2498,7 +2498,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
         } else {
           if (sp.lifespan && stage >= adultStage && plantAge) {
             plantAge[i] += dt;
-            if (plantAge[i] >= lifeAgeSeconds(sp)) {
+            // Arbustos são imortais por velhice (só morrem se secarem longe de água)
+            if (fl !== FLORA.BUSH && plantAge[i] >= lifeAgeSeconds(sp)) {
               // morre de velhice: seca em pé e, ao apodrecer, deixa uma semente dormente
               flora[i] = DRY_FORM[sp.form];
               dryFuel[i] = sp.death.dryFuel;

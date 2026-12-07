@@ -627,26 +627,10 @@ test('17. Finite Bush Lifecycle (plantAge >= BUSH_LIFESPAN): the old bush dries 
 
   stepWorld(world, 0.25);
 
-  // Healthy bush turned into DRY_BUSH with reset stats
-  assert.equal(world.flora[bIdx], FLORA.DRY_BUSH);
-  assert.equal(world.dryFuel[bIdx], 0.75);
-  assert.equal(world.veg[bIdx], 0.25);
-  assert.equal(world.plantHp[bIdx], 0);
-  assert.ok(world.plantStage[bIdx] >= 1, 'a dead adult stays standing at its size');
-  assert.equal(world.plantFlags[bIdx], 8, 'marked as a dead adult (leaves a seed when it rots)');
-  assert.equal(world.plantAge[bIdx], 0);
-
-  // no successor sprout any more (GDD §7.12): the dead adult leaves a dormant seed when it rots
-  let successorCount = 0;
-  for (let y = by - 5; y <= by + 5; y++) for (let x = bx - 5; x <= bx + 5; x++) {
-    if (!(x === bx && y === by) && world.flora[y * world.size + x] === FLORA.BUSH) successorCount++;
-  }
-  assert.equal(successorCount, 0, 'no successor sprout appears');
+  // Arbustos são imortais por velhice (não viram DRY_BUSH por idade)
+  assert.equal(world.flora[bIdx], FLORA.BUSH, 'Bushes do not die of old age');
+  assert.equal(world.flora[uIdx], FLORA.BUSH, 'Bushes survive past BUSH_LIFESPAN');
   const succIdx = bIdx;
-  assert.equal(world.flora[uIdx], FLORA.DRY_BUSH, 'an unhealthy old bush also dries');
-  world.plantAge[bIdx] = speciesByKey('arbusto').dry.decay - 0.1;
-  stepWorld(world, 0.25);
-  assert.equal(world.dormantSeed[bIdx], FLORA.BUSH, 'the dead adult bush leaves a seed when it rots');
 
   // save-store roundtrip & fallback for plantAge / pathMask
   world.pathMask[16 * world.size + 20] = 1;

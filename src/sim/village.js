@@ -187,20 +187,24 @@ function findSelfBuildHutSpot(world) {
       let nearHut = false;
       let onRoad = false;
       let nearRoad = false;
-      for (let oy = -7; oy <= 7; oy++) {
-        for (let ox = -7; ox <= 7; ox++) {
+      let alignedLot = false;
+      for (let oy = -9; oy <= 9; oy++) {
+        for (let ox = -9; ox <= 9; ox++) {
           const nx = x + ox, ny = y + oy;
           if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
           const ni = ny * size + nx;
           const d = Math.hypot(ox, oy);
-          if (struct[ni] === STRUCT.HUT && d < 7.0) nearHut = true;
+          if (struct[ni] === STRUCT.HUT) {
+            if (d < 8.0) nearHut = true;
+            else if (d <= 9.5 && (Math.abs(ox) <= 1 || Math.abs(oy) <= 1)) alignedLot = true;
+          }
           const isRoadTile = world.suggestedPath?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8 || world.paved?.[ni] === 1;
-          if (isRoadTile && d <= 1.5) onRoad = true;
-          if (isRoadTile && d >= 2.2 && d <= 4.0) nearRoad = true;
+          if (isRoadTile && d <= 3.2) onRoad = true;
+          if (isRoadTile && d > 3.2 && d <= 5.2) nearRoad = true;
         }
       }
       if (nearHut || onRoad) continue;
-      const score = (nearRoad ? 12 : 0) - Math.abs(distWell - 12);
+      const score = (nearRoad ? 14 : 0) + (alignedLot ? 6 : 0) - Math.abs(distWell - 12);
       if (score > bestScore) {
         bestScore = score;
         best = { x, y, idx };

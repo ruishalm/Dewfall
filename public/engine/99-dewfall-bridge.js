@@ -2872,6 +2872,63 @@
         drawRadiusHalo(gx, gy, 3.5, 'rgba(251, 146, 60, 0.12)', 'rgba(251, 146, 60, 0.82)');
       }
 
+      // 1b. Grid isométrica sutil ao redor do cursor ao plantar/construir + lote pontilhado da cabana / 5x5 suculenta
+      const showGridTools = new Set([
+        'plant', 'tree', 'seed', 'hut', 'campfire', 'windbreak', 'crop',
+        'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'dismantle'
+      ]);
+      if (showGridTools.has(tool)) {
+        for (let oy = -4; oy <= 4; oy++) {
+          for (let ox = -4; ox <= 4; ox++) {
+            const tx = gx + ox, ty = gy + oy;
+            if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
+            const dist = Math.max(Math.abs(ox), Math.abs(oy));
+            const alpha = Math.max(0.06, 0.24 - dist * 0.045);
+            const cell = projectCellDiamond(tx, ty);
+            strokeFillDiamond(cell.corners, null, `rgba(245, 239, 230, ${alpha.toFixed(2)})`, 0.9);
+          }
+        }
+        if (tool === 'plant' && typeof hoverPreview.label === 'string' && hoverPreview.label.startsWith('Suculenta')) {
+          for (let oy = -2; oy <= 2; oy++) {
+            for (let ox = -2; ox <= 2; ox++) {
+              const tx = gx + ox, ty = gy + oy;
+              if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
+              const cell = projectCellDiamond(tx, ty);
+              strokeFillDiamond(cell.corners, 'rgba(56, 189, 248, 0.14)', 'rgba(56, 189, 248, 0.45)', 1.0);
+            }
+          }
+        }
+        if (tool === 'hut') {
+          const drawLotBox = (cx, cy, strokeCol) => {
+            const c0 = projectCellDiamond(cx - 3, cy - 3).corners[0];
+            const c1 = projectCellDiamond(cx + 3, cy - 3).corners[1];
+            const c2 = projectCellDiamond(cx + 3, cy + 3).corners[2];
+            const c3 = projectCellDiamond(cx - 3, cy + 3).corners[3];
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(c0.x * pixelScale, c0.y * pixelScale);
+            ctx.lineTo(c1.x * pixelScale, c1.y * pixelScale);
+            ctx.lineTo(c2.x * pixelScale, c2.y * pixelScale);
+            ctx.lineTo(c3.x * pixelScale, c3.y * pixelScale);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+          };
+          drawLotBox(gx, gy, valid ? 'rgba(251, 191, 36, 0.85)' : 'rgba(248, 113, 113, 0.75)');
+          if (lastSimWorld && lastSimWorld.struct) {
+            const S = lastSimWorld.size || 64;
+            for (let hi = 0; hi < lastSimWorld.struct.length; hi++) {
+              if (lastSimWorld.struct[hi] === 4) {
+                drawLotBox(hi % S, (hi / S) | 0, 'rgba(245, 239, 230, 0.42)');
+              }
+            }
+          }
+        }
+      }
+
       // 2. Primary hovered tile diamond (gx, gy) — water is strictly 1-tile in v0.5
       const mainTile = projectCellDiamond(gx, gy);
       const isDismantle = tool === 'dismantle';
