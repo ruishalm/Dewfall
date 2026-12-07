@@ -9,6 +9,8 @@ import {
   claimModularLot,
   oasisLotOrigin,
   BLOCK_STEP,
+  BLOCK_COLS,
+  BLOCK_ROWS,
   MOD_SIZE,
   STREET_WIDTH
 } from '../src/sim/city-grid.js';
@@ -821,6 +823,16 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
 
   const socialSpot = findNextSocialLot(w, 4);
   assert.ok(socialSpot && socialSpot.shape.length >= 1 && socialSpot.shape.length <= 4, 'Variable social lot (1..4 modules) found');
+
+  // Corner lot in 3x2 block opens the full lateral cross-street around the block
+  assert.equal(BLOCK_COLS, 3);
+  assert.equal(BLOCK_ROWS, 2);
+  if (smithSpot.lx === 0 || smithSpot.lx + 1 >= BLOCK_COLS - 1) {
+    const lateralX = smithSpot.blockX + smithSpot.blockW + 1;
+    if (lateralX < w.size - 2) {
+      assert.equal(w.suggestedPath[smithSpot.blockY * w.size + lateralX], 1, 'Corner lot opens lateral cross-street');
+    }
+  }
 
   // Verify no module overlap across claimed lots
   const seen = new Set();

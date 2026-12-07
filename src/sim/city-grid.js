@@ -7,8 +7,11 @@ import { MAT, STRUCT, FLORA } from './world.js';
 
 export const MOD_SIZE = 5;
 export const STREET_WIDTH = 3; // [1 recuo] + [1 caminho sugerido] + [1 recuo]
-export const BLOCK_MODULES = 2; // Quarteirões base 2x2 módulos (10x10 tiles)
-export const BLOCK_STEP = MOD_SIZE * BLOCK_MODULES + STREET_WIDTH; // 13 tiles entre eixos de quarteirão
+export const BLOCK_COLS = 3; // Quarteirões 3x2 módulos (15x10 tiles)
+export const BLOCK_ROWS = 2;
+export const BLOCK_STEP_X = MOD_SIZE * BLOCK_COLS + STREET_WIDTH; // 18 tiles
+export const BLOCK_STEP_Y = MOD_SIZE * BLOCK_ROWS + STREET_WIDTH; // 13 tiles
+export const BLOCK_STEP = BLOCK_STEP_Y; // compatibilidade com o eixo do Oásis 2x2
 
 // Poliominós relativos em módulos 5x5
 export const LOT_SHAPES = {
@@ -147,35 +150,43 @@ function isModuleAreaFree(world, mx, my) {
   return true;
 }
 
+export function blockOriginFor(oas, qx, qy) {
+  const bx = qx === 0
+    ? oas.x
+    : (qx > 0
+      ? oas.x + oas.w + STREET_WIDTH + (qx - 1) * BLOCK_STEP_X
+      : oas.x + qx * BLOCK_STEP_X);
+  const by = oas.y + qy * BLOCK_STEP_Y;
+  return { bx, by, bw: BLOCK_COLS * MOD_SIZE, bh: BLOCK_ROWS * MOD_SIZE };
+}
+
 /**
- * Encontra o próximo lote modular 5x5 encaixado em anel ao redor do Oásis ou acompanhando ruas sugeridas.
+ * Encontra o próximo lote modular 5x5 encaixado em quarteirões 2x3 (15x10) ao redor do Oásis.
  */
 export function findNextModularLot(world, job = 'keeper', customShape = null) {
   const shape = customShape || shapeForJob(job);
   const oas = oasisLotOrigin(world);
-  const step = BLOCK_STEP;
   const wellX = world.wellX ?? Math.floor(world.size * 0.48);
   const wellY = world.wellY ?? Math.floor(world.size * 0.46);
 
   let best = null;
   let bestScore = -Infinity;
 
-  // Grade alinhada ao Oásis (quarteirões 2x2 de 10x10 com faixas de rua de 3 tiles)
+  // Grade alinhada ao Oásis (quarteirões 3x2 de 15x10 com faixas de rua de 3 tiles)
   for (let qy = -3; qy <= 3; qy++) {
     for (let qx = -3; qx <= 3; qx++) {
       if (qx === 0 && qy === 0) continue;
-      const baseX = oas.x + qx * step;
-      const baseY = oas.y + qy * step;
-      for (let ly = 0; ly < BLOCK_MODULES; ly++) {
-        for (let lx = 0; lx < BLOCK_MODULES; lx++) {
+      const { bx: baseX, by: baseY, bw: blockW, bh: blockH } = blockOriginFor(oas, qx, qy);
+      for (let ly = 0; ly < BLOCK_ROWS; ly++) {
+        for (let lx = 0; lx < BLOCK_COLS; lx++) {
           const originX = baseX + lx * MOD_SIZE;
           const originY = baseY + ly * MOD_SIZE;
-          // Mantém o poliominó inteiro dentro do mesmo quarteirão 2x2
+          // Mantém o poliominó inteiro dentro do mesmo quarteirão 3x2
           let inBlock = true;
           for (let k = 0; k < shape.length; k++) {
             const gx = lx + shape[k][0];
             const gy = ly + shape[k][1];
-            if (gx < 0 || gy < 0 || gx >= BLOCK_MODULES || gy >= BLOCK_MODULES) {
+            if (gx < 0 || gy < 0 || gx >= BLOCK_COLS || gy >= BLOCK_ROWS) {
               inBlock = false;
               break;
             }
@@ -215,7 +226,13 @@ export function findNextModularLot(world, job = 'keeper', customShape = null) {
               idx: hutY * world.size + hutX,
               originX,
               originY,
-              shape
+              shape,
+              lx,
+              ly,
+              blockX: baseX,
+              blockY: baseY,
+              blockW,
+              blockH
             };
           }
         }
@@ -248,6 +265,14 @@ export function claimModularLot(world, spot, job = 'keeper') {
     bounds.wTiles,
     bounds.hTiles
   );
+
+  // Casa de esquina ou bloqueio por rio/rocha abre automaticamente a travessa lateral do quarteirão 3x2
+  if (spot.blockX !== undefined && spot.blockW !== undefined) {
+    const isCorner = spot.lx === 0 || (spot.lx + bounds.maxX) >= BLOCK_COLS - 1;
+    if (isCorner) {
+      markStreetRingAroundRect(world, spot.blockX, spot.blockY, spot.blockW, spot.blockH);
+    }
+  }
 
   if (!Array.isArray(world.lots)) world.lots = [];
   const modules = shape.map(([sx, sy]) => ({
