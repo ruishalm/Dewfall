@@ -3166,9 +3166,33 @@
       }
 
       // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo
-      // 5c. Estacas nos cantos dos lotes construídos e pedrinhas nos cantos de lotes sociais/Oásis
+      // 5c. Cerquinha baixa de gravetos nos cantos dos lotes construídos e pedrinhas nos cantos de lotes sociais/Oásis
       if (lastSimWorld && Array.isArray(lastSimWorld.lots)) {
         ctx.save();
+        const drawPost = (pt) => {
+          const px = pt.x * pixelScale;
+          const py = pt.y * pixelScale;
+          ctx.fillStyle = '#451A03';
+          ctx.fillRect(px - 2.5, py - 7, 5, 8);
+          ctx.fillStyle = '#B45309';
+          ctx.fillRect(px - 1.5, py - 6, 3, 6);
+        };
+        const drawRail = (pA, pB) => {
+          const ax = pA.x * pixelScale, ay = (pA.y - 3) * pixelScale;
+          const bx = pB.x * pixelScale, by = (pB.y - 3) * pixelScale;
+          ctx.strokeStyle = '#451A03';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+          ctx.strokeStyle = '#D97706';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        };
         for (let li = 0; li < lastSimWorld.lots.length; li++) {
           const lot = lastSimWorld.lots[li];
           if (!Array.isArray(lot.modules) || lot.modules.length === 0) continue;
@@ -3181,30 +3205,43 @@
             if (m.y + 8 > maxY) maxY = m.y + 8;
           }
           const isSocial = lot.job === 'social';
-          const corners = [
-            projectCellDiamond(minX, minY).corners[0],
-            projectCellDiamond(maxX, minY).corners[1],
-            projectCellDiamond(maxX, maxY).corners[2],
-            projectCellDiamond(minX, maxY).corners[3]
-          ];
-          for (let ci = 0; ci < 4; ci++) {
-            const pt = corners[ci];
-            const px = pt.x * pixelScale;
-            const py = pt.y * pixelScale;
-            if (isSocial) {
-              ctx.fillStyle = '#94A3B8';
-              ctx.beginPath();
-              ctx.arc(px, py, 2.4, 0, Math.PI * 2);
-              ctx.fill();
+          if (isSocial) {
+            const pebbles = [
+              [minX, minY], [minX + 1, minY], [minX, minY + 1],
+              [maxX + 1, minY], [maxX, minY], [maxX + 1, minY + 1],
+              [maxX + 1, maxY + 1], [maxX, maxY + 1], [maxX + 1, maxY],
+              [minX, maxY + 1], [minX + 1, maxY + 1], [minX, maxY]
+            ];
+            for (let pi = 0; pi < pebbles.length; pi++) {
+              const pt = projectCellDiamond(pebbles[pi][0], pebbles[pi][1]).corners[0];
+              const px = pt.x * pixelScale;
+              const py = pt.y * pixelScale;
+              ctx.fillStyle = pi % 3 === 0 ? '#94A3B8' : '#CBD5E1';
               ctx.strokeStyle = '#334155';
-              ctx.lineWidth = 1;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.ellipse(px, py, pi % 3 === 0 ? 3.5 : 2.5, pi % 3 === 0 ? 2.2 : 1.7, 0, 0, Math.PI * 2);
+              ctx.fill();
               ctx.stroke();
-            } else {
-              ctx.fillStyle = '#92400E';
-              ctx.strokeStyle = '#FDE68A';
-              ctx.lineWidth = 1;
-              ctx.fillRect(px - 2, py - 4, 4, 5);
-              ctx.strokeRect(px - 2, py - 4, 4, 5);
+            }
+          } else {
+            const arm = 1.4;
+            const lCorners = [
+              [[minX, minY], [minX + arm, minY], [minX, minY + arm]],
+              [[maxX + 1, minY], [maxX + 1 - arm, minY], [maxX + 1, minY + arm]],
+              [[maxX + 1, maxY + 1], [maxX + 1 - arm, maxY + 1], [maxX + 1, maxY + 1 - arm]],
+              [[minX, maxY + 1], [minX + arm, maxY + 1], [minX, maxY + 1 - arm]]
+            ];
+            for (let ci = 0; ci < lCorners.length; ci++) {
+              const [c, a, b] = lCorners[ci];
+              const pC = projectCellDiamond(c[0], c[1]).corners[0];
+              const pA = projectCellDiamond(a[0], a[1]).corners[0];
+              const pB = projectCellDiamond(b[0], b[1]).corners[0];
+              drawRail(pC, pA);
+              drawRail(pC, pB);
+              drawPost(pA);
+              drawPost(pB);
+              drawPost(pC);
             }
           }
         }
