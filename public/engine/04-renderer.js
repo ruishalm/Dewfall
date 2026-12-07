@@ -716,6 +716,12 @@
           activeDrawables.push(d);
           if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
         };
+        if (Array.isArray(window.__DEWFALL_NPCS__) && typeof pushHumanoidDrawables === 'function') {
+          for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
+            const npcTop = pushHumanoidDrawables(activeDrawables, window.__DEWFALL_NPCS__[ni], cosA, sinA, 0);
+            if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
+          }
+        }
         const registeredAvatar = avatarRenderers[player.avatar];
         if (!playerBlinkHidden && registeredAvatar) {
           registeredAvatar({
@@ -726,12 +732,6 @@
         } else if (!playerBlinkHidden && !customAvModel && typeof pushHumanoidDrawables === 'function') {
           const humanTop = pushHumanoidDrawables(activeDrawables, player, cosA, sinA, bob);
           if (humanTop > maxEntityTopZ) maxEntityTopZ = humanTop;
-          if (Array.isArray(window.__DEWFALL_NPCS__)) {
-            for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
-              const npcTop = pushHumanoidDrawables(activeDrawables, window.__DEWFALL_NPCS__[ni], cosA, sinA, 0);
-              if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
-            }
-          }
           if (typeof EQUIP_SLOT_ORDER !== 'undefined' && typeof equippedSlots !== 'undefined') {
             const S = player.scale || 1;
             const eqBaseZ = Math.round(player.z + bob * S);
