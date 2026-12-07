@@ -949,7 +949,7 @@
             coverMap[mIdx] = 12;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
-          } else if (simWorld.suggestedPath && simWorld.suggestedPath[i] === 1 && bMat !== MAT_STONE && dx >= 1 && dx <= 2 && dy >= 1 && dy <= 2) {
+          } else if (simWorld.suggestedPath && simWorld.suggestedPath[i] === 1 && bMat !== MAT_STONE) {
             matMap[mIdx] = MAT_PATH;
             coverMap[mIdx] = 14;
             noGrassMask[mIdx] = 1;
