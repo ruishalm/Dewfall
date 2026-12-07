@@ -1464,6 +1464,27 @@
         if (typeof customAvatarModels !== 'undefined') {
           customAvatarModels.custom_char_chibi = window.customAvatarModels.custom_char_chibi;
         }
+        // Variações chibi para aldeões: cabelos e roupas diferentes
+        const npcVariants = [
+          { hair: ['#181414', '#2B2422', '#4D423E'], tunic: ['#1D4E2B', '#2E7D44', '#58B070'] }, // 0: cabelo preto, túnica verde
+          { hair: ['#6E2414', '#A83A1E', '#D96B43'], tunic: ['#6B4423', '#9B683B', '#C7925E'] }, // 1: ruivo, túnica couro
+          { hair: ['#8C6824', '#C99B3B', '#EED078'], tunic: ['#3B425E', '#5A658C', '#8996BD'] }, // 2: loiro, túnica azul-ardósia
+          { hair: ['#4E5561', '#7B8494', '#AEB6C4'], tunic: ['#5E2B22', '#944335', '#C26A5B'] }, // 3: grisalho, túnica ferrugem
+          { hair: ['#2B1810', '#4A2B1D', '#754834'], tunic: ['#7A4914', '#B57024', '#E09D4B'] }, // 4: castanho escuro, túnica âmbar
+          { hair: ['#5A381E', '#8A5A36', '#BA865D'], tunic: ['#374151', '#525E70', '#7E8C9E'] }, // 5: castanho claro, túnica cinza
+          { hair: ['#1F1B24', '#393242', '#645A73'], tunic: ['#78350F', '#B45309', '#F59E0B'] }, // 6: escuro, túnica ocre
+          { hair: ['#752E1E', '#B54B33', '#E37C64'], tunic: ['#6B5B45', '#9C876A', '#C9B496'] }  // 7: acobreado, túnica linho
+        ];
+        for (let vi = 0; vi < npcVariants.length; vi++) {
+          const vPal = studio.char_chibi.palette.slice();
+          const spec = npcVariants[vi];
+          vPal[4] = spec.hair[0]; vPal[5] = spec.hair[1]; vPal[6] = spec.hair[2];
+          vPal[7] = spec.tunic[0]; vPal[8] = spec.tunic[1]; vPal[9] = spec.tunic[2];
+          const vModel = buildSliceSheet(studio.char_chibi.slices, vPal);
+          const vKey = `custom_npc_${vi}`;
+          window.customAvatarModels[vKey] = vModel;
+          if (typeof customAvatarModels !== 'undefined') customAvatarModels[vKey] = vModel;
+        }
       }
 
       const studioFlora = [
@@ -3015,11 +3036,14 @@
               ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
               : 0;
             const moving = Array.isArray(v.path) && v.path.length > 0;
+            const JOB_AVATAR = { forager: 0, lumberjack: 0, mason: 5, builder: 2, miner: 4, smith: 3, keeper: 6, oven: 7, kiln: 1 };
+            const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
             npcList.push({
               x: wPos.wx,
               y: wPos.wy,
               z: gz,
               scale: 0.92,
+              avatar: `custom_npc_${varIdx}`,
               walkPhase: moving ? (nowSec * 8 + k * 1.7) : 0,
               onGround: true,
               isWalking: moving,

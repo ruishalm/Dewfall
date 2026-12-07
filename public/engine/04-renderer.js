@@ -720,7 +720,34 @@
         if (Array.isArray(window.__DEWFALL_NPCS__)) {
           for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
             const npc = window.__DEWFALL_NPCS__[ni];
-            if (registeredAvatar) {
+            const npcModel = (typeof resolveEquipModel === 'function' && npc.avatar)
+              ? (resolveEquipModel(npc.avatar) || resolveEquipModel('custom_char_chibi'))
+              : null;
+            if (npcModel) {
+              const S = npc.scale || 0.92;
+              const cosN = Math.cos(npc.selfAngle || 0);
+              const sinN = Math.sin(npc.selfAngle || 0);
+              const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
+              const avBaseZ = Math.round(npc.z);
+              const avTopZ = avBaseZ + Math.ceil(npcModel.count * S);
+              const legCut = Math.max(1, Math.floor(npcModel.count * 0.28));
+              const legSway = npc.isWalking ? Math.sin(npc.walkPhase || 0) * 0.8 * S : 0;
+              const swayWx = legSway * cosN;
+              const swayWy = legSway * sinN;
+              activeDrawables.push({
+                baseZ: avBaseZ,
+                topZ: avTopZ,
+                depth: dpNpc + 0.5,
+                drawSlice: (z, outCtx = entityCtx) => {
+                  const sz = Math.min(npcModel.count - 1, Math.floor((z - avBaseZ) / S));
+                  const isLeg = sz < legCut;
+                  const wx = isLeg ? npc.x + swayWx : npc.x;
+                  const wy = isLeg ? npc.y + swayWy : npc.y;
+                  stampModelSlice(outCtx, npcModel, sz, wx, wy, z, npc.selfAngle || 0, S, cosA, sinA);
+                }
+              });
+              if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
+            } else if (registeredAvatar) {
               const cosN = Math.cos(npc.selfAngle || 0);
               const sinN = Math.sin(npc.selfAngle || 0);
               const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;

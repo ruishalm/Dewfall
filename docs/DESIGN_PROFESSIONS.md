@@ -6,7 +6,7 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 
 ## 1. Princípio Central
 - **O jogador decide sua própria casa, o Armazém Geral e sugere caminhos:** quem chega na vila constrói a própria cabana (consumindo **5 comidas + 5 madeiras** estocadas, respeitando `>= 7` tiles entre cabanas e `>= 9` tiles do oásis), enquanto os moradores caminham entre moradia, armazém e destino, transformando rotas em trilhas, pontes e ruas vivas.
-- **Upgrades da Cabana Base:** a cabana inicial do jogador (e das casas da vila) terá evolução visual e funcional por estágios — **Cabana de Palha → Casa de Adobe → Casa de Pedra** (aumentando Conforto, resistência à tempestade/geada e capacidade de móveis).
+- **Progressão das Casas & Construtor:** todas as moradias começam como **Tenda de Palha** e evoluem por **4 estágios** (com interior navegável para entrar): **Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra**. Os upgrades exigem aldeões trabalhando (incluindo a nova profissão **Construtor (`builder`)**).
 - **Pedreiro & crescimento orgânico (roadmap de diálogo):** por ora automático perto das estradas consolidadas/sugeridas; quando tivermos sistema de personagem/diálogo, o **Pedreiro** virá perguntar ao jogador antes de erguer novas casas.
 - **Toda profissão cria fluxo espacial:** cada ofício tem origem (Cabana / Armazém) e destino (bosque, roça, caverna, fogueiras, oficinas), garantindo circulação orgânica pelo vale.
 - **Ociosidade:** quando um aldeão está sem tarefa da sua profissão, assume o papel de **Aguadeiro** (puxa água no poço/oásis e rega mudas e canteiros secos).

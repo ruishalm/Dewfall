@@ -265,7 +265,7 @@ function findMasonTarget(world) {
   return null;
 }
 
-const VILLAGER_JOBS = ['forager', 'kiln', 'oven', 'smith', 'lumberjack', 'mason', 'miner', 'keeper'];
+const VILLAGER_JOBS = ['forager', 'kiln', 'oven', 'smith', 'lumberjack', 'mason', 'miner', 'keeper', 'builder'];
 
 export function spawnVillagerForTest(world) {
   if (!Array.isArray(world.villagers)) world.villagers = [];
