@@ -65,6 +65,8 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
     </div>
   `;
   document.body.appendChild(gate);
+  const bootCover = document.getElementById('bootCover');
+  if (bootCover) bootCover.remove();
 
   const root = document.createElement('div');
   root.id = 'landingHub';
