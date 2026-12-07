@@ -90,4 +90,26 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 |---|---|---|
 | **Aguadeiro (`water_carrier`)** | Enche baldes/cântaros no **Oásis/Poço/Nascente** e reabastece reservatórios, suculentas e pontos secos distantes (onde o Lenhador/Fazendeiro não dão conta). | No Dewfall a água é o recurso mais crítico; tirar o peso de levar água longe só nas costas do jogador cria rotas lindas do poço pro deserto. |
 | **Viveirista / Botânico (`planter`)** | Recolhe sementes caídas/dispersas, planta mudas nas zonas de bioma ou áreas marcadas e protege brotos novos. | Ajuda a regenerar o vale organicamente quando a vila já está madura, sem tirar o protagonismo do jogador no início. |
-| **Carpinteiro (`carpenter`)** | Transforma toras em tábuas/estruturas leves (cabanas, cercas quebra-vento, **pontes de madeira** iniciais antes do Pedreiro pavimentar). | Cria um degrau intermediário entre madeira bruta e pedra, dividindo bem obra de madeira (Carpinteiro) e obra de pedra (Pedreiro). |
+| **Carpinteiro (`carpenter`)** | Transforma toras em tábuas/estruturas leves (cabanas, cercas quebra-vento, **pontes de madeira** iniciais antes do Pedreiro pavimentar) e móveis pros interiores. | Cria um degrau intermediário entre madeira bruta e pedra, dividindo bem obra de madeira (Carpinteiro) e obra de pedra (Pedreiro). |
+| **Construtor (`builder`)** | Atua nos upgrades das casas (**Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra**). | Garante que a evolução urbana dependa de mão de obra ativa na vila. |
+
+---
+
+## 4. Sistema Modular de Lotes (`5×5`), Oásis Quarteirão Zero & Ruas Automáticas
+
+- **Módulo Base (`5×5` tiles):** cada unidade de lote já inclui sua borda interna de passagem.
+- **Oásis como Quarteirão Zero (`2×2` módulos = `10×10`):** centralizado no vale e cercado por uma avenida anel de `3` tiles (`[1 recuo] + [1 caminho sugerido] + [1 recuo]`), com potencial de evolução futura.
+- **Quarteirões Frente-Verso (`2` módulos de profundidade × `3–4` de comprimento):** todo lote dá frente pra uma rua; ao fechar a quadra ou bater em rio/rocha, a casa de esquina abre automaticamente a travessa lateral de `3` tiles.
+- **Lotes Sociais (`1×1`):** pracinhas, cisternas públicas e bancos que fecham qualquer sobra do encaixe e elevam o Conforto da vizinhança.
+
+### Formatos Poliominó por Profissão/Estrutura (`módulos 5×5`)
+| Papel / Estrutura | Formato | Módulos | Disposição |
+|---|---|---|---|
+| **Oásis Central (Quarteirão Zero)** | `2×2` | 4 | Praça central + espelho d'água + coqueiro |
+| **Casa do Jogador** | `2×2` | 4 | Pátio principal do jogador |
+| **Armazém Geral (Zelador)** | `2×2` | 4 | Estoque físico navegável com prateleiras |
+| **Ferreiro / Cozinheiro / Carpinteiro / Carvoeiro / Pedreiro** | `2×1` | 2 | Lado a lado na fachada (`[Casa \| Oficina]`) |
+| **Aguadeiro / Lenhador** | `1×2` | 2 | Frente e verso (`[Casa \| Cisterna ou Pátio de Toras]`) |
+| **Fazendeiro / Viveirista** | `L` | 3 | `1` módulo na frente + `2` módulos atrás (roça / viveiro) |
+| **Mantenedor / Mineiro / Coletor / Lote Social** | `1×1` | 1 | Módulo único para fechar pontas e esquinas |
+

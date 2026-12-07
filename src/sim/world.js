@@ -7,6 +7,7 @@ import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
 import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
+import { oasisLotOrigin, markStreetRingAroundRect } from './city-grid.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -590,6 +591,12 @@ export function createWorld({
         if (depth > 0.12) mat[i] = MAT.WATER;
       }
     }
+  }
+
+  // Oásis como Quarteirão Zero (2x2 módulos = 10x10) cercado por rua sugerida de 3 tiles
+  if (isOasisStart && size >= 48) {
+    const oas = oasisLotOrigin({ size, wellX, wellY });
+    markStreetRingAroundRect({ size, mat, hmap, water, suggestedPath }, oas.x, oas.y, oas.w, oas.h);
   }
 
   const world = {

@@ -828,7 +828,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
 
     case 'harvest': {
       if (struct[idx] === STRUCT.QUARRY) {
-        const stoneGain = (world.tools || 0) > 0 ? 3 : 2;
+        const stoneGain = (world.tools || 0) > 0 ? 6 : 4;
         world.stone = (world.stone || 0) + stoneGain;
         world.charcoal = (world.charcoal || 0) + 1;
         recomputeStats(world);
@@ -843,11 +843,11 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       if (struct[idx] === STRUCT.RUIN_HUT) {
         struct[idx] = STRUCT.NONE;
-        world.stone += 2;
-        world.wood += 1;
+        world.stone += 4;
+        world.wood += 2;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Ruína desmontada! +2 🪨 +1 🪵' };
+        return { ok: true, action: 'harvest', message: 'Ruína desmontada! +4 🪨 +2 🪵' };
       }
 
       const fl = flora ? flora[idx] : FLORA.NONE;
@@ -1183,14 +1183,14 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         return applyTool(world, 'harvest', x, y, opts);
       }
       if (mat[idx] === MAT.ROCK) {
-        world.stone += 2;
+        world.stone += 4;
         if (hmap[idx] <= 2.2) {
           mat[idx] = MAT.SAND;
           hmap[idx] = Math.min(hmap[idx], 0.45);
           wakeTileRegion(world, idx);
         }
         recomputeStats(world);
-        return { ok: true, action: 'gather', message: 'Pedra quebrada! +2 🪨' };
+        return { ok: true, action: 'gather', message: 'Pedra quebrada! +4 🪨' };
       }
       if ((fl === FLORA.NONE || fl === FLORA.GRASS) && struct[idx] === STRUCT.NONE && fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY) {
         return pruneAt(world, x, y);

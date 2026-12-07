@@ -15,18 +15,18 @@ export const FIREWOOD_CONFIG = {
   // lenha que cada fogueira acesa gasta por dia (relógio do dia, não da ecologia)
   BURN_PER_DAY: 1,
   // poda: lenha por poda e dias de ecologia até a árvore poder ser podada de novo
-  PRUNE_YIELD: 1,
+  PRUNE_YIELD: 5,
   PRUNE_COOLDOWN_DAYS: 2,
   // gravetos: do chão debaixo de árvores adultas; levam um pouco da fertilidade
-  TWIG_YIELD: 1,
+  TWIG_YIELD: 3,
   TWIG_RADIUS: 2,
   TWIG_MIN_FERTILITY: 0.25,
   TWIG_FERTILITY_COST: 0.12,
   // lenha de plantas secas, tocos e dos galhos de uma árvore derrubada
-  DRY_TREE: 2,
-  DRY_BUSH: 1,
-  STUMP: 1,
-  FELL_BRANCHES: 1
+  DRY_TREE: 4,
+  DRY_BUSH: 2,
+  STUMP: 2,
+  FELL_BRANCHES: 2
 };
 
 export { CLOCK_SECONDS_PER_DAY };

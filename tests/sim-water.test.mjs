@@ -415,13 +415,13 @@ test('33. Bloco C: procedural map shapes, central non-drying Oasis + buildable W
   const lakeIdx = wValley.lakeY * 64 + wValley.lakeX;
   assert.ok(wValley.hmap[lakeIdx] <= -0.5, 'Dry lakebed is depressed below dunes');
 
-  // 4. Explicit gather tool mines low rock outcrop (+2 stone) without cutting living healthy trees
+  // 4. Explicit gather tool mines low rock outcrop (+4 stone) without cutting living healthy trees
   const gx = 32, gy = 32, gi = gy * 64 + gx;
   wBasin.mat[gi] = MAT.ROCK; wBasin.hmap[gi] = 1.5; wBasin.struct[gi] = STRUCT.NONE; wBasin.flora[gi] = FLORA.NONE;
   const st0 = wBasin.stone;
   const gRes = applyTool(wBasin, 'gather', gx, gy);
   assert.equal(gRes.ok, true);
-  assert.equal(wBasin.stone, st0 + 2, 'gather breaks outcrop for +2 stone');
+  assert.equal(wBasin.stone, st0 + 4, 'gather breaks outcrop for +4 stone');
   assert.equal(wBasin.mat[gi], MAT.SAND, 'low outcrop clears to sand after breaking');
 
   // Living tree is protected from gather tool (must use axe/harvest)

@@ -8,6 +8,7 @@ import { pruneAt, FIREWOOD_CONFIG } from './firewood.js';
 import { tramplePass, wakeTileRegion, wearStage, WEAR_STAGE } from './trample.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
+import { findNextModularLot, markStreetRingAroundRect, MOD_SIZE } from './city-grid.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -170,7 +171,12 @@ function collectStructCells(world, targetStruct) {
   return out;
 }
 
-function findSelfBuildHutSpot(world) {
+function findSelfBuildHutSpot(world, job = 'keeper') {
+  const mod = findNextModularLot(world, job);
+  if (mod) {
+    markStreetRingAroundRect(world, mod.originX, mod.originY, MOD_SIZE, MOD_SIZE);
+    return mod;
+  }
   const { size, struct, mat, water, flora } = world;
   const cx = world.wellX ?? Math.floor(size * 0.48);
   const cy = world.wellY ?? Math.floor(size * 0.46);
@@ -277,9 +283,10 @@ const VILLAGER_JOBS = ['forager', 'kiln', 'oven', 'smith', 'lumberjack', 'mason'
 export function spawnVillagerForTest(world) {
   if (!Array.isArray(world.villagers)) world.villagers = [];
   const huts = collectStructCells(world, STRUCT.HUT);
+  const job = VILLAGER_JOBS[world.villagers.length % VILLAGER_JOBS.length];
   let home = huts.slice(1).find((h) => !world.villagers.some((v) => v.homeIdx === h.idx)) || null;
   if (!home) {
-    const spot = findSelfBuildHutSpot(world);
+    const spot = findSelfBuildHutSpot(world, job);
     if (spot) {
       world.struct[spot.idx] = STRUCT.HUT;
       if (world.flora) world.flora[spot.idx] = FLORA.NONE;
@@ -292,7 +299,6 @@ export function spawnVillagerForTest(world) {
       home = { x: world.wellX ?? 30, y: world.wellY ?? 29, idx: (world.wellY ?? 29) * world.size + (world.wellX ?? 30) };
     }
   }
-  const job = VILLAGER_JOBS[world.villagers.length % VILLAGER_JOBS.length];
   const v = {
     id: world.villagers.length + 1,
     x: home.x,
@@ -386,7 +392,7 @@ export function stepVillagers(world, dt) {
     if (v.workTimer >= 30) {
       v.workTimer -= 30;
       if (v.job === 'miner' && (world.quarryX ?? -1) >= 0) {
-        world.stone = (world.stone || 0) + 2;
+        world.stone = (world.stone || 0) + 4;
         world.charcoal = (world.charcoal || 0) + 1;
       } else if (kilns.length > 0 && (world.firewood || 0) >= 4) {
         world.firewood -= 4;

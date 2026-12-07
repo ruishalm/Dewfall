@@ -257,7 +257,7 @@ const COMMON_TREE = {
   death: { regrow: { veg: 0.22, hp: 30 }, dryFuel: 0.85, dryVeg: 0.35 },
   dry: { decay: ECOLOGY_CONFIG.DRY_TREE_DECAY, fertility: 0.22, dormantNeedsClearance: true },
   stumpRegrowHp: 35,
-  harvest: { wood: 2, seeds: 1 }
+  harvest: { wood: 4, seeds: 1 }
 };
 
 /*
@@ -309,7 +309,7 @@ const ALGAROBA = {
   seedPool: 'algaroba',
   lifeDays: 96,
   fruitEveryDays: 12,
-  harvest: { wood: 1, seeds: 2 }
+  harvest: { wood: 2, seeds: 2 }
 };
 
 // Água: puxa muita água e recarrega o aquífero; cresce rápido, tem sede alta e só pega perto de água.
@@ -351,7 +351,7 @@ const SALGUEIRO = {
   seedPool: 'salgueiro',
   lifeDays: 72,
   fruitEveryDays: 10,
-  harvest: { wood: 2, seeds: 1 }
+  harvest: { wood: 4, seeds: 1 }
 };
 
 // Vento: o quebra-vento mais forte e longo, de copa estreita; a resina pega fogo mesmo viva.
@@ -393,7 +393,7 @@ const CIPRESTE = {
   seedPool: 'cipreste',
   lifeDays: 180,
   fruitEveryDays: 36,
-  harvest: { wood: 2, seeds: 1 }
+  harvest: { wood: 4, seeds: 1 }
 };
 
 // Madeira: cresce devagar, aguenta muito e dá 5 de madeira; o toco rebrota rápido (manejo por corte).
@@ -423,7 +423,7 @@ const AROEIRA = {
   seedPool: 'aroeira',
   lifeDays: 300,
   fruitEveryDays: 60,
-  harvest: { wood: 5, seeds: 1 }
+  harvest: { wood: 10, seeds: 1 }
 };
 
 // Comida (Bloco B4): arbusto de bagas que gera alimento periódico e consome umidade do solo.

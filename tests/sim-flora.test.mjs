@@ -71,15 +71,15 @@ test('8. Flora layers, harvest/chopping yields, restUntilDawn, serializeRemains,
   const treeRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(treeRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.STUMP);
-  assert.equal(world.wood, 2);
+  assert.equal(world.wood, 4);
   assert.ok(world.seeds >= 1 && world.seeds <= 3, `cutting an adult tree gives 1-3 seeds (got ${world.seeds})`);
 
   const fw0 = world.firewood;
   const stumpRes = applyTool(world, 'harvest', x + 1, y);
   assert.equal(stumpRes.ok, true);
   assert.equal(world.flora[idx + 1], FLORA.NONE);
-  assert.equal(world.wood, 2, 'a stump gives lenha, not tora');
-  assert.equal(world.firewood, fw0 + 1);
+  assert.equal(world.wood, 4, 'a stump gives lenha, not tora');
+  assert.equal(world.firewood, fw0 + 2);
   world.wood = 3;
 
   const physTree = harvestNaturalProp(world, { kind: 'tree', gx: x + 1, gy: y });
@@ -175,7 +175,7 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   }
   assert.ok(world.aquiferHp <= 28.5, 'DRY_TREE must NOT recharge aquifer like a living sponge');
 
-  // Harvest DRY_TREE (+2 lenha) and DRY_BUSH (+1 lenha), no tora and no seeds
+  // Harvest DRY_TREE (+4 lenha) and DRY_BUSH (+2 lenha), no tora and no seeds
   world.wood = 0;
   world.firewood = 0;
   world.seeds = 0;
@@ -183,7 +183,7 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   assert.equal(chopTree.ok, true);
   assert.equal(world.flora[tIdx], FLORA.NONE);
   assert.equal(world.wood, 0);
-  assert.equal(world.firewood, 2);
+  assert.equal(world.firewood, 4);
   assert.equal(world.seeds, 0);
 
   const bx = 18;
@@ -196,7 +196,7 @@ test('11. Lone tree drought cycle: 1st death -> regrown sprout, 2nd death -> DRY
   assert.equal(chopBush.ok, true);
   assert.equal(world.flora[bIdx], FLORA.NONE);
   assert.equal(world.wood, 0);
-  assert.equal(world.firewood, 3);
+  assert.equal(world.firewood, 6);
   assert.equal(world.seeds, 0);
 });
 
@@ -412,7 +412,7 @@ test('15. v0.5.1 balance: wood only from adult trees, zero wood/seeds from bushe
   const adultRes = applyTool(world, 'harvest', 14, 12);
   assert.equal(adultRes.ok, true);
   assert.equal(world.flora[adultIdx], FLORA.STUMP);
-  assert.equal(world.wood, 2);
+  assert.equal(world.wood, 4);
   assert.ok(world.seeds >= 1 && world.seeds <= 3, `cutting an adult tree gives 1-3 seeds (got ${world.seeds})`);
 
   // 3. Sprout planted 1 tile away from water (> 0.10) maintains/gains plantHp and stays alive
@@ -1078,7 +1078,7 @@ test('22. The four species: Plantar tool, seed bank per species, and what makes 
   const aro0 = w.seedBank.aroeira;
   res = applyTool(w, 'harvest', cx, cy);
   assert.equal(res.ok, true);
-  assert.equal(w.wood - wood0, 5, 'aroeira gives 5 wood');
+  assert.equal(w.wood - wood0, 10, 'aroeira gives 10 wood');
   assert.ok(w.seedBank.aroeira - aro0 >= 1 && w.seedBank.aroeira - aro0 <= 3, 'cutting an aroeira gives 1-3 aroeira seeds');
   assert.equal(w.flora[ri], FLORA.STUMP);
 
