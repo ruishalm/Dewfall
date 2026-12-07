@@ -5,6 +5,7 @@
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { FLORA } from './world.js';
+import { isInsideSocialLot } from './city-grid.js';
 import { regionOf, computeActiveSpans } from './regions.js';
 // pisar é coisa de gente: as marcas somem no relógio do dia (como o fogo), não no da ecologia
 import { CLOCK_SECONDS_PER_DAY, GAME_HOURS_PER_DAY } from './flora.js';
@@ -189,6 +190,7 @@ export function tramplePass(world, gx, gy, marks = TRAMPLE_CONFIG.PASS) {
   const { size } = world;
   if (!world.wear || gx < 0 || gy < 0 || gx >= size || gy >= size) return 0;
   const i = gy * size + gx;
+  if (isInsideSocialLot(world, gx, gy)) return wearStage(world, i);
   addWear(world, i, marks);
   if (world.bridgeWear && (isRiverbedDepression(world, gx, gy) || world.bridgeWear[i] > 0)) {
     world.bridgeWear[i] = Math.min(BRIDGE_CONFIG.MAX, world.bridgeWear[i] + marks);

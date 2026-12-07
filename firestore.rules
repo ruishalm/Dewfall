@@ -4,8 +4,18 @@ rules_version = '2';
 // Assumed Data Model — Dewfall (play-dewfall)
 // ===============================================================
 //
+// Collection: users/{uid}/profile/{profileId}
+// Document ID: profileId (must be 'main')
+// Access: Owner-only read, create, update, delete
+// Fields:
+//   - displayName: string (required, 1..40 chars) - player display name
+//   - pace: string (required, in ['jogo', 'lab']) - preferred simulation pace
+//   - createdAt: timestamp | string (required, string 1..64 chars, immutable)
+//   - updatedAt: timestamp | string (required, string 1..64 chars)
+//   - stats: map (optional, <= 12 keys) - player summary stats
+//
 // Collection: users/{uid}/saves/{saveId}
-// Document ID: saveId (1..128 chars, e.g., slot id or checkpoint id)
+// Document ID: saveId (1..128 chars, e.g., 'slot1', 'slot2', 'slot3', 'checkpoint', or general save id)
 // Access: Owner-only read, create, update, delete
 // Fields:
 //   - generation: int (required, 1..100000) - valley generation number
@@ -40,7 +50,7 @@ rules_version = '2';
 //   - collapseReason: string | null (optional, string 0..160 chars)
 //   - stats: map (optional, strict ecological stats keys)
 //   - worldFacts: list (optional, <= 100 items)
-//   - payload: string (<= 500000 chars) | map (<= 24 keys) (optional, compressed state)
+//   - payload: string (<= 750000 chars) | map (<= 24 keys) (optional, compressed state)
 //   - hmap, baseHmap, water, moisture, fertility, ash, veg,
 //     dryFuel, fire, shade, windShelter, struct, mat: list (optional, <= 4096 items each)
 //
@@ -75,6 +85,28 @@ rules_version = '2';
 //   - savedAt: timestamp | string (optional, string 1..64 chars)
 //   - createdAt: timestamp | string (optional, string 1..64 chars, immutable)
 //   - updatedAt: timestamp | string (optional, string 1..64 chars)
+//
+// Collection: community_posts/{postId}
+// Document ID: postId (1..128 chars)
+// Access: Public read (no PII), authenticated create, owner update/delete (+ signed-in replyCount +1 increment)
+// Fields:
+//   - authorUid: string (required, must equal request.auth.uid on create, immutable)
+//   - authorName: string (required, 1..40 chars)
+//   - title: string (required, 1..90 chars)
+//   - body: string (required, 1..1500 chars)
+//   - category: string (required, in ['feedback', 'ideia', 'bug', 'seed', 'geral'])
+//   - replyCount: int (required, 0..10000; 0 on create)
+//   - createdAt: timestamp | string (required, string 1..64 chars, immutable)
+//   - updatedAt: timestamp | string (required, string 1..64 chars)
+//
+// Collection: community_posts/{postId}/replies/{replyId}
+// Document ID: replyId (1..128 chars)
+// Access: Public read (no PII), authenticated create (parent post must exist), immutable (no update), owner delete
+// Fields:
+//   - authorUid: string (required, must equal request.auth.uid on create)
+//   - authorName: string (required, 1..40 chars)
+//   - body: string (required, 1..800 chars)
+//   - createdAt: timestamp | string (required, string 1..64 chars)
 //
 // ===============================================================
 
@@ -210,7 +242,7 @@ service cloud.firestore {
         (!('stats' in data) || isValidSaveStats(data.stats)) &&
         (!('worldFacts' in data) || (data.worldFacts is list && data.worldFacts.size() <= 100)) &&
         (!('payload' in data) ||
-          (data.payload is string && data.payload.size() <= 500000) ||
+          (data.payload is string && data.payload.size() <= 750000) ||
           (data.payload is map && data.payload.keys().size() <= 24)) &&
         isValidOptionalGridList(data, 'hmap') &&
         isValidOptionalGridList(data, 'baseHmap') &&
@@ -326,9 +358,88 @@ service cloud.firestore {
              isImmutableIfPresent('createdAt');
     }
 
+    function isValidProfile(data) {
+      return hasRequiredFields(['displayName', 'pace', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['displayName', 'pace', 'createdAt', 'updatedAt', 'stats']) &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 40 &&
+        data.pace is string &&
+        data.pace in ['jogo', 'lab'] &&
+        isValidTimestampOrBoundedString(data.createdAt) &&
+        isValidTimestampOrBoundedString(data.updatedAt) &&
+        (!('stats' in data) || (data.stats is map && data.stats.keys().size() <= 12));
+    }
+
+    function isValidCommunityPost(data) {
+      return hasRequiredFields([
+          'authorUid', 'authorName', 'title', 'body',
+          'category', 'replyCount', 'createdAt', 'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'authorUid', 'authorName', 'title', 'body',
+          'category', 'replyCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.authorUid is string &&
+        data.authorUid.size() >= 1 &&
+        data.authorUid.size() <= 128 &&
+        data.authorName is string &&
+        data.authorName.size() >= 1 &&
+        data.authorName.size() <= 40 &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 90 &&
+        data.body is string &&
+        data.body.size() >= 1 &&
+        data.body.size() <= 1500 &&
+        data.category is string &&
+        data.category in ['feedback', 'ideia', 'bug', 'seed', 'geral'] &&
+        data.replyCount is int &&
+        data.replyCount >= 0 &&
+        data.replyCount <= 10000 &&
+        isValidTimestampOrBoundedString(data.createdAt) &&
+        isValidTimestampOrBoundedString(data.updatedAt);
+    }
+
+    function isValidCommunityReplyIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replyCount', 'updatedAt']) &&
+        resource.data.replyCount is int &&
+        request.resource.data.replyCount is int &&
+        request.resource.data.replyCount == resource.data.replyCount + 1 &&
+        request.resource.data.replyCount <= 10000;
+    }
+
+    function isValidCommunityReply(data) {
+      return hasRequiredFields(['authorUid', 'authorName', 'body', 'createdAt']) &&
+        hasOnlyAllowedFields(['authorUid', 'authorName', 'body', 'createdAt']) &&
+        data.authorUid is string &&
+        data.authorUid.size() >= 1 &&
+        data.authorUid.size() <= 128 &&
+        data.authorName is string &&
+        data.authorName.size() >= 1 &&
+        data.authorName.size() <= 40 &&
+        data.body is string &&
+        data.body.size() >= 1 &&
+        data.body.size() <= 800 &&
+        isValidTimestampOrBoundedString(data.createdAt);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
+
+    // 0. Private user profile settings & summary stats
+    match /users/{uid}/profile/{profileId} {
+      allow read: if isOwner(uid) && profileId == 'main';
+      allow create: if isOwner(uid) &&
+                       profileId == 'main' &&
+                       isValidProfile(request.resource.data);
+      allow update: if isOwner(uid) &&
+                       profileId == 'main' &&
+                       isValidProfile(request.resource.data) &&
+                       isImmutableIfPresent('createdAt');
+      allow delete: if isOwner(uid) && profileId == 'main';
+    }
 
     // 1. Private user world checkpoints & saves
     match /users/{uid}/saves/{saveId} {
@@ -367,7 +478,39 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.ownerUid);
     }
 
-    // 4. Default deny catch-all
+    // 4. Community forum posts & replies - public read (no PII), authenticated create, owner-controlled updates/deletes
+    match /community_posts/{postId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                       isValidDocId(postId) &&
+                       isValidCommunityPost(request.resource.data) &&
+                       request.resource.data.authorUid == request.auth.uid &&
+                       request.resource.data.replyCount == 0;
+      allow update: if isValidDocId(postId) &&
+                       isValidCommunityPost(request.resource.data) &&
+                       request.resource.data.authorUid == resource.data.authorUid &&
+                       isImmutableIfPresent('createdAt') &&
+                       (
+                         (isOwner(resource.data.authorUid) &&
+                          request.resource.data.replyCount == resource.data.replyCount) ||
+                         (isAuthenticated() && isValidCommunityReplyIncrement())
+                       );
+      allow delete: if isOwner(resource.data.authorUid);
+
+      match /replies/{replyId} {
+        allow read: if true;
+        allow create: if isAuthenticated() &&
+                         isValidDocId(postId) &&
+                         isValidDocId(replyId) &&
+                         exists(/databases/$(database)/documents/community_posts/$(postId)) &&
+                         isValidCommunityReply(request.resource.data) &&
+                         request.resource.data.authorUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isOwner(resource.data.authorUid);
+      }
+    }
+
+    // 5. Default deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }

@@ -210,3 +210,122 @@
       }
       propModels.stall_kiln = buildSliceSheet(slices, pal);
     }
+
+    // Banquinho de madeira para o Oásis e lotes sociais
+    if (!propModels.bench_wood && typeof buildSliceSheet === 'function') {
+      const w = 10, h = 6, zc = 6;
+      const pal = [null, '#7C4D2B', '#A66E38', '#44403C'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const leg = (x === 2 || x === 7) && (y === 1 || y === 4);
+            if (z <= 1 && leg) rows[y][x] = 3;
+            if (z === 2 && y >= 1 && y <= 4) rows[y][x] = (x % 2 === 0) ? 2 : 1;
+            if (z >= 3 && z <= 4 && y === 1) rows[y][x] = (z === 4) ? 2 : 1;
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.bench_wood = buildSliceSheet(slices, pal);
+    }
+
+    // Armazém Geral externo (casa de madeira/adobe maior + telhado duas águas + caixotes na frente)
+    if (!propModels.warehouse_ext && typeof buildSliceSheet === 'function') {
+      const w = 14, h = 14, zc = 14;
+      const pal = [null, '#6E472B', '#A66E38', '#C89B54', '#78716C', '#D6D3D1', '#451A03', '#B45309'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const wall = x >= 2 && x <= 11 && y >= 2 && y <= 10 && z <= 7;
+            if (wall) {
+              const edge = x === 2 || x === 11 || y === 2 || y === 10;
+              const door = y === 10 && x >= 6 && x <= 7 && z <= 4;
+              if (door) rows[y][x] = 6;
+              else if (z <= 1 && edge) rows[y][x] = 4;
+              else if (edge) rows[y][x] = (x === 2 || x === 11) ? 1 : 5;
+            }
+            if (z >= 8 && z <= 12 && x >= 1 && x <= 12) {
+              const inset = z - 8;
+              if (y >= 1 + inset && y <= 11 - inset) rows[y][x] = (z % 2 === 0) ? 2 : 3;
+            }
+            // Caixotes e barril na frente
+            if (z <= 2 && ((x >= 3 && x <= 4 && y >= 11 && y <= 12) || (x >= 9 && x <= 10 && y >= 11 && y <= 12))) {
+              rows[y][x] = 7;
+            }
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.warehouse_ext = buildSliceSheet(slices, pal);
+    }
+
+    // Barraquinha do Pedreiro (bancada + blocos de pedra + toldo)
+    if (!propModels.stall_mason && typeof buildSliceSheet === 'function') {
+      const w = 12, h = 12, zc = 11;
+      const pal = [null, '#6E472B', '#A66E38', '#78716C', '#A8A29E', '#D6D3D1'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            if ((x === 1 || x === 10) && (y === 1 || y === 10) && z <= 8) rows[y][x] = 1;
+            if (z >= 8 && z <= 9 && x >= 1 && x <= 10 && y >= 2 && y <= 9) rows[y][x] = 2;
+            if (x >= 2 && x <= 5 && y >= 2 && y <= 5 && z <= 3) rows[y][x] = (x + y + z) % 2 === 0 ? 4 : 3;
+            if (x >= 7 && x <= 9 && y >= 6 && y <= 9 && z <= 2) rows[y][x] = 5;
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.stall_mason = buildSliceSheet(slices, pal);
+    }
+
+    // Barraquinha do Carpinteiro (bancada de madeira + tábuas empilhadas + toldo)
+    if (!propModels.stall_carpenter && typeof buildSliceSheet === 'function') {
+      const w = 12, h = 12, zc = 11;
+      const pal = [null, '#6E472B', '#A66E38', '#D97706', '#FDE68A'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            if ((x === 1 || x === 10) && (y === 1 || y === 10) && z <= 8) rows[y][x] = 1;
+            if (z >= 8 && z <= 9 && x >= 1 && x <= 10 && y >= 2 && y <= 9) rows[y][x] = (x % 2 === 0) ? 4 : 3;
+            if (x >= 2 && x <= 6 && y >= 3 && y <= 5 && z <= 2) rows[y][x] = 2;
+            if (x >= 7 && x <= 10 && y >= 7 && y <= 9 && z <= 3) rows[y][x] = (z % 2 === 0) ? 1 : 2;
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.stall_carpenter = buildSliceSheet(slices, pal);
+    }
+
+    // Pátio de Toras do Lenhador (pilha de troncos + cepo de corte)
+    if (!propModels.lumber_yard && typeof buildSliceSheet === 'function') {
+      const w = 12, h = 12, zc = 8;
+      const pal = [null, '#6E472B', '#8C5B39', '#C89B54', '#94A3B8'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            if (x >= 2 && x <= 8 && y >= 2 && y <= 5 && z <= 3) {
+              if (z === 3 && (y === 2 || y === 5)) continue;
+              rows[y][x] = (x === 2 || x === 8) ? 3 : ((y % 2 === 0) ? 1 : 2);
+            }
+            if (x >= 7 && x <= 9 && y >= 7 && y <= 9 && z <= 2) rows[y][x] = (z === 2) ? 3 : 1;
+            if (z === 3 && x === 8 && y === 8) rows[y][x] = 4;
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.lumber_yard = buildSliceSheet(slices, pal);
+    }

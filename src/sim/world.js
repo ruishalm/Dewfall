@@ -7,7 +7,7 @@ import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
 import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
-import { oasisLotOrigin, markStreetRingAroundRect } from './city-grid.js';
+import { oasisLotOrigin, markStreetRingAroundRect, initOasisSocialPlaza } from './city-grid.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -96,7 +96,11 @@ export const STRUCT = {
   OVEN: 10,
   SMITH: 11,
   QUARRY: 12,
-  WATER_POT: 13
+  WATER_POT: 13,
+  WAREHOUSE: 14,
+  MASON_STALL: 15,
+  CARPENTER_STALL: 16,
+  LUMBER_YARD: 17
 };
 
 // player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
@@ -740,6 +744,9 @@ export function createWorld({
   world.biome = computeDestinationBiomes(world, MAT);
   initRegions(world, MAT);
 
+  if (isOasisStart && size >= 48) {
+    initOasisSocialPlaza(world);
+  }
   recomputeCoverFields(world);
   recomputeStats(world);
 

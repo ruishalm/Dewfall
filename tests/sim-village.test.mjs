@@ -9,9 +9,12 @@ import {
   claimModularLot,
   oasisLotOrigin,
   BLOCK_STEP,
+  BLOCK_COLS,
+  BLOCK_ROWS,
   MOD_SIZE,
   STREET_WIDTH
 } from '../src/sim/city-grid.js';
+import { spawnVillagerForTest, stepVillagers } from '../src/sim/village.js';
 import {
   createWorldAtPace,
   createWorld,
@@ -772,9 +775,10 @@ test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeir
   assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
 });
 
-test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
-  const w = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
+  const w = createWorld({ size: 128, seed: 42, startMode: 'oasis' });
   const oas = oasisLotOrigin(w);
+  assert.equal(MOD_SIZE, 9);
   assert.equal(oas.w, MOD_SIZE * 2);
   assert.equal(oas.h, MOD_SIZE * 2);
   assert.equal(BLOCK_STEP, MOD_SIZE * 2 + STREET_WIDTH);
@@ -786,7 +790,8 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   w.struct[smithSpot.idx] = STRUCT.HUT;
   const smithLot = claimModularLot(w, smithSpot, 'smith');
   assert.equal(smithLot.modules.length, 2);
-  const smithWorkIdx = (smithLot.modules[1].y + 2) * w.size + (smithLot.modules[1].x + 2);
+  const cOff = (MOD_SIZE / 2) | 0;
+  const smithWorkIdx = (smithLot.modules[1].y + cOff) * w.size + (smithLot.modules[1].x + cOff);
   assert.equal(w.struct[smithWorkIdx], STRUCT.SMITH, 'Smith secondary module gets STRUCT.SMITH');
 
   const waterSpot = findNextModularLot(w, 'water');
@@ -794,23 +799,22 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   w.struct[waterSpot.idx] = STRUCT.HUT;
   const waterLot = claimModularLot(w, waterSpot, 'water');
   assert.equal(waterLot.modules.length, 2);
-  const cisternIdx = (waterLot.modules[1].y + 2) * w.size + (waterLot.modules[1].x + 2);
+  const cisternIdx = (waterLot.modules[1].y + cOff) * w.size + (waterLot.modules[1].x + cOff);
   assert.equal(w.struct[cisternIdx], STRUCT.WATER_POT, 'Water-carrier secondary module gets cistern (WATER_POT)');
 
   const farmerSpot = findNextModularLot(w, 'farmer');
-  assert.ok(farmerSpot, 'Farmer L lot found');
+  assert.ok(farmerSpot, 'Farmer 1x2 lot found');
   w.struct[farmerSpot.idx] = STRUCT.HUT;
   const farmerLot = claimModularLot(w, farmerSpot, 'farmer');
-  assert.equal(farmerLot.modules.length, 3);
-  for (const backMod of [farmerLot.modules[1], farmerLot.modules[2]]) {
-    let cropCount = 0;
-    for (let dy = 1; dy <= 3; dy++) {
-      for (let dx = 1; dx <= 3; dx++) {
-        if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
-      }
+  assert.equal(farmerLot.modules.length, 2);
+  const backMod = farmerLot.modules[1];
+  let cropCount = 0;
+  for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
+    for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
+      if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
     }
-    assert.equal(cropCount, 9, 'Farmer back module gets full 3x3 crop beds');
   }
+  assert.equal(cropCount, 25, 'Farmer 9x9 back module gets full 5x5 crop beds');
 
   const kilnSpot = findNextModularLot(w, 'kiln');
   assert.ok(kilnSpot, 'Kiln 1x2 front-back lot found');
@@ -822,6 +826,16 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   const socialSpot = findNextSocialLot(w, 4);
   assert.ok(socialSpot && socialSpot.shape.length >= 1 && socialSpot.shape.length <= 4, 'Variable social lot (1..4 modules) found');
 
+  // Corner lot in 3x2 block opens the full lateral cross-street around the block
+  assert.equal(BLOCK_COLS, 3);
+  assert.equal(BLOCK_ROWS, 2);
+  if (smithSpot.lx === 0 || smithSpot.lx + 1 >= BLOCK_COLS - 1) {
+    const lateralX = smithSpot.lx === 0 ? (smithSpot.blockX - 2) : (smithSpot.blockX + smithSpot.blockW + 1);
+    if (lateralX >= 2 && lateralX < w.size - 2) {
+      assert.equal(w.suggestedPath[smithSpot.blockY * w.size + lateralX], 1, 'Corner lot opens lateral cross-street');
+    }
+  }
+
   // Verify no module overlap across claimed lots
   const seen = new Set();
   for (const lot of w.lots) {
@@ -831,4 +845,108 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
       seen.add(key);
     }
   }
+});
+
+test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter builds planks, planter plants, keeper lights street torches', () => {
+  const w = createWorld({ size: 48, seed: 42 });
+  w.food = 100;
+  w.wood = 40;
+  w.firewood = 20;
+  w.seeds = 20;
+  w.straw = 10;
+  w.timeOfDay = 21;
+
+  const hx = w.wellX + 6;
+  const hy = w.wellY;
+  w.struct[hy * w.size + hx] = STRUCT.HUT;
+  const roadIdx = (hy + 2) * w.size + hx;
+  w.wear[roadIdx] = 20;
+  w.paved[roadIdx] = 1;
+  const potIdx = (hy + 1) * w.size + hx;
+  w.struct[potIdx] = STRUCT.WATER_POT;
+  w.potWater = new Float32Array(w.size * w.size);
+  w.potWater[potIdx] = 0.1;
+  const cropIdx = (hy - 2) * w.size + hx;
+  w.struct[cropIdx] = STRUCT.CROP;
+  w.crops = new Float32Array(w.size * w.size);
+  w.crops[cropIdx] = 0.4;
+  w.moisture[cropIdx] = 0.1;
+
+  for (let i = 0; i < 18; i++) {
+    const v = spawnVillagerForTest(w);
+    v.homeIdx = hy * w.size + hx;
+    v.x = hx;
+    v.y = hy;
+  }
+  const jobs = new Set(w.villagers.map((v) => v.job));
+  for (const expected of ['generalist', 'farmer', 'water', 'carpenter', 'planter', 'keeper', 'resident', 'caretaker']) {
+    assert.ok(jobs.has(expected), `Job ${expected} is active in VILLAGER_JOBS`);
+  }
+
+  // Oasis is a 18x18 social plaza with benches and zero trampling inside
+  const wOasis = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+  const benchCount = wOasis.benches ? wOasis.benches.reduce((a, b) => a + b, 0) : 0;
+  assert.ok(benchCount >= 1, 'Oasis social plaza places benches');
+  assert.equal(wOasis.lots.some((l) => l.isOasis && l.job === 'social'), true, 'Oasis registered as social lot');
+  tramplePass(wOasis, wOasis.wellX - 2, wOasis.wellY, 5);
+  assert.equal(wOasis.wear[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], 0, 'No trampling inside Oasis social plaza');
+
+  for (let step = 0; step < 25; step++) stepVillagers(w, 1.0);
+  assert.ok(w.potWater[potIdx] >= 0.65 || w.moisture[cropIdx] > 0.1, 'Water/Farmer tended pot or crop');
+  const torchCount = w.torches ? w.torches.reduce((a, b) => a + b, 0) : 0;
+  assert.ok(torchCount >= 1, 'Keeper lit at least one street torch on consolidated road');
+});
+
+test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker, and mason/carpenter/lumberjack stalls', () => {
+  const w = createWorld({ size: 128, seed: 42, startMode: 'oasis' });
+  w.wood = 40;
+  w.stone = 40;
+  for (const [cx, cy] of [[16, 16], [24, 96]]) {
+    for (let dy = -6; dy <= 16; dy++) {
+      for (let dx = -6; dx <= 16; dx++) {
+        const i = (cy + dy) * w.size + (cx + dx);
+        w.mat[i] = MAT.SAND;
+        w.water[i] = 0;
+        w.struct[i] = STRUCT.NONE;
+        w.flora[i] = FLORA.NONE;
+      }
+    }
+  }
+
+  // Player proposes a 2-module Social Lot (rot=1 -> 2 modules)
+  const sRes = applyTool(w, 'social', 16, 16, { rot: 1 });
+  assert.equal(sRes.ok, true, 'Player places 2-module Social Lot');
+  assert.equal(sRes.lot.modules.length, 2);
+  tramplePass(w, 16, 16, 5);
+  assert.equal(w.wear[16 * w.size + 16], 0, 'No trampling inside player-placed Social Lot');
+
+  // Player builds external Warehouse (2x2)
+  const wRes = applyTool(w, 'warehouse', 24, 96);
+  assert.equal(wRes.ok, true, 'Player builds external 2x2 Warehouse');
+  assert.equal(w.struct[96 * w.size + 24], STRUCT.WAREHOUSE);
+  assert.equal(wRes.lot.modules.length, 4);
+
+  const cOff = (MOD_SIZE / 2) | 0;
+  // Mason, Carpenter, Lumberjack modular lots build their coupled stalls/yards
+  const mSpot = findNextModularLot(w, 'mason');
+  w.struct[mSpot.idx] = STRUCT.HUT;
+  const mLot = claimModularLot(w, mSpot, 'mason');
+  assert.equal(w.struct[(mLot.modules[1].y + cOff) * w.size + (mLot.modules[1].x + cOff)], STRUCT.MASON_STALL);
+
+  const cSpot = findNextModularLot(w, 'carpenter');
+  w.struct[cSpot.idx] = STRUCT.HUT;
+  const cLot = claimModularLot(w, cSpot, 'carpenter');
+  assert.equal(w.struct[(cLot.modules[1].y + cOff) * w.size + (cLot.modules[1].x + cOff)], STRUCT.CARPENTER_STALL);
+
+  const lSpot = findNextModularLot(w, 'lumberjack');
+  w.struct[lSpot.idx] = STRUCT.HUT;
+  const lLot = claimModularLot(w, lSpot, 'lumberjack');
+  assert.equal(w.struct[(lLot.modules[1].y + cOff) * w.size + (lLot.modules[1].x + cOff)], STRUCT.LUMBER_YARD);
+
+  // Player hut registers a 2x1 lot and places campfire & water pot on opposite sides
+  const phRes = applyTool(w, 'hut', 18, 96, { rot: 0 });
+  assert.equal(phRes.ok, true);
+  assert.equal(w.lots.some((l) => l.job === 'player_hut' && l.modules.length === 2), true, 'Player hut registers 2x1 lot');
+  // Collision check: cannot stack another hut on top of/near an existing hut
+  assert.equal(applyTool(w, 'hut', 19, 96, { rot: 0 }).ok, false, 'Cannot stack huts on top of each other');
 });

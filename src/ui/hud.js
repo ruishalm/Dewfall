@@ -24,7 +24,11 @@ const AXE_OPTIONS = [
 const BUILD_CATEGORIES = [
   { id: 'hut', name: 'Moradia', items: [
     { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
-      blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' }
+      blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' },
+    { key: 'social', icon: '🪑', name: 'Lote Social', cost: '2 🪵 1 🪨',
+      blurb: 'Praça pública com banquinhos e cisterna (sem pisoteio). R muda tamanho 1–4.' },
+    { key: 'warehouse', icon: '🏚️', name: 'Armazém Geral', cost: '6 🪵 6 🪨',
+      blurb: 'Estoque físico externo (2×2) da vila. Atrai o Zelador.' }
   ] },
   { id: 'campfire', name: 'Fogo', items: [
     { key: 'campfire', icon: '🔥', name: 'Fogueira', cost: '2 lenha',
@@ -40,17 +44,11 @@ const BUILD_CATEGORIES = [
     { key: 'bridge_plank', icon: '🌉', name: 'Pinguela', cost: '1 🪵',
       blurb: 'Lança pinguela sobre o leito do rio; o uso evolui até Ponte Reforçada.' }
   ] },
-  { id: 'production', name: 'Produção', items: [
+  { id: 'production', name: 'Água & Roça', items: [
     { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
       blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
     { key: 'crop', icon: '🌾', name: 'Canteiro', cost: '1 🪵',
-      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' },
-    { key: 'kiln', icon: '⚫', name: 'Carvoaria', cost: '3 🪨 2 🪵',
-      blurb: 'Moradores transformam 4 lenha em 1 carvão para o Ferreiro.' },
-    { key: 'oven', icon: '🍞', name: 'Forno', cost: '4 🪨 1 🪵',
-      blurb: 'Moradores assam 2 comida + 1 lenha em 4 pães (dobro de rendimento).' },
-    { key: 'smith', icon: '⚒️', name: 'Ferreiro', cost: '4 🪨 3 🪵',
-      blurb: 'Moradores forjam 1 carvão + 1 pedra em 1 ferramenta (bônus na colheita).' }
+      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' }
   ] }
 ];
 
@@ -88,6 +86,7 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
           <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
+          <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
           <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
         </div>
       </div>
@@ -281,6 +280,7 @@ export function createHud(rootEl, handlers = {}) {
     btnRotR: rootEl.querySelector('#btnRotR'),
     btnCenterCam: rootEl.querySelector('#btnCenterCam'),
     btnDebug: rootEl.querySelector('#btnDebug'),
+    btnHub: rootEl.querySelector('#btnHub'),
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
     toolBar: rootEl.querySelector('#toolBar'),
@@ -611,6 +611,12 @@ export function createHud(rootEl, handlers = {}) {
     refs.debugDrawer.classList.toggle('hidden', !isDebugOpen);
     refs.btnDebug.classList.toggle('active', isDebugOpen);
   });
+
+  if (refs.btnHub) {
+    refs.btnHub.addEventListener('click', () => {
+      handlers.onOpenHub?.();
+    });
+  }
 
   // 6. Debug Drawer Weather overrides
   refs.debugWeatherRow.addEventListener('click', (e) => {

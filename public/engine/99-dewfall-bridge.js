@@ -949,7 +949,7 @@
             coverMap[mIdx] = 12;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
-          } else if (simWorld.suggestedPath && simWorld.suggestedPath[i] === 1 && bMat !== MAT_STONE && dx >= 1 && dx <= 2 && dy >= 1 && dy <= 2) {
+          } else if (simWorld.suggestedPath && simWorld.suggestedPath[i] === 1 && bMat !== MAT_STONE && isTrodCell(1, dx, dy, mx, my)) {
             matMap[mIdx] = MAT_PATH;
             coverMap[mIdx] = 14;
             noGrassMask[mIdx] = 1;
@@ -1703,6 +1703,35 @@
       const pModel = (typeof propModels !== 'undefined' && propModels.water_pot) ? 'water_pot' : 'stone_lantern';
       spawnManaged(i, gx, gy, [
         { modelKey: pModel, scale: 0.72 }
+      ]);
+    } else if (st === 14) {
+      const wModel = (typeof propModels !== 'undefined' && propModels.warehouse_ext) ? 'warehouse_ext' : 'desert_hut';
+      spawnManaged(i, gx, gy, [
+        { modelKey: wModel, scale: 1.12 }
+      ]);
+    } else if (st === 15) {
+      const mModel = (typeof propModels !== 'undefined' && propModels.stall_mason) ? 'stall_mason' : 'boulder_large';
+      spawnManaged(i, gx, gy, [
+        { modelKey: mModel, scale: 0.96 }
+      ]);
+    } else if (st === 16) {
+      const cModel = (typeof propModels !== 'undefined' && propModels.stall_carpenter) ? 'stall_carpenter' : 'windbreak_fence';
+      spawnManaged(i, gx, gy, [
+        { modelKey: cModel, scale: 0.96 }
+      ]);
+    } else if (st === 17) {
+      const lModel = (typeof propModels !== 'undefined' && propModels.lumber_yard) ? 'lumber_yard' : 'tree_stump';
+      spawnManaged(i, gx, gy, [
+        { modelKey: lModel, scale: 0.96 }
+      ]);
+    } else if (st === 0 && simWorld.torches && simWorld.torches[i] === 1) {
+      spawnManaged(i, gx, gy, [
+        { modelKey: 'stone_lantern', scale: 0.58, isFire: simWorld.firesLit !== false }
+      ]);
+    } else if (st === 0 && simWorld.benches && simWorld.benches[i] === 1) {
+      const bModel = (typeof propModels !== 'undefined' && propModels.bench_wood) ? 'bench_wood' : 'windbreak_fence';
+      spawnManaged(i, gx, gy, [
+        { modelKey: bModel, scale: 0.85 }
       ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
@@ -2726,6 +2755,8 @@
     kiln: { key: 'stall_kiln', scale: 0.96 },
     oven: { key: 'stall_oven', scale: 0.98 },
     smith: { key: 'stall_smith', scale: 1.0 },
+    warehouse: { key: 'warehouse_ext', scale: 1.12 },
+    social: { key: 'bench_wood', scale: 0.85 },
     tree: { key: 'pine_tree', scale: 1.0 },
     seed: { key: 'bush_green', scale: 0.95 }
   };
@@ -2825,15 +2856,36 @@
           : (hoverPreview.wellNoTreeRadius > 0 && hoverPreview.wellNoTreeRadius <= 5 && !hoverPreview.wellNoTree
             ? hoverPreview.wellNoTreeRadius
             : 3.5);
+        const drawSquareHalo = (cx, cy, minOff, maxOff, fillStyle, strokeStyle, lineWidth = 1.8, lineDash = [6, 4]) => {
+          const c0 = projectCellDiamond(cx + minOff, cy + minOff).corners[0];
+          const c1 = projectCellDiamond(cx + maxOff, cy + minOff).corners[1];
+          const c2 = projectCellDiamond(cx + maxOff, cy + maxOff).corners[2];
+          const c3 = projectCellDiamond(cx + minOff, cy + maxOff).corners[3];
+          ctx.save();
+          ctx.setLineDash(lineDash);
+          if (fillStyle) {
+            ctx.fillStyle = fillStyle;
+            ctx.beginPath();
+            ctx.moveTo(c0.x * pixelScale, c0.y * pixelScale);
+            ctx.lineTo(c1.x * pixelScale, c1.y * pixelScale);
+            ctx.lineTo(c2.x * pixelScale, c2.y * pixelScale);
+            ctx.lineTo(c3.x * pixelScale, c3.y * pixelScale);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineWidth;
+          ctx.beginPath();
+          ctx.moveTo(c0.x * pixelScale, c0.y * pixelScale);
+          ctx.lineTo(c1.x * pixelScale, c1.y * pixelScale);
+          ctx.lineTo(c2.x * pixelScale, c2.y * pixelScale);
+          ctx.lineTo(c3.x * pixelScale, c3.y * pixelScale);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        };
         if (hoverPreview.wellClearing !== false && (hoverPreview.wellClearing || tool === 'tree' || tool === 'seed' || tool === 'plant')) {
-          drawRadiusHalo(
-            wx,
-            wy,
-            clearingR,
-            'rgba(248, 113, 113, 0.08)',
-            'rgba(248, 113, 113, 0.65)',
-            { lineWidth: 1.6, lineDash: [4, 4] }
-          );
+          drawSquareHalo(wx, wy, -3, 3, 'rgba(248, 113, 113, 0.08)', 'rgba(248, 113, 113, 0.65)', 1.6, [4, 4]);
         }
         const noTreeR = hoverPreview.wellNoTreeRadius > 5
           ? hoverPreview.wellNoTreeRadius
@@ -2841,14 +2893,8 @@
             ? (hoverPreview.wellNoTreeRadius > 0 ? hoverPreview.wellNoTreeRadius : Math.max(7, Math.round(lastWorldSize * (10 / 270))))
             : 0);
         if (!isBushPlant && (isTreeHover || hoverPreview.wellNoTree) && noTreeR > 0) {
-          drawRadiusHalo(
-            wx,
-            wy,
-            noTreeR,
-            null,
-            'rgba(249, 115, 22, 0.88)',
-            { lineWidth: 2.0, lineDash: [7, 5] }
-          );
+          // Área quadrada do Oásis 18x18 (2x2 módulos de 9x9)
+          drawSquareHalo(wx, wy, -9, 8, null, 'rgba(249, 115, 22, 0.88)', 2.0, [7, 5]);
         }
       }
 
@@ -2878,10 +2924,11 @@
         drawRadiusHalo(gx, gy, 3.5, 'rgba(251, 146, 60, 0.12)', 'rgba(251, 146, 60, 0.82)');
       }
 
-      // 1b. Grid isométrica sutil ao redor do cursor ao plantar/construir + lote pontilhado da cabana / 5x5 suculenta
+      // 1b. Grid isométrica visível ao redor do cursor ao plantar/construir/agir + lote pontilhado da cabana / 5x5 suculenta
       const showGridTools = new Set([
-        'plant', 'tree', 'seed', 'hut', 'campfire', 'windbreak', 'crop',
-        'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'dismantle'
+        'plant', 'tree', 'seed', 'hut', 'social', 'warehouse', 'campfire', 'windbreak', 'crop', 'mulch',
+        'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'pave',
+        'dismantle', 'water', 'harvest', 'gather'
       ]);
       if (showGridTools.has(tool)) {
         for (let oy = -4; oy <= 4; oy++) {
@@ -2889,9 +2936,9 @@
             const tx = gx + ox, ty = gy + oy;
             if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
             const dist = Math.max(Math.abs(ox), Math.abs(oy));
-            const alpha = Math.max(0.06, 0.24 - dist * 0.045);
+            const alpha = Math.max(0.14, 0.46 - dist * 0.08);
             const cell = projectCellDiamond(tx, ty);
-            strokeFillDiamond(cell.corners, null, `rgba(245, 239, 230, ${alpha.toFixed(2)})`, 0.9);
+            strokeFillDiamond(cell.corners, null, `rgba(54, 38, 22, ${alpha.toFixed(2)})`, 1.15);
           }
         }
         if (tool === 'plant' && typeof hoverPreview.label === 'string' && hoverPreview.label.startsWith('Suculenta')) {
@@ -2906,10 +2953,10 @@
         }
         if (tool === 'hut') {
           const drawLotBox = (cx, cy, strokeCol) => {
-            const c0 = projectCellDiamond(cx - 3, cy - 3).corners[0];
-            const c1 = projectCellDiamond(cx + 3, cy - 3).corners[1];
-            const c2 = projectCellDiamond(cx + 3, cy + 3).corners[2];
-            const c3 = projectCellDiamond(cx - 3, cy + 3).corners[3];
+            const c0 = projectCellDiamond(cx - 4, cy - 4).corners[0];
+            const c1 = projectCellDiamond(cx + 4, cy - 4).corners[1];
+            const c2 = projectCellDiamond(cx + 4, cy + 4).corners[2];
+            const c3 = projectCellDiamond(cx - 4, cy + 4).corners[3];
             ctx.save();
             ctx.setLineDash([5, 4]);
             ctx.strokeStyle = strokeCol;
@@ -2924,6 +2971,10 @@
             ctx.restore();
           };
           drawLotBox(gx, gy, valid ? 'rgba(251, 191, 36, 0.85)' : 'rgba(248, 113, 113, 0.75)');
+          const hasPlayerLot = lastSimWorld && Array.isArray(lastSimWorld.lots) && lastSimWorld.lots.some((l) => l.job === 'player_hut');
+          if (!hasPlayerLot) {
+            drawLotBox(gx + 9, gy, valid ? 'rgba(94, 234, 212, 0.75)' : 'rgba(248, 113, 113, 0.60)');
+          }
           if (lastSimWorld && lastSimWorld.struct) {
             const S = lastSimWorld.size || 64;
             for (let hi = 0; hi < lastSimWorld.struct.length; hi++) {
@@ -3078,7 +3129,124 @@
         drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');
       }
 
+      // 5b. Ícone compacto ao lado do cursor indicando a ação/ferramenta ativa
+      const CURSOR_TOOL_TAG = {
+        water: '💧 Regar',
+        plant: '🌱 Plantar',
+        tree: '🌳 Árvore',
+        seed: '🌱 Semente',
+        harvest: '🪓 Colher',
+        gather: '🪨 Coletar',
+        hut: '🛖 Cabana',
+        campfire: '🔥 Fogueira',
+        windbreak: '🪵 Quebra-vento',
+        crop: '🌾 Canteiro',
+        mulch: '🌾 Palha',
+        well: '⛲ Poço',
+        kiln: '⚫ Carvoaria',
+        oven: '🍞 Forno',
+        smith: '⚒️ Forja',
+        social: '🪑 Lote Social',
+        warehouse: '🏚️ Armazém',
+        suggest_path: '🛤️ Estrada',
+        pave: '🧱 Calçada',
+        bridge_plank: '🌉 Ponte',
+        dismantle: '🔨 Desmontar'
+      };
+      const cursorTag = CURSOR_TOOL_TAG[tool];
+      if (cursorTag) {
+        drawOverlayBadge(
+          cursorTag,
+          mainTile.centerP.x * pixelScale + 26,
+          mainTile.centerP.y * pixelScale + 14,
+          'rgba(24, 24, 27, 0.86)',
+          valid ? '#FBBF24' : '#F87171',
+          '#F8FAFC'
+        );
+      }
+
       // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo
+      // 5c. Cerquinha baixa de gravetos nos cantos dos lotes construídos e pedrinhas nos cantos de lotes sociais/Oásis
+      if (lastSimWorld && Array.isArray(lastSimWorld.lots)) {
+        ctx.save();
+        const drawPost = (pt) => {
+          const px = pt.x * pixelScale;
+          const py = pt.y * pixelScale;
+          ctx.fillStyle = '#451A03';
+          ctx.fillRect(px - 2.5, py - 7, 5, 8);
+          ctx.fillStyle = '#B45309';
+          ctx.fillRect(px - 1.5, py - 6, 3, 6);
+        };
+        const drawRail = (pA, pB) => {
+          const ax = pA.x * pixelScale, ay = (pA.y - 3) * pixelScale;
+          const bx = pB.x * pixelScale, by = (pB.y - 3) * pixelScale;
+          ctx.strokeStyle = '#451A03';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+          ctx.strokeStyle = '#D97706';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        };
+        for (let li = 0; li < lastSimWorld.lots.length; li++) {
+          const lot = lastSimWorld.lots[li];
+          if (!Array.isArray(lot.modules) || lot.modules.length === 0) continue;
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (let mi = 0; mi < lot.modules.length; mi++) {
+            const m = lot.modules[mi];
+            if (m.x < minX) minX = m.x;
+            if (m.y < minY) minY = m.y;
+            if (m.x + 8 > maxX) maxX = m.x + 8;
+            if (m.y + 8 > maxY) maxY = m.y + 8;
+          }
+          const isSocial = lot.job === 'social';
+          if (isSocial) {
+            const pebbles = [
+              [minX, minY], [minX + 1, minY], [minX, minY + 1],
+              [maxX + 1, minY], [maxX, minY], [maxX + 1, minY + 1],
+              [maxX + 1, maxY + 1], [maxX, maxY + 1], [maxX + 1, maxY],
+              [minX, maxY + 1], [minX + 1, maxY + 1], [minX, maxY]
+            ];
+            for (let pi = 0; pi < pebbles.length; pi++) {
+              const pt = projectCellDiamond(pebbles[pi][0], pebbles[pi][1]).corners[0];
+              const px = pt.x * pixelScale;
+              const py = pt.y * pixelScale;
+              ctx.fillStyle = pi % 3 === 0 ? '#94A3B8' : '#CBD5E1';
+              ctx.strokeStyle = '#334155';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.ellipse(px, py, pi % 3 === 0 ? 3.5 : 2.5, pi % 3 === 0 ? 2.2 : 1.7, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          } else {
+            const arm = 1.4;
+            const lCorners = [
+              [[minX, minY], [minX + arm, minY], [minX, minY + arm]],
+              [[maxX + 1, minY], [maxX + 1 - arm, minY], [maxX + 1, minY + arm]],
+              [[maxX + 1, maxY + 1], [maxX + 1 - arm, maxY + 1], [maxX + 1, maxY + 1 - arm]],
+              [[minX, maxY + 1], [minX + arm, maxY + 1], [minX, maxY + 1 - arm]]
+            ];
+            for (let ci = 0; ci < lCorners.length; ci++) {
+              const [c, a, b] = lCorners[ci];
+              const pC = projectCellDiamond(c[0], c[1]).corners[0];
+              const pA = projectCellDiamond(a[0], a[1]).corners[0];
+              const pB = projectCellDiamond(b[0], b[1]).corners[0];
+              drawRail(pC, pA);
+              drawRail(pC, pB);
+              drawPost(pA);
+              drawPost(pB);
+              drawPost(pC);
+            }
+          }
+        }
+        ctx.restore();
+      }
       if (lastSimWorld && typeof project === 'function') {
         const drawWorldTag = (gx, gy, label, bg, border) => {
           const wp = simCellToWorld(gx, gy);
@@ -3088,7 +3256,7 @@
           drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
         };
         const npcList = [];
-        const JOB_ICON = { forager: '🌾', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', lumberjack: '🪓', keeper: '🕯️' };
+        const JOB_ICON = { generalist: '🧑‍🌾', forager: '🌾', farmer: '🌱', resident: '🏠', caretaker: '📦', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
         if (Array.isArray(lastSimWorld.villagers)) {
           const nowSec = performance.now() * 0.001;
           for (let k = 0; k < lastSimWorld.villagers.length; k++) {
@@ -3099,7 +3267,7 @@
               ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
               : 0;
             const moving = Array.isArray(v.path) && v.path.length > 0;
-            const JOB_AVATAR = { forager: 0, lumberjack: 0, mason: 5, builder: 2, miner: 4, smith: 3, keeper: 6, oven: 7, kiln: 1 };
+            const JOB_AVATAR = { generalist: 0, forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
             npcList.push({
               x: wPos.wx,

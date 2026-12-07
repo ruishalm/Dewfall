@@ -101,6 +101,7 @@ import {
   stepRegionAquifers
 } from './regions.js';
 import { sampleWind, hash2i } from './rng.js';
+import { placeSocialLotAt, placeWarehouseAt, registerPlayerHutLot, isInsideSocialLot } from './city-grid.js';
 
 const DIRS_4 = [
   [1, 0],
@@ -525,7 +526,8 @@ const DISMANTLE_REFUND = {
   [STRUCT.CROP]: { name: 'Canteiro', f: false, wood: 1, stone: 0, ash: 0 },
   [STRUCT.KILN]: { name: 'Carvoaria', f: true, wood: 1, stone: 2, ash: 0.2 },
   [STRUCT.OVEN]: { name: 'Forno', f: false, wood: 1, stone: 3, ash: 0 },
-  [STRUCT.SMITH]: { name: 'Ferreiro', f: false, wood: 2, stone: 3, ash: 0 }
+  [STRUCT.SMITH]: { name: 'Ferreiro', f: false, wood: 2, stone: 3, ash: 0 },
+  [STRUCT.WAREHOUSE]: { name: 'Armazém', f: false, wood: 4, stone: 4, ash: 0 }
 };
 
 function clampStructRot(rot) {
@@ -1014,8 +1016,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (world.wood < 1) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1).' };
       }
-      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
-        return { ok: false, action: 'blocked', message: 'Terreno impróprio para quebra-vento.' };
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
+        return { ok: false, action: 'blocked', message: 'Terreno impróprio ou ocupado para quebra-vento.' };
       }
       world.wood -= 1;
       struct[idx] = STRUCT.WINDBREAK;
@@ -1036,8 +1038,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if ((world.firewood || 0) < fireCost) {
         return { ok: false, action: 'no_firewood', message: `Lenha insuficiente (precisa ${fireCost}). Pode ou junte gravetos.` };
       }
-      if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
-        return { ok: false, action: 'blocked', message: 'Terreno impróprio para fogueira.' };
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
+        return { ok: false, action: 'blocked', message: 'Terreno impróprio ou ocupado para fogueira.' };
       }
       world.firewood -= fireCost;
       struct[idx] = STRUCT.CAMPFIRE;
@@ -1052,36 +1054,21 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       return { ok: true, action: 'campfire', message: 'Fogueira acesa! Aquece brotos à noite e gera cinzas férteis.' };
     }
 
-    // Cabana: vira para opts.rot (0..3, a porta) e já vem com uma fogueirinha do lado da porta
+    // Cabana: vira para opts.rot (0..3, a porta) e já vem com fogueira + vaso oposto
     case 'hut': {
       if (world.wood < 3) {
         return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 3).' };
       }
-      if (struct[idx] === STRUCT.WELL || mat[idx] === MAT.ROCK || water[idx] >= 0.15) {
-        return { ok: false, action: 'blocked', message: 'Terreno impróprio para cabana.' };
+      if (!canPlaceHutAt(world, x, y)) {
+        return { ok: false, action: 'blocked', message: 'Terreno ocupado ou muito perto de outra estrutura.' };
       }
       world.wood -= 3;
       struct[idx] = STRUCT.HUT;
       const rot = clampStructRot(opts.rot);
       if (world.structRot) world.structRot[idx] = rot;
-      const firePos = hutFireSpot(world, x, y, rot);
-      if (firePos >= 0) {
-        placeFreeCampfire(world, firePos);
-        const fx0 = firePos % size;
-        const fy0 = (firePos / size) | 0;
-        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const px = fx0 + ox, py = fy0 + oy;
-          if (px < 0 || py < 0 || px >= size || py >= size) continue;
-          const pi = py * size + px;
-          if (struct[pi] === STRUCT.NONE && mat[pi] !== MAT.ROCK && water[pi] < 0.15) {
-            struct[pi] = STRUCT.WATER_POT;
-            if (!world.potWater) world.potWater = new Float32Array(size * size);
-            world.potWater[pi] = 0.6;
-            veg[pi] = 0;
-            if (flora) flora[pi] = FLORA.NONE;
-            break;
-          }
-        }
+      const { firePos } = placeHutAmenities(world, x, y, rot);
+      if ((world.lots || []).filter((l) => l.job === 'player_hut').length === 0) {
+        registerPlayerHutLot(world, x, y);
       }
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
@@ -1155,6 +1142,25 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     case 'oven':
     case 'smith': {
       const res = buildWorkshop(world, tool, x, y);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    case 'social': {
+      const modCount = ((opts.rot || 0) % 4) + 1;
+      const res = placeSocialLotAt(world, x, y, modCount);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    case 'warehouse': {
+      const res = placeWarehouseAt(world, x, y);
       if (res.ok) {
         recomputeCoverFields(world);
         recomputeStats(world);
@@ -1422,6 +1428,64 @@ export function hutFireSpot(world, x, y, rot) {
     return ti;
   }
   return -1;
+}
+
+export function canPlaceHutAt(world, x, y) {
+  if (!world) return false;
+  const { size, struct, mat, water } = world;
+  if (x < 0 || y < 0 || x >= size || y >= size) return false;
+  const idx = y * size + x;
+  if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.15) return false;
+  if (isInsideSocialLot(world, x, y)) return false;
+  for (let dy = -4; dy <= 4; dy++) {
+    const ny = y + dy;
+    if (ny < 0 || ny >= size) continue;
+    for (let dx = -4; dx <= 4; dx++) {
+      const nx = x + dx;
+      if (nx < 0 || nx >= size) continue;
+      const st = struct[ny * size + nx];
+      if (st === STRUCT.NONE) continue;
+      const d = Math.hypot(dx, dy);
+      if ((st === STRUCT.HUT || st === STRUCT.WAREHOUSE || st === STRUCT.WELL) && d < 5) return false;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return false;
+    }
+  }
+  return true;
+}
+
+export function hutPotSpot(world, x, y, rot) {
+  const { size, struct, mat, water } = world;
+  const [fx, fy] = HUT_DOOR_DIR[clampStructRot(rot)];
+  const sx = -fy, sy = fx;
+  // Lado oposto da fogueira (esquerda de quem sai pela porta)
+  const tries = [[3, -2], [4, -2], [2, -2], [3, -3], [4, -1]];
+  for (const [f, s] of tries) {
+    const tx = x + fx * f + sx * s;
+    const ty = y + fy * f + sy * s;
+    if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+    const ti = ty * size + tx;
+    if (struct[ti] !== STRUCT.NONE || mat[ti] === MAT.ROCK || water[ti] >= 0.15) continue;
+    const fl = world.flora ? world.flora[ti] : FLORA.NONE;
+    if (fl !== FLORA.NONE && fl !== FLORA.GRASS) continue;
+    return ti;
+  }
+  return -1;
+}
+
+export function placeHutAmenities(world, x, y, rot = 0) {
+  const { size, struct, veg, flora } = world;
+  const firePos = hutFireSpot(world, x, y, rot);
+  if (firePos >= 0) placeFreeCampfire(world, firePos);
+  const potPos = hutPotSpot(world, x, y, rot);
+  if (potPos >= 0) {
+    struct[potPos] = STRUCT.WATER_POT;
+    if (!world.potWater) world.potWater = new Float32Array(size * size);
+    world.potWater[potPos] = 0.6;
+    veg[potPos] = 0;
+    if (flora) flora[potPos] = FLORA.NONE;
+    clearDormantSeed(world, potPos);
+  }
+  return { firePos, potPos };
 }
 
 function placeFreeCampfire(world, ti) {
@@ -2969,22 +3033,37 @@ function stepCore(world, dt, batchRest = false) {
       }
     }
   }
-  // Vasos d'água das cabanas: irrigam o terreno (7x7) + 1 tile de borda extra (9x9) enquanto tiverem carga
+  // Vasos d'água das cabanas: irrigam o lote todo (9x9 ao redor da cabana) + 1 tile de borda extra (11x11)
   if (world.potWater) {
     const S = world.size;
     for (let pi = 0; pi < world.struct.length; pi++) {
       if (world.struct[pi] !== STRUCT.WATER_POT || world.potWater[pi] <= 0.01) continue;
       const px0 = pi % S;
       const py0 = (pi / S) | 0;
-      for (let dy = -4; dy <= 4; dy++) {
-        const ny = py0 + dy;
+      // Centraliza a irrigação na cabana dona do lote (ou no próprio vaso se for cisterna isolada)
+      let cx = px0, cy = py0;
+      let bestHutD = 4.2;
+      for (let hy = Math.max(0, py0 - 3); hy <= Math.min(S - 1, py0 + 3); hy++) {
+        for (let hx = Math.max(0, px0 - 3); hx <= Math.min(S - 1, px0 + 3); hx++) {
+          if (world.struct[hy * S + hx] === STRUCT.HUT) {
+            const d = Math.hypot(hx - px0, hy - py0);
+            if (d < bestHutD) {
+              bestHutD = d;
+              cx = hx;
+              cy = hy;
+            }
+          }
+        }
+      }
+      for (let dy = -5; dy <= 5; dy++) {
+        const ny = cy + dy;
         if (ny < 0 || ny >= S) continue;
-        for (let dx = -4; dx <= 4; dx++) {
-          const nx = px0 + dx;
+        for (let dx = -5; dx <= 5; dx++) {
+          const nx = cx + dx;
           if (nx < 0 || nx >= S) continue;
           const ni = ny * S + nx;
           if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
-          if (world.moisture[ni] < 0.36) world.moisture[ni] = Math.min(0.36, world.moisture[ni] + 0.06 * ecoDt);
+          if (world.moisture[ni] < 0.42) world.moisture[ni] = Math.min(0.42, world.moisture[ni] + 0.14 * ecoDt);
         }
       }
       world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * dt);

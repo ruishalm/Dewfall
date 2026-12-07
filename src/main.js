@@ -24,6 +24,7 @@ import { serializeRemains } from './sim/remains.js';
 import {
   applyTool,
   awakenSpring,
+  canPlaceHutAt,
   harvestNaturalProp,
   hasLivingTreeWithin,
   igniteCell,
@@ -50,7 +51,9 @@ import { spawnVillagerForTest } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
+import { createLandingHub } from './ui/landing.js';
 import { createSaveStore } from './services/save-store.js';
+import { saveProfileSlot } from './services/cloud-saves.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -273,13 +276,13 @@ function canApplyToolPreview(w, tool, gx, gy) {
         m === MAT.ROCK
       );
     case 'campfire': {
-      if (st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED) {
+      if (st !== STRUCT.NONE) {
         return false;
       }
-      return (w.firewood ?? 0) >= FIREWOOD_CONFIG.CAMPFIRE_COST && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL && st !== STRUCT.HUT;
+      return (w.firewood ?? 0) >= FIREWOOD_CONFIG.CAMPFIRE_COST && m !== MAT.ROCK && wat < 0.15;
     }
     case 'windbreak':
-      return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
+      return (w.wood ?? 0) >= 1 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.2;
     case 'suggest_path':
       return !(m === MAT.ROCK && w.hmap[idx] > 2.2);
     case 'pave':
@@ -319,7 +322,7 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'hut': {
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
       const soilOk = getSoilRetention(w, idx) >= -2;
-      return soilOk && woodCount >= 3 && m !== MAT.ROCK && wat < 0.15 && st !== STRUCT.WELL;
+      return soilOk && woodCount >= 3 && canPlaceHutAt(w, x, y);
     }
     default:
       return true;
@@ -719,6 +722,11 @@ const handlers = {
     renderer?.setTouchKey(code, pressed);
   },
 
+  onOpenHub() {
+    persistActiveSlot();
+    landingHub.show();
+  },
+
   onTouchJump() {
     renderer?.triggerJump();
   }
@@ -927,12 +935,44 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-window.addEventListener('beforeunload', () => {
+let activeSlotId = 'slot1';
+let activeSlotName = 'Vale #1';
+let landingHub = null;
+
+function persistActiveSlot() {
   store.saveCheckpoint(world);
+  if (activeSlotId) {
+    saveProfileSlot(landingHub?.getUser?.() || null, store, activeSlotId, world, activeSlotName);
+  }
+}
+
+landingHub = createLandingHub({
+  store,
+  onCreateNewWorld: (pace) => createWorld({
+    size: WORLD_SIZE,
+    seed: Date.now() % 100000,
+    pace: pace || DEFAULT_PACE,
+    shape: uiState.valleyShape || 'basin',
+    startMode: 'oasis'
+  }),
+  onEnterWorld: (loadedWorld, slotId, slotName) => {
+    world = loadedWorld;
+    activeSlotId = slotId || 'slot1';
+    activeSlotName = slotName || 'Vale #1';
+    recomputeCoverFields(world);
+    recomputeStats(world);
+    renderer?.syncFull(world);
+    syncHud();
+    hud?.showToast(`Entrou em ${activeSlotName}!`);
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  persistActiveSlot();
 });
 
 setInterval(() => {
-  store.saveCheckpoint(world);
+  persistActiveSlot();
 }, 60000);
 
 window.__DEWFALL__ = {

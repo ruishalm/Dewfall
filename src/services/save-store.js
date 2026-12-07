@@ -9,6 +9,8 @@ import { initRegions, refreshRegionTables } from '../sim/regions.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
+export const SAVE_SLOTS = ['slot1', 'slot2', 'slot3'];
+const SLOT_KEY_PREFIX = 'dewfall_slot_v1_';
 
 const FLOAT_FIELDS = [
   'hmap',
@@ -31,10 +33,11 @@ const FLOAT_FIELDS = [
   'plantAge',
   'dormantTimer',
   'networkScore',
-  'potWater'
+  'potWater',
+  'waterPot'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'suggestedPath', 'bridgePaved'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'suggestedPath', 'bridgePaved', 'benches', 'torches'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -57,7 +60,10 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'networkScore',
   'plantStage',
   'plantFlags',
-  'pathMask'
+  'pathMask',
+  'waterPot',
+  'benches',
+  'torches'
 ]);
 
 function serializeFloatArray(arr) {
@@ -139,6 +145,7 @@ function serializeWorld(world) {
     charcoal: world.charcoal ?? 0,
     tools: world.tools ?? 0,
     villagers: Array.isArray(world.villagers) ? world.villagers : [],
+    lots: Array.isArray(world.lots) ? world.lots : [],
     caravan: world.caravan || null,
     shape: world.shape || 'basin',
     startMode: world.startMode || 'legacy',
@@ -247,10 +254,14 @@ function rehydrateWorld(data) {
     charcoal: Number.isFinite(data.charcoal) ? data.charcoal : 0,
     tools: Number.isFinite(data.tools) ? data.tools : 0,
     villagers: Array.isArray(data.villagers) ? data.villagers : [],
+    lots: Array.isArray(data.lots) ? data.lots : [],
     fauna: [],
     caravan: data.caravan || null,
-    crops: data.crops ? new Float32Array(unpackNumberArray(data.crops, n, 0)) : new Float32Array(n),
-    cropMulch: data.cropMulch ? new Uint8Array(unpackNumberArray(data.cropMulch, n, 0)) : new Uint8Array(n),
+    crops: data.crops ? new Float32Array(data.crops) : new Float32Array(n),
+    cropMulch: data.cropMulch ? new Uint8Array(data.cropMulch) : new Uint8Array(n),
+    waterPot: data.waterPot ? new Float32Array(data.waterPot) : new Float32Array(n),
+    benches: data.benches ? new Uint8Array(data.benches) : new Uint8Array(n),
+    torches: data.torches ? new Uint8Array(data.torches) : new Uint8Array(n),
     shape: typeof data.shape === 'string' ? data.shape : 'basin',
     startMode: typeof data.startMode === 'string' ? data.startMode : 'legacy',
     oasisCells: Array.isArray(data.oasisCells) ? data.oasisCells : [],
@@ -539,8 +550,17 @@ function unpackPayload(payload) {
   return payload;
 }
 
+export function serializeWorldPacked(world) {
+  return packPayload(serializeWorld(world));
+}
+
+export function rehydrateWorldPacked(rawOrObj) {
+  const parsed = typeof rawOrObj === 'string' ? JSON.parse(rawOrObj) : rawOrObj;
+  return rehydrateWorld(unpackPayload(parsed));
+}
+
 /**
- * Create a localStorage-backed persistence store for checkpoints and era remains.
+ * Create a localStorage-backed persistence store for checkpoints, 3 save slots, and era remains.
  * @param {{ storage?: Storage|null }} [options]
  */
 export function createSaveStore({ storage } = {}) {
@@ -618,11 +638,89 @@ export function createSaveStore({ storage } = {}) {
     }
   }
 
+  function saveSlot(slotId, world, meta = {}) {
+    if (!world || !SAVE_SLOTS.includes(slotId)) return false;
+    const store = getStorage();
+    if (!store) return false;
+    try {
+      const payload = serializeWorldPacked(world);
+      const record = {
+        slot: slotId,
+        name: meta.name || `Vale ${slotId.replace('slot', '#')}`,
+        day: world.day || 1,
+        generation: world.generation || 1,
+        villagersCount: Array.isArray(world.villagers) ? world.villagers.length : 0,
+        treeCount: world.stats?.treeCount ?? 0,
+        updatedAt: meta.updatedAt || new Date().toISOString(),
+        payload
+      };
+      store.setItem(`${SLOT_KEY_PREFIX}${slotId}`, JSON.stringify(record));
+      return record;
+    } catch {
+      return false;
+    }
+  }
+
+  function loadSlot(slotId) {
+    if (!SAVE_SLOTS.includes(slotId)) return null;
+    const store = getStorage();
+    if (!store) return null;
+    try {
+      const raw = store.getItem(`${SLOT_KEY_PREFIX}${slotId}`);
+      if (!raw) return null;
+      const record = JSON.parse(raw);
+      return record?.payload ? rehydrateWorldPacked(record.payload) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function listSlots() {
+    const store = getStorage();
+    return SAVE_SLOTS.map((slotId, idx) => {
+      if (!store) return { slot: slotId, label: `Slot ${idx + 1}`, empty: true };
+      try {
+        const raw = store.getItem(`${SLOT_KEY_PREFIX}${slotId}`);
+        if (!raw) return { slot: slotId, label: `Slot ${idx + 1}`, empty: true };
+        const rec = JSON.parse(raw);
+        return {
+          slot: slotId,
+          empty: false,
+          name: rec.name || `Vale #${idx + 1}`,
+          day: rec.day || 1,
+          generation: rec.generation || 1,
+          villagersCount: rec.villagersCount || 0,
+          treeCount: rec.treeCount || 0,
+          updatedAt: rec.updatedAt || null,
+          source: 'local'
+        };
+      } catch {
+        return { slot: slotId, label: `Slot ${idx + 1}`, empty: true };
+      }
+    });
+  }
+
+  function deleteSlot(slotId) {
+    if (!SAVE_SLOTS.includes(slotId)) return false;
+    const store = getStorage();
+    if (!store) return false;
+    try {
+      store.removeItem(`${SLOT_KEY_PREFIX}${slotId}`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     saveCheckpoint,
     loadCheckpoint,
     saveRemains,
     loadRemains,
-    clearSave
+    clearSave,
+    saveSlot,
+    loadSlot,
+    listSlots,
+    deleteSlot
   };
 }
