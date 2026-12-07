@@ -47,9 +47,28 @@ function fmtDate(iso) {
 }
 
 export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
+  const gate = document.createElement('div');
+  gate.id = 'loginGate';
+  gate.className = 'login-gate';
+  gate.innerHTML = `
+    <div class="login-card">
+      <div class="login-emblem">🌴💧</div>
+      <div class="landing-badge">v0.8 · Playtest</div>
+      <h1 class="login-title">DEWFALL</h1>
+      <p class="login-sub">Desperte o oásis, cultive o vale e veja sua vila modular ganhar vida.</p>
+      <div class="login-status hidden" id="loginGateStatus"></div>
+      <div class="login-actions">
+        <button class="lbtn lbtn-primary lbtn-lg" id="gateBtnGoogle" type="button">Entrar com Google</button>
+        <button class="lbtn lbtn-ghost lbtn-lg" id="gateBtnGuest" type="button">Entrar como Convidado</button>
+      </div>
+      <p class="login-note">Seus 3 vales ficam salvos na nuvem (ou vinculados ao Google depois).</p>
+    </div>
+  `;
+  document.body.appendChild(gate);
+
   const root = document.createElement('div');
   root.id = 'landingHub';
-  root.className = 'landing-hub';
+  root.className = 'landing-hub hidden';
   document.body.appendChild(root);
 
   let currentUser = null;
@@ -109,6 +128,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
     </div>
   `;
 
+  const gateStatusEl = gate.querySelector('#loginGateStatus');
   const authBarEl = root.querySelector('#landingAuthBar');
   const statusEl = root.querySelector('#landingStatus');
   const slotsEl = root.querySelector('#landingSlots');
@@ -259,6 +279,20 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
     }
   }
 
+  gate.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    gateStatusEl.classList.add('hidden');
+    gateStatusEl.textContent = '';
+    try {
+      if (btn.id === 'gateBtnGoogle') await signInWithGoogle();
+      else if (btn.id === 'gateBtnGuest') await signInAsGuest();
+    } catch (err) {
+      gateStatusEl.textContent = err?.message || 'Erro ao entrar.';
+      gateStatusEl.classList.remove('hidden');
+    }
+  });
+
   // Auth events
   authBarEl.addEventListener('click', async (ev) => {
     const btn = ev.target.closest('button');
@@ -403,7 +437,15 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
 
   subscribeAuth(async (user) => {
     currentUser = user;
-    profile = user ? await loadGuardianProfile(user).catch(() => null) : null;
+    if (!user) {
+      profile = null;
+      root.classList.add('hidden');
+      gate.classList.remove('hidden');
+      return;
+    }
+    gate.classList.add('hidden');
+    root.classList.remove('hidden');
+    profile = await loadGuardianProfile(user).catch(() => null);
     renderAuthBar();
     await refreshSaves();
   });
@@ -414,11 +456,18 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
   refreshForum();
 
   function show() {
-    root.classList.remove('hidden');
-    refreshSaves();
+    if (!currentUser) {
+      gate.classList.remove('hidden');
+      root.classList.add('hidden');
+    } else {
+      gate.classList.add('hidden');
+      root.classList.remove('hidden');
+      refreshSaves();
+    }
   }
 
   function hide() {
+    gate.classList.add('hidden');
     root.classList.add('hidden');
   }
 
