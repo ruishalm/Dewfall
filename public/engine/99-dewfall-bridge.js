@@ -29,6 +29,7 @@
   let lastMinimapBakeMs = 0;
   let minimapDirty = false;
   let lastWorldSize = 64;
+  let lastSimWorld = null;
   let lastWellX = Math.floor(64 * 0.36);
   let lastWellY = Math.floor(64 * 0.32);
   let lastSyncedWindX = NaN;
@@ -82,6 +83,8 @@
     }
     hoverPreview.network = info.network || null;
     hoverPreview.reach = Number.isFinite(info.reach) ? info.reach : 0;
+    hoverPreview.waypointAnchor = info.waypointAnchor || null;
+    hoverPreview.waypointPath = Array.isArray(info.waypointPath) ? info.waypointPath : null;
     hoverPreview.label = typeof info.label === 'string' ? info.label : '';
     hoverPreview.inReach = info.inReach !== false;
     // cabana / quebra-vento: o giro (0..3) e onde vai a fogueirinha
@@ -128,7 +131,16 @@
 
   // Anda até ficar a `rangeTiles` tiles da célula (gx, gy) e chama onArrive; onCancel(reason) se
   // travar, se o jogador usar o teclado ou se outro pedido substituir este.
+  let activePathSeq = 0;
+
+  function setMoveSpeedMul(mul) {
+    if (typeof ENGINE_TUNING !== 'undefined') {
+      ENGINE_TUNING.moveSpeedMul = Math.max(0.5, Math.min(2.0, Number(mul) || 1.0));
+    }
+  }
+
   function walkPlayerToSimCell(gx, gy, rangeTiles = 0, { onArrive, onCancel } = {}) {
+    activePathSeq++;
     if (typeof walkPlayerTo !== 'function') return 0;
     const w = simCellToWorld(gx, gy);
     const cellW = CELL_SUB * VOX;
@@ -139,7 +151,48 @@
     });
   }
 
+  // Segue uma lista de waypoints `{ gx, gy }` gerada pelo A* (Bloco B3).
+  function walkPlayerAlongCells(waypoints, rangeTiles = 0, { onArrive, onCancel } = {}) {
+    if (typeof walkPlayerTo !== 'function') return 0;
+    if (!Array.isArray(waypoints) || waypoints.length === 0) {
+      if (typeof onArrive === 'function') onArrive();
+      return ++activePathSeq;
+    }
+    const seq = ++activePathSeq;
+    const cellW = CELL_SUB * VOX;
+    let stepIdx = 0;
+    const goNext = () => {
+      if (seq !== activePathSeq) return;
+      const pt = waypoints[stepIdx];
+      const isLast = stepIdx === waypoints.length - 1;
+      const w = simCellToWorld(pt.gx, pt.gy);
+      const stopDist = isLast
+        ? cellW * Math.max(0.4, rangeTiles - 0.4)
+        : cellW * 0.45;
+      walkPlayerTo(w.wx, w.wy, {
+        stopDist,
+        onArrive: () => {
+          if (seq !== activePathSeq) return;
+          if (isLast) {
+            if (typeof onArrive === 'function') onArrive();
+          } else {
+            stepIdx++;
+            goNext();
+          }
+        },
+        onCancel: (reason) => {
+          if (seq !== activePathSeq) return;
+          activePathSeq++;
+          if (typeof onCancel === 'function') onCancel(reason);
+        }
+      });
+    };
+    goNext();
+    return seq;
+  }
+
   function cancelWalk() {
+    activePathSeq++;
     return typeof cancelPlayerWalk === 'function' ? cancelPlayerWalk('host') : false;
   }
 
@@ -206,66 +259,161 @@
       }
     }
 
-    // Layer 2: Multi-level Terraced Canyon Ridges, Overlook Mesa & Dunes
-    pullRidge(
-      P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
-      52 * K,
-      [22, 30, 36, 32],
-      { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
-    );
-    pullRidge(
-      P([[42, -208], [135, -190], [202, -125], [218, -30]]),
-      50 * K,
-      [30, 36, 28, 20],
-      { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
-    );
+    const shape = simWorld.shape || 'basin';
+    const seedNum = Number(simWorld.seed) || 1337;
+    const sShiftX = ((seedNum % 37) - 18) * 1.4 * K;
+    const sShiftY = (((Math.floor(seedNum / 37)) % 37) - 18) * 1.4 * K;
 
-    pullPlateau(-165 * K, 58 * K, 52 * K, 42 * K, 16, 16, 0.14, false, MAT_STONE);
-    paintRampPath(-122 * K, 46 * K, 16, -78 * K, 32 * K, 7, 14, MAT_PATH);
+    // Layer 2: Shape-specific ridges without flat grey stone plateaus
+    if (shape === 'valley') {
+      // Vale Alongado NW -> SE
+      pullRidge(
+        P([[-225, 25], [-165, 115], [-70, 185], [35, 220]]),
+        48 * K,
+        [24, 30, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.25, terraceStep: 8, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[-45, -220], [65, -185], [165, -110], [220, -15]]),
+        48 * K,
+        [22, 30, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.25, terraceStep: 8, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+    } else if (shape === 'canyon') {
+      // Cânion Aberto N <-> S com paredões leste/oeste
+      pullRidge(
+        P([[-205, -200], [-185, -70], [-192, 65], [-175, 195]]),
+        54 * K,
+        [28, 34, 30, 22],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[200, -195], [182, -65], [190, 75], [175, 200]]),
+        54 * K,
+        [28, 34, 30, 22],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+    } else if (shape === 'twin_basin') {
+      // Bacia Dupla com gargalo central arenoso
+      pullRidge(
+        P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
+        50 * K,
+        [22, 30, 34, 28],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[42, -208], [135, -190], [202, -125], [218, -30]]),
+        50 * K,
+        [28, 34, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[-185, 130], [-110, 195], [-20, 212]]),
+        40 * K,
+        [18, 22, 16],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[180, 125], [115, 195], [40, 205]]),
+        36 * K,
+        [16, 20, 14],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      // Gargalo central arenoso dividindo as duas bacias
+      pullHill(-55 * K + sShiftX, 42 * K, 48 * K, 12.5, 1.3, 0.24, MAT_SAND, null, false);
+      pullHill(62 * K + sShiftX, -38 * K, 48 * K, 12.5, 1.3, 0.24, MAT_SAND, null, false);
+    } else {
+      // Bacia Circular clássica (sem platô cinza plano no meio)
+      pullRidge(
+        P([[-215, -45], [-195, -135], [-130, -195], [-40, -210]]),
+        52 * K,
+        [22, 30, 36, 32],
+        { warpAmp: 18, smoothK: 6, ridgeAmp: 0.28, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[42, -208], [135, -190], [202, -125], [218, -30]]),
+        50 * K,
+        [30, 36, 28, 20],
+        { warpAmp: 16, smoothK: 6, ridgeAmp: 0.26, terraceStep: 8, terraceStrength: 0.45, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[-185, 130], [-110, 195], [-20, 212]]),
+        40 * K,
+        [18, 22, 16],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+      pullRidge(
+        P([[180, 125], [115, 195], [40, 205]]),
+        36 * K,
+        [16, 20, 14],
+        { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
+      );
+    }
 
-    pullRidge(
-      P([[-185, 130], [-110, 195], [-20, 212]]),
-      40 * K,
-      [18, 22, 16],
-      { warpAmp: 14, smoothK: 5, ridgeAmp: 0.22, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
-    );
-    pullRidge(
-      P([[180, 125], [115, 195], [40, 205]]),
-      36 * K,
-      [16, 20, 14],
-      { warpAmp: 14, smoothK: 5, ridgeAmp: 0.20, terraceStep: 7, terraceStrength: 0.40, mat: MAT_STONE }
-    );
+    // Morrinhos e platôzinhos escalonados no interior (visíveis no 3D e no minimapa)
+    pullHill(-92 * K + sShiftX, -78 * K + sShiftY, 52 * K, 15.0, 1.4, 0.24, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(106 * K - sShiftX, -58 * K + sShiftY, 54 * K, 16.0, 1.4, 0.24, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(-78 * K + sShiftX, 108 * K - sShiftY, 52 * K, 14.0, 1.4, 0.22, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(96 * K - sShiftX, 118 * K - sShiftY, 50 * K, 15.5, 1.4, 0.22, MAT_SAND, { terraceStep: 4, terraceStrength: 0.65 }, false);
+    pullHill(42 * K + sShiftX * 0.5, -138 * K + sShiftY * 0.5, 40 * K, 12.0, 1.3, 0.20, MAT_SAND, { terraceStep: 4, terraceStrength: 0.55 }, false);
 
-    // 4 rolling sunlit dunes across the middle/south basin
-    pullHill(-76 * K, -12 * K, 54 * K, 8.5, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(108 * K, -28 * K, 48 * K, 8.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(-62 * K, 115 * K, 58 * K, 9.0, 1.3, 0.20, MAT_SAND, null, false);
-    pullHill(92 * K, 138 * K, 44 * K, 7.5, 1.3, 0.20, MAT_SAND, null, false);
-
-    // Layer 3: Beaten Caravan Dirt Trail + Natural Thermal & Hydraulic Erosion on Ridges/Dunes
-    paintOrganicPath(
-      [[155 * K, 115 * K], [78 * K, 58 * K], [wellW.wx - 10, wellW.wy + 16], [springW.wx - 10, springW.wy + 16]],
-      7.5,
-      MAT_PATH
-    );
-
+    // Layer 3: Natural Thermal & Hydraulic Erosion on Ridges/Dunes
     thermalAndHydraulicErosion(4, 180);
 
     for (let idx = 0; idx < mw * mh; idx++) {
       if (hmap[idx] < 7) hmap[idx] = 7;
     }
 
-    // Layer 4: Corner-to-Corner Wadi Riverbed with 4 Deep Pools (h=1..2) & Alternating Riffles (h=3..4)
-    const wadiPts = [
-      [springW.wx - 10 * K, -248 * K],
-      [springW.wx, springW.wy],
-      [springW.wx + 20 * K, springW.wy + 46 * K],
-      [springW.wx + 28 * K, springW.wy + 102 * K],
-      [springW.wx + 12 * K, springW.wy + 165 * K],
-      [-12 * K, 68 * K],
-      [16 * K, 152 * K],
-      [12 * K, 248 * K]
-    ];
+    // Layer 4: Wadi Riverbed (+ optional branch & downstream dry lake)
+    const sampleSpline = (ctrl, samples = 5) => {
+      if (!ctrl || ctrl.length < 3) return ctrl || [];
+      const out = [];
+      for (let i = 0; i < ctrl.length - 1; i++) {
+        const p0 = ctrl[Math.max(0, i - 1)];
+        const p1 = ctrl[i];
+        const p2 = ctrl[i + 1];
+        const p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
+        for (let s = 0; s < samples; s++) {
+          const t = s / samples, t2 = t * t, t3 = t2 * t;
+          out.push([
+            0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+            0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+          ]);
+        }
+      }
+      out.push(ctrl[ctrl.length - 1]);
+      return out;
+    };
+    const wadiPts = Array.isArray(simWorld.wadiPts) && simWorld.wadiPts.length >= 2
+      ? [
+          [simCellToWorld(simWorld.wadiPts[0][0], simWorld.wadiPts[0][1]).wx - 10 * K, -248 * K],
+          ...simWorld.wadiPts.map(([gx, gy]) => {
+            const p = simCellToWorld(gx, gy);
+            return [p.wx, p.wy];
+          }),
+          [simCellToWorld(simWorld.wadiPts[simWorld.wadiPts.length - 1][0], simWorld.wadiPts[simWorld.wadiPts.length - 1][1]).wx + 8 * K, 248 * K]
+        ]
+      : sampleSpline(
+          shape === 'valley'
+            ? [
+                [springW.wx - 22 * K, -248 * K],
+                [springW.wx, springW.wy],
+                [springW.wx + 32 * K, springW.wy + 70 * K],
+                [wellW.wx + 76 * K, wellW.wy + 12 * K],
+                [68 * K, 145 * K],
+                [88 * K, 248 * K]
+              ]
+            : [
+                [springW.wx - 10 * K + sShiftX * 0.4, -248 * K],
+                [springW.wx, springW.wy],
+                [springW.wx + 24 * K + sShiftX * 0.5, springW.wy + 46 * K],
+                [wellW.wx + 82 * K, wellW.wy - 8 * K],
+                [wellW.wx + 74 * K, wellW.wy + 48 * K],
+                [18 * K + sShiftX * 0.4, 152 * K],
+                [12 * K, 248 * K]
+              ],
+          5
+        );
     const segLens = [];
     const cumLens = [0];
     let totalWadiLen = 0;
@@ -327,7 +475,7 @@
         const coreH = clampInt(Math.round(riffleH + (poolH - riffleH) * poolBlend), 1, 4);
 
         const d = Math.sqrt(minDSq);
-        const wobble = fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) * 2.5;
+        const wobble = (fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) - 0.5) * 3.8;
         const effD = d + wobble;
         const coreHalfW = 9.0;
         if (effD <= coreHalfW) {
@@ -344,6 +492,32 @@
           if (targetH < hmap[idx]) hmap[idx] = targetH;
           if (hmap[idx] < 10 && matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
           cliffMask[idx] = 0;
+        }
+      }
+    }
+
+    // Layer 4b: Dry Lake depression in 3D terrain when lakeRadius > 0 (Bloco C3)
+    if (simWorld.lakeRadius > 0 && simWorld.lakeX >= 0 && simWorld.lakeY >= 0) {
+      const lakeW = simCellToWorld(simWorld.lakeX, simWorld.lakeY);
+      const rWorld = simWorld.lakeRadius * CELL_SUB * VOX;
+      const lx0 = Math.max(0, Math.floor((lakeW.wx - rWorld - 12) / VOX + HALF_GRID));
+      const lx1 = Math.min(mw - 1, Math.ceil((lakeW.wx + rWorld + 12) / VOX + HALF_GRID));
+      const ly0 = Math.max(0, Math.floor((lakeW.wy - rWorld - 12) / VOX + HALF_GRID));
+      const ly1 = Math.min(mh - 1, Math.ceil((lakeW.wy + rWorld + 12) / VOX + HALF_GRID));
+      for (let my = ly0; my <= ly1; my++) {
+        const wy = (my - HALF_GRID + 0.5) * VOX;
+        const row = my * mw;
+        for (let mx = lx0; mx <= lx1; mx++) {
+          const wx = (mx - HALF_GRID + 0.5) * VOX;
+          const d = Math.hypot(wx - lakeW.wx, wy - lakeW.wy) / Math.max(1, rWorld);
+          if (d < 1.15) {
+            const idx = row + mx;
+            const lh = clampInt(Math.round(1.5 + d * d * 5.0), 1, 7);
+            if (hmap[idx] > lh) hmap[idx] = lh;
+            if (matMap[idx] === MAT_STONE) matMap[idx] = MAT_SAND;
+            wadiMask[idx] = 1;
+            cliffMask[idx] = 0;
+          }
         }
       }
     }
@@ -624,6 +798,50 @@
     return st;
   }
 
+  const BRIDGE_STAGE_AT = [5, 18, 45, 90];
+  function bridgeStageOf(simWorld, i) {
+    if (simWorld.bridgePaved && simWorld.bridgePaved[i] === 1) return 5;
+    const w = simWorld.bridgeWear ? simWorld.bridgeWear[i] : 0;
+    let st = 0;
+    while (st < 4 && w >= BRIDGE_STAGE_AT[st]) st++;
+    return st;
+  }
+
+  let lastBridgeSig = '';
+  function syncBridgeDecks(simWorld) {
+    if (typeof bridges === 'undefined' || typeof addArchBridge !== 'function' || !simWorld) return;
+    const bw = simWorld.bridgeWear;
+    const bp = simWorld.bridgePaved;
+    if (!bw && !bp) return;
+    const size = simWorld.size;
+    const list = [];
+    for (let i = 0; i < size * size; i++) {
+      const st = bridgeStageOf(simWorld, i);
+      if (st >= 2) list.push([i, st]);
+    }
+    const sig = list.map(([i, st]) => `${i}:${st}`).join(',');
+    if (sig === lastBridgeSig) return;
+    lastBridgeSig = sig;
+    bridges.length = 0;
+    const halfCell = CELL_SUB * VOX * 0.52;
+    for (let k = 0; k < list.length; k++) {
+      const [i, st] = list[k];
+      const gx = i % size;
+      const gy = (i / size) | 0;
+      const c = simCellToWorld(gx, gy);
+      const ewSpan = (gx > 0 && simWorld.hmap[i - 1] > simWorld.hmap[i]) || (gx < size - 1 && simWorld.hmap[i + 1] > simWorld.hmap[i]);
+      addArchBridge({
+        axis: ewSpan ? 'x' : 'y',
+        xMin: c.wx - halfCell,
+        xMax: c.wx + halfCell,
+        yMin: c.wy - halfCell,
+        yMax: c.wy + halfCell,
+        baseZ: 7,
+        archH: st >= 5 ? 3 : (st >= 3 ? 2 : 1)
+      });
+    }
+  }
+
   function writeSimCellToGrid(simWorld, gx, gy) {
     const size = simWorld.size;
     if (gx < 0 || gy < 0 || gx >= size || gy >= size) return;
@@ -720,10 +938,20 @@
             coverMap[mIdx] = 9;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
-          } else if (wearSt > 0 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
-            // trilha: uma faixa de terra batida no meio do tile; caminho: o tile todo
+          } else if (wearSt === 4 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
             matMap[mIdx] = MAT_PATH;
-            coverMap[mIdx] = 1;
+            coverMap[mIdx] = 13;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
+          } else if (wearSt > 0 && bMat !== MAT_STONE && isTrodCell(wearSt, dx, dy, mx, my)) {
+            // trilha/estrada batida distinta do solo úmido
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 12;
+            noGrassMask[mIdx] = 1;
+            cliffMask[mIdx] = 0;
+          } else if (simWorld.suggestedPath && simWorld.suggestedPath[i] === 1 && bMat !== MAT_STONE && dx >= 1 && dx <= 2 && dy >= 1 && dy <= 2) {
+            matMap[mIdx] = MAT_PATH;
+            coverMap[mIdx] = 14;
             noGrassMask[mIdx] = 1;
             cliffMask[mIdx] = 0;
           } else if (fl === 4 || fl === 3 || fl === 2) {
@@ -1236,6 +1464,27 @@
         if (typeof customAvatarModels !== 'undefined') {
           customAvatarModels.custom_char_chibi = window.customAvatarModels.custom_char_chibi;
         }
+        // Variações chibi para aldeões: cabelos e roupas diferentes
+        const npcVariants = [
+          { hair: ['#181414', '#2B2422', '#4D423E'], tunic: ['#1D4E2B', '#2E7D44', '#58B070'] }, // 0: cabelo preto, túnica verde
+          { hair: ['#6E2414', '#A83A1E', '#D96B43'], tunic: ['#6B4423', '#9B683B', '#C7925E'] }, // 1: ruivo, túnica couro
+          { hair: ['#8C6824', '#C99B3B', '#EED078'], tunic: ['#3B425E', '#5A658C', '#8996BD'] }, // 2: loiro, túnica azul-ardósia
+          { hair: ['#4E5561', '#7B8494', '#AEB6C4'], tunic: ['#5E2B22', '#944335', '#C26A5B'] }, // 3: grisalho, túnica ferrugem
+          { hair: ['#2B1810', '#4A2B1D', '#754834'], tunic: ['#7A4914', '#B57024', '#E09D4B'] }, // 4: castanho escuro, túnica âmbar
+          { hair: ['#5A381E', '#8A5A36', '#BA865D'], tunic: ['#374151', '#525E70', '#7E8C9E'] }, // 5: castanho claro, túnica cinza
+          { hair: ['#1F1B24', '#393242', '#645A73'], tunic: ['#78350F', '#B45309', '#F59E0B'] }, // 6: escuro, túnica ocre
+          { hair: ['#752E1E', '#B54B33', '#E37C64'], tunic: ['#6B5B45', '#9C876A', '#C9B496'] }  // 7: acobreado, túnica linho
+        ];
+        for (let vi = 0; vi < npcVariants.length; vi++) {
+          const vPal = studio.char_chibi.palette.slice();
+          const spec = npcVariants[vi];
+          vPal[4] = spec.hair[0]; vPal[5] = spec.hair[1]; vPal[6] = spec.hair[2];
+          vPal[7] = spec.tunic[0]; vPal[8] = spec.tunic[1]; vPal[9] = spec.tunic[2];
+          const vModel = buildSliceSheet(studio.char_chibi.slices, vPal);
+          const vKey = `custom_npc_${vi}`;
+          window.customAvatarModels[vKey] = vModel;
+          if (typeof customAvatarModels !== 'undefined') customAvatarModels[vKey] = vModel;
+        }
       }
 
       const studioFlora = [
@@ -1383,12 +1632,14 @@
         { modelKey: hutKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5) }
       ]);
     } else if (st === 1) {
-      // sem lenha na vila, a fogueira fica apagada (GDD §7.15)
+      // de dia apaga (06h-20h); à noite (20h-06h) acende se houver lenha (GDD §7.15)
+      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 20 || (simWorld.timeOfDay ?? 22) < 6);
       spawnManaged(i, gx, gy, [
-        { modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }
+        { modelKey: campfireKey(simWorld), scale: 0.62, isFire: nightOn }
       ]);
     } else if (st === 2) {
-      const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: simWorld.firesLit !== false }];
+      const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 20 || (simWorld.timeOfDay ?? 22) < 6);
+      const specs = [{ modelKey: campfireKey(simWorld), scale: 0.62, isFire: nightOn }];
       for (let b = 0; b < 5; b++) {
         const ang = (b * Math.PI * 2) / 5 + 0.35;
         specs.push({
@@ -1415,6 +1666,44 @@
       spawnManaged(i, gx, gy, [
         { modelKey: 'tree_stump', scale: 0.82 }
       ]);
+    } else if (st === 8) {
+      const growth = simWorld.crops ? simWorld.crops[i] : 0.2;
+      const mulched = simWorld.cropMulch && simWorld.cropMulch[i] === 1;
+      const specs = [];
+      if (mulched) specs.push({ modelKey: 'hay_bale', scale: 0.42, ox: -2.2, oy: -1.2 });
+      specs.push({
+        modelKey: growth >= 0.85 ? 'bush_berry' : (growth >= 0.45 ? 'grass_tuft_tall' : 'flower_tuft'),
+        scale: 0.55 + Math.min(0.45, growth * 0.45)
+      });
+      spawnManaged(i, gx, gy, specs);
+    } else if (st === 9) {
+      const kModel = (typeof propModels !== 'undefined' && propModels.stall_kiln) ? 'stall_kiln' : 'boulder_large';
+      spawnManaged(i, gx, gy, [
+        { modelKey: kModel, scale: 0.96 },
+        { modelKey: campfireKey(simWorld), scale: 0.36, isFire: simWorld.firesLit !== false, ox: 2.8, oy: 1.8 }
+      ]);
+    } else if (st === 10) {
+      const oModel = (typeof propModels !== 'undefined' && propModels.stall_oven) ? 'stall_oven' : 'boulder_large';
+      spawnManaged(i, gx, gy, [
+        { modelKey: oModel, scale: 0.98 },
+        { modelKey: 'campfire', scale: 0.36, isFire: true, ox: 2.8, oy: 1.6 }
+      ]);
+    } else if (st === 11) {
+      const sModel = (typeof propModels !== 'undefined' && propModels.stall_smith) ? 'stall_smith' : 'stone_lantern';
+      spawnManaged(i, gx, gy, [
+        { modelKey: sModel, scale: 1.0 },
+        { modelKey: 'campfire', scale: 0.36, isFire: true, ox: -2.8, oy: -1.4 }
+      ]);
+    } else if (st === 12) {
+      const qModel = (typeof propModels !== 'undefined' && propModels.quarry_cave) ? 'quarry_cave' : 'boulder_large';
+      spawnManaged(i, gx, gy, [
+        { modelKey: qModel, scale: 1.05, harvestKind: 'quarry' }
+      ]);
+    } else if (st === 13) {
+      const pModel = (typeof propModels !== 'undefined' && propModels.water_pot) ? 'water_pot' : 'stone_lantern';
+      spawnManaged(i, gx, gy, [
+        { modelKey: pModel, scale: 0.72 }
+      ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
       const rawStage = simWorld.plantStage ? simWorld.plantStage[i] : 0;
@@ -1422,7 +1711,11 @@
       const hasModel = (k) => typeof propModels !== 'undefined' && Boolean(propModels[k]);
       if (simWorld.flora) {
         const speciesModel = fl === 3 && simWorld.species ? SPECIES_TREE_MODELS[simWorld.species[i]] : null;
-        if (fl === 3 && speciesModel && hasModel(speciesModel)) {
+        if (fl === 3 && simWorld.oasisTreeIdx === i && hasModel('coconut_palm')) {
+          const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
+          const pScale = stage === 0 ? 0.35 : (stage === 1 ? 0.68 : 1.05);
+          spawnManaged(i, gx, gy, [{ modelKey: 'coconut_palm', scale: pScale, harvestKind: stage >= 2 ? 'tree' : null, hp: 2, drops: 2, dropKey: 'wood_log' }]);
+        } else if (fl === 3 && speciesModel && hasModel(speciesModel)) {
           // espécies do vale: o broto e a jovem são a adulta em escala menor
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
@@ -1519,6 +1812,7 @@
     const floraVal = simWorld.flora ? (simWorld.flora[i] & 7) : 0;
     const wearVal = wearStageOf(simWorld, i) & 7;
     const pavedVal = (simWorld.paved && simWorld.paved[i] === 1) ? 1 : 0;
+    const bridgeVal = Math.min(3, bridgeStageOf(simWorld, i)) & 3;
     return (
       matVal |
       (structVal << 3) |
@@ -1529,7 +1823,8 @@
       (fireVal << 22) |
       (floraVal << 23) |
       (wearVal << 26) |
-      (pavedVal << 29)
+      (pavedVal << 29) |
+      (bridgeVal << 30)
     ) >>> 0;
   }
 
@@ -1545,7 +1840,7 @@
     const hVal = clampInt(Math.round(simWorld.hmap[i] * 4), -8, 32) + 8;
     const stageVal = simWorld.plantStage ? (simWorld.plantStage[i] & 3) : 0;
     const flagsVal = simWorld.plantFlags ? ((simWorld.plantFlags[i] & 6) >> 1) : 0;
-    const speciesVal = simWorld.species ? (simWorld.species[i] & 7) : 0;
+    const speciesVal = simWorld.species ? (simWorld.species[i] & 15) : 0;
     const rotVal = simWorld.structRot ? (simWorld.structRot[i] & 3) : 0;
     const litVal = (st === 1 || st === 2) && simWorld.firesLit === false ? 1 : 0;
     return (
@@ -1558,8 +1853,8 @@
       (stageVal << 18) |
       (flagsVal << 20) |
       (speciesVal << 22) |
-      (rotVal << 25) |
-      (litVal << 27)
+      (rotVal << 26) |
+      (litVal << 28)
     ) >>> 0;
   }
 
@@ -1783,6 +2078,7 @@
 
   function syncFullWorld(simWorld) {
     if (!simWorld) return;
+    lastSimWorld = simWorld;
     const size = simWorld.size;
     lastWorldSize = size;
     lastWellX = simWorld.wellX !== undefined ? simWorld.wellX : Math.floor(size * 0.36);
@@ -1860,6 +2156,7 @@
 
   function syncDirty(simWorld, opts = null) {
     if (!simWorld) return;
+    lastSimWorld = simWorld;
     // opts.spans: só estes trechos de tiles por linha de regiões (o resto do mapa dorme)
     const spans = opts && opts.spans && opts.regionSize ? opts.spans : null;
     const spanRS = spans ? opts.regionSize : 0;
@@ -1928,6 +2225,7 @@
     }
 
     if (terrainChanged) {
+      syncBridgeDecks(simWorld);
       for (let gy = minGy; gy <= maxGy; gy++) {
         const row = gy * size;
         for (let gx = minGx; gx <= maxGx; gx++) {
@@ -2119,6 +2417,42 @@
     const py = rect.height > 0 ? ((clientY - rect.top) / rect.height) * LOW_H : 0;
     const cosA = Math.cos(turn);
     const sinA = Math.sin(turn);
+
+    // Bloco C5: Entity Picking — testa silhueta projetada dos props (árvores, arbustos, pedras, cabanas)
+    // ordenados de frente para trás (maior screen Y) antes do raycast de terreno.
+    if (typeof project === 'function' && managedProps.size > 0) {
+      let bestHit = null;
+      let bestDepthY = -Infinity;
+      for (const [cellKey, entry] of managedProps.entries()) {
+        if (!entry || !Array.isArray(entry.items)) continue;
+        for (let k = 0; k < entry.items.length; k++) {
+          const item = entry.items[k];
+          if (!item || !item.harvestKind) continue;
+          const sc = item.scale || 1.0;
+          const p = project(item.wx, item.wy, item.wz || 0);
+          if (!p) continue;
+          const isTree = item.harvestKind === 'tree' || item.harvestKind === 'dry_tree';
+          const halfW = (isTree ? 11 : 7) * sc * camZoom;
+          const boxH = (isTree ? 28 : 14) * sc * camZoom;
+          if (Math.abs(px - p.x) <= halfW && py >= p.y - boxH && py <= p.y + 4 * camZoom) {
+            if (p.y > bestDepthY) {
+              bestDepthY = p.y;
+              const gx = clampInt(cellKey % simSize, 0, simSize - 1);
+              const gy = clampInt((cellKey / simSize) | 0, 0, simSize - 1);
+              bestHit = {
+                gx,
+                gy,
+                mx: clampInt(Math.floor((gx + 0.5) * CELL_SUB), 0, mw - 1),
+                my: clampInt(Math.floor((gy + 0.5) * CELL_SUB), 0, mh - 1),
+                entityHit: true,
+                harvestKind: item.harvestKind
+              };
+            }
+          }
+        }
+      }
+      if (bestHit) return bestHit;
+    }
 
     for (let z = 56; z >= -12; z -= 1.0) {
       const g = unprojectToGrid(px, py, z, cosA, sinA);
@@ -2386,6 +2720,12 @@
     hut: { key: 'desert_hut', scale: 1.0 },
     campfire: { key: 'campfire', scale: 0.62 },
     windbreak: { key: 'windbreak_fence', scale: 1.0 },
+    bridge_plank: { key: 'windbreak_fence', scale: 0.85 },
+    well: { key: 'stone_lantern', scale: 0.88 },
+    crop: { key: 'bush_berry', scale: 0.82 },
+    kiln: { key: 'stall_kiln', scale: 0.96 },
+    oven: { key: 'stall_oven', scale: 0.98 },
+    smith: { key: 'stall_smith', scale: 1.0 },
     tree: { key: 'pine_tree', scale: 1.0 },
     seed: { key: 'bush_green', scale: 0.95 }
   };
@@ -2538,6 +2878,63 @@
         drawRadiusHalo(gx, gy, 3.5, 'rgba(251, 146, 60, 0.12)', 'rgba(251, 146, 60, 0.82)');
       }
 
+      // 1b. Grid isométrica sutil ao redor do cursor ao plantar/construir + lote pontilhado da cabana / 5x5 suculenta
+      const showGridTools = new Set([
+        'plant', 'tree', 'seed', 'hut', 'campfire', 'windbreak', 'crop',
+        'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'dismantle'
+      ]);
+      if (showGridTools.has(tool)) {
+        for (let oy = -4; oy <= 4; oy++) {
+          for (let ox = -4; ox <= 4; ox++) {
+            const tx = gx + ox, ty = gy + oy;
+            if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
+            const dist = Math.max(Math.abs(ox), Math.abs(oy));
+            const alpha = Math.max(0.06, 0.24 - dist * 0.045);
+            const cell = projectCellDiamond(tx, ty);
+            strokeFillDiamond(cell.corners, null, `rgba(245, 239, 230, ${alpha.toFixed(2)})`, 0.9);
+          }
+        }
+        if (tool === 'plant' && typeof hoverPreview.label === 'string' && hoverPreview.label.startsWith('Suculenta')) {
+          for (let oy = -2; oy <= 2; oy++) {
+            for (let ox = -2; ox <= 2; ox++) {
+              const tx = gx + ox, ty = gy + oy;
+              if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
+              const cell = projectCellDiamond(tx, ty);
+              strokeFillDiamond(cell.corners, 'rgba(56, 189, 248, 0.14)', 'rgba(56, 189, 248, 0.45)', 1.0);
+            }
+          }
+        }
+        if (tool === 'hut') {
+          const drawLotBox = (cx, cy, strokeCol) => {
+            const c0 = projectCellDiamond(cx - 3, cy - 3).corners[0];
+            const c1 = projectCellDiamond(cx + 3, cy - 3).corners[1];
+            const c2 = projectCellDiamond(cx + 3, cy + 3).corners[2];
+            const c3 = projectCellDiamond(cx - 3, cy + 3).corners[3];
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(c0.x * pixelScale, c0.y * pixelScale);
+            ctx.lineTo(c1.x * pixelScale, c1.y * pixelScale);
+            ctx.lineTo(c2.x * pixelScale, c2.y * pixelScale);
+            ctx.lineTo(c3.x * pixelScale, c3.y * pixelScale);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+          };
+          drawLotBox(gx, gy, valid ? 'rgba(251, 191, 36, 0.85)' : 'rgba(248, 113, 113, 0.75)');
+          if (lastSimWorld && lastSimWorld.struct) {
+            const S = lastSimWorld.size || 64;
+            for (let hi = 0; hi < lastSimWorld.struct.length; hi++) {
+              if (lastSimWorld.struct[hi] === 4) {
+                drawLotBox(hi % S, (hi / S) | 0, 'rgba(245, 239, 230, 0.42)');
+              }
+            }
+          }
+        }
+      }
+
       // 2. Primary hovered tile diamond (gx, gy) — water is strictly 1-tile in v0.5
       const mainTile = projectCellDiamond(gx, gy);
       const isDismantle = tool === 'dismantle';
@@ -2680,6 +3077,95 @@
         // o nome do chão (picada, trilha...) nas outras ferramentas
         drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');
       }
+
+      // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo
+      if (lastSimWorld && typeof project === 'function') {
+        const drawWorldTag = (gx, gy, label, bg, border) => {
+          const wp = simCellToWorld(gx, gy);
+          const gz = getHeightAt(wp.wx, wp.wy) ?? 6;
+          const sp = project(wp.wx, wp.wy, gz + 6);
+          if (!sp) return;
+          drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
+        };
+        const npcList = [];
+        const JOB_ICON = { forager: '🌾', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', lumberjack: '🪓', keeper: '🕯️' };
+        if (Array.isArray(lastSimWorld.villagers)) {
+          const nowSec = performance.now() * 0.001;
+          for (let k = 0; k < lastSimWorld.villagers.length; k++) {
+            const v = lastSimWorld.villagers[k];
+            const wPos = simCellToWorld(v.x, v.y);
+            const gz = typeof groundHeightAt === 'function' ? groundHeightAt(wPos.wx, wPos.wy) : 7;
+            const ang = (typeof v.targetX === 'number' && typeof v.targetY === 'number')
+              ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
+              : 0;
+            const moving = Array.isArray(v.path) && v.path.length > 0;
+            const JOB_AVATAR = { forager: 0, lumberjack: 0, mason: 5, builder: 2, miner: 4, smith: 3, keeper: 6, oven: 7, kiln: 1 };
+            const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
+            npcList.push({
+              x: wPos.wx,
+              y: wPos.wy,
+              z: gz,
+              scale: 0.92,
+              avatar: `custom_npc_${varIdx}`,
+              walkPhase: moving ? (nowSec * 8 + k * 1.7) : 0,
+              onGround: true,
+              isWalking: moving,
+              selfAngle: ang
+            });
+            const jIcon = JOB_ICON[v.activeTask || v.job];
+            if (jIcon) drawWorldTag(v.x, v.y, jIcon, 'rgba(30, 41, 59, 0.84)', '#93C5FD');
+          }
+        }
+        window.__DEWFALL_NPCS__ = npcList;
+        if (Array.isArray(lastSimWorld.fauna)) {
+          for (let k = 0; k < lastSimWorld.fauna.length; k++) {
+            const b = lastSimWorld.fauna[k];
+            drawWorldTag(b.x, b.y, '🐦', 'rgba(6, 78, 59, 0.82)', '#6EE7B7');
+          }
+        }
+        if (lastSimWorld.caravan && lastSimWorld.caravan.active) {
+          drawWorldTag(lastSimWorld.caravan.x, lastSimWorld.caravan.y, '🐪 Caravana', 'rgba(120, 53, 15, 0.92)', '#FBBF24');
+        }
+        // Bandeirinhas de Waypoint (Sugerir Caminho) + fantasminha A*
+        if (hoverPreview && Array.isArray(hoverPreview.waypointPath)) {
+          for (let wi = 0; wi < hoverPreview.waypointPath.length; wi++) {
+            const wc = hoverPreview.waypointPath[wi];
+            const tile = projectCellDiamond(wc.gx, wc.gy);
+            strokeFillDiamond(tile.corners, 'rgba(250, 204, 21, 0.28)', 'rgba(250, 204, 21, 0.88)', 1.6);
+          }
+        }
+        if (Array.isArray(lastSimWorld.waypoints)) {
+          for (let wi = 0; wi < lastSimWorld.waypoints.length; wi++) {
+            const wp = lastSimWorld.waypoints[wi];
+            const isActive = hoverPreview?.waypointAnchor && hoverPreview.waypointAnchor.x === wp.x && hoverPreview.waypointAnchor.y === wp.y;
+            drawWorldTag(wp.x, wp.y, '🚩', isActive ? 'rgba(180, 83, 9, 0.95)' : 'rgba(30, 41, 59, 0.88)', isActive ? '#FBBF24' : '#F59E0B');
+          }
+        }
+        if (hoverPreview?.waypointAnchor && !(lastSimWorld.waypoints || []).some((w) => w.x === hoverPreview.waypointAnchor.x && w.y === hoverPreview.waypointAnchor.y)) {
+          drawWorldTag(hoverPreview.waypointAnchor.x, hoverPreview.waypointAnchor.y, '🚩', 'rgba(180, 83, 9, 0.95)', '#FBBF24');
+        }
+        // Balãozinho de sede progressivo nas plantas (💧 -> 💧!)
+        if (lastSimWorld.flora && lastSimWorld.plantHp) {
+          const S = lastSimWorld.size || 64;
+          let thirstShown = 0;
+          for (let pi = 0; pi < lastSimWorld.flora.length && thirstShown < 24; pi++) {
+            const pfl = lastSimWorld.flora[pi];
+            if (pfl !== 2 && pfl !== 3) continue;
+            const maxEst = pfl === 3 ? 150 : 105;
+            const ratio = lastSimWorld.plantHp[pi] / maxEst;
+            if (ratio < 0.62) {
+              const px = pi % S;
+              const py = (pi / S) | 0;
+              if (ratio < 0.35) {
+                drawWorldTag(px, py, '💧!', 'rgba(153, 27, 27, 0.92)', '#FCA5A5');
+              } else {
+                drawWorldTag(px, py, '💧', 'rgba(12, 74, 110, 0.84)', '#7DD3FC');
+              }
+              thirstShown++;
+            }
+          }
+        }
+      }
     } finally {
       ctx.globalAlpha = 1.0;
       ctx.restore();
@@ -2701,12 +3187,46 @@
     triggerJump,
     getDebugSnapshot,
     setOnHarvestProp,
+    harvestPropNearCell(gx, gy, radiusTiles = 2.6) {
+      if (typeof props === 'undefined' || !Array.isArray(props)) return false;
+      const center = simCellToWorld(gx, gy);
+      const maxDist = radiusTiles * CELL_SUB * VOX;
+      let bestIdx = -1;
+      let bestDist = maxDist;
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (!p || !p._dewfallHarvest) continue;
+        const k = p._dewfallHarvest.kind;
+        if (k !== 'boulder' && k !== 'stump' && k !== 'dry_tree' && k !== 'dry_bush' && k !== 'ruin') continue;
+        const dWorld = Math.hypot(p.x - center.wx, p.y - center.wy);
+        const dGrid = (p._dewfallHarvest.gx !== undefined && p._dewfallHarvest.gy !== undefined)
+          ? Math.hypot(p._dewfallHarvest.gx - gx, p._dewfallHarvest.gy - gy) * CELL_SUB * VOX
+          : dWorld;
+        const d = Math.min(dWorld, dGrid);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx < 0) return false;
+      const item = props[bestIdx];
+      const info = { ...item._dewfallHarvest };
+      props.splice(bestIdx, 1);
+      if (info.key !== undefined && managedProps.has(info.key)) {
+        managedProps.delete(info.key);
+        invalidateShelter();
+      }
+      if (onHarvestPropCallback) onHarvestPropCallback(info);
+      return true;
+    },
     setOnPickupLog,
     collectLogsNearCell,
     setHoverPreview,
     clearHoverPreview,
     getPlayerSimCell,
     walkPlayerToSimCell,
+    walkPlayerAlongCells,
+    setMoveSpeedMul,
     cancelWalk
   };
 })();

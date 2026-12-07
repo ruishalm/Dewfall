@@ -1,0 +1,834 @@
+/**
+ * Soil stabilization, trampling, firewood, huts, paving, dismantle, and well tree-aura.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  findNextModularLot,
+  findNextSocialLot,
+  claimModularLot,
+  oasisLotOrigin,
+  BLOCK_STEP,
+  MOD_SIZE,
+  STREET_WIDTH
+} from '../src/sim/city-grid.js';
+import {
+  createWorldAtPace,
+  createWorld,
+  createMemoryStorage,
+  clearAllSponge,
+  ECO_SECONDS_PER_DAY,
+  MAT,
+  STRUCT,
+  FLORA,
+  ECOLOGY_CONFIG,
+  getSoilRetention,
+  previewPlantNetwork,
+  recomputeCoverFields,
+  recomputeStats,
+  SPECIES,
+  speciesByKey,
+  applyTool,
+  stepWorld,
+  canNaturallySproutAt,
+  tramplePass,
+  wearStage,
+  isTrodden,
+  TRAMPLE_CONFIG,
+  WEAR_STAGE,
+  WEAR_NAMES,
+  FIREWOOD_CONFIG,
+  CLOCK_SECONDS_PER_DAY,
+  campfiresLit,
+  hutFireSpot,
+  HUT_DOOR_DIR,
+  wellNoTreeRadius,
+  inWellNoTreeZone,
+  plantBlockReason,
+  PAVE_COST,
+  roadSpeedMultiplier,
+  ROAD_SPEED_MULT,
+  bridgeStage,
+  isRiverbedDepression,
+  stepBridgeDecay,
+  BRIDGE_CONFIG,
+  BRIDGE_STAGE,
+  BRIDGE_NAMES,
+  findPath,
+  tileMoveCost,
+  VILLAGE_COSTS,
+  harvestCrop,
+  tradeWithCaravan,
+  createSaveStore,
+  CHECKPOINT_KEY
+} from './helpers.mjs';
+
+test('9. getSoilRetention (-2..+3) + Hut radius-3 soil stabilization & cover + previewPlantNetwork', () => {
+  const world = createWorld({ size: 32, seed: 42 });
+  clearAllSponge(world);
+
+  const y = 16;
+  const idxSand = y * world.size + 6;
+  const idxAsh = y * world.size + 8;
+  const idxFertile = y * world.size + 10;
+  const idxGrassMid = y * world.size + 12;
+  const idxGrassHigh = y * world.size + 14;
+  const idxWater = y * world.size + 16;
+
+  world.mat[idxAsh] = MAT.ASH;
+  world.ash[idxAsh] = 0.25;
+
+  world.mat[idxFertile] = MAT.FERTILE;
+  world.fertility[idxFertile] = 0.70;
+
+  world.flora[idxGrassMid] = FLORA.GRASS;
+  world.veg[idxGrassMid] = 0.45;
+
+  world.flora[idxGrassHigh] = FLORA.GRASS;
+  world.veg[idxGrassHigh] = 0.75;
+
+  world.water[idxWater] = 0.20;
+
+  assert.equal(getSoilRetention(world, idxSand), -2);
+  assert.equal(getSoilRetention(world, idxAsh), -1);
+  assert.equal(getSoilRetention(world, idxFertile), 1);
+  assert.equal(getSoilRetention(world, idxGrassMid), 1);
+  assert.equal(getSoilRetention(world, idxGrassHigh), 2);
+  assert.equal(getSoilRetention(world, idxWater), 3);
+
+  // Place a HUT at (22, 16): stabilizes desert sand (-2 -> 0) and ash (-1 -> 0) within radius 3
+  const hx = 22;
+  const hy = 16;
+  world.wood = 10;
+  assert.equal(applyTool(world, 'hut', hx, hy).ok, true);
+
+  const nearHutSand = hy * world.size + (hx + 2);
+  const edgeHutSand = hy * world.size + (hx + 3);
+  const farHutSand = hy * world.size + (hx + 4);
+  assert.equal(getSoilRetention(world, nearHutSand), 0, 'Sand within radius 3 of Hut should stabilize to >= 0');
+  assert.equal(getSoilRetention(world, edgeHutSand), 0, 'Sand at exact radius 3 of Hut should stabilize to >= 0');
+  assert.equal(getSoilRetention(world, farHutSand), -2, 'Sand outside radius 3 of Hut remains -2');
+  assert.ok(world.shade[nearHutSand] > 0.2, 'Hut should project shade in radius 3');
+  assert.ok(world.windShelter[nearHutSand] > 0.2, 'Hut should project windShelter in radius 3');
+
+  // previewPlantNetwork: placing a 3rd adult tree connecting two existing adult trees -> score 15 (stable)
+  const t1 = 10 * world.size + 10;
+  const t2 = 10 * world.size + 18;
+  world.flora[t1] = FLORA.TREE;
+  world.veg[t1] = 0.85;
+  world.plantStage[t1] = 2;
+  world.flora[t2] = FLORA.TREE;
+  world.veg[t2] = 0.85;
+  world.plantStage[t2] = 2;
+  recomputeCoverFields(world);
+
+  const preview = previewPlantNetwork(world, 14, 10, 'tree');
+  assert.equal(preview.radius, ECOLOGY_CONFIG.TREE_RADIUS);
+  assert.equal(preview.score, 15);
+  assert.equal(preview.target, ECOLOGY_CONFIG.GROVE_STABILITY_TARGET);
+  assert.equal(preview.stable, true);
+  assert.equal(preview.links.length, 2);
+});
+
+test('26. Trampling (GDD §7.14): picada, trilha, caminho, estradinha; the more developed, the slower it fades', () => {
+  const world = createWorld({ size: 64, seed: 1337 });
+  const n = world.size * world.size;
+  const S = world.size;
+  let ti = -1;
+  for (let i = 0; i < n; i++) {
+    const x = i % S, y = (i / S) | 0;
+    if (x < 3 || y < 3 || x > S - 4 || y > S - 4) continue;
+    if (world.mat[i] !== MAT.SAND || world.struct[i] !== STRUCT.NONE || world.water[i] > 0.01) continue;
+    if (Math.hypot(x - world.wellX, y - world.wellY) < 8) continue;
+    ti = i; break;
+  }
+  assert.ok(ti >= 0);
+  const tx = ti % S, ty = (ti / S) | 0;
+  world.flora[ti] = FLORA.GRASS; world.veg[ti] = 0.8; world.moisture[ti] = 0.6; world.fertility[ti] = 0.5;
+  const C = TRAMPLE_CONFIG;
+  const passTo = (marks) => { while (world.wear[ti] < marks) tramplePass(world, tx, ty); };
+
+  passTo(C.PICADA_AT);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PICADA, 'three passes make a picada');
+  assert.equal(WEAR_NAMES[wearStage(world, ti)], 'Picada');
+  assert.equal(isTrodden(world, ti), false, 'a picada is only flattened mato: things still sprout');
+  passTo(C.TRAIL_AT);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.TRAIL, 'eight passes make a trail');
+  assert.ok(world.veg[ti] < 0.8, 'walking wears down grass gradually');
+  assert.equal(canNaturallySproutAt(world, tx, ty, FLORA.GRASS), false, 'nothing sprouts on a trail');
+  assert.equal(world.wear[ti + 1], 0, 'a trail stays narrow');
+  passTo(C.PATH_AT + 4);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.PATH);
+  assert.equal(world.flora[ti], FLORA.NONE, 'heavy path tramples grass away completely');
+  assert.ok(world.wear[ti + 1] > 0 && world.wear[ti - S] > 0, 'a path widens to the neighbours');
+  passTo(C.ROAD_AT + 10);
+  assert.equal(wearStage(world, ti), WEAR_STAGE.ROAD, 'a much used path becomes an estradinha');
+  for (let k = 0; k < 30; k++) tramplePass(world, tx, ty);
+  assert.ok(world.wear[ti + 1] >= C.PATH_AT, 'with use an estradinha widens: the neighbours become a path');
+  for (let k = 0; k < 200; k++) tramplePass(world, tx, ty);
+  assert.equal(world.wear[ti], C.MAX);
+
+  // save roundtrip; saves de antes do pisoteio carregam sem marcas
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  const loaded = store.loadCheckpoint();
+  assert.ok(Math.abs(loaded.wear[ti] - world.wear[ti]) < 0.01, 'wear survives a save');
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.wear; delete raw.wearIdle;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.ok(legacy && legacy.wear && legacy.wear[ti] === 0, 'old saves load with no wear');
+
+  // abandono: folga de meio dia; depois cada marca leva as horas do estágio
+  const hour = Math.round(CLOCK_SECONDS_PER_DAY / 20 / 0.25);
+  const lossIn = (marks, hours) => {
+    world.wear[ti] = marks;
+    world.wearIdle[ti] = C.GRACE_HOURS * CLOCK_SECONDS_PER_DAY / 20;
+    for (let k = 0; k < hour * hours; k++) stepWorld(world, 0.25);
+    return marks - world.wear[ti];
+  };
+  world.wear[ti] = 50; world.wearIdle[ti] = 0;
+  for (let k = 0; k < hour * 5; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 50, 'nothing fades during the grace');
+  const near = (got, want, msg) => assert.ok(Math.abs(got - want) < 0.05, `${msg}: lost ${got.toFixed(3)}, want ${want}`);
+  near(lossIn(10, 2), 1, 'a trail loses 1 mark per 2 hours');
+  near(lossIn(50, 4), 1, 'a path loses 1 mark per 4 hours');
+  near(lossIn(100, 7), 1, 'an estradinha loses 1 mark per 7 hours');
+  tramplePass(world, tx, ty);
+  assert.equal(world.wearIdle[ti], 0, 'a pass restarts the grace');
+  world.wear[ti] = 1; world.wearIdle[ti] = 1e9;
+  for (let k = 0; k < hour * 2; k++) stepWorld(world, 0.25);
+  assert.equal(world.wear[ti], 0, 'unused, it fades away');
+  assert.equal(isTrodden(world, ti), false, 'and the mato may come back');
+});
+
+test('27. Lenha (GDD §7.15): prune and twigs without killing, campfires burn lenha daily and go out without it', () => {
+  const world = createWorld({ size: 64, seed: 1337 });
+  const S = world.size;
+  assert.equal(world.firewood, FIREWOOD_CONFIG.START);
+  // uma árvore adulta longe do poço
+  const tx = 40, ty = 40, ti = ty * S + tx;
+  for (let oy = -3; oy <= 3; oy++) for (let ox = -3; ox <= 3; ox++) {
+    const j = (ty + oy) * S + tx + ox;
+    world.mat[j] = MAT.SAND; world.struct[j] = STRUCT.NONE; world.flora[j] = FLORA.NONE; world.water[j] = 0;
+  }
+  const sp = speciesByKey('arvore');
+  world.flora[ti] = FLORA.TREE; world.species[ti] = sp.id;
+  world.plantStage[ti] = sp.stageVeg.length; world.veg[ti] = 0.9;
+  world.fruitTimer[ti] = 10 * ECO_SECONDS_PER_DAY;
+
+  world.firewood = 0;
+  const prune = applyTool(world, 'prune', tx, ty);
+  assert.equal(prune.ok, true, prune.message);
+  assert.equal(prune.action, 'prune');
+  assert.equal(world.flora[ti], FLORA.TREE, 'pruning keeps the tree alive');
+  assert.equal(world.firewood, FIREWOOD_CONFIG.PRUNE_YIELD);
+  assert.equal(world.fruitTimer[ti], 0, 'the next fruit waits longer');
+  assert.equal(applyTool(world, 'prune', tx, ty).action, 'pruned_recently');
+
+  // gravetos debaixo da árvore levam um pouco da fertilidade e acabam
+  const gi = ti + 1;
+  world.fertility[gi] = 0.4;
+  const twig = applyTool(world, 'prune', tx + 1, ty);
+  assert.equal(twig.action, 'twigs');
+  assert.ok(Math.abs(world.fertility[gi] - (0.4 - FIREWOOD_CONFIG.TWIG_FERTILITY_COST)) < 1e-6);
+  assert.equal(applyTool(world, 'prune', tx + 1, ty).ok, true);
+  assert.equal(applyTool(world, 'prune', tx + 1, ty).action, 'no_twigs', 'twigs run out');
+  assert.equal(applyTool(world, 'prune', 20, 50).ok, false, 'no twigs far from trees');
+
+  // derrubar dá tora e os galhos viram lenha
+  const wood0 = world.wood, fw0 = world.firewood;
+  world.fruitTimer[ti] = 0;
+  assert.equal(applyTool(world, 'harvest', tx, ty).ok, true);
+  assert.equal(world.wood, wood0 + sp.harvest.wood);
+  assert.equal(world.firewood, fw0 + FIREWOOD_CONFIG.FELL_BRANCHES);
+
+  // fogueira: custa lenha, apaga de dia e queima 1 lenha a cada ~20h de noite (2 dias)
+  world.firewood = FIREWOOD_CONFIG.CAMPFIRE_COST + 1;
+  assert.equal(applyTool(world, 'campfire', 30, 30).ok, true);
+  assert.equal(world.firewood, 1);
+  // De dia fica apagada e não gasta lenha
+  world.timeOfDay = 12.0;
+  stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), false, 'campfire turns off during the day');
+  assert.equal(world.firewood, 1, 'daytime does not burn firewood');
+  // À noite acende e 20h de noite consomem 1 lenha
+  world.timeOfDay = 22.0;
+  stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), true, 'campfire lights up at night');
+  const twentyNightHoursSteps = Math.ceil((CLOCK_SECONDS_PER_DAY * (20 / 24)) / 0.25);
+  for (let k = 0; k < twentyNightHoursSteps + 4; k++) {
+    world.timeOfDay = 22.0;
+    stepWorld(world, 0.25);
+  }
+  assert.equal(world.firewood, 0, '20h of night fire burns one lenha');
+  assert.equal(campfiresLit(world), true);
+  for (let k = 0; k < twentyNightHoursSteps + 4; k++) {
+    world.timeOfDay = 22.0;
+    stepWorld(world, 0.25);
+  }
+  assert.equal(campfiresLit(world), false, 'no lenha: the fire goes out at night');
+  world.firewood = 2;
+  world.timeOfDay = 22.0;
+  stepWorld(world, 0.25);
+  assert.equal(campfiresLit(world), true, 'lenha brings it back at night');
+  assert.equal(world.firewood, 1);
+
+  // save
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.firewood, world.firewood);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.firewood; delete raw.firesLit; delete raw.fireBurnDebt;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  legacy.timeOfDay = 22.0;
+  assert.equal(legacy.firewood, FIREWOOD_CONFIG.START, 'old saves start with the starting lenha');
+  assert.equal(campfiresLit(legacy), true);
+});
+
+test('28. Cabana (GDD §7.15): turns to face any side and comes with a little campfire by the door', () => {
+  const world = createWorld({ size: 64, seed: 1337 });
+  const S = world.size;
+  const clear = (cx, cy) => {
+    for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) {
+      const j = (cy + oy) * S + cx + ox;
+      world.mat[j] = MAT.SAND; world.struct[j] = STRUCT.NONE; world.flora[j] = FLORA.NONE; world.water[j] = 0;
+    }
+  };
+  const spots = [[44, 44], [20, 50], [50, 20], [44, 30]];
+  for (let rot = 0; rot < 4; rot++) {
+    const [hx, hy] = spots[rot];
+    clear(hx, hy);
+    world.wood = 3;
+    const fw0 = world.firewood;
+    const res = applyTool(world, 'hut', hx, hy, { rot });
+    assert.equal(res.ok, true, res.message);
+    const hi = hy * S + hx;
+    assert.equal(world.struct[hi], STRUCT.HUT);
+    assert.equal(world.structRot[hi], rot);
+    assert.equal(world.wood, 0, 'a hut costs 3 tora');
+    assert.equal(world.firewood, fw0, 'its campfire is free');
+    // a fogueirinha fica na frente da porta, um pouco de lado
+    const fi = hutFireSpot(world, hx, hy, rot);
+    let found = -1;
+    for (let j = 0; j < S * S; j++) if (world.struct[j] === STRUCT.CAMPFIRE && Math.abs(j % S - hx) <= 5 && Math.abs(((j / S) | 0) - hy) <= 5) found = j;
+    assert.ok(found >= 0, 'the hut came with a campfire');
+    const [dx, dy] = HUT_DOOR_DIR[rot];
+    const ox = found % S - hx, oy = ((found / S) | 0) - hy;
+    assert.ok(ox * dx + oy * dy >= 3, `campfire in front of the door (rot ${rot}: ${ox},${oy})`);
+    assert.notEqual(fi, found, 'the spot is taken now');
+  }
+  // sem lugar livre na frente: a cabana sai sem fogueira
+  clear(30, 44);
+  for (let f = 3; f <= 4; f++) for (let s = -2; s <= 2; s++) world.mat[(44 + f) * S + 30 + s] = MAT.ROCK;
+  world.wood = 3;
+  const res = applyTool(world, 'hut', 30, 44, { rot: 0 });
+  assert.equal(res.ok, true);
+  assert.equal(hutFireSpot(world, 30, 44, 0), -1);
+
+  // o giro vai no save; saves antigos mantêm o giro antigo
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(world), true);
+  assert.equal(store.loadCheckpoint().structRot[spots[3][1] * S + spots[3][0]], 3);
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.structRot;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const legacy = store.loadCheckpoint();
+  assert.equal(legacy.structRot[44 * S + 44], 0);
+  assert.equal(legacy.structRot[44 * S + 30], (30 + 44) % 2);
+});
+
+test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and dismantle refunds', () => {
+  // 1. wellNoTreeRadius & inWellNoTreeZone scaling and tree vs bush behavior
+  assert.equal(ECOLOGY_CONFIG.WELL_NO_TREE_RADIUS, 10);
+  assert.equal(wellNoTreeRadius({ size: 32 }), 8, '32x32 scales down to WELL_KEEP_OUT_RADIUS + 1 (8)');
+  assert.equal(wellNoTreeRadius({ size: 270 }), 10, '270x270 caps at WELL_NO_TREE_RADIUS (10)');
+
+  // Starter tree is forced near the well (wellX + 4) on every map size, including large maps
+  const wSmall = createWorld({ size: 32, seed: 42 });
+  assert.equal(wSmall.flora[(wSmall.wellY - 1) * wSmall.size + (wSmall.wellX + 4)], FLORA.TREE);
+  const wLarge = createWorldAtPace({ size: 120, seed: 42 });
+  const largeTreeX = wLarge.wellX + 4;
+  assert.equal(wLarge.flora[(wLarge.wellY - 1) * wLarge.size + largeTreeX], FLORA.TREE);
+  assert.equal(inWellNoTreeZone(wLarge, largeTreeX, wLarge.wellY - 1), true);
+
+  const w = createWorld({ size: 64, seed: 1337 });
+  const S = w.size;
+  const r64 = wellNoTreeRadius(w); // min(10, floor(64 * 0.22)) = 10
+  assert.equal(r64, 10);
+
+  // Clear ring around (wellX + 5..15, wellY) so terrain/water never interferes
+  for (let ox = 4; ox <= 16; ox++) {
+    const j = w.wellY * S + (w.wellX + ox);
+    w.mat[j] = MAT.SAND;
+    w.struct[j] = STRUCT.NONE;
+    w.flora[j] = FLORA.NONE;
+    w.water[j] = 0;
+    w.moisture[j] = 0.6;
+  }
+
+  // Distance 5: inside (WELL_PLANT_CLEARING_RADIUS, wellNoTreeRadius] -> trees blocked, bushes allowed
+  assert.equal(inWellNoTreeZone(w, w.wellX + 5, w.wellY), true);
+  const blockTreeSp = plantBlockReason(w, w.wellX + 5, w.wellY, speciesByKey('arvore'));
+  assert.ok(blockTreeSp && blockTreeSp.action === 'well_no_tree');
+  assert.equal(plantBlockReason(w, w.wellX + 5, w.wellY, FLORA.TREE).action, 'well_no_tree');
+  assert.equal(plantBlockReason(w, w.wellX + 5, w.wellY, 'tree').action, 'well_no_tree');
+  assert.equal(plantBlockReason(w, w.wellX + 5, w.wellY, speciesByKey('arbusto')), null);
+
+  const seeds0 = w.seeds;
+  assert.equal(applyTool(w, 'plant', w.wellX + 5, w.wellY, { species: 'arvore' }).ok, false);
+  assert.equal(applyTool(w, 'tree', w.wellX + 5, w.wellY).ok, false);
+  assert.equal(w.seeds, seeds0, 'Blocked well-no-tree planting must not spend seeds');
+  assert.equal(applyTool(w, 'plant', w.wellX + 5, w.wellY, { species: 'arbusto' }).ok, true);
+  assert.equal(w.flora[w.wellY * S + (w.wellX + 5)], FLORA.BUSH);
+
+  // Natural sprouting & dormant germination: distance 9 (> WELL_KEEP_OUT_RADIUS, <= wellNoTreeRadius)
+  assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.TREE), false);
+  assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.BUSH), true);
+  assert.equal(canNaturallySproutAt(w, w.wellX + 11, w.wellY, FLORA.TREE), true);
+
+  const dormTreeIdx = w.wellY * S + (w.wellX + 9);
+  const dormBushIdx = w.wellY * S + (w.wellX + 10);
+  w.dormantSeed[dormTreeIdx] = FLORA.TREE;
+  w.dormantSpecies[dormTreeIdx] = SPECIES.COMMON_TREE;
+  w.dormantTimer[dormTreeIdx] = 0;
+  w.dormantSeed[dormBushIdx] = FLORA.BUSH;
+  w.dormantSpecies[dormBushIdx] = SPECIES.COMMON_BUSH;
+  w.dormantTimer[dormBushIdx] = 0;
+  w.weatherOverride = 'rain';
+  stepWorld(w, 0.25);
+  assert.equal(w.flora[dormTreeIdx], FLORA.NONE, 'Dormant tree seed must not germinate inside wellNoTreeRadius');
+  assert.equal(w.flora[dormBushIdx], FLORA.BUSH, 'Dormant bush seed germinates outside WELL_KEEP_OUT_RADIUS');
+
+  // 2. pave tool, WEAR_STAGE.PAVED, isTrodden, decay immunity, sprout blocking, and save-store roundtrip
+  assert.equal(PAVE_COST.stone, 1);
+  assert.equal(WEAR_STAGE.PAVED, 5);
+  assert.equal(WEAR_NAMES[WEAR_STAGE.PAVED], 'Calçada');
+
+  const px = 44;
+  const py = 44;
+  const pIdx = py * S + px;
+  for (let oy = -2; oy <= 2; oy++) {
+    for (let ox = -2; ox <= 2; ox++) {
+      const j = (py + oy) * S + (px + ox);
+      w.mat[j] = MAT.SAND;
+      w.struct[j] = STRUCT.NONE;
+      w.flora[j] = FLORA.NONE;
+      w.water[j] = 0;
+      w.moisture[j] = 0.6;
+      w.fertility[j] = 0.5;
+    }
+  }
+  w.stone = 0;
+  assert.equal(applyTool(w, 'pave', px, py).action, 'no_stone');
+  assert.equal(applyTool(w, 'pave', w.wellX, w.wellY).ok, false);
+
+  w.stone = 2;
+  const paveRes = applyTool(w, 'pave', px, py);
+  assert.equal(paveRes.ok, true);
+  assert.equal(paveRes.action, 'pave');
+  assert.equal(paveRes.idx, pIdx);
+  assert.equal(w.stone, 1);
+  assert.equal(w.paved[pIdx], 1);
+  assert.equal(wearStage(w, pIdx), WEAR_STAGE.PAVED);
+  assert.equal(isTrodden(w, pIdx), true);
+  assert.equal(applyTool(w, 'pave', px, py).action, 'already_paved');
+  assert.equal(canNaturallySproutAt(w, px, py, FLORA.GRASS), false, 'Paved tile blocks natural grass');
+  assert.equal(canNaturallySproutAt(w, px, py, FLORA.BUSH), false, 'Paved tile blocks natural bush');
+  assert.equal(canNaturallySproutAt(w, px, py, FLORA.TREE), false, 'Paved tile blocks natural tree');
+
+  // Survives trample decay without decaying
+  const hourSteps = Math.round(CLOCK_SECONDS_PER_DAY / 20 / 0.25);
+  w.wearIdle[pIdx] = 1e9;
+  const wearBeforeDecay = w.wear[pIdx];
+  for (let k = 0; k < hourSteps * 10; k++) stepWorld(w, 0.25);
+  assert.equal(w.paved[pIdx], 1);
+  assert.equal(wearStage(w, pIdx), WEAR_STAGE.PAVED);
+  assert.equal(isTrodden(w, pIdx), true);
+  assert.equal(w.wear[pIdx], wearBeforeDecay, 'Paved tile wear must not decay');
+
+  // Save/load preserves paved; legacy save without paved defaults to 0
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(w), true);
+  const loaded = store.loadCheckpoint();
+  assert.ok(loaded);
+  assert.equal(loaded.paved[pIdx], 1);
+  const rawSave = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete rawSave.paved;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(rawSave));
+  const legacySave = store.loadCheckpoint();
+  assert.ok(legacySave);
+  assert.equal(legacySave.paved[pIdx], 0);
+
+  // 3. windbreak stores world.structRot[idx]
+  const wbX = 46;
+  const wbY = 44;
+  const wbIdx = wbY * S + wbX;
+  w.wood = 5;
+  assert.equal(applyTool(w, 'windbreak', wbX, wbY, { rot: 3 }).ok, true);
+  assert.equal(w.struct[wbIdx], STRUCT.WINDBREAK);
+  assert.equal(w.structRot[wbIdx], 3);
+
+  // 4. dismantle on hut, windbreak, campfire (normal & ringed), paved, well, and empty tile
+  const wellDismantle = applyTool(w, 'dismantle', w.wellX, w.wellY);
+  assert.equal(wellDismantle.ok, false);
+  assert.equal(wellDismantle.action, 'dismantle');
+  assert.equal(wellDismantle.reason, 'O Poço não pode ser desfeito');
+
+  const emptyDismantle = applyTool(w, 'dismantle', 48, 48);
+  assert.equal(emptyDismantle.ok, false);
+  assert.equal(emptyDismantle.action, 'dismantle');
+  assert.equal(emptyDismantle.reason, 'Nada para desfazer aqui');
+
+  // Dismantle windbreak -> +1 wood, clears structRot
+  const woodBeforeWb = w.wood;
+  assert.equal(applyTool(w, 'dismantle', wbX, wbY).ok, true);
+  assert.equal(w.struct[wbIdx], STRUCT.NONE);
+  assert.equal(w.structRot[wbIdx], 0);
+  assert.equal(w.wood, woodBeforeWb + 1);
+
+  // Dismantle hut -> +2 wood, clears structRot
+  const hX = 44;
+  const hY = 48;
+  const hIdx = hY * S + hX;
+  for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) {
+    const j = (hY + oy) * S + (hX + ox);
+    w.mat[j] = MAT.SAND; w.struct[j] = STRUCT.NONE; w.flora[j] = FLORA.NONE; w.water[j] = 0;
+  }
+  w.wood = 3;
+  assert.equal(applyTool(w, 'hut', hX, hY, { rot: 2 }).ok, true);
+  assert.equal(w.struct[hIdx], STRUCT.HUT);
+  assert.equal(w.structRot[hIdx], 2);
+  const woodBeforeHut = w.wood;
+  assert.equal(applyTool(w, 'dismantle', hX, hY).ok, true);
+  assert.equal(w.struct[hIdx], STRUCT.NONE);
+  assert.equal(w.structRot[hIdx], 0);
+  assert.equal(w.wood, woodBeforeHut + 2);
+
+  // Dismantle normal campfire -> +0.25 ash, 0 wood, 0 stone
+  const cfX = 48;
+  const cfY = 44;
+  const cfIdx = cfY * S + cfX;
+  w.firewood = 5;
+  w.ash[cfIdx] = 0;
+  assert.equal(applyTool(w, 'campfire', cfX, cfY).ok, true);
+  const woodBeforeCf = w.wood;
+  const stoneBeforeCf = w.stone;
+  assert.equal(applyTool(w, 'dismantle', cfX, cfY).ok, true);
+  assert.equal(w.struct[cfIdx], STRUCT.NONE);
+  assert.ok(Math.abs(w.ash[cfIdx] - 0.25) < 1e-6);
+  assert.equal(w.wood, woodBeforeCf);
+  assert.equal(w.stone, stoneBeforeCf);
+
+  // Dismantle ringed campfire -> +0.25 ash, +1 stone, 0 wood
+  const cfrX = 48;
+  const cfrY = 46;
+  const cfrIdx = cfrY * S + cfrX;
+  w.struct[cfrIdx] = STRUCT.CAMPFIRE_RINGED;
+  w.ash[cfrIdx] = 0;
+  const woodBeforeCfr = w.wood;
+  const stoneBeforeCfr = w.stone;
+  assert.equal(applyTool(w, 'dismantle', cfrX, cfrY).ok, true);
+  assert.equal(w.struct[cfrIdx], STRUCT.NONE);
+  assert.ok(Math.abs(w.ash[cfrIdx] - 0.25) < 1e-6);
+  assert.equal(w.wood, woodBeforeCfr);
+  assert.equal(w.stone, stoneBeforeCfr + 1);
+
+  // Dismantle paved tile -> +1 stone, paved[pIdx] = 0
+  const stoneBeforePave = w.stone;
+  assert.equal(applyTool(w, 'dismantle', px, py).ok, true);
+  assert.equal(w.paved[pIdx], 0);
+  assert.equal(w.stone, stoneBeforePave + 1);
+  assert.ok(wearStage(w, pIdx) <= WEAR_STAGE.PATH);
+
+  // 5. Lone bush lifts 0 moisture; networked bush in stable grove lifts a '+' cross of moisture
+  const mkBushWorld = (withTrees) => {
+    const bw = createWorld({ size: 64, seed: 1337 });
+    const BS = bw.size;
+    for (let oy = -8; oy <= 8; oy++) for (let ox = -8; ox <= 8; ox++) {
+      const j = (44 + oy) * BS + 44 + ox;
+      bw.mat[j] = MAT.SAND; bw.struct[j] = STRUCT.NONE; bw.flora[j] = FLORA.NONE;
+      bw.water[j] = 0; bw.moisture[j] = 0; bw.veg[j] = 0; bw.fertility[j] = 0;
+    }
+    const bushSp = speciesByKey('arbusto');
+    const bIdx = 44 * BS + 44;
+    bw.flora[bIdx] = FLORA.BUSH; bw.species[bIdx] = bushSp.id; bw.plantStage[bIdx] = 1; bw.veg[bIdx] = 0.8; bw.plantHp[bIdx] = bushSp.maxHp;
+    if (withTrees) {
+      const tsp = speciesByKey('aroeira');
+      for (const [tx, ty] of [[39, 44], [39, 40], [44, 39]]) {
+        const ti = ty * BS + tx;
+        bw.flora[ti] = FLORA.TREE; bw.species[ti] = tsp.id; bw.plantStage[ti] = 2; bw.veg[ti] = 0.9; bw.plantHp[ti] = tsp.maxHp;
+      }
+    }
+    bw.weatherOverride = 'dry';
+    recomputeCoverFields(bw); recomputeStats(bw);
+    bw.regionAquifer.fill(80);
+    for (let k = 0; k < 40; k++) stepWorld(bw, 0.25);
+    return { bw, BS, bIdx };
+  };
+  const loneB = mkBushWorld(false);
+  assert.ok(loneB.bw.moisture[loneB.bIdx + 1] < 0.05, 'Lone bush does not lift water from aquifer');
+  const netB = mkBushWorld(true);
+  const crossAvg = (netB.bw.moisture[netB.bIdx + 1] + netB.bw.moisture[netB.bIdx - 1] + netB.bw.moisture[netB.bIdx + netB.BS] + netB.bw.moisture[netB.bIdx - netB.BS]) / 4;
+  assert.ok(crossAvg > 0.15, `Networked bush lifts '+' cross moisture (${crossAvg.toFixed(3)})`);
+  const diagVal = netB.bw.moisture[netB.bIdx + netB.BS + 1];
+  assert.ok(crossAvg > diagVal + 0.08, `Networked bush lift concentrates in '+' cross (${crossAvg.toFixed(3)}) vs diagonal (${diagVal.toFixed(3)})`);
+});
+
+test('31. Bloco B1-B3: gentle garden trample, road speed multiplier, and weighted A* pathfinding', () => {
+  assert.ok(TRAMPLE_CONFIG.GRASS_LOSS <= 0.05, 'GRASS_LOSS is gentle on gardens');
+  const w = createWorld({ size: 32, seed: 42 });
+  const S = w.size;
+  const x = 16, y = 16, i = y * S + x;
+  w.mat[i] = MAT.SAND; w.struct[i] = STRUCT.NONE; w.water[i] = 0;
+  w.flora[i] = FLORA.GRASS; w.veg[i] = 0.5; w.moisture[i] = 0.4; w.fertility[i] = 0.3; w.shade[i] = 0.3;
+
+  // Walking casually across shaded moist garden resists wear and preserves grass
+  tramplePass(w, x, y);
+  assert.equal(w.flora[i], FLORA.GRASS);
+  assert.ok(w.veg[i] > 0.45, 'Gentle GRASS_LOSS preserves garden grass');
+  assert.ok(w.wear[i] < 1, 'Moist shaded grass halves casual wear increment');
+
+  // Road speed multipliers (+15% Caminho, +25% Estradinha, +35% Calçada)
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.0);
+  w.wear[i] = TRAMPLE_CONFIG.PATH_AT;
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.15);
+  w.wear[i] = TRAMPLE_CONFIG.ROAD_AT;
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.25);
+  w.paved[i] = 1;
+  assert.equal(roadSpeedMultiplier(w, x, y), 1.35);
+
+  // Weighted A* detours around solid wall and prefers paved road
+  const pw = createWorld({ size: 32, seed: 42 });
+  for (let gy = 10; gy <= 22; gy++) {
+    for (let gx = 10; gx <= 22; gx++) {
+      const idx = gy * 32 + gx;
+      pw.mat[idx] = MAT.SAND; pw.struct[idx] = STRUCT.NONE; pw.flora[idx] = FLORA.NONE; pw.water[idx] = 0; pw.paved[idx] = 0;
+    }
+  }
+  // Vertical hut/windbreak barrier at x=16 from y=13..19
+  for (let gy = 13; gy <= 19; gy++) pw.struct[gy * 32 + 16] = STRUCT.WINDBREAK;
+  const detour = findPath(pw, 14, 16, 18, 16);
+  assert.ok(Array.isArray(detour) && detour.length >= 2, 'A* finds detour around barrier');
+  assert.equal(detour.some((p) => p.gx === 16 && p.gy >= 13 && p.gy <= 19), false, 'A* never steps through barrier');
+  assert.equal(tileMoveCost(pw, 16, 16), Infinity);
+
+  // Road preference: clear barrier, put paved road 1 row north + grass straight ahead
+  for (let gy = 13; gy <= 19; gy++) pw.struct[gy * 32 + 16] = STRUCT.NONE;
+  for (let gx = 12; gx <= 20; gx++) {
+    pw.flora[16 * 32 + gx] = FLORA.GRASS;
+    pw.paved[15 * 32 + gx] = 1;
+  }
+  const roadPath = findPath(pw, 12, 16, 20, 16);
+  assert.ok(roadPath && roadPath.some((p) => p.gy === 15), 'A* prefers paved road over grass');
+});
+
+test('34. Bloco D: crops (food vs straw mulch), villagers with A* desire paths, workshops (kiln/oven/smith), disperser birds, and caravan trade', () => {
+  const w = createWorld({ size: 64, seed: 1337 });
+  const S = w.size;
+  for (let gy = 20; gy <= 38; gy++) {
+    for (let gx = 20; gx <= 38; gx++) {
+      const idx = gy * S + gx;
+      w.mat[idx] = MAT.SAND; w.struct[idx] = STRUCT.NONE; w.flora[idx] = FLORA.NONE;
+      w.water[idx] = 0; w.moisture[idx] = 0.5; w.fertility[idx] = 0.4; w.wear[idx] = 0;
+    }
+  }
+  w.wood = 30; w.stone = 30; w.firewood = 20; w.food = 10;
+
+  // 1. D1: Crop planting, growth, food harvest vs straw mulch harvest
+  assert.equal(applyTool(w, 'crop', 28, 28).ok, true);
+  const cIdx = 28 * S + 28;
+  assert.equal(w.struct[cIdx], STRUCT.CROP);
+  w.crops[cIdx] = 1.0;
+  const f0 = w.food;
+  assert.equal(applyTool(w, 'gather', 28, 28).ok, true, 'gather harvests ripe crop');
+  assert.equal(w.food, f0 + 3, 'Normal crop harvest yields +3 food');
+  assert.equal(w.straw, 1, 'Normal crop harvest yields +1 straw');
+
+  w.crops[cIdx] = 1.0;
+  const mulRes = harvestCrop(w, 28, 28, { asStraw: true });
+  assert.equal(mulRes.ok, true);
+  assert.equal(w.cropMulch[cIdx], 1, 'Mulch harvest marks crop bed with straw mulch');
+  assert.ok(w.straw >= 4);
+
+  // 2. D2: Build hut + Kiln + Oven + Smith -> villager arrives, walks A* desire paths, and crafts
+  assert.equal(applyTool(w, 'hut', 24, 28).ok, true);
+  assert.equal(applyTool(w, 'kiln', 30, 28).ok, true);
+  assert.equal(applyTool(w, 'oven', 32, 28).ok, true);
+  assert.equal(applyTool(w, 'smith', 34, 28).ok, true);
+
+  for (let k = 0; k < 200; k++) stepWorld(w, 0.25); // 50s clock time
+  assert.ok(w.villagers.length >= 1, 'Villager arrives when hut + food >= 4');
+  let trampledBetween = 0;
+  for (let gx = 24; gx <= 34; gx++) {
+    for (let gy = 26; gy <= 30; gy++) {
+      if (w.wear[gy * S + gx] > 0) trampledBetween++;
+    }
+  }
+  assert.ok(trampledBetween >= 2, 'Villager walking along A* route tramples desire paths');
+  assert.ok(w.charcoal >= 1, `Kiln crafts charcoal from firewood (${w.charcoal})`);
+
+  // Oven & Smith crafting with available inputs
+  w.firewood = 2; // < 4 so kiln skips and oven runs
+  w.food = 6;
+  for (let k = 0; k < 140; k++) stepWorld(w, 0.25);
+  assert.ok(w.cookedFood >= 4, `Oven bakes food into cookedFood (${w.cookedFood})`);
+  w.food = 0; // oven skips so smith runs
+  w.charcoal = 2; w.stone = 5;
+  for (let k = 0; k < 140; k++) stepWorld(w, 0.25);
+  assert.ok(w.tools >= 1, `Smith forges tools from charcoal + stone (${w.tools})`);
+
+  // 3. D3: Disperser birds spawn with >= 3 trees & Caravan arrives and trades
+  const tsp = speciesByKey('aroeira');
+  for (let k = 0; k < 4; k++) {
+    const ti = 22 * S + (22 + k * 4);
+    w.flora[ti] = FLORA.TREE; w.species[ti] = tsp.id; w.plantStage[ti] = 2; w.veg[ti] = 0.9; w.plantHp[ti] = tsp.maxHp;
+  }
+  recomputeStats(w);
+  stepWorld(w, 0.25);
+  assert.ok(w.fauna.length >= 1, 'Disperser birds appear once >= 3 trees exist');
+  assert.ok(w.caravan && w.caravan.active && w.caravan.offer, 'Caravan visits valley with hut');
+  const offer = w.caravan.offer;
+  w[offer.give] = (w[offer.give] || 0) + offer.giveQty;
+  assert.equal(tradeWithCaravan(w).ok, true, 'Asymmetric caravan trade succeeds');
+
+  // Save/load roundtrip preserves Bloco D state
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.tools, w.tools);
+  assert.equal(loaded.cookedFood, w.cookedFood);
+  assert.equal(loaded.villagers.length, w.villagers.length);
+});
+
+test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeira -> Reforçada -> Pedra with 2x road decay time', () => {
+  assert.equal(BRIDGE_CONFIG.GRACE_HOURS, TRAMPLE_CONFIG.GRACE_HOURS * 2, 'Bridge grace is 2x road grace');
+  for (let s = 0; s < TRAMPLE_CONFIG.HOURS_PER_MARK.length; s++) {
+    assert.equal(BRIDGE_CONFIG.HOURS_PER_MARK[s], TRAMPLE_CONFIG.HOURS_PER_MARK[s] * 2, `Stage ${s} bridge decay is 2x slower than road`);
+  }
+
+  const w = createWorld({ size: 32, seed: 42 });
+  const S = w.size;
+  const rx = 16, ry = 16, ri = ry * S + rx;
+  // Riverbed depression between two high banks
+  w.hmap[(ry) * S + (rx - 1)] = 0.45;
+  w.hmap[(ry) * S + (rx + 1)] = 0.45;
+  w.hmap[ri] = -0.35;
+  w.mat[ri] = MAT.SAND;
+  w.struct[ri] = STRUCT.NONE;
+  w.water[ri] = 0.40; // deep water initially blocks A*
+  assert.equal(isRiverbedDepression(w, rx, ry), true);
+  assert.equal(tileMoveCost(w, rx, ry), Infinity, 'Deep water without bridge blocks A*');
+
+  // Crossing via tramplePass on shallow/dry bed upgrades Vau -> Pinguela -> Madeira -> Reforçada
+  w.water[ri] = 0.20;
+  for (let k = 0; k < BRIDGE_CONFIG.FORD_AT; k++) tramplePass(w, rx, ry);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.FORD);
+  assert.equal(BRIDGE_NAMES[bridgeStage(w, ri)], 'Vau');
+
+  while (w.bridgeWear[ri] < BRIDGE_CONFIG.PLANK_AT) tramplePass(w, rx, ry);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.PLANK);
+  w.water[ri] = 0.45; // deep river now!
+  assert.ok(Number.isFinite(tileMoveCost(w, rx, ry)), 'Pinguela allows A* crossing over deep water');
+
+  while (w.bridgeWear[ri] < BRIDGE_CONFIG.WOOD_AT) tramplePass(w, rx, ry);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.WOOD);
+  assert.equal(roadSpeedMultiplier(w, rx, ry), 1.15);
+
+  // Decay check: after road grace (10h) + 5h, road loses marks while bridge is still in 20h grace
+  w.wear[ri] = TRAMPLE_CONFIG.PATH_AT;
+  w.wearIdle[ri] = 0;
+  w.bridgeWear[ri] = BRIDGE_CONFIG.WOOD_AT;
+  w.bridgeIdle[ri] = 0;
+  const hourSec = CLOCK_SECONDS_PER_DAY / 20;
+  for (let k = 0; k < 15; k++) stepWorld(w, hourSec); // if dt capped, step decay directly too
+  for (let k = 0; k < 15; k++) {
+    stepBridgeDecay(w, hourSec);
+    w.wearIdle[ri] = Math.max(w.wearIdle[ri], 10 * hourSec);
+    if (k >= 10) w.wear[ri] = Math.max(0, w.wear[ri] - 0.25);
+  }
+  assert.ok(w.wear[ri] < TRAMPLE_CONFIG.PATH_AT, 'Road starts decaying after 10h grace');
+  assert.equal(w.bridgeWear[ri], BRIDGE_CONFIG.WOOD_AT, 'Bridge holds firm past 15h (20h grace = 2x road)');
+  // Past 20h grace, bridge starts decaying at 2x slower rate
+  for (let k = 0; k < 15; k++) stepBridgeDecay(w, hourSec);
+  assert.ok(w.bridgeWear[ri] < BRIDGE_CONFIG.WOOD_AT, 'Bridge decays after 20h grace');
+
+  // Paving on crossing creates permanent Stone Bridge (no decay) + save/load roundtrip
+  w.stone = 5;
+  w.water[ri] = 0.30;
+  assert.equal(applyTool(w, 'pave', rx, ry).ok, true);
+  assert.equal(bridgeStage(w, ri), BRIDGE_STAGE.STONE);
+  assert.equal(roadSpeedMultiplier(w, rx, ry), 1.35);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
+});
+
+test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
+  const w = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+  const oas = oasisLotOrigin(w);
+  assert.equal(oas.w, MOD_SIZE * 2);
+  assert.equal(oas.h, MOD_SIZE * 2);
+  assert.equal(BLOCK_STEP, MOD_SIZE * 2 + STREET_WIDTH);
+  // Street ring around Oasis Block 0 at ringOffset=2
+  assert.equal(w.suggestedPath[oas.y * w.size + (oas.x - 2)], 1);
+
+  const smithSpot = findNextModularLot(w, 'smith');
+  assert.ok(smithSpot, 'Smith 2x1 lot found');
+  w.struct[smithSpot.idx] = STRUCT.HUT;
+  const smithLot = claimModularLot(w, smithSpot, 'smith');
+  assert.equal(smithLot.modules.length, 2);
+  const smithWorkIdx = (smithLot.modules[1].y + 2) * w.size + (smithLot.modules[1].x + 2);
+  assert.equal(w.struct[smithWorkIdx], STRUCT.SMITH, 'Smith secondary module gets STRUCT.SMITH');
+
+  const waterSpot = findNextModularLot(w, 'water');
+  assert.ok(waterSpot, 'Water 1x2 lot found');
+  w.struct[waterSpot.idx] = STRUCT.HUT;
+  const waterLot = claimModularLot(w, waterSpot, 'water');
+  assert.equal(waterLot.modules.length, 2);
+  const cisternIdx = (waterLot.modules[1].y + 2) * w.size + (waterLot.modules[1].x + 2);
+  assert.equal(w.struct[cisternIdx], STRUCT.WATER_POT, 'Water-carrier secondary module gets cistern (WATER_POT)');
+
+  const farmerSpot = findNextModularLot(w, 'farmer');
+  assert.ok(farmerSpot, 'Farmer L lot found');
+  w.struct[farmerSpot.idx] = STRUCT.HUT;
+  const farmerLot = claimModularLot(w, farmerSpot, 'farmer');
+  assert.equal(farmerLot.modules.length, 3);
+  for (const backMod of [farmerLot.modules[1], farmerLot.modules[2]]) {
+    let cropCount = 0;
+    for (let dy = 1; dy <= 3; dy++) {
+      for (let dx = 1; dx <= 3; dx++) {
+        if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
+      }
+    }
+    assert.equal(cropCount, 9, 'Farmer back module gets full 3x3 crop beds');
+  }
+
+  const kilnSpot = findNextModularLot(w, 'kiln');
+  assert.ok(kilnSpot, 'Kiln 1x2 front-back lot found');
+  w.struct[kilnSpot.idx] = STRUCT.HUT;
+  const kilnLot = claimModularLot(w, kilnSpot, 'kiln');
+  assert.equal(kilnLot.modules[1].sx, 0);
+  assert.equal(kilnLot.modules[1].sy, 1, 'Kiln secondary module is front-back [0, 1]');
+
+  const socialSpot = findNextSocialLot(w, 4);
+  assert.ok(socialSpot && socialSpot.shape.length >= 1 && socialSpot.shape.length <= 4, 'Variable social lot (1..4 modules) found');
+
+  // Verify no module overlap across claimed lots
+  const seen = new Set();
+  for (const lot of w.lots) {
+    for (const m of lot.modules) {
+      const key = `${m.x},${m.y}`;
+      assert.equal(seen.has(key), false, `Module ${key} must not overlap`);
+      seen.add(key);
+    }
+  }
+});

@@ -5,8 +5,9 @@
 
 import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
-import { computeDestinationBiomes, wadiPoints } from './biomes.js';
+import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
+import { oasisLotOrigin, markStreetRingAroundRect } from './city-grid.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -89,7 +90,13 @@ export const STRUCT = {
   HUT: 4,
   RUIN_HUT: 5,
   RUIN_FIRE: 6,
-  WELL: 7
+  WELL: 7,
+  CROP: 8,
+  KILN: 9,
+  OVEN: 10,
+  SMITH: 11,
+  QUARRY: 12,
+  WATER_POT: 13
 };
 
 // player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
@@ -119,12 +126,33 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+export const MAP_SHAPES = ['basin', 'valley', 'canyon', 'twin_basin'];
+export const MAP_SHAPE_LABELS = {
+  basin: 'Bacia Circular',
+  valley: 'Vale Alongado',
+  canyon: 'Cânion Aberto',
+  twin_basin: 'Bacia Dupla'
+};
+
 /**
  * Create a new Dewfall valley world with deterministic terrain, spring pool, and optional era remains.
- * @param {{ size?: number, seed?: number, remains?: object|null }} [options]
+ * @param {{ size?: number, seed?: number, remains?: object|null, pace?: string, shape?: string, startMode?: string, branchRiver?: boolean|null, dryLake?: boolean|null }} [options]
  * @returns {object}
  */
-export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jogo' } = {}) {
+export function createWorld({
+  size = 64,
+  seed = 1337,
+  remains = null,
+  pace = 'jogo',
+  shape = 'basin',
+  startMode = 'legacy',
+  branchRiver = null,
+  dryLake = null
+} = {}) {
+  const safeShape = MAP_SHAPES.includes(shape) ? shape : 'basin';
+  const isOasisStart = startMode === 'oasis';
+  const useBranch = branchRiver !== null ? Boolean(branchRiver) : (safeShape === 'valley' || safeShape === 'twin_basin');
+  const useLake = dryLake !== null ? Boolean(dryLake) : (size >= 64 && safeShape !== 'basin');
   const n = size * size;
 
   const hmap = new Float32Array(n);
@@ -151,18 +179,27 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const wearIdle = new Float32Array(n); // segundos do relógio desde a última pisada
   const paved = new Uint8Array(n); // calçada assentada (GDD §7.14)
+  const potWater = new Float32Array(n); // reserva de água nos vasos das cabanas (0..1)
+  const suggestedPath = new Uint8Array(n); // trilha sugerida pelo jogador
+  const bridgeWear = new Float32Array(n); // pontes pelo desejo em leitos/desníveis
+  const bridgeIdle = new Float32Array(n); // tempo sem uso da ponte
+  const bridgePaved = new Uint8Array(n); // ponte de pedra permanente
+  const crops = new Float32Array(n); // crescimento de canteiros/roças (Bloco D1)
+  const cropMulch = new Uint8Array(n); // cobertura morta de palha/feno nos canteiros
   const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
   const mat = new Uint8Array(n);
 
-  const wellX = Math.floor(size * 0.36);
-  const wellY = Math.floor(size * 0.32);
-  const springX = Math.floor(size * 0.5);
+  const wellX = isOasisStart ? Math.floor(size * 0.48) : Math.floor(size * 0.36);
+  const wellY = isOasisStart ? Math.floor(size * 0.46) : Math.floor(size * 0.32);
+  const springX = safeShape === 'valley'
+    ? Math.floor(size * 0.32)
+    : (safeShape === 'twin_basin' ? Math.floor(size * 0.36) : Math.floor(size * 0.5));
   const springY = Math.floor(size * 0.16);
 
-  // 1. Sculpt rocky outer rim around arid undulating interior valley
+  // 1. Sculpt rocky outer rim around arid undulating interior valley (macroforma escolhida pelo jogador — Bloco C1)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = y * size + x;
@@ -170,7 +207,20 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
       const ny = (y / (size - 1)) * 2 - 1;
 
       const organicWarp = (fbm2d(x * 0.08, y * 0.08, seed + 3) - 0.5) * 0.22;
-      const radial = Math.hypot(nx * 0.96, ny * 0.96) + organicWarp;
+      let radial;
+      if (safeShape === 'valley') {
+        const u = (nx * 0.72 + ny * 0.72) * 0.65;
+        const v = (-nx * 0.72 + ny * 0.72) * 1.24;
+        radial = Math.hypot(u, v) + organicWarp;
+      } else if (safeShape === 'canyon') {
+        radial = (ny > 0.45 ? Math.abs(nx) * 1.15 : Math.hypot(nx * 1.12, ny * 0.92)) + organicWarp;
+      } else if (safeShape === 'twin_basin') {
+        const b1 = Math.hypot((nx + 0.32) * 1.28, (ny + 0.22) * 1.18);
+        const b2 = Math.hypot((nx - 0.32) * 1.28, (ny - 0.22) * 1.18);
+        radial = Math.min(b1, b2) + organicWarp;
+      } else {
+        radial = Math.hypot(nx * 0.96, ny * 0.96) + organicWarp;
+      }
       const borderMargin = x <= 1 || y <= 1 || x >= size - 2 || y >= size - 2;
 
       if (borderMargin || radial > 0.80) {
@@ -190,15 +240,36 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
       } else {
         const n1 = fbm2d(x * 0.07, y * 0.07, seed + 11);
         const n2 = fbm2d(x * 0.16, y * 0.16, seed + 29);
-        const h = 0.24 + n1 * 0.92 + (n2 - 0.5) * 0.34;
-        hmap[idx] = Math.max(0.20, Math.min(1.35, h));
+        let h = 0.24 + n1 * 0.92 + (n2 - 0.5) * 0.34;
+        // Morrinhos e platôzinhos escalonados no interior (longe do oásis)
+        const distWell = Math.hypot(x - wellX, y - wellY);
+        if (distWell > 8.5) {
+          const pSeed = (seed % 19) - 9;
+          const mounds = [
+            [size * 0.27 + pSeed * 0.25, size * 0.30, size * 0.095, 1.35],
+            [size * 0.72 - pSeed * 0.25, size * 0.35, size * 0.105, 1.45],
+            [size * 0.30 - pSeed * 0.2, size * 0.70, size * 0.09, 1.25],
+            [size * 0.70 + pSeed * 0.2, size * 0.68, size * 0.10, 1.40]
+          ];
+          for (let m = 0; m < mounds.length; m++) {
+            const [mx0, my0, mr, mh] = mounds[m];
+            const d = Math.hypot(x - mx0, y - my0) / Math.max(1, mr);
+            if (d < 1.15) {
+              const sm = 1 - smoothstep(0.35, 1.15, d);
+              // degrau tipo platô
+              const plateau = Math.round(sm * 3) / 3 * 0.55 + sm * 0.45;
+              h += mh * plateau;
+            }
+          }
+        }
+        hmap[idx] = Math.max(0.20, Math.min(2.65, h));
         mat[idx] = MAT.SAND;
       }
     }
   }
 
   // 1b. Carve natural dry wadi riverbed (north-to-south/diagonal) with 4 deep pools & connecting riffles
-  const wadiPts = wadiPoints(size, springX, springY);
+  const wadiPts = wadiPoints(size, springX, springY, { wellX, wellY, seed, shape: safeShape });
   const segLens = [];
   const cumLens = [0];
   let totalWadiLen = 0;
@@ -239,7 +310,7 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
       }
 
       const d = Math.sqrt(minDSq);
-      const wobble = (fbm2d(x * 0.14, y * 0.14, seed + 41) - 0.5) * 0.30;
+      const wobble = (fbm2d(x * 0.14, y * 0.14, seed + 41) - 0.5) * 0.45;
       const effD = d + wobble;
       if (effD > bankHalfW) continue;
 
@@ -267,7 +338,64 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     }
   }
 
-  // 2. Place Stone Well, tiny ~1-HP damp trickle, starter flora oasis, and distant dry scrub
+  // 1c. Optional river bifurcation branch & downstream dry lake depression (Bloco C3)
+  let lakeX = -1;
+  let lakeY = -1;
+  let lakeRadius = 0;
+  if (useBranch) {
+    const midPt = wadiPts[Math.floor(wadiPts.length * 0.6)] || [Math.floor(size * 0.5), Math.floor(size * 0.5)];
+    const branchSide = midPt[0] >= wellX ? 1 : -1;
+    const bx1 = Math.max(4, Math.min(size - 5, Math.round(midPt[0] + branchSide * size * 0.12)));
+    const bx2 = Math.max(4, Math.min(size - 5, Math.round(midPt[0] + branchSide * size * 0.16)));
+    const branchPts = sampleCatmullRom([
+      midPt,
+      [bx1, Math.floor(size * 0.64)],
+      [bx2, Math.floor(size * 0.78)]
+    ], 5);
+    for (let y = 2; y < size - 2; y++) {
+      for (let x = 2; x < size - 2; x++) {
+        const idx = y * size + x;
+        if (mat[idx] === MAT.ROCK) continue;
+        if (Math.hypot(x - wellX, y - wellY) <= 3.0) continue;
+        let minD = Infinity;
+        for (let s = 0; s < branchPts.length - 1; s++) {
+          const [ax, ay] = branchPts[s];
+          const [bx, by] = branchPts[s + 1];
+          const vx = bx - ax, vy = by - ay;
+          const t = clamp01(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1));
+          const d = Math.hypot(ax + vx * t - x, ay + vy * t - y);
+          if (d < minD) minD = d;
+        }
+        if (minD <= bankHalfW * 0.85) {
+          const u = clamp01(minD / (bankHalfW * 0.85));
+          const bh = -0.52 + (hmap[idx] + 0.52) * (u * u * (3 - 2 * u));
+          if (bh < hmap[idx]) hmap[idx] = bh;
+        }
+      }
+    }
+  }
+  if (useLake) {
+    const endPt = wadiPts[wadiPts.length - 1] || [Math.floor(size * 0.55), Math.floor(size * 0.78)];
+    lakeX = Math.max(6, Math.min(size - 7, Math.round(endPt[0])));
+    lakeY = Math.max(6, Math.min(size - 7, Math.round(endPt[1])));
+    lakeRadius = Math.max(3.5, Math.min(11, Math.round(size * 0.065)));
+    for (let y = Math.max(2, lakeY - lakeRadius - 2); y <= Math.min(size - 3, lakeY + lakeRadius + 2); y++) {
+      for (let x = Math.max(2, lakeX - lakeRadius - 2); x <= Math.min(size - 3, lakeX + lakeRadius + 2); x++) {
+        const idx = y * size + x;
+        if (mat[idx] === MAT.ROCK) continue;
+        if (Math.hypot(x - wellX, y - wellY) <= 3.5) continue;
+        const d = Math.hypot(x - lakeX, y - lakeY) / lakeRadius;
+        if (d < 1.15) {
+          const sm = smoothstep(0, 1.15, d);
+          const lh = -0.78 + (hmap[idx] + 0.78) * sm;
+          if (lh < hmap[idx]) hmap[idx] = lh;
+        }
+      }
+    }
+  }
+
+  // 2. Place Stone Well OR central non-drying Oasis (Bloco C2), starter flora oasis, and distant dry scrub
+  const oasisCells = [];
   const trickleWaterX = wellX + 1;
   const trickleWaterY = wellY;
   const trickleDampX = wellX + 1;
@@ -284,20 +412,38 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
       const isTrickleDamp = x === trickleDampX && y === trickleDampY;
 
       if (isWell) {
-        hmap[idx] = 0.35;
-        mat[idx] = MAT.SAND;
-        struct[idx] = STRUCT.WELL;
-        water[idx] = 0;
-        moisture[idx] = 0.25;
+        if (isOasisStart) {
+          hmap[idx] = -0.35;
+          mat[idx] = MAT.WATER;
+          struct[idx] = STRUCT.NONE;
+          water[idx] = 0.44;
+          moisture[idx] = 0.78;
+          oasisCells.push(idx);
+        } else {
+          hmap[idx] = 0.35;
+          mat[idx] = MAT.SAND;
+          struct[idx] = STRUCT.WELL;
+          water[idx] = 0;
+          moisture[idx] = 0.25;
+        }
       } else if (isTrickleWater) {
         hmap[idx] = -0.35;
         water[idx] = 0.42;
         moisture[idx] = 0.65;
         mat[idx] = MAT.WATER;
+        if (isOasisStart) oasisCells.push(idx);
       } else if (isTrickleDamp) {
-        hmap[idx] = Math.max(0.12, Math.min(0.28, hmap[idx]));
-        moisture[idx] = 0.45;
-        mat[idx] = MAT.WET_SAND;
+        if (isOasisStart) {
+          hmap[idx] = -0.28;
+          water[idx] = 0.36;
+          moisture[idx] = 0.72;
+          mat[idx] = MAT.WATER;
+          oasisCells.push(idx);
+        } else {
+          hmap[idx] = Math.max(0.12, Math.min(0.28, hmap[idx]));
+          moisture[idx] = 0.45;
+          mat[idx] = MAT.WET_SAND;
+        }
       } else if (r <= 2.4) {
         // Surrounding ring holds the tiny trickle neatly without flooding
         hmap[idx] = Math.max(0.25, hmap[idx]);
@@ -348,11 +494,13 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     }
   }
 
+  let oasisTreeIdx = -1;
   const treeX = wellX + 4;
   const treeY = wellY - 1;
   if (treeX >= 0 && treeX < size && treeY >= 0 && treeY < size) {
     const tIdx = treeY * size + treeX;
     if (mat[tIdx] !== MAT.ROCK && mat[tIdx] !== MAT.WATER && struct[tIdx] === STRUCT.NONE) {
+      oasisTreeIdx = tIdx;
       flora[tIdx] = FLORA.TREE;
       species[tIdx] = SPECIES.COMMON_TREE;
       veg[tIdx] = 0.82;
@@ -363,6 +511,65 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
       fertility[tIdx] = Math.max(fertility[tIdx], 0.42);
       dryFuel[tIdx] = 0;
       mat[tIdx] = MAT.FERTILE;
+    }
+  }
+
+  // C5. Caverninha / Pedreira encostada na borda rochosa (fonte contínua de pedra e carvão)
+  let quarryX = -1;
+  let quarryY = -1;
+  if (size >= 32) {
+    const qyMin = Math.floor(size * 0.36);
+    const qyMax = Math.floor(size * 0.64);
+    const qxMin = 3;
+    const qxMax = Math.floor(size * 0.28);
+    for (let y = qyMin; y <= qyMax && quarryX < 0; y++) {
+      for (let x = qxMin; x <= qxMax; x++) {
+        const idx = y * size + x;
+        if (mat[idx] !== MAT.SAND || struct[idx] !== STRUCT.NONE || water[idx] > 0.05) continue;
+        if (Math.hypot(x - wellX, y - wellY) < 9) continue;
+        const leftRock = x > 0 && mat[y * size + (x - 1)] === MAT.ROCK;
+        const rightSand = x + 1 < size && mat[y * size + (x + 1)] === MAT.SAND;
+        if (leftRock && rightSand) {
+          quarryX = x;
+          quarryY = y;
+          break;
+        }
+      }
+    }
+    if (quarryX < 0) {
+      quarryX = Math.max(3, Math.floor(size * 0.17));
+      quarryY = Math.floor(size * 0.50);
+    }
+    const qIdx = quarryY * size + quarryX;
+    mat[qIdx] = MAT.SAND;
+    hmap[qIdx] = Math.max(0.35, Math.min(1.1, hmap[qIdx]));
+    flora[qIdx] = FLORA.NONE;
+    veg[qIdx] = 0;
+    struct[qIdx] = STRUCT.QUARRY;
+  }
+
+  // C4. Procedural stone outcrops and ancient ruins scattered sparsely across large or non-basin maps
+  if (size >= 100 || safeShape !== 'basin') {
+    const step = size >= 100 ? 22 : 10;
+    for (let y = 8; y < size - 8; y += step) {
+      for (let x = 8; x < size - 8; x += step) {
+        const jx = x + Math.floor(hash2i(x, y, seed + 601) * Math.max(1, step - 4));
+        const jy = y + Math.floor(hash2i(x, y, seed + 607) * Math.max(1, step - 4));
+        if (jx < 5 || jy < 5 || jx >= size - 5 || jy >= size - 5) continue;
+        const idx = jy * size + jx;
+        if (mat[idx] !== MAT.SAND || struct[idx] !== STRUCT.NONE || flora[idx] !== FLORA.NONE) continue;
+        if (hmap[idx] < 0.22 || water[idx] > 0.05) continue;
+        if (Math.hypot(jx - wellX, jy - wellY) < 14) continue;
+        if (lakeRadius > 0 && Math.hypot(jx - lakeX, jy - lakeY) < lakeRadius + 4) continue;
+        const roll = hash2i(jx, jy, seed + 613);
+        if (roll < 0.04) {
+          // Harvestable low stone outcrop (hmap <= 2.2 so gather/harvest can mine it cleanly)
+          mat[idx] = MAT.ROCK;
+          hmap[idx] = 1.35 + hash2i(jx, jy, seed + 619) * 0.45;
+        } else if (roll < 0.055) {
+          struct[idx] = roll < 0.048 ? STRUCT.RUIN_HUT : STRUCT.RUIN_FIRE;
+        }
+      }
     }
   }
 
@@ -386,6 +593,12 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     }
   }
 
+  // Oásis como Quarteirão Zero (2x2 módulos = 10x10) cercado por rua sugerida de 3 tiles
+  if (isOasisStart && size >= 48) {
+    const oas = oasisLotOrigin({ size, wellX, wellY });
+    markStreetRingAroundRect({ size, mat, hmap, water, suggestedPath }, oas.x, oas.y, oas.w, oas.h);
+  }
+
   const world = {
     size,
     seed,
@@ -405,6 +618,17 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     springFlowRate: 1.6,
     wellX,
     wellY,
+    shape: safeShape,
+    wadiPts,
+    startMode: isOasisStart ? 'oasis' : 'legacy',
+    oasisCells,
+    oasisTreeIdx,
+    quarryX,
+    quarryY,
+    wellBoosted: false,
+    lakeX,
+    lakeY,
+    lakeRadius,
     springX,
     springY,
     aquiferHp: initialAquiferHp,
@@ -421,6 +645,14 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     wood: 10,
     // lenha: combustível das fogueiras (GDD §7.15)
     firewood: FIREWOOD_START,
+    food: 0,
+    cookedFood: 0,
+    straw: 0,
+    charcoal: 0,
+    tools: 0,
+    villagers: [],
+    fauna: [],
+    caravan: null,
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,
@@ -451,6 +683,15 @@ export function createWorld({ size = 64, seed = 1337, remains = null, pace = 'jo
     wear,
     wearIdle,
     paved,
+    potWater,
+    suggestedPath,
+    waypoints: [],
+    waypointEdges: [],
+    bridgeWear,
+    bridgeIdle,
+    bridgePaved,
+    crops,
+    cropMulch,
     structRot,
     pathMask,
     networkScore,

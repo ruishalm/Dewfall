@@ -22,6 +22,7 @@ import {
   addSeeds,
   atStage,
   seedCount,
+  SPECIES,
   speciesAt,
   speciesByKey,
   speciesFor,
@@ -35,10 +36,58 @@ import {
   ECO_SECONDS_PER_DAY
 } from './flora.js';
 import { biomeAllows } from './biomes.js';
-import { isTrodden, stepTrampleDecay, wakeTileRegion, TRAMPLE_CONFIG } from './trample.js';
+import {
+  isTrodden,
+  stepTrampleDecay,
+  stepBridgeDecay,
+  bridgeStage,
+  isRiverbedDepression,
+  BRIDGE_CONFIG,
+  BRIDGE_STAGE,
+  BRIDGE_NAMES,
+  wakeTileRegion,
+  TRAMPLE_CONFIG
+} from './trample.js';
 import { FIREWOOD_CONFIG, pruneAt, stepCampfireFuel, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
 export { FIREWOOD_CONFIG, pruneAt, campfiresLit, CLOCK_SECONDS_PER_DAY } from './firewood.js';
-export { tramplePass, wearStage, isTrodden, wakeTileRegion, TRAMPLE_CONFIG, WEAR_STAGE, WEAR_NAMES } from './trample.js';
+export {
+  tramplePass,
+  wearStage,
+  isTrodden,
+  wakeTileRegion,
+  roadSpeedMultiplier,
+  ROAD_SPEED_MULT,
+  bridgeStage,
+  isRiverbedDepression,
+  stepBridgeDecay,
+  BRIDGE_CONFIG,
+  BRIDGE_STAGE,
+  BRIDGE_NAMES,
+  TRAMPLE_CONFIG,
+  WEAR_STAGE,
+  WEAR_NAMES
+} from './trample.js';
+import { findPath } from './pathfind.js';
+export { findPath, tileMoveCost } from './pathfind.js';
+import {
+  VILLAGE_COSTS,
+  plantCrop,
+  harvestCrop,
+  buildWorkshop,
+  stepVillageSystems
+} from './village.js';
+export {
+  VILLAGE_COSTS,
+  plantCrop,
+  harvestCrop,
+  buildWorkshop,
+  stepCrops,
+  stepVillagers,
+  stepFauna,
+  stepCaravan,
+  tradeWithCaravan,
+  stepVillageSystems
+} from './village.js';
 import {
   regionOf,
   wellRegion,
@@ -289,20 +338,162 @@ function harvestTreeMessage(sp, seedsGot = sp.harvest.seeds) {
 }
 
 /**
- * Pick the ripe fruit of a plant: +1 seed of its species; the next fruit comes after the species' interval.
+ * Pick the ripe fruit of a plant: +1 seed of its species; edible bushes also yield food (Bloco B4).
  */
 function harvestFruit(world, idx, fl) {
   const sp = speciesAt(world, idx);
   const got = (world.plantFlags[idx] & 4) !== 0 ? 1 : 0;
   addSeeds(world, sp, got);
+  const isOasisCoco = world.oasisTreeIdx === idx;
+  const edible = isOasisCoco ? 2 : (sp.edibleYield || 0);
+  const foodGot = (got > 0 && edible > 0) ? edible : 0;
+  if (foodGot > 0) world.food = (world.food || 0) + foodGot;
   if (world.fruitTimer) world.fruitTimer[idx] = 0;
   if (world.plantHp) world.plantHp[idx] = getPlantMaxHp(fl, sp) * 0.92;
   world.plantFlags[idx] &= ~6;
   recomputeStats(world);
-  const message = sp.seedPool === 'common'
-    ? `Fruto colhido! +${got} 🌱`
-    : `Fruto colhido! +${got} semente de ${sp.name}`;
-  return { ok: true, action: 'harvest_fruit', message, species: sp.key };
+  const message = isOasisCoco && foodGot > 0
+    ? `Coco colhido! +${foodGot} 🫐 +${got} semente`
+    : (foodGot > 0
+      ? `Bagas colhidas! +${foodGot} 🫐 +${got} semente`
+      : (sp.seedPool === 'common'
+        ? `Fruto colhido! +${got} 🌱`
+        : `Fruto colhido! +${got} semente de ${sp.name}`));
+  return { ok: true, action: 'harvest_fruit', message, species: sp.key, food: foodGot };
+}
+
+const HEDGE_AXES = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [1, -1]
+];
+
+/**
+ * True when (x, y) belongs to a contiguous straight or diagonal line of
+ * >= ECOLOGY_CONFIG.HEDGE_LINE_MIN living HEDGE_BUSH cells (Bloco B4).
+ */
+export function isHedgeInLine(world, x, y) {
+  const { size, flora, species } = world;
+  if (!flora || !species) return false;
+  const minLen = ECOLOGY_CONFIG.HEDGE_LINE_MIN || 4;
+  const isHedge = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= size || cy >= size) return false;
+    const j = cy * size + cx;
+    return flora[j] === FLORA.BUSH && species[j] === SPECIES.HEDGE_BUSH;
+  };
+  if (!isHedge(x, y)) return false;
+  for (let a = 0; a < HEDGE_AXES.length; a++) {
+    const [dx, dy] = HEDGE_AXES[a];
+    let len = 1;
+    for (let k = 1; isHedge(x + dx * k, y + dy * k); k++) len++;
+    for (let k = 1; isHedge(x - dx * k, y - dy * k); k++) len++;
+    if (len >= minLen) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the T-shaped moisture target cells extending from free tips of a hedge line (>= 4).
+ */
+function getHedgeTipTargets(world, x, y) {
+  const { size, flora, species } = world;
+  if (!flora || !species) return [];
+  const minLen = ECOLOGY_CONFIG.HEDGE_LINE_MIN || 4;
+  const isHedge = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= size || cy >= size) return false;
+    const j = cy * size + cx;
+    return flora[j] === FLORA.BUSH && species[j] === SPECIES.HEDGE_BUSH;
+  };
+  if (!isHedge(x, y)) return [];
+  const targets = [];
+  for (let a = 0; a < HEDGE_AXES.length; a++) {
+    const [dx, dy] = HEDGE_AXES[a];
+    let fwd = 0;
+    while (isHedge(x + dx * (fwd + 1), y + dy * (fwd + 1))) fwd++;
+    let bwd = 0;
+    while (isHedge(x - dx * (bwd + 1), y - dy * (bwd + 1))) bwd++;
+    if (1 + fwd + bwd < minLen) continue;
+    // Perpendicular vector for the T crossbar
+    const px = -dy;
+    const py = dx;
+    if (fwd === 0) {
+      targets.push([x + dx, y + dy], [x + px, y + py], [x - px, y - py]);
+    }
+    if (bwd === 0) {
+      targets.push([x - dx, y - dy], [x + px, y + py], [x - px, y - py]);
+    }
+  }
+  return targets;
+}
+
+/**
+ * Find 4-connected clusters of >= ECOLOGY_CONFIG.HYDRO_CLUSTER_MIN living HYDRO_BUSH cells.
+ * Qualifying clusters self-sustain and open 1 (size 4) or 2 (size >= 5) watered core tiles.
+ * @param {object} world
+ * @returns {{ members: Set<number>, cores: Set<number> }}
+ */
+export function collectHydroClusterCores(world) {
+  const members = new Set();
+  const cores = new Set();
+  const { size, flora, species } = world;
+  if (!flora || !species) return { members, cores };
+  const minCluster = ECOLOGY_CONFIG.HYDRO_CLUSTER_MIN || 4;
+  const visited = new Set();
+  const spans = world._activeSpans;
+  const RS = world.regionSize;
+
+  for (let y = 0; y < size; y++) {
+    const span = spans ? spans[(y / RS) | 0] : [0, size];
+    const row = y * size;
+    for (let k = 0; k < span.length; k += 2) {
+      for (let x = span[k]; x < span[k + 1]; x++) {
+        const start = row + x;
+        if (visited.has(start)) continue;
+        if (flora[start] !== FLORA.BUSH || species[start] !== SPECIES.HYDRO_BUSH) continue;
+        const cluster = [];
+        const queue = [start];
+        visited.add(start);
+        while (queue.length > 0) {
+          const cur = queue.pop();
+          cluster.push(cur);
+          const cx = cur % size;
+          const cy = (cur / size) | 0;
+          for (let d = 0; d < 4; d++) {
+            const nx = cx + DIRS_4[d][0];
+            const ny = cy + DIRS_4[d][1];
+            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+            const ni = ny * size + nx;
+            if (visited.has(ni)) continue;
+            if (flora[ni] === FLORA.BUSH && species[ni] === SPECIES.HYDRO_BUSH) {
+              visited.add(ni);
+              queue.push(ni);
+            }
+          }
+        }
+        if (cluster.length >= minCluster) {
+          let sumX = 0, sumY = 0;
+          for (const idx of cluster) {
+            members.add(idx);
+            sumX += idx % size;
+            sumY += (idx / size) | 0;
+          }
+          const avgX = sumX / cluster.length;
+          const avgY = sumY / cluster.length;
+          cluster.sort((a, b) => {
+            const da = Math.hypot((a % size) - avgX, ((a / size) | 0) - avgY);
+            const db = Math.hypot((b % size) - avgX, ((b / size) | 0) - avgY);
+            return da - db || a - b;
+          });
+          const coreCount = cluster.length >= minCluster + 1 ? 2 : 1;
+          for (let c = 0; c < Math.min(coreCount, cluster.length); c++) {
+            cores.add(cluster[c]);
+          }
+        }
+      }
+    }
+  }
+  return { members, cores };
 }
 
 /** True when open water lies within `radius` tiles of (x, y). */
@@ -324,12 +515,17 @@ function hasOpenWaterWithin(world, x, y, radius) {
 }
 
 export const PAVE_COST = { stone: 1 };
+export const WELL_COST = { stone: 4, wood: 2 };
 
 const DISMANTLE_REFUND = {
   [STRUCT.HUT]: { name: 'Cabana', f: true, wood: 2, stone: 0, ash: 0 },
   [STRUCT.WINDBREAK]: { name: 'Quebra-vento', f: false, wood: 1, stone: 0, ash: 0 },
   [STRUCT.CAMPFIRE]: { name: 'Fogueira', f: true, wood: 0, stone: 0, ash: 0.25 },
-  [STRUCT.CAMPFIRE_RINGED]: { name: 'Fogueira', f: true, wood: 0, stone: 1, ash: 0.25 }
+  [STRUCT.CAMPFIRE_RINGED]: { name: 'Fogueira', f: true, wood: 0, stone: 1, ash: 0.25 },
+  [STRUCT.CROP]: { name: 'Canteiro', f: false, wood: 1, stone: 0, ash: 0 },
+  [STRUCT.KILN]: { name: 'Carvoaria', f: true, wood: 1, stone: 2, ash: 0.2 },
+  [STRUCT.OVEN]: { name: 'Forno', f: false, wood: 1, stone: 3, ash: 0 },
+  [STRUCT.SMITH]: { name: 'Ferreiro', f: false, wood: 2, stone: 3, ash: 0 }
 };
 
 function clampStructRot(rot) {
@@ -506,6 +702,13 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (world.bucketWater <= 0) {
         return { ok: false, action: 'empty_bucket', message: 'Balde vazio! Encha no poço ou em uma poça natural.' };
       }
+      if (struct[idx] === STRUCT.WATER_POT) {
+        world.bucketWater -= 1;
+        if (!world.potWater) world.potWater = new Float32Array(size * size);
+        world.potWater[idx] = 1.0;
+        recomputeStats(world);
+        return { ok: true, action: 'water', message: 'Vaso d\'água enchido! Irriga todo o terreno ao redor.' };
+      }
       world.bucketWater -= 1;
 
       const { plantHp } = world;
@@ -581,7 +784,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     case 'seed': {
       const fl = flora ? flora[idx] : FLORA.NONE;
       const { plantHp, plantStage, plantFlags } = world;
-      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && plantFlags && (plantFlags[idx] & 4) !== 0) {
+      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
         return harvestFruit(world, idx, fl);
       }
       if ((fl === FLORA.BUSH || !flora) && veg[idx] >= 0.85) {
@@ -624,6 +827,13 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     }
 
     case 'harvest': {
+      if (struct[idx] === STRUCT.QUARRY) {
+        const stoneGain = (world.tools || 0) > 0 ? 6 : 4;
+        world.stone = (world.stone || 0) + stoneGain;
+        world.charcoal = (world.charcoal || 0) + 1;
+        recomputeStats(world);
+        return { ok: true, action: 'gather', message: `Pedreira minerada! +${stoneGain} 🪨 +1 ⚫` };
+      }
       if (struct[idx] === STRUCT.WINDBREAK || struct[idx] === STRUCT.RUIN_FIRE) {
         struct[idx] = STRUCT.NONE;
         world.wood += 1;
@@ -633,18 +843,18 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
       if (struct[idx] === STRUCT.RUIN_HUT) {
         struct[idx] = STRUCT.NONE;
-        world.stone += 2;
-        world.wood += 1;
+        world.stone += 4;
+        world.wood += 2;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Ruína desmontada! +2 🪨 +1 🪵' };
+        return { ok: true, action: 'harvest', message: 'Ruína desmontada! +4 🪨 +2 🪵' };
       }
 
       const fl = flora ? flora[idx] : FLORA.NONE;
       const { plantHp, plantStage, plantFlags } = world;
       const stage = plantStage ? plantStage[idx] : 0;
 
-      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && plantFlags && (plantFlags[idx] & 4) !== 0) {
+      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
         return harvestFruit(world, idx, fl);
       }
       if (fl === FLORA.DRY_TREE) {
@@ -855,7 +1065,24 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       const rot = clampStructRot(opts.rot);
       if (world.structRot) world.structRot[idx] = rot;
       const firePos = hutFireSpot(world, x, y, rot);
-      if (firePos >= 0) placeFreeCampfire(world, firePos);
+      if (firePos >= 0) {
+        placeFreeCampfire(world, firePos);
+        const fx0 = firePos % size;
+        const fy0 = (firePos / size) | 0;
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const px = fx0 + ox, py = fy0 + oy;
+          if (px < 0 || py < 0 || px >= size || py >= size) continue;
+          const pi = py * size + px;
+          if (struct[pi] === STRUCT.NONE && mat[pi] !== MAT.ROCK && water[pi] < 0.15) {
+            struct[pi] = STRUCT.WATER_POT;
+            if (!world.potWater) world.potWater = new Float32Array(size * size);
+            world.potWater[pi] = 0.6;
+            veg[pi] = 0;
+            if (flora) flora[pi] = FLORA.NONE;
+            break;
+          }
+        }
+      }
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
       if (world.plantAge) world.plantAge[idx] = 0;
@@ -870,6 +1097,119 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         action: 'hut',
         message: firePos >= 0 ? 'Cabana construída, com uma fogueirinha na porta!' : 'Cabana construída!'
       };
+    }
+
+    // Poço de Pedra (Bloco C2): constrói poço em área distante ou sobre o Oásis para aumentar yield
+    case 'well': {
+      if ((world.stone || 0) < WELL_COST.stone || (world.wood || 0) < WELL_COST.wood) {
+        return {
+          ok: false,
+          action: 'no_resources',
+          message: `Precisa ${WELL_COST.stone} 🪨 e ${WELL_COST.wood} 🪵 para construir um Poço.`
+        };
+      }
+      if (struct[idx] !== STRUCT.NONE || (mat[idx] === MAT.ROCK && hmap[idx] > 2.2)) {
+        return { ok: false, action: 'blocked', message: 'Terreno impróprio para Poço.' };
+      }
+      const nearOasis = Array.isArray(world.oasisCells) && world.oasisCells.some((oi) => {
+        const ox = oi % size, oy = (oi / size) | 0;
+        return Math.hypot(ox - x, oy - y) <= 2.2;
+      });
+      if (!nearOasis && water[idx] >= 0.25) {
+        return { ok: false, action: 'blocked', message: 'Água funda demais para construir Poço.' };
+      }
+      world.stone -= WELL_COST.stone;
+      world.wood -= WELL_COST.wood;
+      struct[idx] = STRUCT.WELL;
+      if (nearOasis) {
+        world.wellBoosted = true;
+      }
+      veg[idx] = 0;
+      if (flora) flora[idx] = FLORA.NONE;
+      clearDormantSeed(world, idx);
+      dryFuel[idx] = 0;
+      fire[idx] = 0;
+      wakeTileRegion(world, idx);
+      recomputeCoverFields(world);
+      recomputeStats(world);
+      return {
+        ok: true,
+        action: 'well',
+        boosted: nearOasis,
+        message: nearOasis
+          ? 'Poço erguido no Oásis! Rendimento de água aumentado!'
+          : 'Poço de pedra construído!'
+      };
+    }
+
+    case 'crop': {
+      const res = plantCrop(world, x, y);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    case 'kiln':
+    case 'oven':
+    case 'smith': {
+      const res = buildWorkshop(world, tool, x, y);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos, canteiros e gravetos
+    case 'gather': {
+      if (struct[idx] === STRUCT.QUARRY) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      if (struct[idx] === STRUCT.CROP && world.crops && world.crops[idx] >= 1.0) {
+        const res = harvestCrop(world, x, y, { asStraw: Boolean(opts.asStraw) });
+        if (res.ok) recomputeStats(world);
+        return res;
+      }
+      const fl = flora ? flora[idx] : FLORA.NONE;
+      if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
+        return harvestFruit(world, idx, fl);
+      }
+      if (struct[idx] === STRUCT.RUIN_HUT || struct[idx] === STRUCT.RUIN_FIRE) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      if (fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP) {
+        return applyTool(world, 'harvest', x, y, opts);
+      }
+      if (mat[idx] === MAT.ROCK) {
+        world.stone += 4;
+        if (hmap[idx] <= 2.2) {
+          mat[idx] = MAT.SAND;
+          hmap[idx] = Math.min(hmap[idx], 0.45);
+          wakeTileRegion(world, idx);
+        }
+        recomputeStats(world);
+        return { ok: true, action: 'gather', message: 'Pedra quebrada! +4 🪨' };
+      }
+      if ((fl === FLORA.NONE || fl === FLORA.GRASS) && struct[idx] === STRUCT.NONE && fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY) {
+        return pruneAt(world, x, y);
+      }
+      // Tolerância de 1 tile para clique isométrico na base de Pedreira/Toco
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (ox === 0 && oy === 0) continue;
+          const nx = x + ox, ny = y + oy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const ni = ny * size + nx;
+          if (struct[ni] === STRUCT.QUARRY) return applyTool(world, 'harvest', nx, ny, opts);
+          const nfl = flora ? flora[ni] : FLORA.NONE;
+          if (nfl === FLORA.DRY_TREE || nfl === FLORA.DRY_BUSH || nfl === FLORA.STUMP) {
+            return applyTool(world, 'harvest', nx, ny, opts);
+          }
+        }
+      }
+      return { ok: false, action: 'empty', message: 'Nada para coletar ou quebrar aqui.' };
     }
 
     case 'dismantle': {
@@ -889,6 +1229,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (back) {
         struct[idx] = STRUCT.NONE;
         if (world.structRot) world.structRot[idx] = 0;
+        if (st === STRUCT.CROP) {
+          if (world.crops) world.crops[idx] = 0;
+          if (world.cropMulch) world.cropMulch[idx] = 0;
+        }
         fire[idx] = 0;
         world.wood = (world.wood || 0) + back.wood;
         world.stone = (world.stone || 0) + back.stone;
@@ -902,6 +1246,14 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           action: 'dismantle',
           message: `${back.name} desmontad${back.f ? 'a' : 'o'}!${gain ? ' ' + gain : ''}`
         };
+      }
+      if (world.bridgePaved && world.bridgePaved[idx] === 1) {
+        world.bridgePaved[idx] = 0;
+        if (world.bridgeWear) world.bridgeWear[idx] = Math.min(world.bridgeWear[idx], BRIDGE_CONFIG.PLANK_AT);
+        world.stone = (world.stone || 0) + PAVE_COST.stone;
+        wakeTileRegion(world, idx);
+        recomputeStats(world);
+        return { ok: true, action: 'dismantle', message: `Ponte de pedra desfeita! +${PAVE_COST.stone} 🪨` };
       }
       if (world.paved && world.paved[idx] === 1) {
         world.paved[idx] = 0;
@@ -923,7 +1275,99 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       };
     }
 
+    case 'bridge_plank': {
+      if ((world.wood || 0) < 1) {
+        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1 🪵).' };
+      }
+      if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK) {
+        return { ok: false, action: 'blocked', message: 'Aqui não dá para lançar pinguela.' };
+      }
+      if (!isRiverbedDepression(world, x, y)) {
+        return { ok: false, action: 'blocked', message: 'Use em leito de rio ou vala.' };
+      }
+      if (!world.bridgeWear) world.bridgeWear = new Float32Array(size * size);
+      world.wood -= 1;
+      world.bridgeWear[idx] = Math.max(world.bridgeWear[idx], BRIDGE_CONFIG.PLANK_AT);
+      if (world.bridgeIdle) world.bridgeIdle[idx] = 0;
+      wakeTileRegion(world, idx);
+      recomputeStats(world);
+      return { ok: true, action: 'bridge_plank', idx, message: 'Pinguela lançada! O uso fortalece a ponte.' };
+    }
+
+    case 'suggest_path': {
+      if (mat[idx] === MAT.ROCK && hmap[idx] > 2.2) {
+        return { ok: false, action: 'blocked', message: 'Não é possível sugerir caminho em rocha alta.' };
+      }
+      if (!world.suggestedPath) world.suggestedPath = new Uint8Array(size * size);
+      if (!Array.isArray(world.waypoints)) world.waypoints = [];
+      if (!Array.isArray(world.waypointEdges)) world.waypointEdges = [];
+
+      const findOrCreateWp = (wx, wy) => {
+        for (let k = 0; k < world.waypoints.length; k++) {
+          const wp = world.waypoints[k];
+          if (Math.hypot(wp.x - wx, wp.y - wy) <= 1.5) return wp;
+        }
+        const wp = { id: world.waypoints.length + 1, x: wx, y: wy };
+        world.waypoints.push(wp);
+        return wp;
+      };
+
+      if (opts.fromX !== undefined && opts.fromY !== undefined) {
+        const wpA = findOrCreateWp(Math.floor(opts.fromX), Math.floor(opts.fromY));
+        const wpB = findOrCreateWp(x, y);
+        const path = findPath(world, wpA.x, wpA.y, wpB.x, wpB.y, { maxNodes: 1800 });
+        const cells = [];
+        if (Array.isArray(path) && path.length > 0) {
+          for (let k = 0; k < path.length; k++) {
+            const c = path[k];
+            const ci = c.gy * size + c.gx;
+            if (mat[ci] !== MAT.ROCK || hmap[ci] <= 2.2) {
+              world.suggestedPath[ci] = 1;
+              cells.push({ gx: c.gx, gy: c.gy });
+            }
+          }
+        }
+        world.suggestedPath[wpA.y * size + wpA.x] = 1;
+        world.suggestedPath[wpB.y * size + wpB.x] = 1;
+        world.waypointEdges.push({ a: wpA.id, b: wpB.id, cells });
+        recomputeStats(world);
+        return {
+          ok: true,
+          action: 'suggest_path',
+          message: `Caminho sugerido conectado (${cells.length} tiles)! Moradores vão seguir e pisotear.`
+        };
+      }
+
+      const next = world.suggestedPath[idx] ? 0 : 1;
+      world.suggestedPath[idx] = next;
+      recomputeStats(world);
+      return {
+        ok: true,
+        action: 'suggest_path',
+        message: next ? 'Caminho sugerido!' : 'Sugestão de caminho removida.'
+      };
+    }
+
     case 'pave': {
+      const crossing = isRiverbedDepression(world, x, y) || bridgeStage(world, idx) > 0;
+      if (crossing && water[idx] < 0.65) {
+        if (world.bridgePaved && world.bridgePaved[idx] === 1) {
+          return { ok: false, action: 'already_paved', message: 'Já é Ponte de Pedra.' };
+        }
+        if ((world.stone || 0) < PAVE_COST.stone) {
+          return { ok: false, action: 'no_stone', message: `Pedra insuficiente (precisa ${PAVE_COST.stone}).` };
+        }
+        if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK) {
+          return { ok: false, action: 'blocked', message: 'Aqui não dá para erguer ponte de pedra.' };
+        }
+        if (!world.bridgePaved) world.bridgePaved = new Uint8Array(size * size);
+        world.stone -= PAVE_COST.stone;
+        world.bridgePaved[idx] = 1;
+        if (world.bridgeWear) world.bridgeWear[idx] = Math.max(world.bridgeWear[idx], BRIDGE_CONFIG.REINFORCED_AT);
+        wakeTileRegion(world, idx);
+        recomputeStats(world);
+        return { ok: true, action: 'pave', idx, message: 'Ponte de Pedra permanente assentada!' };
+      }
       if (world.paved && world.paved[idx] === 1) {
         return { ok: false, action: 'already_paved', message: 'Já está calçado.' };
       }
@@ -966,7 +1410,7 @@ export function hutFireSpot(world, x, y, rot) {
   const { size, struct, mat, water } = world;
   const [fx, fy] = HUT_DOOR_DIR[clampStructRot(rot)];
   const sx = -fy, sy = fx; // lado direito de quem sai pela porta
-  const tries = [[3, 1], [3, -1], [3, 0], [4, 1], [4, -1], [4, 0]];
+  const tries = [[3, 2], [4, 2], [3, -2], [4, 1], [4, -1], [4, 0]];
   for (const [f, s] of tries) {
     const tx = x + fx * f + sx * s;
     const ty = y + fy * f + sy * s;
@@ -1652,6 +2096,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
   // fogueira apagada (sem lenha) não aquece nem solta cinza
   const campfireCells = campfiresLit(world) ? (world._campfireCells || []) : [];
   const hutCells = world._hutCells || [];
+  const hydroClusters = collectHydroClusterCores(world);
   const { plantHp, plantStage, plantFlags, plantAge, networkScore } = world;
 
   // Campfire ash aura: gently deposits ash up to 0.30 on bare sand within radius 2.2
@@ -1971,7 +2416,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           weather === 'rain' ? 0.10 :
           weather === 'dew' ? 0.55 : 1.0;
         const microRelief = 1 - 0.65 * netFactor;
-        const thirst = baseThirst * weatherThirstMul * microRelief;
+        const waitingWater = Boolean(sp.growMinMoisture) && stage === 0 && moisture[i] < sp.growMinMoisture && water[i] <= 0.02;
+        const thirst = baseThirst * weatherThirstMul * microRelief * (waitingWater ? 0.12 : 1.0);
 
         let weatherRecharge = 0;
         if (weather === 'rain') {
@@ -1984,35 +2430,51 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           if (!isDawnDew && weather === 'dew') weatherRecharge += sp.recharge.dew;
         }
 
-        let frostDrain = 0;
-        if (isNightFrost && stage < sp.frostHardyStage) {
-          let warmed = nearWaterDist <= 2.0;
-          if (!warmed) {
-            for (let c = 0; c < campfireCells.length; c++) {
-              const cf = campfireCells[c];
-              if (Math.hypot(x - cf.x, y - cf.y) <= ECOLOGY_CONFIG.CAMPFIRE_WARMTH_RADIUS) {
-                warmed = true;
-                break;
-              }
-            }
-          }
-          if (!warmed) {
-            for (let h = 0; h < hutCells.length; h++) {
-              const ht = hutCells[h];
-              if (Math.hypot(x - ht.x, y - ht.y) <= ECOLOGY_CONFIG.HUT_STABILIZE_RADIUS) {
-                warmed = true;
-                break;
-              }
-            }
-          }
-          if (!warmed) {
-            frostDrain = 1.35;
-          }
-        }
+        // Geada noturna afeta apenas plantações (STRUCT.CROP), não flora nativa do vale
+        const frostDrain = 0;
 
         // o fogo queima no relógio real; o resto, no da ecologia
         const fireDrain = fire[i] > 0.05 ? 18.0 : 0;
-        const hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain;
+        let hpRate = rootPull + bankPull + canopyCondensation + weatherRecharge - thirst - frostDrain;
+        // Cerca-viva em linha/diagonal (4+): economiza sede e umedece apenas as pontas livres em T;
+        // Suculenta adulta/hidratada: reservatório 5x5; Baga: consome umidade do solo.
+        if (fl === FLORA.BUSH) {
+          if (sp.moistureDrain > 0 && moisture[i] > 0) {
+            moisture[i] = Math.max(0, moisture[i] - sp.moistureDrain * dt);
+          }
+          if (sp.id === SPECIES.HEDGE_BUSH && isHedgeInLine(world, x, y)) {
+            if (hpRate < 0 && frostDrain === 0) hpRate *= 0.45;
+            if (veg[i] >= 0.35 && (moisture[i] >= 0.16 || water[i] > 0.02)) {
+              const tips = getHedgeTipTargets(world, x, y);
+              for (let t = 0; t < tips.length; t++) {
+                const tx = tips[t][0];
+                const ty = tips[t][1];
+                if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+                const ti = ty * size + tx;
+                if (mat[ti] === MAT.ROCK) continue;
+                if (moisture[ti] < 0.34) moisture[ti] = Math.min(0.34, moisture[ti] + 0.06 * dt);
+              }
+            }
+          } else if (sp.id === SPECIES.HYDRO_BUSH && (stage >= 1 || veg[i] >= 0.45) && (moisture[i] >= 0.14 || water[i] > 0.02 || hydroClusters.members.has(i))) {
+            if (hpRate < 0.25 && frostDrain === 0) hpRate = 0.25;
+            if (moisture[i] < 0.62) moisture[i] = Math.min(0.62, moisture[i] + 0.10 * dt);
+            for (let oy = -2; oy <= 2; oy++) {
+              const ny = y + oy;
+              if (ny < 0 || ny >= size) continue;
+              for (let ox = -2; ox <= 2; ox++) {
+                if (ox === 0 && oy === 0) continue;
+                const nx = x + ox;
+                if (nx < 0 || nx >= size) continue;
+                const ni = ny * size + nx;
+                if (mat[ni] === MAT.ROCK) continue;
+                const cheb = Math.max(Math.abs(ox), Math.abs(oy));
+                const cap = cheb <= 1 ? 0.42 : 0.28;
+                const rate = cheb <= 1 ? 0.07 : 0.04;
+                if (moisture[ni] < cap) moisture[ni] = Math.min(cap, moisture[ni] + rate * dt);
+              }
+            }
+          }
+        }
         let nextHp = plantHp[i] + hpRate * dt;
         if (hpRate > 0 && weather !== 'rain' && netScore < ECOLOGY_CONFIG.GROVE_STABILITY_TARGET) {
           nextHp = Math.min(nextHp, Math.max(plantHp[i], maxHp * 0.96));
@@ -2060,7 +2522,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
         } else {
           if (sp.lifespan && stage >= adultStage && plantAge) {
             plantAge[i] += dt;
-            if (plantAge[i] >= lifeAgeSeconds(sp)) {
+            // Arbustos são imortais por velhice (só morrem se secarem longe de água)
+            if (fl !== FLORA.BUSH && plantAge[i] >= lifeAgeSeconds(sp)) {
               // morre de velhice: seca em pé e, ao apodrecer, deixa uma semente dormente
               flora[i] = DRY_FORM[sp.form];
               dryFuel[i] = sp.death.dryFuel;
@@ -2099,7 +2562,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
               }
             }
 
-            if (hp >= maxHp * 0.40) {
+            const hasWaterToGrow = !sp.growMinMoisture || moisture[i] >= sp.growMinMoisture || water[i] > 0.02;
+            if (hp >= maxHp * 0.40 && hasWaterToGrow) {
               const growRate = (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * Math.max(moisture[i], hp / maxHp));
               const prevV = veg[i];
               const growth = sp.growSpeed * growRate * dt;
@@ -2150,8 +2614,16 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
                 plantFlags[i] &= ~6;
                 coverDirty = true;
               } else if (t >= interval) {
-                if ((plantFlags[i] & 4) === 0) coverDirty = true;
-                plantFlags[i] |= 6;
+                // Cerca-viva e Suculenta colhem semente automaticamente ao maturar
+                if (sp.id === SPECIES.HEDGE_BUSH || sp.id === SPECIES.HYDRO_BUSH) {
+                  addSeeds(world, sp, 1);
+                  world.fruitTimer[i] = 0;
+                  plantFlags[i] &= ~6;
+                  coverDirty = true;
+                } else {
+                  if ((plantFlags[i] & 4) === 0) coverDirty = true;
+                  plantFlags[i] |= 6;
+                }
               } else if (t >= interval * FRUIT_CYCLE.BLOOM_FROM) {
                 if ((plantFlags[i] & 2) === 0) coverDirty = true;
                 plantFlags[i] = (plantFlags[i] | 2) & ~4;
@@ -2468,11 +2940,64 @@ function stepCore(world, dt, batchRest = false) {
   // dia, clima, vento e fogo, no relógio real
   const ecoDt = dt * ecoScale(world);
   stepWaterHydraulics(world, ecoDt, weather);
+  // Bloco C2: Oásis natural nunca seca; Poço no Oásis aumenta rendimento + anel úmido no pé do Oásis
+  if (Array.isArray(world.oasisCells) && world.oasisCells.length > 0) {
+    const minW = world.wellBoosted ? 0.50 : 0.34;
+    const minM = world.wellBoosted ? 0.85 : 0.68;
+    const S = world.size;
+    for (let k = 0; k < world.oasisCells.length; k++) {
+      const oi = world.oasisCells[k];
+      if (oi >= 0 && oi < world.water.length) {
+        if (world.water[oi] < minW) world.water[oi] = minW;
+        if (world.moisture[oi] < minM) world.moisture[oi] = minM;
+        const ox0 = oi % S;
+        const oy0 = (oi / S) | 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = oy0 + dy;
+          if (ny < 0 || ny >= S) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = ox0 + dx;
+            if (nx < 0 || nx >= S) continue;
+            const ni = ny * S + nx;
+            if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
+            const d2 = dx * dx + dy * dy;
+            const ringM = d2 <= 2 ? 0.44 : 0.32;
+            if (world.moisture[ni] < ringM) world.moisture[ni] = ringM;
+          }
+        }
+      }
+    }
+  }
+  // Vasos d'água das cabanas: irrigam o terreno (7x7) + 1 tile de borda extra (9x9) enquanto tiverem carga
+  if (world.potWater) {
+    const S = world.size;
+    for (let pi = 0; pi < world.struct.length; pi++) {
+      if (world.struct[pi] !== STRUCT.WATER_POT || world.potWater[pi] <= 0.01) continue;
+      const px0 = pi % S;
+      const py0 = (pi / S) | 0;
+      for (let dy = -4; dy <= 4; dy++) {
+        const ny = py0 + dy;
+        if (ny < 0 || ny >= S) continue;
+        for (let dx = -4; dx <= 4; dx++) {
+          const nx = px0 + dx;
+          if (nx < 0 || nx >= S) continue;
+          const ni = ny * S + nx;
+          if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
+          if (world.moisture[ni] < 0.36) world.moisture[ni] = Math.min(0.36, world.moisture[ni] + 0.06 * ecoDt);
+        }
+      }
+      world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * dt);
+    }
+  }
   stepMoistureDiffusion(world, ecoDt);
-  // marcas de pisoteio somem sem uso, no relógio do dia, depois de uma folga (GDD §7.14)
+  // marcas de pisoteio e pontes orgânicas (2x mais lentas para decair) somem sem uso no relógio do dia
   stepTrampleDecay(world, dt);
+  stepBridgeDecay(world, dt);
   // fogueiras queimam lenha no relógio do dia (GDD §7.15)
   stepCampfireFuel(world, dt);
+  // Bloco D: roças, moradores (A* + pisoteio), oficinas, fauna dispersora e caravana
+  stepVillageSystems(world, dt, ecoDt);
 
   const isDawnDew = world.timeOfDay >= 5.5 && world.timeOfDay <= 7.0;
   world.dewPulseActive = isDawnDew;

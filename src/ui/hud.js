@@ -9,7 +9,7 @@ const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
 // botão da barra a que cada ferramenta pertence
 function toolGroup(tool) {
   if (tool === 'prune' || tool === 'harvest') return 'axe';
-  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'dismantle') return 'build';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'bridge_plank' || tool === 'well' || tool === 'crop' || tool === 'kiln' || tool === 'oven' || tool === 'smith' || tool === 'dismantle') return 'build';
   return tool;
 }
 
@@ -35,14 +35,22 @@ const BUILD_CATEGORIES = [
       blurb: 'Cerca de madeira que corta o vento e a areia.' }
   ] },
   { id: 'pave', name: 'Estrada', items: [
-    { key: 'pave', icon: '🧱', name: 'Calçada', cost: '1 🪨',
-      blurb: 'Caminho de pedra permanente.' },
-    { key: 'roads_soon', icon: '🛤️', name: 'Caminhos', soon: true, blurb: 'Caminhos pavimentados avançados. Chega com os moradores.' }
+    { key: 'suggest_path', icon: '🧭', name: 'Sugerir Caminho', cost: 'Grátis',
+      blurb: 'Marca uma rota no chão; moradores priorizam e pisoteiam até virar estrada e ponte.' },
+    { key: 'bridge_plank', icon: '🌉', name: 'Pinguela', cost: '1 🪵',
+      blurb: 'Lança pinguela sobre o leito do rio; o uso evolui até Ponte Reforçada.' }
   ] },
   { id: 'production', name: 'Produção', items: [
-    { key: 'kiln', icon: '⚫', name: 'Carvoaria', soon: true, blurb: 'Lenha vira carvão para o ferreiro. Chega com os moradores.' },
-    { key: 'oven', icon: '🍞', name: 'Forno', soon: true, blurb: 'Cozinha a comida da plantação com lenha. Chega com os moradores.' },
-    { key: 'smith', icon: '⚒️', name: 'Ferreiro', soon: true, blurb: 'Ferramentas, gastando carvão. Chega com os moradores.' }
+    { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
+      blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
+    { key: 'crop', icon: '🌾', name: 'Canteiro', cost: '1 🪵',
+      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' },
+    { key: 'kiln', icon: '⚫', name: 'Carvoaria', cost: '3 🪨 2 🪵',
+      blurb: 'Moradores transformam 4 lenha em 1 carvão para o Ferreiro.' },
+    { key: 'oven', icon: '🍞', name: 'Forno', cost: '4 🪨 1 🪵',
+      blurb: 'Moradores assam 2 comida + 1 lenha em 4 pães (dobro de rendimento).' },
+    { key: 'smith', icon: '⚒️', name: 'Ferreiro', cost: '4 🪨 3 🪵',
+      blurb: 'Moradores forjam 1 carvão + 1 pedra em 1 ferramenta (bônus na colheita).' }
   ] }
 ];
 
@@ -85,10 +93,22 @@ export function createHud(rootEl, handlers = {}) {
       </div>
       <div class="hud-resources" id="hudResources">
         <span class="res-chip"><span class="res-icon">💧</span><span id="resWater">0/100</span></span>
-        <span class="res-chip"><span class="res-icon">🌱</span><span id="resSeeds">0</span></span>
         <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
-        <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada (podar, gravetos, plantas secas)"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
         <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
+        <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
+        <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
+        <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, carvão, ferramentas)">🎒 Estoque</button>
+        <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
+      </div>
+      <div class="debug-drawer hidden" id="inventoryPopover" style="left:12px; right:auto; width:auto; min-width:210px;">
+        <div style="font-size: 12px; font-weight: 700; color: #E8C07D; margin-bottom: 6px;">Estoque da Vila</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
+          <span class="res-chip" title="Pão cozido no Forno"><span class="res-icon">🍞</span><span id="resBread">0</span></span>
+          <span class="res-chip" title="Palha / cobertura morta"><span class="res-icon">🌾</span><span id="resStraw">0</span></span>
+          <span class="res-chip" title="Carvão da Carvoaria / Pedreira"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
+          <span class="res-chip" title="Ferramentas do Ferreiro"><span class="res-icon">⚒️</span><span id="resTools">0</span></span>
+        </div>
       </div>
     </div>
 
@@ -113,6 +133,14 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnAwakenSpring">🌊 Despertar Fonte</button>
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
+        <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
+      </div>
+      <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Formato do Novo Vale:</div>
+      <div class="debug-row" id="debugShapeRow">
+        <button class="debug-btn active" data-shape="basin">Bacia</button>
+        <button class="debug-btn" data-shape="valley">Vale</button>
+        <button class="debug-btn" data-shape="canyon">Cânion</button>
+        <button class="debug-btn" data-shape="twin_basin">Dupla</button>
       </div>
       <div class="debug-row">
         <button class="debug-btn" id="btnSaveNow">💾 Salvar</button>
@@ -147,8 +175,12 @@ export function createHud(rootEl, handlers = {}) {
     <div class="hud-bottom">
       <div class="seed-drawer hidden" id="seedDrawer">
         <div class="seed-drawer-head">
-          <span class="seed-drawer-title">Sementes</span>
+          <span class="seed-drawer-title">Plantar</span>
           <span class="seed-drawer-hint">planta até 2 tiles de você</span>
+        </div>
+        <div class="build-tabs" id="seedTabs" role="tablist">
+          <button class="build-tab active" data-seed-tab="trees" role="tab" aria-selected="true">🌳 Árvores</button>
+          <button class="build-tab" data-seed-tab="bushes" role="tab" aria-selected="false">🌿 Arbustos</button>
         </div>
         <div class="seed-list" id="seedList" role="listbox" aria-label="Sementes disponíveis"></div>
         <div class="seed-blurb" id="seedBlurb"></div>
@@ -185,6 +217,10 @@ export function createHud(rootEl, handlers = {}) {
         <button class="tool-btn" data-tool="axe" title="Machado: Podar (lenha sem matar) ou Derrubar (tora e sementes). Toque de novo para trocar.">
           <span class="tool-icon">🪓</span>
           <span class="tool-label" id="axeLabel">Podar</span>
+        </button>
+        <button class="tool-btn" data-tool="gather" title="Coleta / Quebra (tecla 5): quebra afloramentos de pedra, recolhe plantas secas, tocos, ruínas, frutos e gravetos sem derrubar árvores vivas.">
+          <span class="tool-icon">⛏️</span>
+          <span class="tool-label">Coleta</span>
         </button>
         <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção">
           <span class="tool-icon" id="buildIcon">🛖</span>
@@ -228,9 +264,17 @@ export function createHud(rootEl, handlers = {}) {
     pillGreen: rootEl.querySelector('#pillGreen'),
     pillAquifer: rootEl.querySelector('#pillAquifer'),
     resWater: rootEl.querySelector('#resWater'),
-    resSeeds: rootEl.querySelector('#resSeeds'),
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
+    resFood: rootEl.querySelector('#resFood'),
+    resBread: rootEl.querySelector('#resBread'),
+    resStraw: rootEl.querySelector('#resStraw'),
+    resCharcoal: rootEl.querySelector('#resCharcoal'),
+    resTools: rootEl.querySelector('#resTools'),
+    resPop: rootEl.querySelector('#resPop'),
+    btnInventory: rootEl.querySelector('#btnInventory'),
+    inventoryPopover: rootEl.querySelector('#inventoryPopover'),
+    btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
     btnRotL: rootEl.querySelector('#btnRotL'),
@@ -242,6 +286,7 @@ export function createHud(rootEl, handlers = {}) {
     toolBar: rootEl.querySelector('#toolBar'),
     plantBadge: rootEl.querySelector('#plantBadge'),
     seedDrawer: rootEl.querySelector('#seedDrawer'),
+    seedTabs: rootEl.querySelector('#seedTabs'),
     seedList: rootEl.querySelector('#seedList'),
     seedBlurb: rootEl.querySelector('#seedBlurb'),
     resFirewood: rootEl.querySelector('#resFirewood'),
@@ -271,8 +316,10 @@ export function createHud(rootEl, handlers = {}) {
     btnSparkTest: rootEl.querySelector('#btnSparkTest'),
     btnAwakenSpring: rootEl.querySelector('#btnAwakenSpring'),
     btnSimCollapse: rootEl.querySelector('#btnSimCollapse'),
+    btnSpawnVillager: rootEl.querySelector('#btnSpawnVillager'),
     btnSaveNow: rootEl.querySelector('#btnSaveNow'),
     btnResetNewDebug: rootEl.querySelector('#btnResetNewDebug'),
+    debugShapeRow: rootEl.querySelector('#debugShapeRow'),
     debugWeatherRow: rootEl.querySelector('#debugWeatherRow'),
     debugSpeedRow: rootEl.querySelector('#debugSpeedRow')
   };
@@ -281,10 +328,12 @@ export function createHud(rootEl, handlers = {}) {
   let activeTool = null;
   let isPanActive = false;
   let isDebugOpen = false;
+  let isInventoryOpen = false;
   let toastTimer = null;
   let isDrawerOpen = false;
   let seedEntries = [];
   let seedListKey = '';
+  let seedTab = 'trees';
   let selectedSpecies = null;
   // gavetas do Machado e do Construir
   let openDrawer = null; // 'plant' | 'axe' | 'build' | null
@@ -438,10 +487,18 @@ export function createHud(rootEl, handlers = {}) {
   }
 
   function renderSeedList(force = false) {
-    const key = seedEntries.map((s) => `${s.key}:${s.count}`).join('|') + `#${selectedSpecies}`;
+    const filtered = seedEntries.filter((s) => (s.group || 'trees') === seedTab);
+    const key = filtered.map((s) => `${s.key}:${s.count}`).join('|') + `#${selectedSpecies}#${seedTab}`;
     if (!force && key === seedListKey) return;
     seedListKey = key;
-    refs.seedList.innerHTML = seedEntries.map((s) => `
+    if (refs.seedTabs) {
+      refs.seedTabs.querySelectorAll('.build-tab').forEach((btn) => {
+        const active = btn.getAttribute('data-seed-tab') === seedTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+    refs.seedList.innerHTML = filtered.map((s) => `
       <button class="seed-card${s.key === selectedSpecies ? ' active' : ''}${s.count > 0 ? '' : ' empty'}"
         data-species="${s.key}" role="option" aria-selected="${s.key === selectedSpecies}"
         title="${s.name} (${s.role}): ${s.blurb}">
@@ -452,6 +509,22 @@ export function createHud(rootEl, handlers = {}) {
       </button>`).join('');
     const sel = seedEntries.find((s) => s.key === selectedSpecies);
     if (refs.plantBadge) refs.plantBadge.textContent = sel ? `${sel.count}` : '0';
+  }
+
+  if (refs.seedTabs) {
+    refs.seedTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.build-tab[data-seed-tab]');
+      if (!btn) return;
+      seedTab = btn.getAttribute('data-seed-tab') || 'trees';
+      renderSeedList(true);
+    });
+  }
+  if (refs.btnInventory && refs.inventoryPopover) {
+    refs.btnInventory.addEventListener('click', () => {
+      isInventoryOpen = !isInventoryOpen;
+      refs.inventoryPopover.classList.toggle('hidden', !isInventoryOpen);
+      refs.btnInventory.classList.toggle('active', isInventoryOpen);
+    });
   }
 
   // 2. Pan Toggle Button
@@ -563,6 +636,25 @@ export function createHud(rootEl, handlers = {}) {
     }
   });
 
+  // 7b. Debug Drawer Valley Shape buttons (Bloco C1)
+  if (refs.debugShapeRow) {
+    refs.debugShapeRow.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-shape]');
+      if (btn) {
+        const shape = btn.getAttribute('data-shape') || 'basin';
+        refs.debugShapeRow.querySelectorAll('[data-shape]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (handlers.onSelectShape) handlers.onSelectShape(shape);
+      }
+    });
+  }
+
+  if (refs.btnCaravanTrade) {
+    refs.btnCaravanTrade.addEventListener('click', () => {
+      if (handlers.onTradeCaravan) handlers.onTradeCaravan();
+    });
+  }
+
   // 8. Debug Action Buttons
   refs.btnSparkTest.addEventListener('click', () => {
     if (handlers.onSparkTest) handlers.onSparkTest();
@@ -573,6 +665,11 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnSimCollapse.addEventListener('click', () => {
     if (handlers.onSimulateCollapse) handlers.onSimulateCollapse();
   });
+  if (refs.btnSpawnVillager) {
+    refs.btnSpawnVillager.addEventListener('click', () => {
+      if (handlers.onSpawnVillager) handlers.onSpawnVillager();
+    });
+  }
   refs.btnSaveNow.addEventListener('click', () => {
     if (handlers.onSaveNow) handlers.onSaveNow();
   });
@@ -729,17 +826,28 @@ export function createHud(rootEl, handlers = {}) {
       const res = world.resources || world.inventory || {};
       const bucketWater = res.water ?? res.bucketWater ?? 0;
       const bucketMax = res.waterMax ?? res.bucketMax ?? 100;
-      const seeds = res.seeds ?? 0;
       const wood = res.wood ?? 0;
       const stone = res.stone ?? 0;
 
       if (refs.resWater) refs.resWater.textContent = `${bucketWater}/${bucketMax}`;
-      if (refs.resSeeds) refs.resSeeds.textContent = `${seeds}`;
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
       if (refs.resFirewood) refs.resFirewood.textContent = `${Math.floor(res.firewood ?? 0)}`;
       // fogueiras apagadas por falta de lenha: o chip avisa
       if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
+      if (refs.resFood) refs.resFood.textContent = `${Math.floor(res.food ?? 0)}`;
+      if (refs.resBread) refs.resBread.textContent = `${Math.floor(res.cookedFood ?? 0)}`;
+      if (refs.resStraw) refs.resStraw.textContent = `${Math.floor(res.straw ?? 0)}`;
+      if (refs.resCharcoal) refs.resCharcoal.textContent = `${Math.floor(res.charcoal ?? 0)}`;
+      if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
+      if (refs.resPop) refs.resPop.textContent = `${world.villagerCount ?? 0}`;
+      if (refs.btnCaravanTrade) {
+        const activeCar = Boolean(world.caravan && world.caravan.active);
+        refs.btnCaravanTrade.classList.toggle('hidden', !activeCar);
+        if (activeCar && world.caravan.label) {
+          refs.btnCaravanTrade.title = `Caravana: ${world.caravan.label} (clique para trocar)`;
+        }
+      }
 
       // 2b. Seed drawer (Plantar)
       if (Array.isArray(world.seedDrawer)) {

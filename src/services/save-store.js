@@ -16,6 +16,8 @@ const FLOAT_FIELDS = [
   'fruitTimer',
   'wear',
   'wearIdle',
+  'bridgeWear',
+  'bridgeIdle',
   'water',
   'moisture',
   'fertility',
@@ -28,10 +30,11 @@ const FLOAT_FIELDS = [
   'plantHp',
   'plantAge',
   'dormantTimer',
-  'networkScore'
+  'networkScore',
+  'potWater'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'suggestedPath', 'bridgePaved'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -41,6 +44,11 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'wear',
   'wearIdle',
   'paved',
+  'potWater',
+  'suggestedPath',
+  'bridgeWear',
+  'bridgeIdle',
+  'bridgePaved',
   'structRot',
   'plantHp',
   'plantAge',
@@ -125,6 +133,20 @@ function serializeWorld(world) {
     regionSafetyPeak: world.regionSafetyPeak ? Array.from(world.regionSafetyPeak) : null,
     wood: world.wood ?? 0,
     firewood: world.firewood ?? 0,
+    food: world.food ?? 0,
+    cookedFood: world.cookedFood ?? 0,
+    straw: world.straw ?? 0,
+    charcoal: world.charcoal ?? 0,
+    tools: world.tools ?? 0,
+    villagers: Array.isArray(world.villagers) ? world.villagers : [],
+    caravan: world.caravan || null,
+    shape: world.shape || 'basin',
+    startMode: world.startMode || 'legacy',
+    oasisCells: Array.isArray(world.oasisCells) ? world.oasisCells : [],
+    wellBoosted: Boolean(world.wellBoosted),
+    lakeX: world.lakeX ?? -1,
+    lakeY: world.lakeY ?? -1,
+    lakeRadius: world.lakeRadius ?? 0,
     firesLit: world.firesLit !== false,
     fireBurnDebt: world.fireBurnDebt ?? 0,
     stone: world.stone ?? 0,
@@ -219,6 +241,23 @@ function rehydrateWorld(data) {
     wood: Number.isFinite(data.wood) ? data.wood : 0,
     // lenha (v0.7.4): saves antigos começam com a lenha inicial
     firewood: Number.isFinite(data.firewood) ? data.firewood : 6,
+    food: Number.isFinite(data.food) ? data.food : 0,
+    cookedFood: Number.isFinite(data.cookedFood) ? data.cookedFood : 0,
+    straw: Number.isFinite(data.straw) ? data.straw : 0,
+    charcoal: Number.isFinite(data.charcoal) ? data.charcoal : 0,
+    tools: Number.isFinite(data.tools) ? data.tools : 0,
+    villagers: Array.isArray(data.villagers) ? data.villagers : [],
+    fauna: [],
+    caravan: data.caravan || null,
+    crops: data.crops ? new Float32Array(unpackNumberArray(data.crops, n, 0)) : new Float32Array(n),
+    cropMulch: data.cropMulch ? new Uint8Array(unpackNumberArray(data.cropMulch, n, 0)) : new Uint8Array(n),
+    shape: typeof data.shape === 'string' ? data.shape : 'basin',
+    startMode: typeof data.startMode === 'string' ? data.startMode : 'legacy',
+    oasisCells: Array.isArray(data.oasisCells) ? data.oasisCells : [],
+    wellBoosted: Boolean(data.wellBoosted),
+    lakeX: Number.isFinite(data.lakeX) ? data.lakeX : -1,
+    lakeY: Number.isFinite(data.lakeY) ? data.lakeY : -1,
+    lakeRadius: Number.isFinite(data.lakeRadius) ? data.lakeRadius : 0,
     firesLit: data.firesLit !== false,
     fireBurnDebt: Number.isFinite(data.fireBurnDebt) ? data.fireBurnDebt : 0,
     stone: Number.isFinite(data.stone) ? data.stone : 0,
@@ -359,6 +398,21 @@ function rehydrateWorld(data) {
   }
   world.paved = Array.isArray(data.paved) && data.paved.length === n
     ? rehydrateUint8Array(data.paved, n)
+    : new Uint8Array(n);
+  world.potWater = Array.isArray(data.potWater) && data.potWater.length === n
+    ? rehydrateFloatArray(data.potWater, n)
+    : new Float32Array(n);
+  world.suggestedPath = Array.isArray(data.suggestedPath) && data.suggestedPath.length === n
+    ? rehydrateUint8Array(data.suggestedPath, n)
+    : new Uint8Array(n);
+  world.bridgeWear = Array.isArray(data.bridgeWear) && data.bridgeWear.length === n
+    ? rehydrateFloatArray(data.bridgeWear, n)
+    : new Float32Array(n);
+  world.bridgeIdle = Array.isArray(data.bridgeIdle) && data.bridgeIdle.length === n
+    ? rehydrateFloatArray(data.bridgeIdle, n)
+    : new Float32Array(n);
+  world.bridgePaved = Array.isArray(data.bridgePaved) && data.bridgePaved.length === n
+    ? rehydrateUint8Array(data.bridgePaved, n)
     : new Uint8Array(n);
   // bioma de destino: sai da semente e do terreno, então é recalculado ao carregar
   world.biome = computeDestinationBiomes(world, MAT);

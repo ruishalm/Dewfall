@@ -717,6 +717,52 @@
           if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
         };
         const registeredAvatar = avatarRenderers[player.avatar];
+        if (Array.isArray(window.__DEWFALL_NPCS__)) {
+          for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
+            const npc = window.__DEWFALL_NPCS__[ni];
+            const npcModel = (typeof resolveEquipModel === 'function' && npc.avatar)
+              ? (resolveEquipModel(npc.avatar) || resolveEquipModel('custom_char_chibi'))
+              : null;
+            if (npcModel) {
+              const S = npc.scale || 0.92;
+              const cosN = Math.cos(npc.selfAngle || 0);
+              const sinN = Math.sin(npc.selfAngle || 0);
+              const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
+              const avBaseZ = Math.round(npc.z);
+              const avTopZ = avBaseZ + Math.ceil(npcModel.count * S);
+              const legCut = Math.max(1, Math.floor(npcModel.count * 0.28));
+              const legSway = npc.isWalking ? Math.sin(npc.walkPhase || 0) * 0.8 * S : 0;
+              const swayWx = legSway * cosN;
+              const swayWy = legSway * sinN;
+              activeDrawables.push({
+                baseZ: avBaseZ,
+                topZ: avTopZ,
+                depth: dpNpc + 0.5,
+                drawSlice: (z, outCtx = entityCtx) => {
+                  const sz = Math.min(npcModel.count - 1, Math.floor((z - avBaseZ) / S));
+                  const isLeg = sz < legCut;
+                  const wx = isLeg ? npc.x + swayWx : npc.x;
+                  const wy = isLeg ? npc.y + swayWy : npc.y;
+                  stampModelSlice(outCtx, npcModel, sz, wx, wy, z, npc.selfAngle || 0, S, cosA, sinA);
+                }
+              });
+              if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
+            } else if (registeredAvatar) {
+              const cosN = Math.cos(npc.selfAngle || 0);
+              const sinN = Math.sin(npc.selfAngle || 0);
+              const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
+              registeredAvatar({
+                player: npc, cosA, sinA, cosC: cosN, sinC: sinN, bob: 0,
+                t: npc.walkPhase || 0, inAir: false, depth: dpNpc, S: npc.scale || 0.92,
+                push: pushPlayerDrawable,
+                pushToolSwing: () => {}
+              });
+            } else if (typeof pushHumanoidDrawables === 'function') {
+              const npcTop = pushHumanoidDrawables(activeDrawables, npc, cosA, sinA, 0);
+              if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
+            }
+          }
+        }
         if (!playerBlinkHidden && registeredAvatar) {
           registeredAvatar({
             player, cosA, sinA, cosC, sinC, bob, t, inAir, depth: dpPlayer, S: player.scale || 1,
@@ -1386,12 +1432,19 @@
       drawSceneLights(lowCtx, sceneLights, skyL);
       if (!customBg) drawSkyBackdrop(lowCtx, skyL, cosA, sinA);
 
-      // 6. Upscale 1:1 quadrado Nearest-Neighbor para o canvas principal + Balões Hi-Res
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 6. Upscale inteiro físico 1:N Nearest-Neighbor para o canvas principal + Balões Hi-Res
+      const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+      const physScale = Math.max(1, Math.round((Number.isFinite(pixelScale) ? pixelScale : 3) * safeDpr));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, viewW, viewH);
-      ctx.drawImage(lowCanvas, 0, 0, LOW_W * pixelScale, LOW_H * pixelScale);
+      if (canvas.width > 0 && canvas.height > 0) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (lowCanvas.width > 0 && lowCanvas.height > 0) {
+          ctx.drawImage(lowCanvas, 0, 0, LOW_W * physScale, LOW_H * physScale);
+        }
+      }
 
+      ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
       drawSpeechOverlaysHiRes(speechQueue);
       } finally {
         camX = prevCamX;

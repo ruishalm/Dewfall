@@ -35,11 +35,18 @@ import {
   FIREWOOD_CONFIG,
   wearStage,
   WEAR_NAMES,
+  bridgeStage,
+  BRIDGE_NAMES,
+  isRiverbedDepression,
+  roadSpeedMultiplier,
+  findPath,
   wellNoTreeRadius,
   inWellNoTreeZone,
+  tradeWithCaravan,
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
+import { spawnVillagerForTest } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
@@ -61,7 +68,18 @@ const ACTION_SFX = {
   prune: 'build',
   twigs: 'build',
   windbreak: 'build',
+  suggest_path: 'build',
   pave: 'build',
+  bridge_plank: 'build',
+  well: 'build',
+  crop: 'build',
+  kiln: 'build',
+  oven: 'build',
+  smith: 'build',
+  gather: 'harvest',
+  harvest_crop: 'seed',
+  harvest_crop_straw: 'build',
+  caravan_trade: 'build',
   dismantle: 'build',
   harvest_fruit: 'seed',
   campfire: 'build',
@@ -82,7 +100,7 @@ let world = store.loadCheckpoint();
 if (world && world.size !== WORLD_SIZE) world = null;
 if (!world) {
   const savedRemains = store.loadRemains();
-  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE });
+  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE, startMode: 'oasis' });
 } else {
   recomputeCoverFields(world);
   recomputeStats(world);
@@ -94,6 +112,9 @@ const PLANT_REACH = 2;
 // swatch colours of the seed drawer (leaf colour of each species' model)
 const SPECIES_SWATCH = {
   arbusto: '#3E8E3A',
+  baga: '#A855F7',
+  cerca_viva: '#15803D',
+  suculenta: '#0D9488',
   arvore: '#2D6A4F',
   algaroba: '#9AAF55',
   salgueiro: '#8CBF5A',
@@ -103,12 +124,14 @@ const SPECIES_SWATCH = {
 
 const uiState = {
   activeTool: 'water',
-  plantSpecies: 'arbusto',
+  plantSpecies: 'algaroba',
   // Machado: 'prune' (podar, lenha sem matar) ou 'harvest' (derrubar)
   axeMode: 'prune',
   // Construir: o que está escolhido ('hut', 'campfire', 'windbreak', 'pave') e o giro (0..3)
   buildKind: 'hut',
   buildRot: 0,
+  waypointAnchor: null,
+  valleyShape: 'basin',
   panMode: false,
   speed: 1,
   audioEnabled: false
@@ -150,6 +173,8 @@ function buildHudSnapshot(w) {
     springActive: Boolean(w.springActive),
     treeCount: w.stats?.treeCount ?? 0,
     bushCount: w.stats?.bushCount ?? 0,
+    villagerCount: Array.isArray(w.villagers) ? w.villagers.length : 0,
+    caravan: w.caravan ? { active: Boolean(w.caravan.active), label: w.caravan.offer?.label || '' } : null,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -157,18 +182,26 @@ function buildHudSnapshot(w) {
       wood: w.wood,
       firewood: w.firewood ?? 0,
       firesLit: w.firesLit !== false,
-      stone: w.stone
+      stone: w.stone,
+      food: w.food ?? 0,
+      cookedFood: w.cookedFood ?? 0,
+      straw: w.straw ?? 0,
+      charcoal: w.charcoal ?? 0,
+      tools: w.tools ?? 0
     },
-    seedDrawer: PLANTABLE_SPECIES.map((sp) => ({
-      key: sp.key,
-      name: sp.name,
-      role: sp.role || (sp.form === FLORA.BUSH ? 'Arbusto' : 'Comum'),
-      blurb: sp.blurb || (sp.form === FLORA.BUSH
-        ? 'Quebra-vento baixo; fecha rede com as árvores. Usa as sementes comuns.'
-        : 'A árvore de sempre: bosque, sombra e madeira. Usa as sementes comuns.'),
-      color: SPECIES_SWATCH[sp.key] || '#4ADE80',
-      count: seedCount(w, sp)
-    }))
+    seedDrawer: PLANTABLE_SPECIES
+      .filter((sp) => sp.key !== 'arbusto')
+      .map((sp) => ({
+        key: sp.key,
+        name: sp.name,
+        group: sp.form === FLORA.BUSH ? 'bushes' : 'trees',
+        role: sp.role || (sp.form === FLORA.BUSH ? 'Arbusto' : 'Comum'),
+        blurb: sp.blurb || (sp.form === FLORA.BUSH
+          ? 'Quebra-vento baixo; fecha rede com as árvores.'
+          : 'A árvore de sempre: bosque, sombra e madeira. Usa as sementes comuns.'),
+        color: SPECIES_SWATCH[sp.key] || '#4ADE80',
+        count: seedCount(w, sp)
+      }))
   };
 }
 
@@ -247,10 +280,38 @@ function canApplyToolPreview(w, tool, gx, gy) {
     }
     case 'windbreak':
       return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.2 && st !== STRUCT.WELL;
+    case 'suggest_path':
+      return !(m === MAT.ROCK && w.hmap[idx] > 2.2);
     case 'pave':
-      return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && wat < 0.25 && st === STRUCT.NONE && (w.paved ? w.paved[idx] !== 1 : true);
+      return (w.inventory?.stone ?? w.stone ?? 0) >= 1 && m !== MAT.ROCK && st === STRUCT.NONE &&
+        ((isRiverbedDepression(w, x, y) || bridgeStage(w, idx) > 0) ? (wat < 0.65 && !(w.bridgePaved && w.bridgePaved[idx] === 1)) : (wat < 0.25 && !(w.paved && w.paved[idx] === 1)));
+    case 'bridge_plank':
+      return (w.wood ?? 0) >= 1 && m !== MAT.ROCK && st === STRUCT.NONE && isRiverbedDepression(w, x, y);
+    case 'well':
+      return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 2 && st === STRUCT.NONE && !(m === MAT.ROCK && w.hmap[idx] > 2.2);
+    case 'crop':
+      return (w.wood ?? 0) >= 1 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.20 && moist >= 0.15;
+    case 'kiln':
+      return (w.stone ?? 0) >= 3 && (w.wood ?? 0) >= 2 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
+    case 'oven':
+      return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 1 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
+    case 'smith':
+      return (w.stone ?? 0) >= 4 && (w.wood ?? 0) >= 3 && st === STRUCT.NONE && m !== MAT.ROCK && wat < 0.15;
+    case 'gather':
+      return (
+        st === STRUCT.QUARRY ||
+        (st === STRUCT.CROP && w.crops && w.crops[idx] >= 1.0) ||
+        m === MAT.ROCK ||
+        fl === FLORA.DRY_TREE ||
+        fl === FLORA.DRY_BUSH ||
+        fl === FLORA.STUMP ||
+        isFruiting ||
+        st === STRUCT.RUIN_HUT ||
+        st === STRUCT.RUIN_FIRE ||
+        ((fl === FLORA.NONE || fl === FLORA.GRASS) && st === STRUCT.NONE && w.fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY)
+      );
     case 'dismantle':
-      return (st !== STRUCT.NONE && st !== STRUCT.WELL) || Boolean(w.paved && w.paved[idx] === 1);
+      return (st !== STRUCT.NONE && st !== STRUCT.WELL) || Boolean(w.paved && w.paved[idx] === 1) || Boolean(w.bridgePaved && w.bridgePaved[idx] === 1);
     case 'prune':
       // podar árvore adulta, gravetos debaixo de árvores, plantas secas, tocos e frutos
       return fl === FLORA.TREE || fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP || isFruiting ||
@@ -265,25 +326,60 @@ function canApplyToolPreview(w, tool, gx, gy) {
   }
 }
 
+function snapToWaypoint(w, gx, gy) {
+  if (!Array.isArray(w.waypoints)) return { gx, gy, wp: null };
+  let best = null;
+  let bestD = 1.55;
+  for (let i = 0; i < w.waypoints.length; i++) {
+    const wp = w.waypoints[i];
+    const d = Math.hypot(wp.x - gx, wp.y - gy);
+    if (d <= bestD) {
+      bestD = d;
+      best = wp;
+    }
+  }
+  return best ? { gx: best.x, gy: best.y, wp: best } : { gx, gy, wp: null };
+}
+
 function refreshHoverPreview() {
   if (uiState.panMode) {
     renderer?.clearHoverPreview();
   } else if (lastHoverCell) {
-    const { gx, gy } = lastHoverCell;
+    let { gx, gy } = lastHoverCell;
     const tool = uiState.activeTool;
+    let waypointPath = null;
+    if (tool === 'suggest_path') {
+      const snap = snapToWaypoint(world, gx, gy);
+      gx = snap.gx;
+      gy = snap.gy;
+      if (uiState.waypointAnchor) {
+        waypointPath = findPath(world, uiState.waypointAnchor.x, uiState.waypointAnchor.y, gx, gy, { maxNodes: 1500 }) || [];
+      } else if (snap.wp && Array.isArray(world.waypointEdges)) {
+        waypointPath = [];
+        for (const edge of world.waypointEdges) {
+          if ((edge.a === snap.wp.id || edge.b === snap.wp.id) && Array.isArray(edge.cells)) {
+            waypointPath.push(...edge.cells);
+          }
+        }
+      }
+    }
     const valid = canApplyToolPreview(world, tool, gx, gy);
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
     const sp = tool === 'plant' ? speciesByKey(uiState.plantSpecies) : null;
     // o chão pisado tem nome: picada, trilha, caminho, estradinha (GDD §7.14)
-    const groundName = WEAR_NAMES[wearStage(world, gy * world.size + gx)] || '';
+    const groundName = bridgeStage(world, gy * world.size + gx) > 0
+      ? BRIDGE_NAMES[bridgeStage(world, gy * world.size + gx)]
+      : (WEAR_NAMES[wearStage(world, gy * world.size + gx)] || '');
     const speciesLabel = sp ? `${sp.name} · ${biomeAt(world, gy * world.size + gx).name}${biomeAllows(world, gy * world.size + gx, sp) ? ' 🌿' : ''}` : '';
     // cabana ou quebra-vento: mostra o giro e onde vai a fogueirinha (se cabana)
     const fireSpot = tool === 'hut' ? hutFireSpot(world, gx, gy, uiState.buildRot) : -1;
     renderer?.setHoverPreview({
       rot: (tool === 'hut' || tool === 'windbreak') ? uiState.buildRot : 0,
       companion: fireSpot >= 0 ? { gx: fireSpot % world.size, gy: Math.floor(fireSpot / world.size) } : null,
+      waypointAnchor: tool === 'suggest_path' ? uiState.waypointAnchor : null,
+      waypointPath,
       gx,
       gy,
       tool,
@@ -376,13 +472,18 @@ function plantAt(gx, gy) {
     plantNow();
     return;
   }
-  const walkId = renderer?.walkToCell?.(gx, gy, PLANT_REACH, {
+  const pCell = renderer?.getPlayerSimCell?.();
+  const path = pCell ? findPath(world, pCell.gx, pCell.gy, gx, gy, { rangeTiles: PLANT_REACH }) : null;
+  const walkCb = {
     // the engine calls back from inside its physics step: plant after that step ends
     onArrive: () => queueMicrotask(plantNow),
     onCancel: (reason) => {
       if (reason === 'blocked') hud.showToast('Não consigo chegar até lá.');
     }
-  });
+  };
+  const walkId = (path && path.length > 0 && renderer?.walkAlongCells)
+    ? renderer.walkAlongCells(path, PLANT_REACH, walkCb)
+    : renderer?.walkToCell?.(gx, gy, PLANT_REACH, walkCb);
   if (!walkId) plantNow();
 }
 
@@ -457,7 +558,7 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak', 'pave'].includes(kind)) return;
+    if (!['hut', 'campfire', 'windbreak', 'suggest_path', 'pave', 'bridge_plank', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
   },
@@ -552,18 +653,43 @@ const handlers = {
     store.saveCheckpoint(world);
   },
 
+  onSpawnVillager() {
+    const v = spawnVillagerForTest(world);
+    hud.showToast(`Aldeão chegou (${v.job})!`);
+    renderer?.syncStep(world, 0);
+    syncHud();
+    store.saveCheckpoint(world);
+  },
+
   onSaveNow() {
     const saved = store.saveCheckpoint(world);
     hud.showToast(saved ? 'Progresso salvo localmente!' : 'Não foi possível salvar.');
   },
 
+  onTradeCaravan() {
+    const res = tradeWithCaravan(world);
+    if (res.ok) audio.playSfx('build');
+    syncHud();
+    hud.showToast(res.message);
+  },
+
+  onSelectShape(shape) {
+    uiState.valleyShape = shape || 'basin';
+  },
+
   onResetNew() {
     store.clearSave();
-    world = createWorld({ size: WORLD_SIZE, seed: Date.now() % 100000, pace: world.pace || DEFAULT_PACE });
+    world = createWorld({
+      size: WORLD_SIZE,
+      seed: Date.now() % 100000,
+      pace: world.pace || DEFAULT_PACE,
+      shape: uiState.valleyShape || 'basin',
+      startMode: 'oasis'
+    });
     renderer?.syncFull(world);
     store.saveCheckpoint(world);
     syncHud();
-    hud.showToast('Novo vale gerado!');
+    hud.showToast('Novo vale gerado com Oásis central!');
   },
 
   onRestartRemains() {
@@ -619,7 +745,33 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       plantAt(gx, gy);
       return;
     }
+    if (uiState.activeTool === 'suggest_path') {
+      const snap = snapToWaypoint(world, gx, gy);
+      if (!uiState.waypointAnchor) {
+        uiState.waypointAnchor = { x: snap.gx, y: snap.gy };
+        hud.showToast('Bandeira fixada — clique no destino (ou em outra bandeira) para sugerir a rota!');
+        refreshHoverPreview();
+        return;
+      }
+      if (uiState.waypointAnchor.x === snap.gx && uiState.waypointAnchor.y === snap.gy) {
+        uiState.waypointAnchor = null;
+        hud.showToast('Seleção de bandeira encerrada.');
+        refreshHoverPreview();
+        return;
+      }
+      const res = applyTool(world, 'suggest_path', snap.gx, snap.gy, {
+        fromX: uiState.waypointAnchor.x,
+        fromY: uiState.waypointAnchor.y
+      });
+      if (res.ok) uiState.waypointAnchor = { x: snap.gx, y: snap.gy };
+      reportToolResult(res, snap.gx, snap.gy, 'suggest_path', pickedLogs);
+      refreshHoverPreview();
+      return;
+    }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
+    if (uiState.activeTool === 'gather' && !res.ok && res.action === 'empty') {
+      if (renderer?.harvestPropNearCell?.(gx, gy, 2.0)) return;
+    }
     reportToolResult(res, gx, gy, uiState.activeTool, pickedLogs);
   },
   onCellHover(gx, gy) {
@@ -655,7 +807,7 @@ syncHud();
 let lastTime = performance.now();
 // passo fixo da simulação (segundos de jogo) e o máximo de passos por quadro
 const SIM_TICK = 0.25;
-const SIM_MAX_TICKS_PER_FRAME = 8;
+const SIM_MAX_TICKS_PER_FRAME = 24;
 let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
@@ -678,6 +830,8 @@ function frame(now) {
         if (lastTrampleCell !== -1) tramplePass(world, focusCell.gx, focusCell.gy);
         lastTrampleCell = cellKey;
       }
+      // bônus de velocidade em estradas/calçada (Bloco B2)
+      renderer?.setMoveSpeedMul?.(roadSpeedMultiplier(world, focusCell.gx, focusCell.gy));
     }
     // a simulação anda em passos fixos de SIM_TICK (4×/s), não a cada quadro (GDD §7.13):
     // mesmo passo dos testes do laboratório e ~15× menos trabalho por segundo
@@ -739,7 +893,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // atalhos: 1 Água, 2 Plantar, 3 Machado, 4 Construir
-const HOTKEY_TOOLS = ['water', 'plant', 'axe', 'build'];
+const HOTKEY_TOOLS = ['water', 'plant', 'axe', 'gather', 'build'];
 const KEY_TOOL_MAP = {};
 HOTKEY_TOOLS.forEach((tool, k) => {
   KEY_TOOL_MAP[`Digit${k + 1}`] = tool;

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/sim.test.mjs",
+    "test": "node --test tests/sim-water.test.mjs tests/sim-flora.test.mjs tests/sim-climate.test.mjs tests/sim-village.test.mjs",
     "engine:check": "node scripts/sync-engine.mjs",
     "engine:sync": "node scripts/sync-engine.mjs --write",
     "assets:bake": "node scripts/bake-studio-assets.mjs"
