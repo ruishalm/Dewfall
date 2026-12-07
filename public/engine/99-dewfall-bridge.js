@@ -1698,6 +1698,11 @@
       spawnManaged(i, gx, gy, [
         { modelKey: qModel, scale: 1.05, harvestKind: 'quarry' }
       ]);
+    } else if (st === 13) {
+      const pModel = (typeof propModels !== 'undefined' && propModels.water_pot) ? 'water_pot' : 'stone_lantern';
+      spawnManaged(i, gx, gy, [
+        { modelKey: pModel, scale: 0.72 }
+      ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
       const rawStage = simWorld.plantStage ? simWorld.plantStage[i] : 0;

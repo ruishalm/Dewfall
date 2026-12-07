@@ -702,6 +702,13 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (world.bucketWater <= 0) {
         return { ok: false, action: 'empty_bucket', message: 'Balde vazio! Encha no poço ou em uma poça natural.' };
       }
+      if (struct[idx] === STRUCT.WATER_POT) {
+        world.bucketWater -= 1;
+        if (!world.potWater) world.potWater = new Float32Array(size * size);
+        world.potWater[idx] = 1.0;
+        recomputeStats(world);
+        return { ok: true, action: 'water', message: 'Vaso d\'água enchido! Irriga todo o terreno ao redor.' };
+      }
       world.bucketWater -= 1;
 
       const { plantHp } = world;
@@ -1058,7 +1065,24 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       const rot = clampStructRot(opts.rot);
       if (world.structRot) world.structRot[idx] = rot;
       const firePos = hutFireSpot(world, x, y, rot);
-      if (firePos >= 0) placeFreeCampfire(world, firePos);
+      if (firePos >= 0) {
+        placeFreeCampfire(world, firePos);
+        const fx0 = firePos % size;
+        const fy0 = (firePos / size) | 0;
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const px = fx0 + ox, py = fy0 + oy;
+          if (px < 0 || py < 0 || px >= size || py >= size) continue;
+          const pi = py * size + px;
+          if (struct[pi] === STRUCT.NONE && mat[pi] !== MAT.ROCK && water[pi] < 0.15) {
+            struct[pi] = STRUCT.WATER_POT;
+            if (!world.potWater) world.potWater = new Float32Array(size * size);
+            world.potWater[pi] = 0.6;
+            veg[pi] = 0;
+            if (flora) flora[pi] = FLORA.NONE;
+            break;
+          }
+        }
+      }
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
       if (world.plantAge) world.plantAge[idx] = 0;
@@ -2590,8 +2614,16 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
                 plantFlags[i] &= ~6;
                 coverDirty = true;
               } else if (t >= interval) {
-                if ((plantFlags[i] & 4) === 0) coverDirty = true;
-                plantFlags[i] |= 6;
+                // Cerca-viva e Suculenta colhem semente automaticamente ao maturar
+                if (sp.id === SPECIES.HEDGE_BUSH || sp.id === SPECIES.HYDRO_BUSH) {
+                  addSeeds(world, sp, 1);
+                  world.fruitTimer[i] = 0;
+                  plantFlags[i] &= ~6;
+                  coverDirty = true;
+                } else {
+                  if ((plantFlags[i] & 4) === 0) coverDirty = true;
+                  plantFlags[i] |= 6;
+                }
               } else if (t >= interval * FRUIT_CYCLE.BLOOM_FROM) {
                 if ((plantFlags[i] & 2) === 0) coverDirty = true;
                 plantFlags[i] = (plantFlags[i] | 2) & ~4;
@@ -2935,6 +2967,27 @@ function stepCore(world, dt, batchRest = false) {
           }
         }
       }
+    }
+  }
+  // Vasos d'água das cabanas: irrigam o terreno (7x7) + 1 tile de borda extra (9x9) enquanto tiverem carga
+  if (world.potWater) {
+    const S = world.size;
+    for (let pi = 0; pi < world.struct.length; pi++) {
+      if (world.struct[pi] !== STRUCT.WATER_POT || world.potWater[pi] <= 0.01) continue;
+      const px0 = pi % S;
+      const py0 = (pi / S) | 0;
+      for (let dy = -4; dy <= 4; dy++) {
+        const ny = py0 + dy;
+        if (ny < 0 || ny >= S) continue;
+        for (let dx = -4; dx <= 4; dx++) {
+          const nx = px0 + dx;
+          if (nx < 0 || nx >= S) continue;
+          const ni = ny * S + nx;
+          if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
+          if (world.moisture[ni] < 0.36) world.moisture[ni] = Math.min(0.36, world.moisture[ni] + 0.06 * ecoDt);
+        }
+      }
+      world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * dt);
     }
   }
   stepMoistureDiffusion(world, ecoDt);

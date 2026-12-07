@@ -97,3 +97,26 @@
       }
       propModels.quarry_cave = buildSliceSheet(qSlices, pal);
     }
+
+    // Vaso d'água de terracota (ao lado da fogueira da cabana)
+    if (!propModels.water_pot && typeof buildSliceSheet === 'function') {
+      const w = 8, h = 8, zc = 9;
+      const pal = [null, '#8C4A27', '#B36234', '#5E2F16', '#38BDF8', '#7DD3FC'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        const r = z === 0 ? 1.8 : (z <= 5 ? 2.6 : (z <= 7 ? 1.9 : 2.3));
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const d = Math.hypot(x - 3.5, y - 3.5);
+            if (d <= r) {
+              if (z >= 6 && d <= r - 0.85) rows[y][x] = z === 7 ? 4 : (z === 8 ? 5 : 3);
+              else rows[y][x] = ((x + z) % 3 === 0) ? 2 : 1;
+            }
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.water_pot = buildSliceSheet(slices, pal);
+    }

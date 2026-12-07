@@ -30,7 +30,8 @@ const FLOAT_FIELDS = [
   'plantHp',
   'plantAge',
   'dormantTimer',
-  'networkScore'
+  'networkScore',
+  'potWater'
 ];
 
 const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'suggestedPath', 'bridgePaved'];
@@ -43,6 +44,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'wear',
   'wearIdle',
   'paved',
+  'potWater',
   'suggestedPath',
   'bridgeWear',
   'bridgeIdle',
@@ -397,6 +399,9 @@ function rehydrateWorld(data) {
   world.paved = Array.isArray(data.paved) && data.paved.length === n
     ? rehydrateUint8Array(data.paved, n)
     : new Uint8Array(n);
+  world.potWater = Array.isArray(data.potWater) && data.potWater.length === n
+    ? rehydrateFloatArray(data.potWater, n)
+    : new Float32Array(n);
   world.suggestedPath = Array.isArray(data.suggestedPath) && data.suggestedPath.length === n
     ? rehydrateUint8Array(data.suggestedPath, n)
     : new Uint8Array(n);

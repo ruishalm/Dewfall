@@ -94,7 +94,8 @@ export const STRUCT = {
   KILN: 9,
   OVEN: 10,
   SMITH: 11,
-  QUARRY: 12
+  QUARRY: 12,
+  WATER_POT: 13
 };
 
 // player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
@@ -177,6 +178,7 @@ export function createWorld({
   const wear = new Float32Array(n); // marcas de pisoteio (GDD §7.14)
   const wearIdle = new Float32Array(n); // segundos do relógio desde a última pisada
   const paved = new Uint8Array(n); // calçada assentada (GDD §7.14)
+  const potWater = new Float32Array(n); // reserva de água nos vasos das cabanas (0..1)
   const suggestedPath = new Uint8Array(n); // trilha sugerida pelo jogador
   const bridgeWear = new Float32Array(n); // pontes pelo desejo em leitos/desníveis
   const bridgeIdle = new Float32Array(n); // tempo sem uso da ponte
@@ -674,6 +676,7 @@ export function createWorld({
     wear,
     wearIdle,
     paved,
+    potWater,
     suggestedPath,
     waypoints: [],
     waypointEdges: [],
