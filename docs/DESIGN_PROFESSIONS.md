@@ -108,8 +108,9 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 | **Oásis Central (Quarteirão Zero)** | `2×2` | 4 | Praça central + espelho d'água + coqueiro |
 | **Casa do Jogador** | `2×2` | 4 | Pátio principal do jogador |
 | **Armazém Geral (Zelador)** | `2×2` | 4 | Estoque físico navegável com prateleiras |
-| **Ferreiro / Cozinheiro / Carpinteiro / Carvoeiro / Pedreiro** | `2×1` | 2 | Lado a lado na fachada (`[Casa \| Oficina]`) |
-| **Aguadeiro / Lenhador** | `1×2` | 2 | Frente e verso (`[Casa \| Cisterna ou Pátio de Toras]`) |
-| **Fazendeiro / Viveirista** | `L` | 3 | `1` módulo na frente + `2` módulos atrás (roça / viveiro) |
-| **Mantenedor / Mineiro / Coletor / Lote Social** | `1×1` | 1 | Módulo único para fechar pontas e esquinas |
+| **Ferreiro / Cozinheiro / Carpinteiro / Pedreiro** | `2×1` | 2 | Lado a lado na fachada (`[Casa \| Barraquinha do Ofício]`) |
+| **Carvoeiro / Aguadeiro / Lenhador** | `1×2` | 2 | Frente e verso (`[Casa \| Carvoaria, Cisterna ou Pátio de Toras]`) |
+| **Fazendeiro / Viveirista** | `L` | 3 | `1` módulo na frente + `2` módulos no fundo (fazendinha `3×3` por módulo) |
+| **Mantenedor / Mineiro / Coletor** | `1×1` | 1 | Módulo único para fechar pontas e esquinas |
+| **Lote Social** | `1×1` a `2×2` | 1–4 | Variável conforme o porte da cidade (pracinha, cisterna pública, bancos) |
 

@@ -17,7 +17,7 @@ export const LOT_SHAPES = {
   warehouse: [[0, 0], [1, 0], [0, 1], [1, 1]],
   smith: [[0, 0], [1, 0]],
   oven: [[0, 0], [1, 0]],
-  kiln: [[0, 0], [1, 0]],
+  kiln: [[0, 0], [0, 1]],
   carpenter: [[0, 0], [1, 0]],
   mason: [[0, 0], [1, 0]],
   water: [[0, 0], [0, 1]],
@@ -29,6 +29,13 @@ export const LOT_SHAPES = {
   forager: [[0, 0]],
   builder: [[0, 0]],
   social: [[0, 0]]
+};
+
+export const SOCIAL_SHAPES = {
+  1: [[0, 0]],
+  2: [[0, 0], [1, 0]],
+  3: [[0, 0], [0, 1], [1, 1]],
+  4: [[0, 0], [1, 0], [0, 1], [1, 1]]
 };
 
 export function shapeForJob(job) {
@@ -143,8 +150,8 @@ function isModuleAreaFree(world, mx, my) {
 /**
  * Encontra o próximo lote modular 5x5 encaixado em anel ao redor do Oásis ou acompanhando ruas sugeridas.
  */
-export function findNextModularLot(world, job = 'keeper') {
-  const shape = shapeForJob(job);
+export function findNextModularLot(world, job = 'keeper', customShape = null) {
+  const shape = customShape || shapeForJob(job);
   const oas = oasisLotOrigin(world);
   const step = BLOCK_STEP;
   const wellX = world.wellX ?? Math.floor(world.size * 0.48);
@@ -278,13 +285,34 @@ export function claimModularLot(world, spot, job = 'keeper') {
         if (world.moisture) world.moisture[cIdx] = Math.max(world.moisture[cIdx], 0.55);
       }
     } else if (job === 'farmer' || job === 'planter') {
-      world.struct[cIdx] = STRUCT.CROP;
-      if (world.flora) world.flora[cIdx] = FLORA.NONE;
-      if (world.veg) world.veg[cIdx] = 0;
-      if (world.crops) world.crops[cIdx] = 0.2;
-      if (world.moisture) world.moisture[cIdx] = Math.max(world.moisture[cIdx], 0.35);
+      // Fazendinha: preenche o miolo 3x3 de cada um dos 2 lotes do fundo, preservando 1 tile de borda
+      for (let dy = 1; dy <= 3; dy++) {
+        for (let dx = 1; dx <= 3; dx++) {
+          const fx = mod.x + dx;
+          const fy = mod.y + dy;
+          const fi = fy * world.size + fx;
+          if (world.struct[fi] !== STRUCT.NONE) continue;
+          world.struct[fi] = STRUCT.CROP;
+          if (world.flora) world.flora[fi] = FLORA.NONE;
+          if (world.veg) world.veg[fi] = 0;
+          if (world.crops) world.crops[fi] = 0.25;
+          if (world.moisture) world.moisture[fi] = Math.max(world.moisture[fi], 0.45);
+        }
+      }
     }
   }
 
   return lot;
+}
+
+/**
+ * Busca lote social variado (2, 3, 4 ou 1 módulo conforme o porte da cidade) e o registra.
+ */
+export function findNextSocialLot(world, maxModules = 4) {
+  const cap = Math.max(1, Math.min(4, maxModules | 0));
+  for (let n = cap; n >= 1; n--) {
+    const spot = findNextModularLot(world, 'social', SOCIAL_SHAPES[n]);
+    if (spot) return spot;
+  }
+  return null;
 }

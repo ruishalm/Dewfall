@@ -1677,21 +1677,22 @@
       });
       spawnManaged(i, gx, gy, specs);
     } else if (st === 9) {
+      const kModel = (typeof propModels !== 'undefined' && propModels.stall_kiln) ? 'stall_kiln' : 'boulder_large';
       spawnManaged(i, gx, gy, [
-        { modelKey: 'boulder_large', scale: 0.78 },
-        { modelKey: campfireKey(simWorld), scale: 0.42, isFire: simWorld.firesLit !== false, ox: 2.8, oy: 1.5 }
+        { modelKey: kModel, scale: 0.96 },
+        { modelKey: campfireKey(simWorld), scale: 0.36, isFire: simWorld.firesLit !== false, ox: 2.8, oy: 1.8 }
       ]);
     } else if (st === 10) {
+      const oModel = (typeof propModels !== 'undefined' && propModels.stall_oven) ? 'stall_oven' : 'boulder_large';
       spawnManaged(i, gx, gy, [
-        { modelKey: 'boulder_large', scale: 0.85 },
-        { modelKey: 'campfire', scale: 0.44, isFire: true, ox: 2.8, oy: 1.4 },
-        { modelKey: 'hay_bale', scale: 0.36, ox: -2.8, oy: -1.4 }
+        { modelKey: oModel, scale: 0.98 },
+        { modelKey: 'campfire', scale: 0.36, isFire: true, ox: 2.8, oy: 1.6 }
       ]);
     } else if (st === 11) {
+      const sModel = (typeof propModels !== 'undefined' && propModels.stall_smith) ? 'stall_smith' : 'stone_lantern';
       spawnManaged(i, gx, gy, [
-        { modelKey: 'stone_lantern', scale: 0.84 },
-        { modelKey: 'boulder_large', scale: 0.52, ox: 3.2, oy: 1.2 },
-        { modelKey: 'campfire', scale: 0.42, isFire: true, ox: -2.8, oy: -1.2 }
+        { modelKey: sModel, scale: 1.0 },
+        { modelKey: 'campfire', scale: 0.36, isFire: true, ox: -2.8, oy: -1.4 }
       ]);
     } else if (st === 12) {
       const qModel = (typeof propModels !== 'undefined' && propModels.quarry_cave) ? 'quarry_cave' : 'boulder_large';
@@ -2722,9 +2723,9 @@
     bridge_plank: { key: 'windbreak_fence', scale: 0.85 },
     well: { key: 'stone_lantern', scale: 0.88 },
     crop: { key: 'bush_berry', scale: 0.82 },
-    kiln: { key: 'boulder_large', scale: 0.78 },
-    oven: { key: 'boulder_large', scale: 0.85 },
-    smith: { key: 'stone_lantern', scale: 0.84 },
+    kiln: { key: 'stall_kiln', scale: 0.96 },
+    oven: { key: 'stall_oven', scale: 0.98 },
+    smith: { key: 'stall_smith', scale: 1.0 },
     tree: { key: 'pine_tree', scale: 1.0 },
     seed: { key: 'bush_green', scale: 0.95 }
   };

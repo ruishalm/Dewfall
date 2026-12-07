@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   findNextModularLot,
+  findNextSocialLot,
   claimModularLot,
   oasisLotOrigin,
   BLOCK_STEP,
@@ -801,10 +802,25 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   w.struct[farmerSpot.idx] = STRUCT.HUT;
   const farmerLot = claimModularLot(w, farmerSpot, 'farmer');
   assert.equal(farmerLot.modules.length, 3);
-  const cropIdx1 = (farmerLot.modules[1].y + 2) * w.size + (farmerLot.modules[1].x + 2);
-  const cropIdx2 = (farmerLot.modules[2].y + 2) * w.size + (farmerLot.modules[2].x + 2);
-  assert.equal(w.struct[cropIdx1], STRUCT.CROP, 'Farmer secondary module 1 gets STRUCT.CROP');
-  assert.equal(w.struct[cropIdx2], STRUCT.CROP, 'Farmer secondary module 2 gets STRUCT.CROP');
+  for (const backMod of [farmerLot.modules[1], farmerLot.modules[2]]) {
+    let cropCount = 0;
+    for (let dy = 1; dy <= 3; dy++) {
+      for (let dx = 1; dx <= 3; dx++) {
+        if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
+      }
+    }
+    assert.equal(cropCount, 9, 'Farmer back module gets full 3x3 crop beds');
+  }
+
+  const kilnSpot = findNextModularLot(w, 'kiln');
+  assert.ok(kilnSpot, 'Kiln 1x2 front-back lot found');
+  w.struct[kilnSpot.idx] = STRUCT.HUT;
+  const kilnLot = claimModularLot(w, kilnSpot, 'kiln');
+  assert.equal(kilnLot.modules[1].sx, 0);
+  assert.equal(kilnLot.modules[1].sy, 1, 'Kiln secondary module is front-back [0, 1]');
+
+  const socialSpot = findNextSocialLot(w, 4);
+  assert.ok(socialSpot && socialSpot.shape.length >= 1 && socialSpot.shape.length <= 4, 'Variable social lot (1..4 modules) found');
 
   // Verify no module overlap across claimed lots
   const seen = new Set();

@@ -120,3 +120,93 @@
       }
       propModels.water_pot = buildSliceSheet(slices, pal);
     }
+
+    // Barraquinha do Ferreiro (tenda de madeira + forja em brasa + bigorna)
+    if (!propModels.stall_smith && typeof buildSliceSheet === 'function') {
+      const w = 12, h = 12, zc = 12;
+      const pal = [null, '#6E472B', '#A66E38', '#C89B54', '#57534E', '#334155', '#F97316', '#FACC15'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const post = (x === 1 || x === 10) && (y === 1 || y === 10);
+            if (post && z <= 9) rows[y][x] = 1;
+            if (z >= 9 && z <= 10 && x >= 1 && x <= 10 && y >= 1 && y <= 10) {
+              const ridge = z === 10 ? (y >= 3 && y <= 8) : true;
+              if (ridge) rows[y][x] = ((x + y) % 2 === 0) ? 2 : 3;
+            }
+            if (x >= 2 && x <= 5 && y >= 2 && y <= 5 && z <= 5) {
+              if (z >= 2 && z <= 3 && x >= 3 && x <= 4 && y === 5) rows[y][x] = 6;
+              else if (z === 2 && x >= 3 && x <= 4 && y >= 3 && y <= 4) rows[y][x] = 7;
+              else rows[y][x] = 4;
+            }
+            if (x >= 7 && x <= 9 && y >= 7 && y <= 8 && z <= 3) {
+              if (z === 1 && x === 7) continue;
+              rows[y][x] = 5;
+            }
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.stall_smith = buildSliceSheet(slices, pal);
+    }
+
+    // Barraquinha do Cozinheiro / Forno (forno de barro abobadado + balcão de pão + toldo)
+    if (!propModels.stall_oven && typeof buildSliceSheet === 'function') {
+      const w = 12, h = 12, zc = 12;
+      const pal = [null, '#7C4D2B', '#C27D48', '#E5B87B', '#B45309', '#F59E0B', '#EF4444', '#D6D3D1'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const post = (x === 1 || x === 10) && (y === 1 || y === 10);
+            if (post && z <= 9) rows[y][x] = 1;
+            if (z >= 9 && z <= 10 && x >= 1 && x <= 10 && y >= 1 && y <= 10) {
+              if (z === 9 || (y >= 3 && y <= 8)) rows[y][x] = (x % 2 === 0) ? 3 : 2;
+            }
+            const dOven = Math.hypot(x - 4, y - 4);
+            const rOven = z <= 3 ? 2.6 : (z <= 5 ? 2.0 : 1.1);
+            if (z <= 6 && dOven <= rOven) {
+              if (y >= 5 && x >= 3 && x <= 5 && z >= 1 && z <= 3) rows[y][x] = z === 1 ? 6 : 5;
+              else rows[y][x] = 2;
+            }
+            if (x >= 7 && x <= 10 && y >= 6 && y <= 9 && z <= 3) rows[y][x] = 1;
+            if (z === 4 && ((x === 8 && y === 7) || (x === 9 && y === 8))) rows[y][x] = 4;
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.stall_oven = buildSliceSheet(slices, pal);
+    }
+
+    // Carvoaria (forno abobadado de tijolo escuro + chaminé + pilha de carvão)
+    if (!propModels.stall_kiln && typeof buildSliceSheet === 'function') {
+      const w = 12, h = 12, zc = 11;
+      const pal = [null, '#44403C', '#57534E', '#292524', '#1C1917', '#EA580C', '#FACC15', '#78350F'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const d = Math.hypot(x - 5.2, y - 5.2);
+            const r = z <= 2 ? 3.8 : (z <= 5 ? 3.2 : (z <= 7 ? 2.2 : 1.2));
+            if (z <= 8 && d <= r) {
+              if (z >= 7 && d <= 0.8) rows[y][x] = 4;
+              else if (y >= 8 && x >= 4 && x <= 6 && z >= 1 && z <= 2) rows[y][x] = z === 1 ? 6 : 5;
+              else rows[y][x] = ((x + y + z) % 3 === 0) ? 2 : 1;
+            }
+            if (z >= 9 && z <= 10 && d <= 1.2 && d >= 0.5) rows[y][x] = 3;
+            if (x >= 8 && x <= 10 && y >= 8 && y <= 10 && z <= 2) {
+              rows[y][x] = z === 0 ? 7 : 4;
+            }
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.stall_kiln = buildSliceSheet(slices, pal);
+    }
