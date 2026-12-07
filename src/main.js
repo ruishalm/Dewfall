@@ -46,6 +46,7 @@ import {
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
+import { spawnVillagerForTest } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
@@ -647,6 +648,14 @@ const handlers = {
 
   onAwakenSpring() {
     awakenSpring(world);
+    renderer?.syncStep(world, 0);
+    syncHud();
+    store.saveCheckpoint(world);
+  },
+
+  onSpawnVillager() {
+    const v = spawnVillagerForTest(world);
+    hud.showToast(`Aldeão chegou (${v.job})!`);
     renderer?.syncStep(world, 0);
     syncHud();
     store.saveCheckpoint(world);

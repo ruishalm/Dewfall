@@ -4,7 +4,8 @@
  */
 import { FLORA, MAT, STRUCT, SPECIES, addSeeds, speciesByKey } from './world.js';
 import { CLOCK_SECONDS_PER_DAY } from './flora.js';
-import { tramplePass, wakeTileRegion } from './trample.js';
+import { pruneAt, FIREWOOD_CONFIG } from './firewood.js';
+import { tramplePass, wakeTileRegion, wearStage, WEAR_STAGE } from './trample.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
 
@@ -206,24 +207,101 @@ function findSelfBuildHutSpot(world) {
   return best;
 }
 
-function findDryPlantTarget(world) {
-  const { size, flora, moisture, veg, mat } = world;
+function findDryPlantTarget(world, onlyTrees = false) {
+  const { size, flora, moisture, veg, mat, plantHp } = world;
   if (!flora) return null;
   let best = null;
-  let lowestM = 0.28;
+  let bestUrgency = Infinity;
   for (let y = 2; y < size - 2; y++) {
     for (let x = 2; x < size - 2; x++) {
       const i = y * size + x;
       const fl = flora[i];
+      if (onlyTrees && fl !== FLORA.TREE) continue;
       if ((fl === FLORA.TREE || fl === FLORA.BUSH) && mat[i] !== MAT.ROCK && veg[i] > 0) {
-        if (moisture[i] < lowestM) {
-          lowestM = moisture[i];
-          best = { x, y, idx: i };
+        const hpMax = fl === FLORA.TREE ? 150 : 105;
+        const hpRatio = plantHp ? (plantHp[i] / hpMax) : 1;
+        if (hpRatio < 0.72 || moisture[i] < 0.24) {
+          const score = hpRatio + moisture[i] * 0.5;
+          if (score < bestUrgency) {
+            bestUrgency = score;
+            best = { x, y, idx: i };
+          }
         }
       }
     }
   }
   return best;
+}
+
+function findLumberjackTarget(world) {
+  const { size, flora } = world;
+  if (!flora) return null;
+  const thirsty = findDryPlantTarget(world, true);
+  if (thirsty) return { ...thirsty, action: 'water' };
+  for (let i = 0; i < flora.length; i++) {
+    if (flora[i] === FLORA.DRY_TREE) {
+      return { x: i % size, y: (i / size) | 0, idx: i, action: 'clear_dry' };
+    }
+  }
+  for (let i = 0; i < flora.length; i++) {
+    if (flora[i] === FLORA.TREE && (world.plantStage?.[i] ?? 0) >= 2 && (!world.fruitTimer || world.fruitTimer[i] >= FIREWOOD_CONFIG.PRUNE_COOLDOWN_DAYS * 30)) {
+      return { x: i % size, y: (i / size) | 0, idx: i, action: 'prune' };
+    }
+  }
+  return null;
+}
+
+function findMasonTarget(world) {
+  if ((world.stone || 0) < 1) return null;
+  const { size, paved, bridgeWear, bridgePaved } = world;
+  for (let i = 0; i < size * size; i++) {
+    if (bridgeWear && bridgeWear[i] >= 60 && (!bridgePaved || bridgePaved[i] === 0)) {
+      return { x: i % size, y: (i / size) | 0, idx: i, kind: 'bridge' };
+    }
+    if (wearStage(world, i) === WEAR_STAGE.ROAD && (!paved || paved[i] === 0)) {
+      return { x: i % size, y: (i / size) | 0, idx: i, kind: 'road' };
+    }
+  }
+  return null;
+}
+
+const VILLAGER_JOBS = ['forager', 'kiln', 'oven', 'smith', 'lumberjack', 'mason', 'miner', 'keeper'];
+
+export function spawnVillagerForTest(world) {
+  if (!Array.isArray(world.villagers)) world.villagers = [];
+  const huts = collectStructCells(world, STRUCT.HUT);
+  let home = huts.slice(1).find((h) => !world.villagers.some((v) => v.homeIdx === h.idx)) || null;
+  if (!home) {
+    const spot = findSelfBuildHutSpot(world);
+    if (spot) {
+      world.struct[spot.idx] = STRUCT.HUT;
+      if (world.flora) world.flora[spot.idx] = FLORA.NONE;
+      if (world.veg) world.veg[spot.idx] = 0;
+      if (world.structRot) world.structRot[spot.idx] = 0;
+      home = spot;
+    } else if (huts.length > 0) {
+      home = huts[0];
+    } else {
+      home = { x: world.wellX ?? 30, y: world.wellY ?? 29, idx: (world.wellY ?? 29) * world.size + (world.wellX ?? 30) };
+    }
+  }
+  const job = VILLAGER_JOBS[world.villagers.length % VILLAGER_JOBS.length];
+  const v = {
+    id: world.villagers.length + 1,
+    x: home.x,
+    y: home.y,
+    homeIdx: home.idx,
+    job,
+    activeTask: job,
+    targetX: world.wellX,
+    targetY: world.wellY,
+    path: [],
+    stepTimer: 0,
+    workTimer: 0,
+    eatTimer: 0
+  };
+  world.villagers.push(v);
+  return v;
 }
 
 /**
@@ -261,8 +339,7 @@ export function stepVillagers(world, dt) {
       world.wood = Math.max(0, (world.wood || 0) - 5);
       world._arrivalCooldown = 45;
 
-      const jobs = ['forager', 'kiln', 'oven', 'smith', 'miner'];
-      const job = jobs[world.villagers.length % jobs.length];
+      const job = VILLAGER_JOBS[world.villagers.length % VILLAGER_JOBS.length];
       world.villagers.push({
         id: world.villagers.length + 1,
         x: home.x,
@@ -334,15 +411,53 @@ export function stepVillagers(world, dt) {
         if (v.job === 'miner' && (world.quarryX ?? -1) >= 0) {
           workDest = { x: world.quarryX, y: world.quarryY };
           v.activeTask = 'miner';
+        } else if (v.job === 'lumberjack') {
+          const lt = findLumberjackTarget(world);
+          if (lt) {
+            if (Math.hypot(v.x - lt.x, v.y - lt.y) <= 1.5) {
+              if (lt.action === 'water') {
+                world.moisture[lt.idx] = Math.min(1, world.moisture[lt.idx] + 0.35);
+                if (world.plantHp) world.plantHp[lt.idx] = Math.min(200, world.plantHp[lt.idx] + 24);
+              } else if (lt.action === 'clear_dry') {
+                world.flora[lt.idx] = FLORA.NONE;
+                world.veg[lt.idx] = 0;
+                world.dryFuel[lt.idx] = 0;
+                world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_TREE;
+              } else if (lt.action === 'prune') {
+                pruneAt(world, lt.x, lt.y);
+              }
+            }
+            workDest = lt;
+            v.activeTask = 'lumberjack';
+          }
+        } else if (v.job === 'mason') {
+          const mt = findMasonTarget(world);
+          if (mt) {
+            if (Math.hypot(v.x - mt.x, v.y - mt.y) <= 1.5 && (world.stone || 0) >= 1) {
+              world.stone -= 1;
+              if (mt.kind === 'bridge' && world.bridgePaved) world.bridgePaved[mt.idx] = 1;
+              else if (world.paved) world.paved[mt.idx] = 1;
+            }
+            workDest = mt;
+            v.activeTask = 'mason';
+          }
+        } else if (v.job === 'keeper' && ((world.timeOfDay ?? 12) >= 20 || (world.timeOfDay ?? 12) < 6)) {
+          const fires = collectStructCells(world, STRUCT.CAMPFIRE);
+          if (fires.length > 0) {
+            workDest = fires[v.id % fires.length];
+            v.activeTask = 'keeper';
+          }
         } else if (destPool.length > 0) {
           workDest = destPool[v.id % destPool.length];
           v.activeTask = v.job;
-        } else {
-          // Ociosidade suprida pelo Aguadeiro: busca água no oásis/poço e irriga planta seca
-          const dryPlant = findDryPlantTarget(world);
+        }
+        if (!workDest) {
+          // Ociosidade suprida pelo Aguadeiro: busca água no oásis/poço e irriga planta mais sedenta
+          const dryPlant = findDryPlantTarget(world, false);
           if (dryPlant) {
             if (Math.hypot(v.x - dryPlant.x, v.y - dryPlant.y) <= 1.5 && world.moisture) {
-              world.moisture[dryPlant.idx] = Math.min(1, world.moisture[dryPlant.idx] + 0.25);
+              world.moisture[dryPlant.idx] = Math.min(1, world.moisture[dryPlant.idx] + 0.35);
+              if (world.plantHp) world.plantHp[dryPlant.idx] = Math.min(200, world.plantHp[dryPlant.idx] + 20);
             }
             workDest = dryPlant;
           } else {

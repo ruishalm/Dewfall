@@ -3057,6 +3057,27 @@
         if (hoverPreview?.waypointAnchor && !(lastSimWorld.waypoints || []).some((w) => w.x === hoverPreview.waypointAnchor.x && w.y === hoverPreview.waypointAnchor.y)) {
           drawWorldTag(hoverPreview.waypointAnchor.x, hoverPreview.waypointAnchor.y, '🚩', 'rgba(180, 83, 9, 0.95)', '#FBBF24');
         }
+        // Balãozinho de sede progressivo nas plantas (💧 -> 💧!)
+        if (lastSimWorld.flora && lastSimWorld.plantHp) {
+          const S = lastSimWorld.size || 64;
+          let thirstShown = 0;
+          for (let pi = 0; pi < lastSimWorld.flora.length && thirstShown < 24; pi++) {
+            const pfl = lastSimWorld.flora[pi];
+            if (pfl !== 2 && pfl !== 3) continue;
+            const maxEst = pfl === 3 ? 150 : 105;
+            const ratio = lastSimWorld.plantHp[pi] / maxEst;
+            if (ratio < 0.62) {
+              const px = pi % S;
+              const py = (pi / S) | 0;
+              if (ratio < 0.35) {
+                drawWorldTag(px, py, '💧!', 'rgba(153, 27, 27, 0.92)', '#FCA5A5');
+              } else {
+                drawWorldTag(px, py, '💧', 'rgba(12, 74, 110, 0.84)', '#7DD3FC');
+              }
+              thirstShown++;
+            }
+          }
+        }
       }
     } finally {
       ctx.globalAlpha = 1.0;

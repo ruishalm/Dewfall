@@ -133,6 +133,7 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnAwakenSpring">🌊 Despertar Fonte</button>
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
+        <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Formato do Novo Vale:</div>
       <div class="debug-row" id="debugShapeRow">
@@ -315,6 +316,7 @@ export function createHud(rootEl, handlers = {}) {
     btnSparkTest: rootEl.querySelector('#btnSparkTest'),
     btnAwakenSpring: rootEl.querySelector('#btnAwakenSpring'),
     btnSimCollapse: rootEl.querySelector('#btnSimCollapse'),
+    btnSpawnVillager: rootEl.querySelector('#btnSpawnVillager'),
     btnSaveNow: rootEl.querySelector('#btnSaveNow'),
     btnResetNewDebug: rootEl.querySelector('#btnResetNewDebug'),
     debugShapeRow: rootEl.querySelector('#debugShapeRow'),
@@ -663,6 +665,11 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnSimCollapse.addEventListener('click', () => {
     if (handlers.onSimulateCollapse) handlers.onSimulateCollapse();
   });
+  if (refs.btnSpawnVillager) {
+    refs.btnSpawnVillager.addEventListener('click', () => {
+      if (handlers.onSpawnVillager) handlers.onSpawnVillager();
+    });
+  }
   refs.btnSaveNow.addEventListener('click', () => {
     if (handlers.onSaveNow) handlers.onSaveNow();
   });
