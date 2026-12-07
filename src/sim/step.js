@@ -2990,22 +2990,37 @@ function stepCore(world, dt, batchRest = false) {
       }
     }
   }
-  // Vasos d'água das cabanas: irrigam o terreno (7x7) + 1 tile de borda extra (9x9) enquanto tiverem carga
+  // Vasos d'água das cabanas: irrigam o lote todo (9x9 ao redor da cabana) + 1 tile de borda extra (11x11)
   if (world.potWater) {
     const S = world.size;
     for (let pi = 0; pi < world.struct.length; pi++) {
       if (world.struct[pi] !== STRUCT.WATER_POT || world.potWater[pi] <= 0.01) continue;
       const px0 = pi % S;
       const py0 = (pi / S) | 0;
-      for (let dy = -4; dy <= 4; dy++) {
-        const ny = py0 + dy;
+      // Centraliza a irrigação na cabana dona do lote (ou no próprio vaso se for cisterna isolada)
+      let cx = px0, cy = py0;
+      let bestHutD = 4.2;
+      for (let hy = Math.max(0, py0 - 3); hy <= Math.min(S - 1, py0 + 3); hy++) {
+        for (let hx = Math.max(0, px0 - 3); hx <= Math.min(S - 1, px0 + 3); hx++) {
+          if (world.struct[hy * S + hx] === STRUCT.HUT) {
+            const d = Math.hypot(hx - px0, hy - py0);
+            if (d < bestHutD) {
+              bestHutD = d;
+              cx = hx;
+              cy = hy;
+            }
+          }
+        }
+      }
+      for (let dy = -5; dy <= 5; dy++) {
+        const ny = cy + dy;
         if (ny < 0 || ny >= S) continue;
-        for (let dx = -4; dx <= 4; dx++) {
-          const nx = px0 + dx;
+        for (let dx = -5; dx <= 5; dx++) {
+          const nx = cx + dx;
           if (nx < 0 || nx >= S) continue;
           const ni = ny * S + nx;
           if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
-          if (world.moisture[ni] < 0.36) world.moisture[ni] = Math.min(0.36, world.moisture[ni] + 0.06 * ecoDt);
+          if (world.moisture[ni] < 0.42) world.moisture[ni] = Math.min(0.42, world.moisture[ni] + 0.14 * ecoDt);
         }
       }
       world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * dt);

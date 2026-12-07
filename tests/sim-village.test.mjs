@@ -775,9 +775,10 @@ test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeir
   assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
 });
 
-test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
-  const w = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
+  const w = createWorld({ size: 128, seed: 42, startMode: 'oasis' });
   const oas = oasisLotOrigin(w);
+  assert.equal(MOD_SIZE, 9);
   assert.equal(oas.w, MOD_SIZE * 2);
   assert.equal(oas.h, MOD_SIZE * 2);
   assert.equal(BLOCK_STEP, MOD_SIZE * 2 + STREET_WIDTH);
@@ -789,7 +790,8 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   w.struct[smithSpot.idx] = STRUCT.HUT;
   const smithLot = claimModularLot(w, smithSpot, 'smith');
   assert.equal(smithLot.modules.length, 2);
-  const smithWorkIdx = (smithLot.modules[1].y + 2) * w.size + (smithLot.modules[1].x + 2);
+  const cOff = (MOD_SIZE / 2) | 0;
+  const smithWorkIdx = (smithLot.modules[1].y + cOff) * w.size + (smithLot.modules[1].x + cOff);
   assert.equal(w.struct[smithWorkIdx], STRUCT.SMITH, 'Smith secondary module gets STRUCT.SMITH');
 
   const waterSpot = findNextModularLot(w, 'water');
@@ -797,7 +799,7 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   w.struct[waterSpot.idx] = STRUCT.HUT;
   const waterLot = claimModularLot(w, waterSpot, 'water');
   assert.equal(waterLot.modules.length, 2);
-  const cisternIdx = (waterLot.modules[1].y + 2) * w.size + (waterLot.modules[1].x + 2);
+  const cisternIdx = (waterLot.modules[1].y + cOff) * w.size + (waterLot.modules[1].x + cOff);
   assert.equal(w.struct[cisternIdx], STRUCT.WATER_POT, 'Water-carrier secondary module gets cistern (WATER_POT)');
 
   const farmerSpot = findNextModularLot(w, 'farmer');
@@ -807,12 +809,12 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
   assert.equal(farmerLot.modules.length, 3);
   for (const backMod of [farmerLot.modules[1], farmerLot.modules[2]]) {
     let cropCount = 0;
-    for (let dy = 1; dy <= 3; dy++) {
-      for (let dx = 1; dx <= 3; dx++) {
+    for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
+      for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
         if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
       }
     }
-    assert.equal(cropCount, 9, 'Farmer back module gets full 3x3 crop beds');
+    assert.equal(cropCount, 25, 'Farmer 9x9 back module gets full 5x5 crop beds');
   }
 
   const kilnSpot = findNextModularLot(w, 'kiln');
@@ -863,21 +865,22 @@ test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter 
   w.paved[roadIdx] = 1;
   const potIdx = (hy + 1) * w.size + hx;
   w.struct[potIdx] = STRUCT.WATER_POT;
-  w.waterPot = new Float32Array(w.size * w.size);
-  w.waterPot[potIdx] = 0.1;
+  w.potWater = new Float32Array(w.size * w.size);
+  w.potWater[potIdx] = 0.1;
   const cropIdx = (hy - 2) * w.size + hx;
   w.struct[cropIdx] = STRUCT.CROP;
   w.crops = new Float32Array(w.size * w.size);
   w.crops[cropIdx] = 0.4;
   w.moisture[cropIdx] = 0.1;
 
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 16; i++) {
     const v = spawnVillagerForTest(w);
+    v.homeIdx = hy * w.size + hx;
     v.x = hx;
     v.y = hy;
   }
   const jobs = new Set(w.villagers.map((v) => v.job));
-  for (const expected of ['farmer', 'water', 'carpenter', 'planter', 'keeper', 'resident']) {
+  for (const expected of ['farmer', 'water', 'carpenter', 'planter', 'keeper', 'resident', 'caretaker']) {
     assert.ok(jobs.has(expected), `Job ${expected} is active in VILLAGER_JOBS`);
   }
 
@@ -890,18 +893,18 @@ test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter 
   assert.equal(wOasis.wear[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], 0, 'No trampling inside Oasis social plaza');
 
   for (let step = 0; step < 25; step++) stepVillagers(w, 1.0);
-  assert.ok(w.waterPot[potIdx] >= 0.65 || w.moisture[cropIdx] > 0.1, 'Water/Farmer tended pot or crop');
+  assert.ok(w.potWater[potIdx] >= 0.65 || w.moisture[cropIdx] > 0.1, 'Water/Farmer tended pot or crop');
   const torchCount = w.torches ? w.torches.reduce((a, b) => a + b, 0) : 0;
   assert.ok(torchCount >= 1, 'Keeper lit at least one street torch on consolidated road');
 });
 
 test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker, and mason/carpenter/lumberjack stalls', () => {
-  const w = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+  const w = createWorld({ size: 128, seed: 42, startMode: 'oasis' });
   w.wood = 40;
   w.stone = 40;
-  for (const [cx, cy] of [[12, 12], [14, 42]]) {
-    for (let dy = -3; dy <= 8; dy++) {
-      for (let dx = -3; dx <= 8; dx++) {
+  for (const [cx, cy] of [[16, 16], [24, 96]]) {
+    for (let dy = -6; dy <= 16; dy++) {
+      for (let dx = -6; dx <= 16; dx++) {
         const i = (cy + dy) * w.size + (cx + dx);
         w.mat[i] = MAT.SAND;
         w.water[i] = 0;
@@ -912,31 +915,32 @@ test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker
   }
 
   // Player proposes a 2-module Social Lot (rot=1 -> 2 modules)
-  const sRes = applyTool(w, 'social', 12, 12, { rot: 1 });
+  const sRes = applyTool(w, 'social', 16, 16, { rot: 1 });
   assert.equal(sRes.ok, true, 'Player places 2-module Social Lot');
   assert.equal(sRes.lot.modules.length, 2);
-  tramplePass(w, 12, 12, 5);
-  assert.equal(w.wear[12 * w.size + 12], 0, 'No trampling inside player-placed Social Lot');
+  tramplePass(w, 16, 16, 5);
+  assert.equal(w.wear[16 * w.size + 16], 0, 'No trampling inside player-placed Social Lot');
 
   // Player builds external Warehouse (2x2)
-  const wRes = applyTool(w, 'warehouse', 14, 42);
+  const wRes = applyTool(w, 'warehouse', 24, 96);
   assert.equal(wRes.ok, true, 'Player builds external 2x2 Warehouse');
-  assert.equal(w.struct[42 * w.size + 14], STRUCT.WAREHOUSE);
+  assert.equal(w.struct[96 * w.size + 24], STRUCT.WAREHOUSE);
   assert.equal(wRes.lot.modules.length, 4);
 
+  const cOff = (MOD_SIZE / 2) | 0;
   // Mason, Carpenter, Lumberjack modular lots build their coupled stalls/yards
   const mSpot = findNextModularLot(w, 'mason');
   w.struct[mSpot.idx] = STRUCT.HUT;
   const mLot = claimModularLot(w, mSpot, 'mason');
-  assert.equal(w.struct[(mLot.modules[1].y + 2) * w.size + (mLot.modules[1].x + 2)], STRUCT.MASON_STALL);
+  assert.equal(w.struct[(mLot.modules[1].y + cOff) * w.size + (mLot.modules[1].x + cOff)], STRUCT.MASON_STALL);
 
   const cSpot = findNextModularLot(w, 'carpenter');
   w.struct[cSpot.idx] = STRUCT.HUT;
   const cLot = claimModularLot(w, cSpot, 'carpenter');
-  assert.equal(w.struct[(cLot.modules[1].y + 2) * w.size + (cLot.modules[1].x + 2)], STRUCT.CARPENTER_STALL);
+  assert.equal(w.struct[(cLot.modules[1].y + cOff) * w.size + (cLot.modules[1].x + cOff)], STRUCT.CARPENTER_STALL);
 
   const lSpot = findNextModularLot(w, 'lumberjack');
   w.struct[lSpot.idx] = STRUCT.HUT;
   const lLot = claimModularLot(w, lSpot, 'lumberjack');
-  assert.equal(w.struct[(lLot.modules[1].y + 2) * w.size + (lLot.modules[1].x + 2)], STRUCT.LUMBER_YARD);
+  assert.equal(w.struct[(lLot.modules[1].y + cOff) * w.size + (lLot.modules[1].x + cOff)], STRUCT.LUMBER_YARD);
 });

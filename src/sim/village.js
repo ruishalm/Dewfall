@@ -298,7 +298,7 @@ function findWaterCarrierTarget(world) {
   const pots = collectStructCells(world, STRUCT.WATER_POT);
   for (let i = 0; i < pots.length; i++) {
     const p = pots[i];
-    if (!world.waterPot || world.waterPot[p.idx] < 0.65) return { ...p, action: 'refill_pot' };
+    if (!world.potWater || world.potWater[p.idx] < 0.65) return { ...p, action: 'refill_pot' };
   }
   const dry = findDryPlantTarget(world, false);
   if (dry) return { ...dry, action: 'water_plant' };
@@ -571,8 +571,8 @@ export function stepVillagers(world, dt) {
           if (wt) {
             if (Math.hypot(v.x - wt.x, v.y - wt.y) <= 1.5) {
               if (wt.action === 'refill_pot') {
-                if (!world.waterPot) world.waterPot = new Float32Array(world.size * world.size);
-                world.waterPot[wt.idx] = 1.0;
+                if (!world.potWater) world.potWater = new Float32Array(world.size * world.size);
+                world.potWater[wt.idx] = 1.0;
                 if (world.moisture) world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.35);
               } else if (world.moisture) {
                 world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.38);

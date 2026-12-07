@@ -59,9 +59,8 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
       <div class="login-status hidden" id="loginGateStatus"></div>
       <div class="login-actions">
         <button class="lbtn lbtn-primary lbtn-lg" id="gateBtnGoogle" type="button">Entrar com Google</button>
-        <button class="lbtn lbtn-ghost lbtn-lg" id="gateBtnGuest" type="button">Entrar como Convidado</button>
       </div>
-      <p class="login-note">Seus 3 vales ficam salvos na nuvem (ou vinculados ao Google depois).</p>
+      <p class="login-note">Seus 3 vales ficam salvos na nuvem com sua conta Google.</p>
     </div>
   `;
   document.body.appendChild(gate);
@@ -288,7 +287,6 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
     gateStatusEl.textContent = '';
     try {
       if (btn.id === 'gateBtnGoogle') await signInWithGoogle();
-      else if (btn.id === 'gateBtnGuest') await signInAsGuest();
     } catch (err) {
       gateStatusEl.textContent = err?.message || 'Erro ao entrar.';
       gateStatusEl.classList.remove('hidden');

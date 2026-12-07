@@ -2938,10 +2938,10 @@
         }
         if (tool === 'hut') {
           const drawLotBox = (cx, cy, strokeCol) => {
-            const c0 = projectCellDiamond(cx - 3, cy - 3).corners[0];
-            const c1 = projectCellDiamond(cx + 3, cy - 3).corners[1];
-            const c2 = projectCellDiamond(cx + 3, cy + 3).corners[2];
-            const c3 = projectCellDiamond(cx - 3, cy + 3).corners[3];
+            const c0 = projectCellDiamond(cx - 4, cy - 4).corners[0];
+            const c1 = projectCellDiamond(cx + 4, cy - 4).corners[1];
+            const c2 = projectCellDiamond(cx + 4, cy + 4).corners[2];
+            const c3 = projectCellDiamond(cx - 4, cy + 4).corners[3];
             ctx.save();
             ctx.setLineDash([5, 4]);
             ctx.strokeStyle = strokeCol;
