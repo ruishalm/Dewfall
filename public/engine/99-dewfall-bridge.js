@@ -3025,8 +3025,8 @@
               isWalking: moving,
               selfAngle: ang
             });
-            const jIcon = JOB_ICON[v.activeTask || v.job] || '🧑';
-            drawWorldTag(v.x, v.y, jIcon, 'rgba(30, 41, 59, 0.84)', '#93C5FD');
+            const jIcon = JOB_ICON[v.activeTask || v.job];
+            if (jIcon) drawWorldTag(v.x, v.y, jIcon, 'rgba(30, 41, 59, 0.84)', '#93C5FD');
           }
         }
         window.__DEWFALL_NPCS__ = npcList;

@@ -716,13 +716,26 @@
           activeDrawables.push(d);
           if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
         };
-        if (Array.isArray(window.__DEWFALL_NPCS__) && typeof pushHumanoidDrawables === 'function') {
+        const registeredAvatar = avatarRenderers[player.avatar];
+        if (Array.isArray(window.__DEWFALL_NPCS__)) {
           for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
-            const npcTop = pushHumanoidDrawables(activeDrawables, window.__DEWFALL_NPCS__[ni], cosA, sinA, 0);
-            if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
+            const npc = window.__DEWFALL_NPCS__[ni];
+            if (registeredAvatar) {
+              const cosN = Math.cos(npc.selfAngle || 0);
+              const sinN = Math.sin(npc.selfAngle || 0);
+              const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
+              registeredAvatar({
+                player: npc, cosA, sinA, cosC: cosN, sinC: sinN, bob: 0,
+                t: npc.walkPhase || 0, inAir: false, depth: dpNpc, S: npc.scale || 0.92,
+                push: pushPlayerDrawable,
+                pushToolSwing: () => {}
+              });
+            } else if (typeof pushHumanoidDrawables === 'function') {
+              const npcTop = pushHumanoidDrawables(activeDrawables, npc, cosA, sinA, 0);
+              if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
+            }
           }
         }
-        const registeredAvatar = avatarRenderers[player.avatar];
         if (!playerBlinkHidden && registeredAvatar) {
           registeredAvatar({
             player, cosA, sinA, cosC, sinC, bob, t, inAir, depth: dpPlayer, S: player.scale || 1,

@@ -182,22 +182,22 @@ function findSelfBuildHutSpot(world) {
       if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.12) continue;
       if (flora && flora[idx] !== FLORA.NONE && flora[idx] !== FLORA.GRASS) continue;
       const distWell = Math.hypot(x - cx, y - cy);
-      if (distWell < 5 || distWell > 20) continue;
+      if (distWell < 9 || distWell > 24) continue;
       let nearHut = false;
       let nearRoad = false;
-      for (let oy = -3; oy <= 3; oy++) {
-        for (let ox = -3; ox <= 3; ox++) {
+      for (let oy = -7; oy <= 7; oy++) {
+        for (let ox = -7; ox <= 7; ox++) {
           const nx = x + ox, ny = y + oy;
           if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
           const ni = ny * size + nx;
-          if (struct[ni] === STRUCT.HUT && Math.hypot(ox, oy) < 3.2) nearHut = true;
+          if (struct[ni] === STRUCT.HUT && Math.hypot(ox, oy) < 7.0) nearHut = true;
           if ((world.suggestedPath?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8 || world.paved?.[ni] === 1) && Math.hypot(ox, oy) <= 2.5) {
             nearRoad = true;
           }
         }
       }
       if (nearHut) continue;
-      const score = (nearRoad ? 12 : 0) - Math.abs(distWell - 9);
+      const score = (nearRoad ? 12 : 0) - Math.abs(distWell - 12);
       if (score > bestScore) {
         bestScore = score;
         best = { x, y, idx };
@@ -452,7 +452,7 @@ export function stepVillagers(world, dt) {
           v.activeTask = v.job;
         }
         if (!workDest) {
-          // Ociosidade suprida pelo Aguadeiro: busca água no oásis/poço e irriga planta mais sedenta
+          // Idle: 1º rega planta sedenta; 2º colhe fruto/canteiro maduro; 3º passeia por estradas/caminhos sugeridos
           const dryPlant = findDryPlantTarget(world, false);
           if (dryPlant) {
             if (Math.hypot(v.x - dryPlant.x, v.y - dryPlant.y) <= 1.5 && world.moisture) {
@@ -460,10 +460,48 @@ export function stepVillagers(world, dt) {
               if (world.plantHp) world.plantHp[dryPlant.idx] = Math.min(200, world.plantHp[dryPlant.idx] + 20);
             }
             workDest = dryPlant;
+            v.activeTask = 'water';
           } else {
-            workDest = { x: world.wellX, y: world.wellY };
+            let ripeTarget = null;
+            if (world.plantFlags) {
+              for (let ri = 0; ri < world.plantFlags.length; ri++) {
+                if ((world.plantFlags[ri] & 4) !== 0 && (world.flora[ri] === FLORA.BUSH || world.flora[ri] === FLORA.TREE)) {
+                  ripeTarget = { x: ri % world.size, y: (ri / world.size) | 0, idx: ri, isCrop: false };
+                  break;
+                }
+              }
+            }
+            if (!ripeTarget && cropBeds.length > 0 && world.crops) {
+              const rc = cropBeds.find((c) => world.crops[c.idx] >= 1.0);
+              if (rc) ripeTarget = { x: rc.x, y: rc.y, idx: rc.idx, isCrop: true };
+            }
+            if (ripeTarget) {
+              if (Math.hypot(v.x - ripeTarget.x, v.y - ripeTarget.y) <= 1.5) {
+                if (ripeTarget.isCrop) harvestCrop(world, ripeTarget.x, ripeTarget.y);
+                else {
+                  world.plantFlags[ripeTarget.idx] &= ~6;
+                  world.food = (world.food || 0) + 2;
+                }
+              }
+              workDest = ripeTarget;
+              v.activeTask = 'forager';
+            } else {
+              // Sem nada pra regar ou colher: caminha por estradas já existentes ou caminhos sugeridos
+              const roadNodes = [];
+              for (let ri = 0; ri < world.size * world.size; ri++) {
+                if ((world.suggestedPath?.[ri] === 1 || (world.wear?.[ri] || 0) >= 8 || world.paved?.[ri] === 1) && world.mat[ri] !== MAT.ROCK) {
+                  roadNodes.push({ x: ri % world.size, y: (ri / world.size) | 0 });
+                }
+              }
+              if (roadNodes.length > 0) {
+                const pick = roadNodes[(v.id * 17 + Math.floor((world.timeOfDay || 0) * 10)) % roadNodes.length];
+                workDest = pick;
+              } else {
+                workDest = { x: world.wellX, y: world.wellY };
+              }
+              v.activeTask = 'stroll';
+            }
           }
-          v.activeTask = 'water';
         }
         const goal = atHome ? workDest : { x: homeX, y: homeY };
         v.targetX = goal.x;
