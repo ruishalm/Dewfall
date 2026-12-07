@@ -1704,6 +1704,15 @@
       spawnManaged(i, gx, gy, [
         { modelKey: pModel, scale: 0.72 }
       ]);
+    } else if (st === 0 && simWorld.torches && simWorld.torches[i] === 1) {
+      spawnManaged(i, gx, gy, [
+        { modelKey: 'stone_lantern', scale: 0.58, isFire: simWorld.firesLit !== false }
+      ]);
+    } else if (st === 0 && simWorld.benches && simWorld.benches[i] === 1) {
+      const bModel = (typeof propModels !== 'undefined' && propModels.bench_wood) ? 'bench_wood' : 'windbreak_fence';
+      spawnManaged(i, gx, gy, [
+        { modelKey: bModel, scale: 0.85 }
+      ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
       const rawStage = simWorld.plantStage ? simWorld.plantStage[i] : 0;
@@ -3088,7 +3097,7 @@
           drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
         };
         const npcList = [];
-        const JOB_ICON = { forager: '🌾', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', lumberjack: '🪓', keeper: '🕯️' };
+        const JOB_ICON = { forager: '🌾', farmer: '🌱', resident: '🏠', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
         if (Array.isArray(lastSimWorld.villagers)) {
           const nowSec = performance.now() * 0.001;
           for (let k = 0; k < lastSimWorld.villagers.length; k++) {
@@ -3099,7 +3108,7 @@
               ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
               : 0;
             const moving = Array.isArray(v.path) && v.path.length > 0;
-            const JOB_AVATAR = { forager: 0, lumberjack: 0, mason: 5, builder: 2, miner: 4, smith: 3, keeper: 6, oven: 7, kiln: 1 };
+            const JOB_AVATAR = { forager: 0, farmer: 0, resident: 7, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
             npcList.push({
               x: wPos.wx,

@@ -210,3 +210,24 @@
       }
       propModels.stall_kiln = buildSliceSheet(slices, pal);
     }
+
+    // Banquinho de madeira para o Oásis e lotes sociais
+    if (!propModels.bench_wood && typeof buildSliceSheet === 'function') {
+      const w = 10, h = 6, zc = 6;
+      const pal = [null, '#7C4D2B', '#A66E38', '#44403C'];
+      const slices = [];
+      for (let z = 0; z < zc; z++) {
+        const rows = [];
+        for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const leg = (x === 2 || x === 7) && (y === 1 || y === 4);
+            if (z <= 1 && leg) rows[y][x] = 3;
+            if (z === 2 && y >= 1 && y <= 4) rows[y][x] = (x % 2 === 0) ? 2 : 1;
+            if (z >= 3 && z <= 4 && y === 1) rows[y][x] = (z === 4) ? 2 : 1;
+          }
+        }
+        slices.push(rows);
+      }
+      propModels.bench_wood = buildSliceSheet(slices, pal);
+    }

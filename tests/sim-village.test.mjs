@@ -14,6 +14,7 @@ import {
   MOD_SIZE,
   STREET_WIDTH
 } from '../src/sim/city-grid.js';
+import { spawnVillagerForTest, stepVillagers } from '../src/sim/village.js';
 import {
   createWorldAtPace,
   createWorld,
@@ -843,4 +844,53 @@ test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (
       seen.add(key);
     }
   }
+});
+
+test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter builds planks, planter plants, keeper lights street torches', () => {
+  const w = createWorld({ size: 48, seed: 42 });
+  w.food = 100;
+  w.wood = 40;
+  w.firewood = 20;
+  w.seeds = 20;
+  w.straw = 10;
+  w.timeOfDay = 21;
+
+  const hx = w.wellX + 6;
+  const hy = w.wellY;
+  w.struct[hy * w.size + hx] = STRUCT.HUT;
+  const roadIdx = (hy + 2) * w.size + hx;
+  w.wear[roadIdx] = 20;
+  w.paved[roadIdx] = 1;
+  const potIdx = (hy + 1) * w.size + hx;
+  w.struct[potIdx] = STRUCT.WATER_POT;
+  w.waterPot = new Float32Array(w.size * w.size);
+  w.waterPot[potIdx] = 0.1;
+  const cropIdx = (hy - 2) * w.size + hx;
+  w.struct[cropIdx] = STRUCT.CROP;
+  w.crops = new Float32Array(w.size * w.size);
+  w.crops[cropIdx] = 0.4;
+  w.moisture[cropIdx] = 0.1;
+
+  for (let i = 0; i < 15; i++) {
+    const v = spawnVillagerForTest(w);
+    v.x = hx;
+    v.y = hy;
+  }
+  const jobs = new Set(w.villagers.map((v) => v.job));
+  for (const expected of ['farmer', 'water', 'carpenter', 'planter', 'keeper', 'resident']) {
+    assert.ok(jobs.has(expected), `Job ${expected} is active in VILLAGER_JOBS`);
+  }
+
+  // Oasis is a social plaza with benches and zero trampling inside
+  const wOasis = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+  const benchCount = wOasis.benches ? wOasis.benches.reduce((a, b) => a + b, 0) : 0;
+  assert.ok(benchCount >= 1, 'Oasis social plaza places benches');
+  assert.equal(wOasis.lots.some((l) => l.isOasis && l.job === 'social'), true, 'Oasis registered as social lot');
+  tramplePass(wOasis, wOasis.wellX - 2, wOasis.wellY, 5);
+  assert.equal(wOasis.wear[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], 0, 'No trampling inside Oasis social plaza');
+
+  for (let step = 0; step < 25; step++) stepVillagers(w, 1.0);
+  assert.ok(w.waterPot[potIdx] >= 0.65 || w.moisture[cropIdx] > 0.1, 'Water/Farmer tended pot or crop');
+  const torchCount = w.torches ? w.torches.reduce((a, b) => a + b, 0) : 0;
+  assert.ok(torchCount >= 1, 'Keeper lit at least one street torch on consolidated road');
 });

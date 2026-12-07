@@ -7,7 +7,7 @@ import { fbm2d, hash2i } from './rng.js';
 import { applyRemainsToWorld } from './remains.js';
 import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
-import { oasisLotOrigin, markStreetRingAroundRect } from './city-grid.js';
+import { oasisLotOrigin, markStreetRingAroundRect, initOasisSocialPlaza } from './city-grid.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -740,6 +740,9 @@ export function createWorld({
   world.biome = computeDestinationBiomes(world, MAT);
   initRegions(world, MAT);
 
+  if (isOasisStart && size >= 48) {
+    initOasisSocialPlaza(world);
+  }
   recomputeCoverFields(world);
   recomputeStats(world);
 

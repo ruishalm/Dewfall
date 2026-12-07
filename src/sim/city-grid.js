@@ -30,6 +30,7 @@ export const LOT_SHAPES = {
   keeper: [[0, 0]],
   miner: [[0, 0]],
   forager: [[0, 0]],
+  resident: [[0, 0]],
   builder: [[0, 0]],
   social: [[0, 0]]
 };
@@ -71,6 +72,67 @@ export function oasisLotOrigin(world) {
   const cx = world.wellX ?? Math.floor(world.size * 0.48);
   const cy = world.wellY ?? Math.floor(world.size * 0.46);
   return { x: cx - MOD_SIZE, y: cy - MOD_SIZE, w: MOD_SIZE * 2, h: MOD_SIZE * 2 };
+}
+
+/**
+ * Verifica se (gx, gy) está dentro de um Lote Social (incluindo o Oásis Quarteirão Zero)
+ * para evitar pisoteio nas praças públicas.
+ */
+export function isInsideSocialLot(world, gx, gy) {
+  if (!world) return false;
+  if (world.startMode === 'oasis' && (world.size || 0) >= 48) {
+    const oas = oasisLotOrigin(world);
+    if (gx >= oas.x && gx < oas.x + oas.w && gy >= oas.y && gy < oas.y + oas.h) return true;
+  }
+  if (Array.isArray(world.lots)) {
+    for (let l = 0; l < world.lots.length; l++) {
+      const lot = world.lots[l];
+      if (lot.job !== 'social') continue;
+      for (let m = 0; m < lot.modules.length; m++) {
+        const mod = lot.modules[m];
+        if (gx >= mod.x && gx < mod.x + MOD_SIZE && gy >= mod.y && gy < mod.y + MOD_SIZE) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Inicializa o Oásis como Lote Social 2x2 com banquinhos ao redor da praça d'água.
+ */
+export function initOasisSocialPlaza(world) {
+  const { size, mat, water, struct, flora } = world;
+  const oas = oasisLotOrigin(world);
+  if (!Array.isArray(world.lots)) world.lots = [];
+  if (!world.lots.some((l) => l.isOasis)) {
+    world.lots.push({
+      id: world.lots.length + 1,
+      job: 'social',
+      isOasis: true,
+      originX: oas.x,
+      originY: oas.y,
+      hutIdx: -1,
+      modules: [
+        { x: oas.x, y: oas.y, sx: 0, sy: 0 },
+        { x: oas.x + MOD_SIZE, y: oas.y, sx: 1, sy: 0 },
+        { x: oas.x, y: oas.y + MOD_SIZE, sx: 0, sy: 1 },
+        { x: oas.x + MOD_SIZE, y: oas.y + MOD_SIZE, sx: 1, sy: 1 }
+      ]
+    });
+  }
+  if (!world.benches) world.benches = new Uint8Array(size * size);
+  const cx = world.wellX ?? Math.floor(size * 0.48);
+  const cy = world.wellY ?? Math.floor(size * 0.46);
+  const benchOffsets = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+  for (let k = 0; k < benchOffsets.length; k++) {
+    const bx = cx + benchOffsets[k][0];
+    const by = cy + benchOffsets[k][1];
+    if (bx < 2 || by < 2 || bx >= size - 2 || by >= size - 2) continue;
+    const bi = by * size + bx;
+    if (struct[bi] !== STRUCT.NONE || mat[bi] === MAT.ROCK || (water && water[bi] >= 0.12)) continue;
+    if (flora && flora[bi] !== FLORA.NONE && flora[bi] !== FLORA.GRASS) continue;
+    world.benches[bi] = 1;
+  }
 }
 
 /**
