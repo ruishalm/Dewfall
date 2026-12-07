@@ -7,6 +7,8 @@ import { MAT, STRUCT, FLORA } from './world.js';
 
 export const MOD_SIZE = 5;
 export const STREET_WIDTH = 3; // [1 recuo] + [1 caminho sugerido] + [1 recuo]
+export const BLOCK_MODULES = 2; // Quarteirões base 2x2 módulos (10x10 tiles)
+export const BLOCK_STEP = MOD_SIZE * BLOCK_MODULES + STREET_WIDTH; // 13 tiles entre eixos de quarteirão
 
 // Poliominós relativos em módulos 5x5
 export const LOT_SHAPES = {
@@ -31,6 +33,25 @@ export const LOT_SHAPES = {
 
 export function shapeForJob(job) {
   return LOT_SHAPES[job] || LOT_SHAPES.keeper;
+}
+
+export function shapeBounds(shape) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < shape.length; i++) {
+    const [sx, sy] = shape[i];
+    if (sx < minX) minX = sx;
+    if (sy < minY) minY = sy;
+    if (sx > maxX) maxX = sx;
+    if (sy > maxY) maxY = sy;
+  }
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    wTiles: (maxX - minX + 1) * MOD_SIZE,
+    hTiles: (maxY - minY + 1) * MOD_SIZE
+  };
 }
 
 /**
@@ -85,6 +106,17 @@ function isModuleAreaFree(world, mx, my) {
   ) {
     return false;
   }
+  if (Array.isArray(world.lots)) {
+    for (let l = 0; l < world.lots.length; l++) {
+      const lot = world.lots[l];
+      for (let m = 0; m < lot.modules.length; m++) {
+        const mod = lot.modules[m];
+        if (mx < mod.x + MOD_SIZE && mx + MOD_SIZE > mod.x && my < mod.y + MOD_SIZE && my + MOD_SIZE > mod.y) {
+          return false;
+        }
+      }
+    }
+  }
   for (let dy = 0; dy < MOD_SIZE; dy++) {
     for (let dx = 0; dx < MOD_SIZE; dx++) {
       const tx = mx + dx;
@@ -114,23 +146,34 @@ function isModuleAreaFree(world, mx, my) {
 export function findNextModularLot(world, job = 'keeper') {
   const shape = shapeForJob(job);
   const oas = oasisLotOrigin(world);
-  const step = MOD_SIZE + STREET_WIDTH; // 8 tiles por passo de quarteirão ou 5 dentro do quarteirão
+  const step = BLOCK_STEP;
   const wellX = world.wellX ?? Math.floor(world.size * 0.48);
   const wellY = world.wellY ?? Math.floor(world.size * 0.46);
 
   let best = null;
   let bestScore = -Infinity;
 
-  // Grade alinhada ao Oásis (múltiplos de MOD_SIZE com faixas de rua de STREET_WIDTH)
+  // Grade alinhada ao Oásis (quarteirões 2x2 de 10x10 com faixas de rua de 3 tiles)
   for (let qy = -3; qy <= 3; qy++) {
     for (let qx = -3; qx <= 3; qx++) {
       if (qx === 0 && qy === 0) continue;
       const baseX = oas.x + qx * step;
       const baseY = oas.y + qy * step;
-      for (let ly = 0; ly < 2; ly++) {
-        for (let lx = 0; lx < 2; lx++) {
+      for (let ly = 0; ly < BLOCK_MODULES; ly++) {
+        for (let lx = 0; lx < BLOCK_MODULES; lx++) {
           const originX = baseX + lx * MOD_SIZE;
           const originY = baseY + ly * MOD_SIZE;
+          // Mantém o poliominó inteiro dentro do mesmo quarteirão 2x2
+          let inBlock = true;
+          for (let k = 0; k < shape.length; k++) {
+            const gx = lx + shape[k][0];
+            const gy = ly + shape[k][1];
+            if (gx < 0 || gy < 0 || gx >= BLOCK_MODULES || gy >= BLOCK_MODULES) {
+              inBlock = false;
+              break;
+            }
+          }
+          if (!inBlock) continue;
           let fits = true;
           for (let k = 0; k < shape.length; k++) {
             if (!isModuleAreaFree(world, originX + shape[k][0] * MOD_SIZE, originY + shape[k][1] * MOD_SIZE)) {
@@ -173,4 +216,75 @@ export function findNextModularLot(world, job = 'keeper') {
     }
   }
   return best;
+}
+
+function secondaryStructForJob(job) {
+  if (job === 'smith') return STRUCT.SMITH;
+  if (job === 'oven') return STRUCT.OVEN;
+  if (job === 'kiln') return STRUCT.KILN;
+  if (job === 'water') return STRUCT.WATER_POT;
+  return 0;
+}
+
+/**
+ * Registra o lote poliominó em world.lots, marca o anel de rua sugerida ao redor da área
+ * e constrói a estação/roça/cisterna acoplada nos módulos secundários.
+ */
+export function claimModularLot(world, spot, job = 'keeper') {
+  if (!spot || spot.originX === undefined || spot.originY === undefined) return null;
+  const shape = spot.shape || shapeForJob(job);
+  const bounds = shapeBounds(shape);
+  markStreetRingAroundRect(
+    world,
+    spot.originX + bounds.minX * MOD_SIZE,
+    spot.originY + bounds.minY * MOD_SIZE,
+    bounds.wTiles,
+    bounds.hTiles
+  );
+
+  if (!Array.isArray(world.lots)) world.lots = [];
+  const modules = shape.map(([sx, sy]) => ({
+    x: spot.originX + sx * MOD_SIZE,
+    y: spot.originY + sy * MOD_SIZE,
+    sx,
+    sy
+  }));
+
+  const lot = {
+    id: world.lots.length + 1,
+    job,
+    originX: spot.originX,
+    originY: spot.originY,
+    hutIdx: spot.idx,
+    modules
+  };
+  world.lots.push(lot);
+
+  const secondaryStruct = secondaryStructForJob(job);
+  for (let m = 0; m < modules.length; m++) {
+    const mod = modules[m];
+    if (mod.sx === 0 && mod.sy === 0) continue;
+    const cx = mod.x + 2;
+    const cy = mod.y + 2;
+    const cIdx = cy * world.size + cx;
+    if (world.struct[cIdx] !== STRUCT.NONE) continue;
+
+    if (secondaryStruct) {
+      world.struct[cIdx] = secondaryStruct;
+      if (world.flora) world.flora[cIdx] = FLORA.NONE;
+      if (world.veg) world.veg[cIdx] = 0;
+      if (secondaryStruct === STRUCT.WATER_POT && world.waterPot) {
+        world.waterPot[cIdx] = 1.0;
+        if (world.moisture) world.moisture[cIdx] = Math.max(world.moisture[cIdx], 0.55);
+      }
+    } else if (job === 'farmer' || job === 'planter') {
+      world.struct[cIdx] = STRUCT.CROP;
+      if (world.flora) world.flora[cIdx] = FLORA.NONE;
+      if (world.veg) world.veg[cIdx] = 0;
+      if (world.crops) world.crops[cIdx] = 0.2;
+      if (world.moisture) world.moisture[cIdx] = Math.max(world.moisture[cIdx], 0.35);
+    }
+  }
+
+  return lot;
 }

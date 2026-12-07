@@ -8,7 +8,7 @@ import { pruneAt, FIREWOOD_CONFIG } from './firewood.js';
 import { tramplePass, wakeTileRegion, wearStage, WEAR_STAGE } from './trample.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
-import { findNextModularLot, markStreetRingAroundRect, MOD_SIZE } from './city-grid.js';
+import { findNextModularLot, claimModularLot } from './city-grid.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -173,10 +173,7 @@ function collectStructCells(world, targetStruct) {
 
 function findSelfBuildHutSpot(world, job = 'keeper') {
   const mod = findNextModularLot(world, job);
-  if (mod) {
-    markStreetRingAroundRect(world, mod.originX, mod.originY, MOD_SIZE, MOD_SIZE);
-    return mod;
-  }
+  if (mod) return mod;
   const { size, struct, mat, water, flora } = world;
   const cx = world.wellX ?? Math.floor(size * 0.48);
   const cy = world.wellY ?? Math.floor(size * 0.46);
@@ -292,6 +289,7 @@ export function spawnVillagerForTest(world) {
       if (world.flora) world.flora[spot.idx] = FLORA.NONE;
       if (world.veg) world.veg[spot.idx] = 0;
       if (world.structRot) world.structRot[spot.idx] = 0;
+      claimModularLot(world, spot, job);
       home = spot;
     } else if (huts.length > 0) {
       home = huts[0];
@@ -331,14 +329,16 @@ export function stepVillagers(world, dt) {
   if (huts.length >= 1 && world._arrivalCooldown <= 0 && totalFood >= 5 && (world.wood || 0) >= 5 && world.villagers.length < 12) {
     const usedHomes = new Set(world.villagers.map((v) => v.homeIdx));
     const extraHuts = huts.slice(1);
+    const job = VILLAGER_JOBS[world.villagers.length % VILLAGER_JOBS.length];
     let home = extraHuts.find((h) => !usedHomes.has(h.y * world.size + h.x)) || null;
     if (!home) {
-      const spot = findSelfBuildHutSpot(world);
+      const spot = findSelfBuildHutSpot(world, job);
       if (spot) {
         world.struct[spot.idx] = STRUCT.HUT;
         if (world.flora) world.flora[spot.idx] = FLORA.NONE;
         if (world.veg) world.veg[spot.idx] = 0;
         if (world.structRot) world.structRot[spot.idx] = 0;
+        claimModularLot(world, spot, job);
         home = { x: spot.x, y: spot.y, idx: spot.idx };
       }
     }
@@ -352,7 +352,6 @@ export function stepVillagers(world, dt) {
       world.wood = Math.max(0, (world.wood || 0) - 5);
       world._arrivalCooldown = 45;
 
-      const job = VILLAGER_JOBS[world.villagers.length % VILLAGER_JOBS.length];
       world.villagers.push({
         id: world.villagers.length + 1,
         x: home.x,

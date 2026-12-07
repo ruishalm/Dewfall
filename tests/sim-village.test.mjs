@@ -4,6 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  findNextModularLot,
+  claimModularLot,
+  oasisLotOrigin,
+  BLOCK_STEP,
+  MOD_SIZE,
+  STREET_WIDTH
+} from '../src/sim/city-grid.js';
+import {
   createWorldAtPace,
   createWorld,
   createMemoryStorage,
@@ -761,4 +769,50 @@ test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeir
   store.saveCheckpoint(w);
   const loaded = store.loadCheckpoint();
   assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
+});
+
+test('36. Modular 5x5 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
+  const w = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+  const oas = oasisLotOrigin(w);
+  assert.equal(oas.w, MOD_SIZE * 2);
+  assert.equal(oas.h, MOD_SIZE * 2);
+  assert.equal(BLOCK_STEP, MOD_SIZE * 2 + STREET_WIDTH);
+  // Street ring around Oasis Block 0 at ringOffset=2
+  assert.equal(w.suggestedPath[oas.y * w.size + (oas.x - 2)], 1);
+
+  const smithSpot = findNextModularLot(w, 'smith');
+  assert.ok(smithSpot, 'Smith 2x1 lot found');
+  w.struct[smithSpot.idx] = STRUCT.HUT;
+  const smithLot = claimModularLot(w, smithSpot, 'smith');
+  assert.equal(smithLot.modules.length, 2);
+  const smithWorkIdx = (smithLot.modules[1].y + 2) * w.size + (smithLot.modules[1].x + 2);
+  assert.equal(w.struct[smithWorkIdx], STRUCT.SMITH, 'Smith secondary module gets STRUCT.SMITH');
+
+  const waterSpot = findNextModularLot(w, 'water');
+  assert.ok(waterSpot, 'Water 1x2 lot found');
+  w.struct[waterSpot.idx] = STRUCT.HUT;
+  const waterLot = claimModularLot(w, waterSpot, 'water');
+  assert.equal(waterLot.modules.length, 2);
+  const cisternIdx = (waterLot.modules[1].y + 2) * w.size + (waterLot.modules[1].x + 2);
+  assert.equal(w.struct[cisternIdx], STRUCT.WATER_POT, 'Water-carrier secondary module gets cistern (WATER_POT)');
+
+  const farmerSpot = findNextModularLot(w, 'farmer');
+  assert.ok(farmerSpot, 'Farmer L lot found');
+  w.struct[farmerSpot.idx] = STRUCT.HUT;
+  const farmerLot = claimModularLot(w, farmerSpot, 'farmer');
+  assert.equal(farmerLot.modules.length, 3);
+  const cropIdx1 = (farmerLot.modules[1].y + 2) * w.size + (farmerLot.modules[1].x + 2);
+  const cropIdx2 = (farmerLot.modules[2].y + 2) * w.size + (farmerLot.modules[2].x + 2);
+  assert.equal(w.struct[cropIdx1], STRUCT.CROP, 'Farmer secondary module 1 gets STRUCT.CROP');
+  assert.equal(w.struct[cropIdx2], STRUCT.CROP, 'Farmer secondary module 2 gets STRUCT.CROP');
+
+  // Verify no module overlap across claimed lots
+  const seen = new Set();
+  for (const lot of w.lots) {
+    for (const m of lot.modules) {
+      const key = `${m.x},${m.y}`;
+      assert.equal(seen.has(key), false, `Module ${key} must not overlap`);
+      seen.add(key);
+    }
+  }
 });
