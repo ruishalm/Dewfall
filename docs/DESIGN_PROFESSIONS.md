@@ -55,10 +55,10 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
   - Deposita os lotes no Armazém.
 - **Impacto:** resolve o fim finito das pedras soltas do mapa e cria uma artéria econômica distante do oásis.
 
-### 6. Ferreiro (`smith`)
-- **Papel:** produção de ferramentas e melhoria contínua da infraestrutura.
+### 6. Ferramenteiro (`smith`, antigo Ferreiro)
+- **Papel:** produção de ferramentas e evolução tecnológica da vila (simples → fundição → têmpera).
 - **Rotina:**
-  - Busca `carvão`, `pedra` (e eventual `minério`) no Armazém/Pedreira e forja `ferramentas` na oficina (`SMITH`).
+  - Busca `carvão`, `pedra` (e eventual `minério`) no Armazém/Pedreira e forja `ferramentas` na barraquinha (`SMITH`).
   - Circula pela vila equipando/melhorando eficiência das estações e reparos mecânicos da cidade.
 - **Impacto:** multiplica o rendimento de coleta/mineração/lenha e puxa o fluxo de materiais pesados.
 
@@ -108,9 +108,37 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 | **Oásis Central (Quarteirão Zero)** | `2×2` | 4 | Praça central + espelho d'água + coqueiro |
 | **Casa do Jogador** | `2×2` | 4 | Pátio principal do jogador |
 | **Armazém Geral (Zelador)** | `2×2` | 4 | Estoque físico navegável com prateleiras |
-| **Ferreiro / Cozinheiro / Carpinteiro / Pedreiro** | `2×1` | 2 | Lado a lado na fachada (`[Casa \| Barraquinha do Ofício]`) |
+| **Ferramenteiro / Cozinheiro / Carpinteiro / Pedreiro** | `2×1` | 2 | Lado a lado na fachada (`[Casa \| Barraquinha do Ofício]`) |
 | **Carvoeiro / Aguadeiro / Lenhador** | `1×2` | 2 | Frente e verso (`[Casa \| Carvoaria, Cisterna ou Pátio de Toras]`) |
 | **Fazendeiro / Viveirista** | `L` | 3 | `1` módulo na frente + `2` módulos no fundo (fazendinha `3×3` por módulo) |
-| **Mantenedor / Mineiro / Coletor** | `1×1` | 1 | Módulo único para fechar pontas e esquinas |
+| **Mantenedor / Mineiro / Coletor / Morador (`resident`)** | `1×1` | 1 | Módulo único para fechar pontas e esquinas |
 | **Lote Social** | `1×1` a `2×2` | 1–4 | Variável conforme o porte da cidade (pracinha, cisterna pública, bancos) |
+
+---
+
+## 5. Evolução das Profissões (3 Estágios & Quests de Ofício)
+
+Toda profissão começa operando de forma rústica e evolui por **descobertas / quests ligadas à ecologia e ao estoque do vale** (etapa futura, após estrutura de saves, interiores e upgrades):
+
+| Profissão | Estágio 1 (Inicial) | Estágio 2 (Quest / Descoberta) | Estágio 3 (Maestria) |
+|---|---|---|---|
+| **Ferramenteiro (`smith`)** | Ferramentas simples (pedra + madeira) | **Fundição** (carvão + minério da pedreira) | **Têmpera** (água + brasa; ferramentas duráveis) |
+| **Lenhador (`lumberjack`)** | Poda e coleta de galhos secos | **Manejo Florestal** (desbaste seletivo sem matar o bosque) | **Corte Nobre & Resina** (madeira tratada para obras) |
+| **Fazendeiro (`farmer`)** | Canteiros rústicos regados à mão | **Cobertura Morta & Cinza** (palha + adubo natural) | **Policultura & Sementes Selecionadas** (resiste à seca) |
+| **Pedreiro (`mason`)** | Alinhamento de trilha e pedra bruta | **Calçamento & Pontes de Pedra** | **Alvenaria & Adobe Reforçado** (casas até Pedra) |
+| **Carpinteiro (`carpenter`)** | Pinguelas e tábuas simples | **Marcenaria de Lotes** (cercas, banquinhos, barraquinhas) | **Móveis & Interiores** (estantes do Armazém, telhados) |
+| **Mantenedor (`keeper`)** | Acender fogueiras de chão | **Tochas de Rua** ao longo das estradas | **Lanternas de Pedra & Braseiros** (menos lenha, mais calor) |
+| **Mineiro (`miner`)** | Garimpo superficial na pedreira | **Galeria Escorada** (carvão mineral contínuo) | **Veio Profundo & Minério** (alimenta a Fundição) |
+| **Cozinheiro (`oven`)** | Assado simples na fogueira | **Forno de Barro** (pães com dobro de nutrição) | **Despensa & Conservas** (ração de longa duração) |
+| **Carvoeiro (`kiln`)** | Queima lenta de lenha | **Forno Vedado** (mais carvão por lenha) | **Carvão de Alta Brasa** (combustível de fundição) |
+| **Aguadeiro (`water`)** | Balde manual no poço/oásis | **Ânforas & Cisternas de Lote** | **Irrigação de Quarteirão** (mantém lotes hidratados) |
+| **Viveirista (`planter`)** | Plantio manual de arbustos | **Sementeira & Quebra-ventos Vivos** | **Aclimatação de Bioma** (recupera solo degradado) |
+| **Zelador (`caretaker`)** | Empilhamento externo no Armazém | **Estantes Organizadas** (interior navegável) | **Logística de Quarteirão** (abastece oficinas antes de faltar) |
+| **Construtor (`builder`)** | Tenda de Palha | **Cabana de Palha & Madeira** | **Casa de Adobe & Pedra** (upgrades com interior) |
+
+---
+
+## 6. Diálogos, Chat & Eventos (Arquitetura Web + Offline/Steam)
+- **Interfaces desacopladas:** `DialogueProvider` e `EventDirector` recebem um resumo vivo do vale (`dia`, `clima`, `água`, `estoque`, `profissões`) e retornam fala + intenção estruturada (ex.: propor quest de ofício, pedir aval antes de erguer casa, disparar evento climático/caravana).
+- **Offline-first:** funciona 100% offline com árvore/regras procedurais locais; na Web ou desktop futuro, pode plugar LLM (local ou nuvem via proxy autenticado) sem alterar a simulação.
 
