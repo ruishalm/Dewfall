@@ -2887,10 +2887,11 @@
         drawRadiusHalo(gx, gy, 3.5, 'rgba(251, 146, 60, 0.12)', 'rgba(251, 146, 60, 0.82)');
       }
 
-      // 1b. Grid isométrica sutil ao redor do cursor ao plantar/construir + lote pontilhado da cabana / 5x5 suculenta
+      // 1b. Grid isométrica visível ao redor do cursor ao plantar/construir/agir + lote pontilhado da cabana / 5x5 suculenta
       const showGridTools = new Set([
-        'plant', 'tree', 'seed', 'hut', 'campfire', 'windbreak', 'crop',
-        'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'dismantle'
+        'plant', 'tree', 'seed', 'hut', 'campfire', 'windbreak', 'crop', 'mulch',
+        'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'pave',
+        'dismantle', 'water', 'harvest', 'gather'
       ]);
       if (showGridTools.has(tool)) {
         for (let oy = -4; oy <= 4; oy++) {
@@ -2898,9 +2899,9 @@
             const tx = gx + ox, ty = gy + oy;
             if (tx < 0 || ty < 0 || tx >= lastWorldSize || ty >= lastWorldSize) continue;
             const dist = Math.max(Math.abs(ox), Math.abs(oy));
-            const alpha = Math.max(0.06, 0.24 - dist * 0.045);
+            const alpha = Math.max(0.14, 0.46 - dist * 0.08);
             const cell = projectCellDiamond(tx, ty);
-            strokeFillDiamond(cell.corners, null, `rgba(245, 239, 230, ${alpha.toFixed(2)})`, 0.9);
+            strokeFillDiamond(cell.corners, null, `rgba(54, 38, 22, ${alpha.toFixed(2)})`, 1.15);
           }
         }
         if (tool === 'plant' && typeof hoverPreview.label === 'string' && hoverPreview.label.startsWith('Suculenta')) {
@@ -3085,6 +3086,40 @@
       } else if (hoverPreview.label) {
         // o nome do chão (picada, trilha...) nas outras ferramentas
         drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');
+      }
+
+      // 5b. Ícone compacto ao lado do cursor indicando a ação/ferramenta ativa
+      const CURSOR_TOOL_TAG = {
+        water: '💧 Regar',
+        plant: '🌱 Plantar',
+        tree: '🌳 Árvore',
+        seed: '🌱 Semente',
+        harvest: '🪓 Colher',
+        gather: '🪨 Coletar',
+        hut: '🛖 Cabana',
+        campfire: '🔥 Fogueira',
+        windbreak: '🪵 Quebra-vento',
+        crop: '🌾 Canteiro',
+        mulch: '🌾 Palha',
+        well: '⛲ Poço',
+        kiln: '⚫ Carvoaria',
+        oven: '🍞 Forno',
+        smith: '⚒️ Forja',
+        suggest_path: '🛤️ Estrada',
+        pave: '🧱 Calçada',
+        bridge_plank: '🌉 Ponte',
+        dismantle: '🔨 Desmontar'
+      };
+      const cursorTag = CURSOR_TOOL_TAG[tool];
+      if (cursorTag) {
+        drawOverlayBadge(
+          cursorTag,
+          mainTile.centerP.x * pixelScale + 26,
+          mainTile.centerP.y * pixelScale + 14,
+          'rgba(24, 24, 27, 0.86)',
+          valid ? '#FBBF24' : '#F87171',
+          '#F8FAFC'
+        );
       }
 
       // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo
