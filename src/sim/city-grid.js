@@ -16,7 +16,7 @@ export const BLOCK_STEP = BLOCK_STEP_Y; // compatibilidade com o eixo do Oásis 
 // Poliominós relativos em módulos 5x5
 export const LOT_SHAPES = {
   oasis: [[0, 0], [1, 0], [0, 1], [1, 1]],
-  player_hut: [[0, 0], [1, 0], [0, 1], [1, 1]],
+  player_hut: [[0, 0], [1, 0]],
   warehouse: [[0, 0], [1, 0], [0, 1], [1, 1]],
   smith: [[0, 0], [1, 0]],
   oven: [[0, 0], [1, 0]],
@@ -25,8 +25,9 @@ export const LOT_SHAPES = {
   mason: [[0, 0], [1, 0]],
   water: [[0, 0], [0, 1]],
   lumberjack: [[0, 0], [0, 1]],
-  farmer: [[0, 0], [0, 1], [1, 1]],
-  planter: [[0, 0], [0, 1], [1, 1]],
+  farmer: [[0, 0], [0, 1]],
+  planter: [[0, 0], [0, 1]],
+  generalist: [[0, 0]],
   keeper: [[0, 0]],
   miner: [[0, 0]],
   forager: [[0, 0]],
@@ -101,7 +102,7 @@ export function isInsideSocialLot(world, gx, gy) {
  * Inicializa o Oásis como Lote Social 2x2 com banquinhos ao redor da praça d'água.
  */
 export function initOasisSocialPlaza(world) {
-  const { size, mat, water, struct, flora } = world;
+  const { size, mat, water, struct, flora, moisture, fertility } = world;
   const oas = oasisLotOrigin(world);
   if (!Array.isArray(world.lots)) world.lots = [];
   if (!world.lots.some((l) => l.isOasis)) {
@@ -120,10 +121,22 @@ export function initOasisSocialPlaza(world) {
       ]
     });
   }
+  // Solo fértil dentro do Oásis 18x18 para reter água melhor que a areia
+  for (let y = Math.max(1, oas.y); y < Math.min(size - 1, oas.y + oas.h); y++) {
+    for (let x = Math.max(1, oas.x); x < Math.min(size - 1, oas.x + oas.w); x++) {
+      const i = y * size + x;
+      if (mat[i] === MAT.SAND && (!water || water[i] < 0.12)) {
+        mat[i] = MAT.FERTILE;
+      }
+      if (moisture && moisture[i] < 0.42) moisture[i] = 0.42;
+      if (fertility && fertility[i] < 0.35) fertility[i] = 0.35;
+    }
+  }
   if (!world.benches) world.benches = new Uint8Array(size * size);
+  if (!world.torches) world.torches = new Uint8Array(size * size);
   const cx = world.wellX ?? Math.floor(size * 0.48);
   const cy = world.wellY ?? Math.floor(size * 0.46);
-  const benchOffsets = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+  const benchOffsets = [[-3, 0], [3, 0], [0, -3], [0, 3], [-5, -5], [5, 5]];
   for (let k = 0; k < benchOffsets.length; k++) {
     const bx = cx + benchOffsets[k][0];
     const by = cy + benchOffsets[k][1];
@@ -132,6 +145,16 @@ export function initOasisSocialPlaza(world) {
     if (struct[bi] !== STRUCT.NONE || mat[bi] === MAT.ROCK || (water && water[bi] >= 0.12)) continue;
     if (flora && flora[bi] !== FLORA.NONE && flora[bi] !== FLORA.GRASS) continue;
     world.benches[bi] = 1;
+  }
+  const torchOffsets = [[-6, -6], [6, -6], [-6, 6], [6, 6]];
+  for (let k = 0; k < torchOffsets.length; k++) {
+    const tx = cx + torchOffsets[k][0];
+    const ty = cy + torchOffsets[k][1];
+    if (tx < 2 || ty < 2 || tx >= size - 2 || ty >= size - 2) continue;
+    const ti = ty * size + tx;
+    if (struct[ti] === STRUCT.NONE && mat[ti] !== MAT.ROCK && (!water || water[ti] < 0.12)) {
+      world.torches[ti] = 1;
+    }
   }
 }
 
@@ -525,4 +548,52 @@ export function placeWarehouseAt(world, gx, gy) {
   const lot = { id: world.lots.length + 1, job: 'warehouse', originX, originY, hutIdx: wIdx, modules };
   world.lots.push(lot);
   return { ok: true, action: 'warehouse', idx: wIdx, lot, message: 'Armazém Geral (2×2) construído!' };
+}
+
+/**
+ * Registra a casa do jogador como lote 2x1 (2 módulos 9x9) e marca o anel de rua sugerida.
+ */
+export function registerPlayerHutLot(world, gx, gy) {
+  const centerOff = (MOD_SIZE / 2) | 0;
+  const originX = Math.max(2, gx - centerOff);
+  const originY = Math.max(2, gy - centerOff);
+  const shape = LOT_SHAPES.player_hut;
+  const bounds = shapeBounds(shape);
+  markStreetRingAroundRect(world, originX, originY, bounds.wTiles, bounds.hTiles);
+  if (!Array.isArray(world.lots)) world.lots = [];
+  const modules = shape.map(([sx, sy]) => ({
+    x: originX + sx * MOD_SIZE,
+    y: originY + sy * MOD_SIZE,
+    sx,
+    sy
+  }));
+  const lot = { id: world.lots.length + 1, job: 'player_hut', originX, originY, hutIdx: gy * world.size + gx, modules };
+  world.lots.push(lot);
+  return lot;
+}
+
+/**
+ * Retorna a rotação (0=Sul, 1=Leste, 2=Norte, 3=Oeste) da cabana voltada para a rua mais próxima.
+ */
+export function nearestRoadRotation(world, hx, hy) {
+  const { size } = world;
+  // Ordem compatível com HUT_DOOR_DIR: 0=[0,1] Sul, 1=[1,0] Leste, 2=[0,-1] Norte, 3=[-1,0] Oeste
+  const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+  let bestRot = 0;
+  let bestDist = Infinity;
+  for (let d = 1; d <= 14; d++) {
+    for (let r = 0; r < 4; r++) {
+      const tx = hx + dirs[r][0] * d;
+      const ty = hy + dirs[r][1] * d;
+      if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+      const ti = ty * size + tx;
+      if (world.suggestedPath?.[ti] === 1 || world.paved?.[ti] === 1 || (world.wear?.[ti] || 0) >= 8) {
+        if (d < bestDist) {
+          bestDist = d;
+          bestRot = r;
+        }
+      }
+    }
+  }
+  return bestRot;
 }

@@ -101,7 +101,7 @@ import {
   stepRegionAquifers
 } from './regions.js';
 import { sampleWind, hash2i } from './rng.js';
-import { placeSocialLotAt, placeWarehouseAt } from './city-grid.js';
+import { placeSocialLotAt, placeWarehouseAt, registerPlayerHutLot } from './city-grid.js';
 
 const DIRS_4 = [
   [1, 0],
@@ -1066,24 +1066,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       struct[idx] = STRUCT.HUT;
       const rot = clampStructRot(opts.rot);
       if (world.structRot) world.structRot[idx] = rot;
-      const firePos = hutFireSpot(world, x, y, rot);
-      if (firePos >= 0) {
-        placeFreeCampfire(world, firePos);
-        const fx0 = firePos % size;
-        const fy0 = (firePos / size) | 0;
-        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const px = fx0 + ox, py = fy0 + oy;
-          if (px < 0 || py < 0 || px >= size || py >= size) continue;
-          const pi = py * size + px;
-          if (struct[pi] === STRUCT.NONE && mat[pi] !== MAT.ROCK && water[pi] < 0.15) {
-            struct[pi] = STRUCT.WATER_POT;
-            if (!world.potWater) world.potWater = new Float32Array(size * size);
-            world.potWater[pi] = 0.6;
-            veg[pi] = 0;
-            if (flora) flora[pi] = FLORA.NONE;
-            break;
-          }
-        }
+      const { firePos } = placeHutAmenities(world, x, y, rot);
+      if ((world.lots || []).filter((l) => l.job === 'player_hut').length === 0) {
+        registerPlayerHutLot(world, x, y);
       }
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
@@ -1443,6 +1428,41 @@ export function hutFireSpot(world, x, y, rot) {
     return ti;
   }
   return -1;
+}
+
+export function hutPotSpot(world, x, y, rot) {
+  const { size, struct, mat, water } = world;
+  const [fx, fy] = HUT_DOOR_DIR[clampStructRot(rot)];
+  const sx = -fy, sy = fx;
+  // Lado oposto da fogueira (esquerda de quem sai pela porta)
+  const tries = [[3, -2], [4, -2], [2, -2], [3, -3], [4, -1]];
+  for (const [f, s] of tries) {
+    const tx = x + fx * f + sx * s;
+    const ty = y + fy * f + sy * s;
+    if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+    const ti = ty * size + tx;
+    if (struct[ti] !== STRUCT.NONE || mat[ti] === MAT.ROCK || water[ti] >= 0.15) continue;
+    const fl = world.flora ? world.flora[ti] : FLORA.NONE;
+    if (fl !== FLORA.NONE && fl !== FLORA.GRASS) continue;
+    return ti;
+  }
+  return -1;
+}
+
+export function placeHutAmenities(world, x, y, rot = 0) {
+  const { size, struct, veg, flora } = world;
+  const firePos = hutFireSpot(world, x, y, rot);
+  if (firePos >= 0) placeFreeCampfire(world, firePos);
+  const potPos = hutPotSpot(world, x, y, rot);
+  if (potPos >= 0) {
+    struct[potPos] = STRUCT.WATER_POT;
+    if (!world.potWater) world.potWater = new Float32Array(size * size);
+    world.potWater[potPos] = 0.6;
+    veg[potPos] = 0;
+    if (flora) flora[potPos] = FLORA.NONE;
+    clearDormantSeed(world, potPos);
+  }
+  return { firePos, potPos };
 }
 
 function placeFreeCampfire(world, ti) {

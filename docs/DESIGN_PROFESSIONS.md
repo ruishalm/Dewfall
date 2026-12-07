@@ -95,24 +95,24 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 
 ---
 
-## 4. Sistema Modular de Lotes (`5×5`), Oásis Quarteirão Zero & Ruas Automáticas
+## 4. Sistema Modular de Lotes (`9×9`), Oásis Quarteirão Zero & Ruas Automáticas
 
-- **Módulo Base (`5×5` tiles):** cada unidade de lote já inclui sua borda interna de passagem.
-- **Oásis como Quarteirão Zero (`2×2` módulos = `10×10`):** centralizado no vale e cercado por uma avenida anel de `3` tiles (`[1 recuo] + [1 caminho sugerido] + [1 recuo]`), com potencial de evolução futura.
-- **Quarteirões Frente-Verso (`2` módulos de profundidade × `3–4` de comprimento):** todo lote dá frente pra uma rua; ao fechar a quadra ou bater em rio/rocha, a casa de esquina abre automaticamente a travessa lateral de `3` tiles.
-- **Lotes Sociais (`1×1`):** pracinhas, cisternas públicas e bancos que fecham qualquer sobra do encaixe e elevam o Conforto da vizinhança.
+- **Módulo Base (`9×9` tiles):** cada unidade de lote comporta a cabana (`7×7` de pátio com fogueira + vaso d'água em lados opostos) mais `1` tile de folga em volta.
+- **Oásis como Quarteirão Zero (`2×2` módulos = `18×18`):** centralizado no vale com solo fértil (melhor retenção hídrica que areia), banquinhos e tochas, cercado por uma avenida anel de `3` tiles (`[1 recuo] + [1 caminho sugerido] + [1 recuo]`).
+- **Quarteirões `3×2` módulos (`27×18` tiles):** todo lote dá frente pra uma rua; ao fechar a quadra ou bater em rio/rocha, a casa de esquina abre automaticamente a travessa lateral de `3` tiles.
+- **Aldeão Generalista (`generalist`):** os `3` primeiros moradores chegam como generalistas (`1×1`) priorizando **Água → Comida → Manutenção básica**, garantindo que a vila funcione antes de ter especialistas.
+- **Lotes Sociais (`1×1` a `2×2`):** propostos pelo jogador (`🪑 Lote Social`, `R` muda tamanho `1–4`), sem pisoteio interno.
 
-### Formatos Poliominó por Profissão/Estrutura (`módulos 5×5`)
+### Formatos Poliominó por Profissão/Estrutura (`módulos 9×9`, máx. 2 para casas)
 | Papel / Estrutura | Formato | Módulos | Disposição |
 |---|---|---|---|
-| **Oásis Central (Quarteirão Zero)** | `2×2` | 4 | Praça central + espelho d'água + coqueiro |
-| **Casa do Jogador** | `2×2` | 4 | Pátio principal do jogador |
-| **Armazém Geral (Zelador)** | `2×2` | 4 | Estoque físico navegável com prateleiras |
+| **Oásis Central (Quarteirão Zero)** | `2×2` | 4 | Praça central (`18×18`) com solo fértil, banquinhos e tochas |
+| **Casa do Jogador** | `2×1` | 2 | `[Casa + Fogueira + Vaso \| Pátio do Jogador]` |
+| **Armazém Geral (Zelador)** | `2×2` | 4 | Prédio externo (`18×18`) para estoque central |
 | **Ferramenteiro / Cozinheiro / Carpinteiro / Pedreiro** | `2×1` | 2 | Lado a lado na fachada (`[Casa \| Barraquinha do Ofício]`) |
-| **Carvoeiro / Aguadeiro / Lenhador** | `1×2` | 2 | Frente e verso (`[Casa \| Carvoaria, Cisterna ou Pátio de Toras]`) |
-| **Fazendeiro / Viveirista** | `L` | 3 | `1` módulo na frente + `2` módulos no fundo (fazendinha `3×3` por módulo) |
-| **Mantenedor / Mineiro / Coletor / Morador (`resident`)** | `1×1` | 1 | Módulo único para fechar pontas e esquinas |
-| **Lote Social** | `1×1` a `2×2` | 1–4 | Variável conforme o porte da cidade (pracinha, cisterna pública, bancos) |
+| **Carvoeiro / Aguadeiro / Lenhador / Fazendeiro / Viveirista** | `1×2` | 2 | Frente e verso (`[Casa \| Carvoaria, Cisterna, Toras ou Fazendinha 5×5]`) |
+| **Generalista / Mantenedor / Mineiro / Coletor / Zelador / Construtor / Morador** | `1×1` | 1 | Módulo único (`9×9`) com fogueira e vaso |
+| **Lote Social** | `1×1` a `2×2` | 1–4 | Proposto pelo jogador (pracinha, cisterna pública, banquinhos) |
 
 ---
 
@@ -138,7 +138,12 @@ Toda profissão começa operando de forma rústica e evolui por **descobertas / 
 
 ---
 
-## 6. Diálogos, Chat & Eventos (Arquitetura Web + Offline/Steam)
+## 6. Diálogos, Quests, Pesquisa & Múltiplos Aldeões (Arquitetura Web + Offline/Steam)
+- **Pesquisa com Falha + `%` de Avanço:** tentar uma descoberta (ex.: Fundição) consome insumos; se falhar, o aldeão comenta o erro e soma **+15% a +25% de progresso (`researchProgress`)** para a próxima tentativa, evitando frustração por RNG puro.
+- **Múltiplos aldeões da mesma profissão (ex.: 3 Ferramenteiros):**
+  - **Dono do próprio lote:** cada um trabalha prioritariamente na barraquinha/oficina do seu próprio lote `5×5`.
+  - **Reserva de alvo (`claimedTargets`):** em tarefas pelo mapa (Lenhador, Fazendeiro, Aguadeiro, Pedreiro), o alvo fica reservado para evitar duplicação.
+  - **Mestre & Aprendizes / Ramo:** o mais antigo puxa pesquisas e itens avançados enquanto os demais mantêm a produção básica e somam bônus de pesquisa (ou se dividem por ramo/quarteirão).
 - **Interfaces desacopladas:** `DialogueProvider` e `EventDirector` recebem um resumo vivo do vale (`dia`, `clima`, `água`, `estoque`, `profissões`) e retornam fala + intenção estruturada (ex.: propor quest de ofício, pedir aval antes de erguer casa, disparar evento climático/caravana).
 - **Offline-first:** funciona 100% offline com árvore/regras procedurais locais; na Web ou desktop futuro, pode plugar LLM (local ou nuvem via proxy autenticado) sem alterar a simulação.
 

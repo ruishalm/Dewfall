@@ -803,19 +803,18 @@ test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (
   assert.equal(w.struct[cisternIdx], STRUCT.WATER_POT, 'Water-carrier secondary module gets cistern (WATER_POT)');
 
   const farmerSpot = findNextModularLot(w, 'farmer');
-  assert.ok(farmerSpot, 'Farmer L lot found');
+  assert.ok(farmerSpot, 'Farmer 1x2 lot found');
   w.struct[farmerSpot.idx] = STRUCT.HUT;
   const farmerLot = claimModularLot(w, farmerSpot, 'farmer');
-  assert.equal(farmerLot.modules.length, 3);
-  for (const backMod of [farmerLot.modules[1], farmerLot.modules[2]]) {
-    let cropCount = 0;
-    for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
-      for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
-        if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
-      }
+  assert.equal(farmerLot.modules.length, 2);
+  const backMod = farmerLot.modules[1];
+  let cropCount = 0;
+  for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
+    for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
+      if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
     }
-    assert.equal(cropCount, 25, 'Farmer 9x9 back module gets full 5x5 crop beds');
   }
+  assert.equal(cropCount, 25, 'Farmer 9x9 back module gets full 5x5 crop beds');
 
   const kilnSpot = findNextModularLot(w, 'kiln');
   assert.ok(kilnSpot, 'Kiln 1x2 front-back lot found');
@@ -873,22 +872,23 @@ test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter 
   w.crops[cropIdx] = 0.4;
   w.moisture[cropIdx] = 0.1;
 
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const v = spawnVillagerForTest(w);
     v.homeIdx = hy * w.size + hx;
     v.x = hx;
     v.y = hy;
   }
   const jobs = new Set(w.villagers.map((v) => v.job));
-  for (const expected of ['farmer', 'water', 'carpenter', 'planter', 'keeper', 'resident', 'caretaker']) {
+  for (const expected of ['generalist', 'farmer', 'water', 'carpenter', 'planter', 'keeper', 'resident', 'caretaker']) {
     assert.ok(jobs.has(expected), `Job ${expected} is active in VILLAGER_JOBS`);
   }
 
-  // Oasis is a social plaza with benches and zero trampling inside
+  // Oasis is a 18x18 social plaza with MAT.FERTILE soil, benches and zero trampling inside
   const wOasis = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
   const benchCount = wOasis.benches ? wOasis.benches.reduce((a, b) => a + b, 0) : 0;
   assert.ok(benchCount >= 1, 'Oasis social plaza places benches');
   assert.equal(wOasis.lots.some((l) => l.isOasis && l.job === 'social'), true, 'Oasis registered as social lot');
+  assert.equal(wOasis.mat[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], MAT.FERTILE, 'Oasis plaza soil upgraded from sand to fertile');
   tramplePass(wOasis, wOasis.wellX - 2, wOasis.wellY, 5);
   assert.equal(wOasis.wear[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], 0, 'No trampling inside Oasis social plaza');
 
@@ -943,4 +943,9 @@ test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker
   w.struct[lSpot.idx] = STRUCT.HUT;
   const lLot = claimModularLot(w, lSpot, 'lumberjack');
   assert.equal(w.struct[(lLot.modules[1].y + cOff) * w.size + (lLot.modules[1].x + cOff)], STRUCT.LUMBER_YARD);
+
+  // Player hut registers a 2x1 lot and places campfire & water pot on opposite sides
+  const phRes = applyTool(w, 'hut', 18, 96, { rot: 0 });
+  assert.equal(phRes.ok, true);
+  assert.equal(w.lots.some((l) => l.job === 'player_hut' && l.modules.length === 2), true, 'Player hut registers 2x1 lot');
 });

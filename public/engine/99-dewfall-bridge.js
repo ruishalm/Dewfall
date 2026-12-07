@@ -3156,7 +3156,7 @@
           drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
         };
         const npcList = [];
-        const JOB_ICON = { forager: '🌾', farmer: '🌱', resident: '🏠', caretaker: '📦', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
+        const JOB_ICON = { generalist: '🧑‍🌾', forager: '🌾', farmer: '🌱', resident: '🏠', caretaker: '📦', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
         if (Array.isArray(lastSimWorld.villagers)) {
           const nowSec = performance.now() * 0.001;
           for (let k = 0; k < lastSimWorld.villagers.length; k++) {
@@ -3167,7 +3167,7 @@
               ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
               : 0;
             const moving = Array.isArray(v.path) && v.path.length > 0;
-            const JOB_AVATAR = { forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
+            const JOB_AVATAR = { generalist: 0, forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
             npcList.push({
               x: wPos.wx,
