@@ -40,17 +40,11 @@ const BUILD_CATEGORIES = [
     { key: 'bridge_plank', icon: '🌉', name: 'Pinguela', cost: '1 🪵',
       blurb: 'Lança pinguela sobre o leito do rio; o uso evolui até Ponte Reforçada.' }
   ] },
-  { id: 'production', name: 'Produção', items: [
+  { id: 'production', name: 'Água & Roça', items: [
     { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
       blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
     { key: 'crop', icon: '🌾', name: 'Canteiro', cost: '1 🪵',
-      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' },
-    { key: 'kiln', icon: '⚫', name: 'Carvoaria', cost: '3 🪨 2 🪵',
-      blurb: 'Moradores transformam 4 lenha em 1 carvão para o Ferreiro.' },
-    { key: 'oven', icon: '🍞', name: 'Forno', cost: '4 🪨 1 🪵',
-      blurb: 'Moradores assam 2 comida + 1 lenha em 4 pães (dobro de rendimento).' },
-    { key: 'smith', icon: '⚒️', name: 'Ferreiro', cost: '4 🪨 3 🪵',
-      blurb: 'Moradores forjam 1 carvão + 1 pedra em 1 ferramenta (bônus na colheita).' }
+      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' }
   ] }
 ];
 

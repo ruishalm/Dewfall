@@ -820,10 +820,9 @@ html, body, #app {
 
 .build-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: none;
 }
 
 .build-tabs::-webkit-scrollbar {
@@ -831,9 +830,9 @@ html, body, #app {
 }
 
 .build-tab {
-  flex: 1;
-  min-width: 64px;
-  min-height: 32px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 30px;
   padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid rgba(232, 192, 125, 0.2);
