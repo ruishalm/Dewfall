@@ -121,17 +121,7 @@ export function initOasisSocialPlaza(world) {
       ]
     });
   }
-  // Solo fértil dentro do Oásis 18x18 para reter água melhor que a areia
-  for (let y = Math.max(1, oas.y); y < Math.min(size - 1, oas.y + oas.h); y++) {
-    for (let x = Math.max(1, oas.x); x < Math.min(size - 1, oas.x + oas.w); x++) {
-      const i = y * size + x;
-      if (mat[i] === MAT.SAND && (!water || water[i] < 0.12)) {
-        mat[i] = MAT.FERTILE;
-      }
-      if (moisture && moisture[i] < 0.42) moisture[i] = 0.42;
-      if (fertility && fertility[i] < 0.35) fertility[i] = 0.35;
-    }
-  }
+  // Oásis mantém o solo e o círculo úmido natural (expansão fica para melhorias futuras)
   if (!world.benches) world.benches = new Uint8Array(size * size);
   if (!world.torches) world.torches = new Uint8Array(size * size);
   const cx = world.wellX ?? Math.floor(size * 0.48);
@@ -346,19 +336,26 @@ export function claimModularLot(world, spot, job = 'keeper') {
   if (!spot || spot.originX === undefined || spot.originY === undefined) return null;
   const shape = spot.shape || shapeForJob(job);
   const bounds = shapeBounds(shape);
-  markStreetRingAroundRect(
-    world,
-    spot.originX + bounds.minX * MOD_SIZE,
-    spot.originY + bounds.minY * MOD_SIZE,
-    bounds.wTiles,
-    bounds.hTiles
-  );
-
-  // Casa de esquina ou bloqueio por rio/rocha abre automaticamente a travessa lateral do quarteirão 3x2
+  // Rua sugerida fica só na avenida/travessa do quarteirão, nunca dando a volta dentro do lote
   if (spot.blockX !== undefined && spot.blockW !== undefined) {
-    const isCorner = spot.lx === 0 || (spot.lx + bounds.maxX) >= BLOCK_COLS - 1;
-    if (isCorner) {
-      markStreetRingAroundRect(world, spot.blockX, spot.blockY, spot.blockW, spot.blockH);
+    const { size, mat, hmap } = world;
+    if (!world.suggestedPath) world.suggestedPath = new Uint8Array(size * size);
+    const mark = (tx, ty) => {
+      if (tx < 2 || ty < 2 || tx >= size - 2 || ty >= size - 2) return;
+      const i = ty * size + tx;
+      if ((mat[i] === MAT.ROCK && hmap[i] > 2.2) || (world.water && world.water[i] > 0.25)) return;
+      world.suggestedPath[i] = 1;
+    };
+    const isTopRow = spot.ly === 0;
+    const streetY = isTopRow ? spot.blockY - 2 : spot.blockY + spot.blockH + 1;
+    const xStart = spot.originX + bounds.minX * MOD_SIZE;
+    const xEnd = xStart + bounds.wTiles - 1;
+    for (let x = xStart - 1; x <= xEnd + 1; x++) mark(x, streetY);
+    if (spot.lx === 0) {
+      for (let y = spot.blockY - 2; y <= spot.blockY + spot.blockH + 1; y++) mark(spot.blockX - 2, y);
+    }
+    if ((spot.lx + bounds.maxX) >= BLOCK_COLS - 1) {
+      for (let y = spot.blockY - 2; y <= spot.blockY + spot.blockH + 1; y++) mark(spot.blockX + spot.blockW + 1, y);
     }
   }
 
@@ -559,7 +556,15 @@ export function registerPlayerHutLot(world, gx, gy) {
   const originY = Math.max(2, gy - centerOff);
   const shape = LOT_SHAPES.player_hut;
   const bounds = shapeBounds(shape);
-  markStreetRingAroundRect(world, originX, originY, bounds.wTiles, bounds.hTiles);
+  // Marca só a rua da frente do lote do jogador (sem cercar os 4 lados)
+  if (!world.suggestedPath) world.suggestedPath = new Uint8Array(world.size * world.size);
+  const frontY = Math.min(world.size - 3, originY + bounds.hTiles + 1);
+  for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
+    const ti = frontY * world.size + x;
+    if (!(world.mat[ti] === MAT.ROCK && world.hmap[ti] > 2.2) && (!world.water || world.water[ti] <= 0.25)) {
+      world.suggestedPath[ti] = 1;
+    }
+  }
   if (!Array.isArray(world.lots)) world.lots = [];
   const modules = shape.map(([sx, sy]) => ({
     x: originX + sx * MOD_SIZE,

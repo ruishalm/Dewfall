@@ -3166,6 +3166,50 @@
       }
 
       // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo
+      // 5c. Estacas nos cantos dos lotes construídos e pedrinhas nos cantos de lotes sociais/Oásis
+      if (lastSimWorld && Array.isArray(lastSimWorld.lots)) {
+        ctx.save();
+        for (let li = 0; li < lastSimWorld.lots.length; li++) {
+          const lot = lastSimWorld.lots[li];
+          if (!Array.isArray(lot.modules) || lot.modules.length === 0) continue;
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (let mi = 0; mi < lot.modules.length; mi++) {
+            const m = lot.modules[mi];
+            if (m.x < minX) minX = m.x;
+            if (m.y < minY) minY = m.y;
+            if (m.x + 8 > maxX) maxX = m.x + 8;
+            if (m.y + 8 > maxY) maxY = m.y + 8;
+          }
+          const isSocial = lot.job === 'social';
+          const corners = [
+            projectCellDiamond(minX, minY).corners[0],
+            projectCellDiamond(maxX, minY).corners[1],
+            projectCellDiamond(maxX, maxY).corners[2],
+            projectCellDiamond(minX, maxY).corners[3]
+          ];
+          for (let ci = 0; ci < 4; ci++) {
+            const pt = corners[ci];
+            const px = pt.x * pixelScale;
+            const py = pt.y * pixelScale;
+            if (isSocial) {
+              ctx.fillStyle = '#94A3B8';
+              ctx.beginPath();
+              ctx.arc(px, py, 2.4, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#334155';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = '#92400E';
+              ctx.strokeStyle = '#FDE68A';
+              ctx.lineWidth = 1;
+              ctx.fillRect(px - 2, py - 4, 4, 5);
+              ctx.strokeRect(px - 2, py - 4, 4, 5);
+            }
+          }
+        }
+        ctx.restore();
+      }
       if (lastSimWorld && typeof project === 'function') {
         const drawWorldTag = (gx, gy, label, bg, border) => {
           const wp = simCellToWorld(gx, gy);

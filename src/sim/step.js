@@ -3032,24 +3032,6 @@ function stepCore(world, dt, batchRest = false) {
         }
       }
     }
-    // Umedecer redondo do Oásis: mantém 1 tile além do halo redondo (raio 11)
-    if (world.startMode === 'oasis' && Number.isFinite(world.wellX) && Number.isFinite(world.wellY)) {
-      const rMax = 11;
-      for (let dy = -rMax; dy <= rMax; dy++) {
-        const ny = world.wellY + dy;
-        if (ny < 0 || ny >= S) continue;
-        for (let dx = -rMax; dx <= rMax; dx++) {
-          const nx = world.wellX + dx;
-          if (nx < 0 || nx >= S) continue;
-          const d = Math.hypot(dx, dy);
-          if (d > rMax) continue;
-          const ni = ny * S + nx;
-          if (world.mat[ni] === MAT.ROCK || world.water[ni] > 0.25) continue;
-          const targetM = d <= 6 ? 0.50 : (d <= 9 ? 0.40 : 0.30);
-          if (world.moisture[ni] < targetM) world.moisture[ni] = targetM;
-        }
-      }
-    }
   }
   // Vasos d'água das cabanas: irrigam o lote todo (9x9 ao redor da cabana) + 1 tile de borda extra (11x11)
   if (world.potWater) {

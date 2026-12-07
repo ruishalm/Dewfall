@@ -830,8 +830,8 @@ test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (
   assert.equal(BLOCK_COLS, 3);
   assert.equal(BLOCK_ROWS, 2);
   if (smithSpot.lx === 0 || smithSpot.lx + 1 >= BLOCK_COLS - 1) {
-    const lateralX = smithSpot.blockX + smithSpot.blockW + 1;
-    if (lateralX < w.size - 2) {
+    const lateralX = smithSpot.lx === 0 ? (smithSpot.blockX - 2) : (smithSpot.blockX + smithSpot.blockW + 1);
+    if (lateralX >= 2 && lateralX < w.size - 2) {
       assert.equal(w.suggestedPath[smithSpot.blockY * w.size + lateralX], 1, 'Corner lot opens lateral cross-street');
     }
   }
@@ -883,12 +883,11 @@ test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter 
     assert.ok(jobs.has(expected), `Job ${expected} is active in VILLAGER_JOBS`);
   }
 
-  // Oasis is a 18x18 social plaza with MAT.FERTILE soil, benches and zero trampling inside
+  // Oasis is a 18x18 social plaza with benches and zero trampling inside
   const wOasis = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
   const benchCount = wOasis.benches ? wOasis.benches.reduce((a, b) => a + b, 0) : 0;
   assert.ok(benchCount >= 1, 'Oasis social plaza places benches');
   assert.equal(wOasis.lots.some((l) => l.isOasis && l.job === 'social'), true, 'Oasis registered as social lot');
-  assert.equal(wOasis.mat[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], MAT.FERTILE, 'Oasis plaza soil upgraded from sand to fertile');
   tramplePass(wOasis, wOasis.wellX - 2, wOasis.wellY, 5);
   assert.equal(wOasis.wear[wOasis.wellY * wOasis.size + (wOasis.wellX - 2)], 0, 'No trampling inside Oasis social plaza');
 
