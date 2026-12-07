@@ -1704,6 +1704,26 @@
       spawnManaged(i, gx, gy, [
         { modelKey: pModel, scale: 0.72 }
       ]);
+    } else if (st === 14) {
+      const wModel = (typeof propModels !== 'undefined' && propModels.warehouse_ext) ? 'warehouse_ext' : 'desert_hut';
+      spawnManaged(i, gx, gy, [
+        { modelKey: wModel, scale: 1.12 }
+      ]);
+    } else if (st === 15) {
+      const mModel = (typeof propModels !== 'undefined' && propModels.stall_mason) ? 'stall_mason' : 'boulder_large';
+      spawnManaged(i, gx, gy, [
+        { modelKey: mModel, scale: 0.96 }
+      ]);
+    } else if (st === 16) {
+      const cModel = (typeof propModels !== 'undefined' && propModels.stall_carpenter) ? 'stall_carpenter' : 'windbreak_fence';
+      spawnManaged(i, gx, gy, [
+        { modelKey: cModel, scale: 0.96 }
+      ]);
+    } else if (st === 17) {
+      const lModel = (typeof propModels !== 'undefined' && propModels.lumber_yard) ? 'lumber_yard' : 'tree_stump';
+      spawnManaged(i, gx, gy, [
+        { modelKey: lModel, scale: 0.96 }
+      ]);
     } else if (st === 0 && simWorld.torches && simWorld.torches[i] === 1) {
       spawnManaged(i, gx, gy, [
         { modelKey: 'stone_lantern', scale: 0.58, isFire: simWorld.firesLit !== false }
@@ -2735,6 +2755,8 @@
     kiln: { key: 'stall_kiln', scale: 0.96 },
     oven: { key: 'stall_oven', scale: 0.98 },
     smith: { key: 'stall_smith', scale: 1.0 },
+    warehouse: { key: 'warehouse_ext', scale: 1.12 },
+    social: { key: 'bench_wood', scale: 0.85 },
     tree: { key: 'pine_tree', scale: 1.0 },
     seed: { key: 'bush_green', scale: 0.95 }
   };
@@ -2889,7 +2911,7 @@
 
       // 1b. Grid isométrica visível ao redor do cursor ao plantar/construir/agir + lote pontilhado da cabana / 5x5 suculenta
       const showGridTools = new Set([
-        'plant', 'tree', 'seed', 'hut', 'campfire', 'windbreak', 'crop', 'mulch',
+        'plant', 'tree', 'seed', 'hut', 'social', 'warehouse', 'campfire', 'windbreak', 'crop', 'mulch',
         'well', 'kiln', 'oven', 'smith', 'suggest_path', 'bridge_plank', 'pave',
         'dismantle', 'water', 'harvest', 'gather'
       ]);
@@ -3105,6 +3127,8 @@
         kiln: '⚫ Carvoaria',
         oven: '🍞 Forno',
         smith: '⚒️ Forja',
+        social: '🪑 Lote Social',
+        warehouse: '🏚️ Armazém',
         suggest_path: '🛤️ Estrada',
         pave: '🧱 Calçada',
         bridge_plank: '🌉 Ponte',
@@ -3132,7 +3156,7 @@
           drawOverlayBadge(label, sp.x * pixelScale, sp.y * pixelScale, bg, border, '#F8FAFC');
         };
         const npcList = [];
-        const JOB_ICON = { forager: '🌾', farmer: '🌱', resident: '🏠', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
+        const JOB_ICON = { forager: '🌾', farmer: '🌱', resident: '🏠', caretaker: '📦', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
         if (Array.isArray(lastSimWorld.villagers)) {
           const nowSec = performance.now() * 0.001;
           for (let k = 0; k < lastSimWorld.villagers.length; k++) {
@@ -3143,7 +3167,7 @@
               ? Math.atan2(v.targetY - v.y, v.targetX - v.x) - Math.PI * 0.5
               : 0;
             const moving = Array.isArray(v.path) && v.path.length > 0;
-            const JOB_AVATAR = { forager: 0, farmer: 0, resident: 7, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
+            const JOB_AVATAR = { forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
             npcList.push({
               x: wPos.wx,

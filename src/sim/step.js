@@ -101,6 +101,7 @@ import {
   stepRegionAquifers
 } from './regions.js';
 import { sampleWind, hash2i } from './rng.js';
+import { placeSocialLotAt, placeWarehouseAt } from './city-grid.js';
 
 const DIRS_4 = [
   [1, 0],
@@ -525,7 +526,8 @@ const DISMANTLE_REFUND = {
   [STRUCT.CROP]: { name: 'Canteiro', f: false, wood: 1, stone: 0, ash: 0 },
   [STRUCT.KILN]: { name: 'Carvoaria', f: true, wood: 1, stone: 2, ash: 0.2 },
   [STRUCT.OVEN]: { name: 'Forno', f: false, wood: 1, stone: 3, ash: 0 },
-  [STRUCT.SMITH]: { name: 'Ferreiro', f: false, wood: 2, stone: 3, ash: 0 }
+  [STRUCT.SMITH]: { name: 'Ferreiro', f: false, wood: 2, stone: 3, ash: 0 },
+  [STRUCT.WAREHOUSE]: { name: 'Armazém', f: false, wood: 4, stone: 4, ash: 0 }
 };
 
 function clampStructRot(rot) {
@@ -1155,6 +1157,25 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     case 'oven':
     case 'smith': {
       const res = buildWorkshop(world, tool, x, y);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    case 'social': {
+      const modCount = ((opts.rot || 0) % 4) + 1;
+      const res = placeSocialLotAt(world, x, y, modCount);
+      if (res.ok) {
+        recomputeCoverFields(world);
+        recomputeStats(world);
+      }
+      return res;
+    }
+
+    case 'warehouse': {
+      const res = placeWarehouseAt(world, x, y);
       if (res.ok) {
         recomputeCoverFields(world);
         recomputeStats(world);

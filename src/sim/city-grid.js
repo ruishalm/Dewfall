@@ -309,6 +309,9 @@ function secondaryStructForJob(job) {
   if (job === 'oven') return STRUCT.OVEN;
   if (job === 'kiln') return STRUCT.KILN;
   if (job === 'water') return STRUCT.WATER_POT;
+  if (job === 'mason') return STRUCT.MASON_STALL;
+  if (job === 'carpenter') return STRUCT.CARPENTER_STALL;
+  if (job === 'lumberjack') return STRUCT.LUMBER_YARD;
   return 0;
 }
 
@@ -402,4 +405,119 @@ export function findNextSocialLot(world, maxModules = 4) {
     if (spot) return spot;
   }
   return null;
+}
+
+function canPlaceModuleAt(world, mx, my) {
+  const { size, struct, mat, water } = world;
+  if (mx < 2 || my < 2 || mx + MOD_SIZE > size - 2 || my + MOD_SIZE > size - 2) return false;
+  if (Array.isArray(world.lots)) {
+    for (let l = 0; l < world.lots.length; l++) {
+      const lot = world.lots[l];
+      for (let m = 0; m < lot.modules.length; m++) {
+        const mod = lot.modules[m];
+        if (mx < mod.x + MOD_SIZE && mx + MOD_SIZE > mod.x && my < mod.y + MOD_SIZE && my + MOD_SIZE > mod.y) {
+          return false;
+        }
+      }
+    }
+  }
+  for (let dy = 0; dy < MOD_SIZE; dy++) {
+    for (let dx = 0; dx < MOD_SIZE; dx++) {
+      const i = (my + dy) * size + (mx + dx);
+      if (struct[i] !== STRUCT.NONE || mat[i] === MAT.ROCK || (water && water[i] >= 0.12)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Jogador propõe/posiciona um Lote Social (1 a 4 módulos 5x5) com banquinhos e cisterna pública.
+ */
+export function placeSocialLotAt(world, gx, gy, moduleCount = 1) {
+  const count = Math.max(1, Math.min(4, moduleCount | 0));
+  const shape = SOCIAL_SHAPES[count];
+  const originX = gx - 2;
+  const originY = gy - 2;
+  for (let k = 0; k < shape.length; k++) {
+    if (!canPlaceModuleAt(world, originX + shape[k][0] * MOD_SIZE, originY + shape[k][1] * MOD_SIZE)) {
+      return { ok: false, action: 'blocked', message: 'Espaço ocupado ou impróprio para Lote Social.' };
+    }
+  }
+  if ((world.wood || 0) < 2 || (world.stone || 0) < 1) {
+    return { ok: false, action: 'no_resources', message: 'Precisa 2 🪵 e 1 🪨 para o Lote Social.' };
+  }
+  world.wood -= 2;
+  world.stone -= 1;
+
+  const bounds = shapeBounds(shape);
+  markStreetRingAroundRect(
+    world,
+    originX + bounds.minX * MOD_SIZE,
+    originY + bounds.minY * MOD_SIZE,
+    bounds.wTiles,
+    bounds.hTiles
+  );
+  if (!Array.isArray(world.lots)) world.lots = [];
+  const modules = shape.map(([sx, sy]) => ({
+    x: originX + sx * MOD_SIZE,
+    y: originY + sy * MOD_SIZE,
+    sx,
+    sy
+  }));
+  const lot = { id: world.lots.length + 1, job: 'social', originX, originY, hutIdx: -1, modules };
+  world.lots.push(lot);
+
+  if (!world.benches) world.benches = new Uint8Array(world.size * world.size);
+  if (!world.torches) world.torches = new Uint8Array(world.size * world.size);
+  for (let m = 0; m < modules.length; m++) {
+    const mod = modules[m];
+    const cx = mod.x + 2;
+    const cy = mod.y + 2;
+    const cIdx = cy * world.size + cx;
+    if (m === 0 && world.struct[cIdx] === STRUCT.NONE) {
+      world.struct[cIdx] = STRUCT.WATER_POT;
+      if (world.waterPot) world.waterPot[cIdx] = 1.0;
+    } else if (world.torches[cIdx] === 0) {
+      world.torches[cIdx] = 1;
+    }
+    const bIdx = cy * world.size + (cx - 1);
+    if (world.struct[bIdx] === STRUCT.NONE) world.benches[bIdx] = 1;
+  }
+  return { ok: true, action: 'social', lot, message: `Lote Social (${count} módulo${count > 1 ? 's' : ''}) criado!` };
+}
+
+/**
+ * Posiciona o Armazém Geral externo (lote modular 2x2 = 10x10) no mapa.
+ */
+export function placeWarehouseAt(world, gx, gy) {
+  const originX = gx - 2;
+  const originY = gy - 2;
+  const shape = LOT_SHAPES.warehouse;
+  for (let k = 0; k < shape.length; k++) {
+    if (!canPlaceModuleAt(world, originX + shape[k][0] * MOD_SIZE, originY + shape[k][1] * MOD_SIZE)) {
+      return { ok: false, action: 'blocked', message: 'Espaço 2×2 (10×10) ocupado para o Armazém.' };
+    }
+  }
+  if ((world.wood || 0) < 6 || (world.stone || 0) < 6) {
+    return { ok: false, action: 'no_resources', message: 'Precisa 6 🪵 e 6 🪨 para erguer o Armazém Geral.' };
+  }
+  world.wood -= 6;
+  world.stone -= 6;
+
+  const bounds = shapeBounds(shape);
+  markStreetRingAroundRect(world, originX, originY, bounds.wTiles, bounds.hTiles);
+  if (!Array.isArray(world.lots)) world.lots = [];
+  const modules = shape.map(([sx, sy]) => ({
+    x: originX + sx * MOD_SIZE,
+    y: originY + sy * MOD_SIZE,
+    sx,
+    sy
+  }));
+  const wIdx = gy * world.size + gx;
+  world.struct[wIdx] = STRUCT.WAREHOUSE;
+  if (world.flora) world.flora[wIdx] = FLORA.NONE;
+  if (world.veg) world.veg[wIdx] = 0;
+  const lot = { id: world.lots.length + 1, job: 'warehouse', originX, originY, hutIdx: wIdx, modules };
+  world.lots.push(lot);
+  return { ok: true, action: 'warehouse', idx: wIdx, lot, message: 'Armazém Geral (2×2) construído!' };
 }

@@ -24,7 +24,11 @@ const AXE_OPTIONS = [
 const BUILD_CATEGORIES = [
   { id: 'hut', name: 'Moradia', items: [
     { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
-      blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' }
+      blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' },
+    { key: 'social', icon: '🪑', name: 'Lote Social', cost: '2 🪵 1 🪨',
+      blurb: 'Praça pública com banquinhos e cisterna (sem pisoteio). R muda tamanho 1–4.' },
+    { key: 'warehouse', icon: '🏚️', name: 'Armazém Geral', cost: '6 🪵 6 🪨',
+      blurb: 'Estoque físico externo (2×2) da vila. Atrai o Zelador.' }
   ] },
   { id: 'campfire', name: 'Fogo', items: [
     { key: 'campfire', icon: '🔥', name: 'Fogueira', cost: '2 lenha',

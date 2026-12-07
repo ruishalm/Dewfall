@@ -894,3 +894,49 @@ test('37. Full VILLAGER_JOBS: farmer tends crops, water refills pots, carpenter 
   const torchCount = w.torches ? w.torches.reduce((a, b) => a + b, 0) : 0;
   assert.ok(torchCount >= 1, 'Keeper lit at least one street torch on consolidated road');
 });
+
+test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker, and mason/carpenter/lumberjack stalls', () => {
+  const w = createWorld({ size: 64, seed: 42, startMode: 'oasis' });
+  w.wood = 40;
+  w.stone = 40;
+  for (const [cx, cy] of [[12, 12], [14, 42]]) {
+    for (let dy = -3; dy <= 8; dy++) {
+      for (let dx = -3; dx <= 8; dx++) {
+        const i = (cy + dy) * w.size + (cx + dx);
+        w.mat[i] = MAT.SAND;
+        w.water[i] = 0;
+        w.struct[i] = STRUCT.NONE;
+        w.flora[i] = FLORA.NONE;
+      }
+    }
+  }
+
+  // Player proposes a 2-module Social Lot (rot=1 -> 2 modules)
+  const sRes = applyTool(w, 'social', 12, 12, { rot: 1 });
+  assert.equal(sRes.ok, true, 'Player places 2-module Social Lot');
+  assert.equal(sRes.lot.modules.length, 2);
+  tramplePass(w, 12, 12, 5);
+  assert.equal(w.wear[12 * w.size + 12], 0, 'No trampling inside player-placed Social Lot');
+
+  // Player builds external Warehouse (2x2)
+  const wRes = applyTool(w, 'warehouse', 14, 42);
+  assert.equal(wRes.ok, true, 'Player builds external 2x2 Warehouse');
+  assert.equal(w.struct[42 * w.size + 14], STRUCT.WAREHOUSE);
+  assert.equal(wRes.lot.modules.length, 4);
+
+  // Mason, Carpenter, Lumberjack modular lots build their coupled stalls/yards
+  const mSpot = findNextModularLot(w, 'mason');
+  w.struct[mSpot.idx] = STRUCT.HUT;
+  const mLot = claimModularLot(w, mSpot, 'mason');
+  assert.equal(w.struct[(mLot.modules[1].y + 2) * w.size + (mLot.modules[1].x + 2)], STRUCT.MASON_STALL);
+
+  const cSpot = findNextModularLot(w, 'carpenter');
+  w.struct[cSpot.idx] = STRUCT.HUT;
+  const cLot = claimModularLot(w, cSpot, 'carpenter');
+  assert.equal(w.struct[(cLot.modules[1].y + 2) * w.size + (cLot.modules[1].x + 2)], STRUCT.CARPENTER_STALL);
+
+  const lSpot = findNextModularLot(w, 'lumberjack');
+  w.struct[lSpot.idx] = STRUCT.HUT;
+  const lLot = claimModularLot(w, lSpot, 'lumberjack');
+  assert.equal(w.struct[(lLot.modules[1].y + 2) * w.size + (lLot.modules[1].x + 2)], STRUCT.LUMBER_YARD);
+});

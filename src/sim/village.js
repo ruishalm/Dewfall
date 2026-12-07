@@ -372,7 +372,7 @@ function findKeeperTorchTarget(world) {
 
 const VILLAGER_JOBS = [
   'forager', 'farmer', 'resident', 'water', 'lumberjack', 'mason', 'carpenter',
-  'miner', 'keeper', 'kiln', 'oven', 'smith', 'planter', 'resident', 'builder'
+  'miner', 'keeper', 'kiln', 'oven', 'smith', 'planter', 'caretaker', 'resident', 'builder'
 ];
 
 export function spawnVillagerForTest(world) {
@@ -472,6 +472,7 @@ export function stepVillagers(world, dt) {
   const kilns = collectStructCells(world, STRUCT.KILN);
   const ovens = collectStructCells(world, STRUCT.OVEN);
   const smiths = collectStructCells(world, STRUCT.SMITH);
+  const warehouses = collectStructCells(world, STRUCT.WAREHOUSE);
   const cropBeds = collectStructCells(world, STRUCT.CROP);
 
   for (let k = 0; k < world.villagers.length; k++) {
@@ -609,6 +610,13 @@ export function stepVillagers(world, dt) {
             }
             workDest = pt;
             v.activeTask = 'planter';
+          }
+        } else if (v.job === 'caretaker') {
+          const logisticsPool = [...warehouses, ...kilns, ...ovens, ...smiths, ...cropBeds];
+          if (warehouses.length > 0 && logisticsPool.length > 0) {
+            const tickSlot = Math.floor((world.timeOfDay || 0) * 3);
+            workDest = (tickSlot % 2 === 0) ? warehouses[0] : logisticsPool[(v.id + tickSlot) % logisticsPool.length];
+            v.activeTask = 'caretaker';
           }
         } else if (v.job === 'resident') {
           const socialSpots = [];

@@ -96,7 +96,11 @@ export const STRUCT = {
   OVEN: 10,
   SMITH: 11,
   QUARRY: 12,
-  WATER_POT: 13
+  WATER_POT: 13,
+  WAREHOUSE: 14,
+  MASON_STALL: 15,
+  CARPENTER_STALL: 16,
+  LUMBER_YARD: 17
 };
 
 // player toolbar, in hotkey order (1..5). 'seed' and 'tree' still work in applyTool for
