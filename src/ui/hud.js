@@ -86,6 +86,7 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
           <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
+          <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
           <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
         </div>
       </div>
@@ -279,6 +280,7 @@ export function createHud(rootEl, handlers = {}) {
     btnRotR: rootEl.querySelector('#btnRotR'),
     btnCenterCam: rootEl.querySelector('#btnCenterCam'),
     btnDebug: rootEl.querySelector('#btnDebug'),
+    btnHub: rootEl.querySelector('#btnHub'),
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
     toolBar: rootEl.querySelector('#toolBar'),
@@ -609,6 +611,12 @@ export function createHud(rootEl, handlers = {}) {
     refs.debugDrawer.classList.toggle('hidden', !isDebugOpen);
     refs.btnDebug.classList.toggle('active', isDebugOpen);
   });
+
+  if (refs.btnHub) {
+    refs.btnHub.addEventListener('click', () => {
+      handlers.onOpenHub?.();
+    });
+  }
 
   // 6. Debug Drawer Weather overrides
   refs.debugWeatherRow.addEventListener('click', (e) => {

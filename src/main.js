@@ -50,7 +50,9 @@ import { spawnVillagerForTest } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
+import { createLandingHub } from './ui/landing.js';
 import { createSaveStore } from './services/save-store.js';
+import { saveProfileSlot } from './services/cloud-saves.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -719,6 +721,11 @@ const handlers = {
     renderer?.setTouchKey(code, pressed);
   },
 
+  onOpenHub() {
+    persistActiveSlot();
+    landingHub.show();
+  },
+
   onTouchJump() {
     renderer?.triggerJump();
   }
@@ -927,12 +934,44 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-window.addEventListener('beforeunload', () => {
+let activeSlotId = 'slot1';
+let activeSlotName = 'Vale #1';
+let landingHub = null;
+
+function persistActiveSlot() {
   store.saveCheckpoint(world);
+  if (activeSlotId) {
+    saveProfileSlot(landingHub?.getUser?.() || null, store, activeSlotId, world, activeSlotName);
+  }
+}
+
+landingHub = createLandingHub({
+  store,
+  onCreateNewWorld: (pace) => createWorld({
+    size: WORLD_SIZE,
+    seed: Date.now() % 100000,
+    pace: pace || DEFAULT_PACE,
+    shape: uiState.valleyShape || 'basin',
+    startMode: 'oasis'
+  }),
+  onEnterWorld: (loadedWorld, slotId, slotName) => {
+    world = loadedWorld;
+    activeSlotId = slotId || 'slot1';
+    activeSlotName = slotName || 'Vale #1';
+    recomputeCoverFields(world);
+    recomputeStats(world);
+    renderer?.syncFull(world);
+    syncHud();
+    hud?.showToast(`Entrou em ${activeSlotName}!`);
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  persistActiveSlot();
 });
 
 setInterval(() => {
-  store.saveCheckpoint(world);
+  persistActiveSlot();
 }, 60000);
 
 window.__DEWFALL__ = {
