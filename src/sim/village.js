@@ -180,23 +180,26 @@ function findSelfBuildHutSpot(world) {
     for (let x = 5; x < size - 5; x++) {
       const idx = y * size + x;
       if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.12) continue;
+      if (world.suggestedPath?.[idx] === 1 || world.paved?.[idx] === 1 || (world.wear?.[idx] || 0) >= 3) continue;
       if (flora && flora[idx] !== FLORA.NONE && flora[idx] !== FLORA.GRASS) continue;
       const distWell = Math.hypot(x - cx, y - cy);
       if (distWell < 9 || distWell > 24) continue;
       let nearHut = false;
+      let onRoad = false;
       let nearRoad = false;
       for (let oy = -7; oy <= 7; oy++) {
         for (let ox = -7; ox <= 7; ox++) {
           const nx = x + ox, ny = y + oy;
           if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
           const ni = ny * size + nx;
-          if (struct[ni] === STRUCT.HUT && Math.hypot(ox, oy) < 7.0) nearHut = true;
-          if ((world.suggestedPath?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8 || world.paved?.[ni] === 1) && Math.hypot(ox, oy) <= 2.5) {
-            nearRoad = true;
-          }
+          const d = Math.hypot(ox, oy);
+          if (struct[ni] === STRUCT.HUT && d < 7.0) nearHut = true;
+          const isRoadTile = world.suggestedPath?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8 || world.paved?.[ni] === 1;
+          if (isRoadTile && d <= 1.5) onRoad = true;
+          if (isRoadTile && d >= 2.2 && d <= 4.0) nearRoad = true;
         }
       }
-      if (nearHut) continue;
+      if (nearHut || onRoad) continue;
       const score = (nearRoad ? 12 : 0) - Math.abs(distWell - 12);
       if (score > bestScore) {
         bestScore = score;
