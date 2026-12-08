@@ -40,7 +40,7 @@
       if (style === 8) return PAL_GRAVEL[nHash % 3];
       if (style === 12) return (nHash % 13 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_DAMP[nHash & 1];
       if (style === 13) return (nHash % 7 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_DAMP[nHash & 1];
-      if (style === 14) return (nHash % 3 === 0) ? [220, 198, 162] : [226, 206, 170];
+      if (style === 14) return (nHash % 3 === 0) ? [194, 162, 116] : [204, 174, 128];
       if (style === 9) {
         const row = Math.floor(my / 3), off = (row & 1) * 2;
         if (_pmod(my, 3) === 0 || _pmod(mx + off, 4) === 0) return PAL_MORTAR;
