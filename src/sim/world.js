@@ -626,6 +626,7 @@ export function createWorld({
     shape: safeShape,
     wadiPts,
     startMode: isOasisStart ? 'oasis' : 'legacy',
+    oasisPhase: 1,
     oasisCells,
     oasisTreeIdx,
     quarryX,

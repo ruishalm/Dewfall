@@ -1080,3 +1080,38 @@ test('Interiors: Nv.0 tent blocked, Nv.1+ house has straw bed, Warehouse shows l
   assert.equal(wh.shelves.find((s) => s.id === 'wood').total, 20);
   assert.equal(wh.shelves.find((s) => s.id === 'tools').total, 3);
 });
+
+test('Oasis Evolution: phases 1->4 follow aquiferRatio with hysteresis, stone rim, potWater bonus & city radius', async () => {
+  const { stepOasisEvolution, computeCityOasisRadius } = await import('../src/sim/oasis-evolution.js');
+  const w = createWorld({ size: 120, seed: 93, startMode: 'oasis' });
+  assert.equal(w.oasisPhase, 1);
+
+  // Place a pot to test phase 4 auto-refill
+  const potIdx = 20 * w.size + 20;
+  w.struct[potIdx] = STRUCT.WATER_POT;
+  w.potWater[potIdx] = 0.2;
+
+  // Phase 2 at >= 0.35
+  w.aquiferRatio = 0.38;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 2);
+
+  // Hysteresis: stays 2 at 0.30 (above 0.27 drop threshold)
+  w.aquiferRatio = 0.30;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 2);
+
+  // Phase 3 at >= 0.60 creates stone paved rim & relocates inner benches outward
+  w.aquiferRatio = 0.64;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 3);
+  const rimIdx = (w.wellY) * w.size + (w.wellX + 4);
+  assert.equal(w.paved[rimIdx], 1);
+
+  // Phase 4 at >= 0.85 auto-refills all water pots and expands beyond built lots
+  w.aquiferRatio = 0.88;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 4);
+  assert.equal(w.potWater[potIdx], 1.0);
+  assert.equal(computeCityOasisRadius(w) >= 24, true);
+});

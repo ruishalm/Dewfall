@@ -17,6 +17,7 @@ import {
   recomputeStats
 } from './world.js';
 import { clearHutStateAt } from './house-upgrades.js';
+import { stepOasisEvolution } from './oasis-evolution.js';
 import {
   SPECIES_LIST,
   TOOL_SPECIES,
@@ -3038,6 +3039,8 @@ function stepCore(world, dt, batchRest = false) {
     }
   }
   // Vasos d'água das cabanas: irrigam o lote todo (9x9 ao redor da cabana) + 1 tile de borda extra (11x11)
+  stepOasisEvolution(world, dt, ecoDt);
+  const potDrainMult = (world.oasisPhase || 1) >= 3 ? 0.5 : 1.0;
   if (world.potWater) {
     const S = world.size;
     for (let pi = 0; pi < world.struct.length; pi++) {
@@ -3070,7 +3073,7 @@ function stepCore(world, dt, batchRest = false) {
           if (world.moisture[ni] < 0.42) world.moisture[ni] = Math.min(0.42, world.moisture[ni] + 0.14 * ecoDt);
         }
       }
-      world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * dt);
+      world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * potDrainMult * dt);
     }
   }
   stepMoistureDiffusion(world, ecoDt);

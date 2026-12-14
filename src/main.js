@@ -965,6 +965,14 @@ function frame(now) {
       store.saveCheckpoint(world);
     }
 
+    if (world.lastOasisToast) {
+      hud.showToast(world.lastOasisToast);
+      world.lastOasisToast = null;
+      audio.playSfx('dew');
+      renderer?.syncFull?.(world);
+      store.saveCheckpoint(world);
+    }
+
     if (world.lastEvent === 'spring_awakened') {
       world.lastEvent = null;
       audio.playSfx('dew');

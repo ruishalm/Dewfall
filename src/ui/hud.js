@@ -982,6 +982,10 @@ export function createHud(rootEl, handlers = {}) {
         } else if (aquiferRatio >= 0.32) {
           aquiferLabel = `💧 Poços ${pct}%`;
         }
+        const op = world.oasisPhase || 1;
+        if (world.startMode === 'oasis') {
+          aquiferLabel += ` · Oásis F${op}`;
+        }
         refs.pillAquifer.textContent = aquiferLabel;
         refs.pillAquifer.classList.toggle('awakened', Boolean(world.springAwakened || aquiferRatio >= 0.72));
         refs.pillAquifer.classList.toggle('critical', aquiferRatio < 0.32);
