@@ -21,6 +21,7 @@ import {
 } from './sim/world.js';
 import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
+import { requestHutUpgrade } from './sim/house-upgrades.js';
 import {
   applyTool,
   awakenSpring,
@@ -211,6 +212,25 @@ function buildHudSnapshot(w) {
 let hud = null;
 let renderer = null;
 let lastHoverCell = null;
+
+function findHutNearCell(w, gx, gy) {
+  if (!w || !w.struct) return -1;
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  if (x < 0 || y < 0 || x >= w.size || y >= w.size) return -1;
+  const idx = y * w.size + x;
+  if (w.struct[idx] === STRUCT.HUT) return idx;
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      if (ox === 0 && oy === 0) continue;
+      const nx = x + ox, ny = y + oy;
+      if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) continue;
+      const ni = ny * w.size + nx;
+      if (w.struct[ni] === STRUCT.HUT) return ni;
+    }
+  }
+  return -1;
+}
 
 function canApplyToolPreview(w, tool, gx, gy) {
   if (!w || w.collapsed) return false;
@@ -727,6 +747,18 @@ const handlers = {
     landingHub.show();
   },
 
+  onRequestHutUpgrade(hutIdx) {
+    const res = requestHutUpgrade(world, hutIdx);
+    if (res.ok) {
+      audio.playSfx('build');
+      hud.showToast(res.message);
+      renderer?.syncStep(world, 0);
+      syncHud();
+      store.saveCheckpoint(world);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+    }
+  },
   onTouchJump() {
     renderer?.triggerJump();
   }
@@ -775,6 +807,13 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       reportToolResult(res, snap.gx, snap.gy, 'suggest_path', pickedLogs);
       refreshHoverPreview();
       return;
+    }
+    if (uiState.activeTool === 'gather') {
+      const hutIdx = findHutNearCell(world, gx, gy);
+      if (hutIdx >= 0) {
+        hud.openHouseInspector(world, hutIdx);
+        return;
+      }
     }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
     if (uiState.activeTool === 'gather' && !res.ok && res.action === 'empty') {
@@ -862,6 +901,13 @@ function frame(now) {
       store.saveCheckpoint(world);
     } else if (!world.collapsed && wasCollapsed) {
       wasCollapsed = false;
+    }
+
+    if (world.lastUpgradeToast) {
+      hud.showToast(world.lastUpgradeToast);
+      world.lastUpgradeToast = null;
+      audio.playSfx('build');
+      store.saveCheckpoint(world);
     }
 
     if (world.lastEvent === 'spring_awakened') {

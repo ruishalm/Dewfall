@@ -950,3 +950,87 @@ test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker
   // Collision check: cannot stack another hut on top of/near an existing hut
   assert.equal(applyTool(w, 'hut', 19, 96, { rot: 0 }).ok, false, 'Cannot stack huts on top of each other');
 });
+
+test('House upgrades: 0->1 without builder, 2+ requires builder, stalls evolve with house level', async () => {
+  const {
+    canRequestHutUpgrade,
+    requestHutUpgrade,
+    getHutLevel,
+    getStallTierAt
+  } = await import('../src/sim/house-upgrades.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+  const w = createWorld({ size: 120, seed: 91 });
+  w.wood = 40;
+  w.straw = 40;
+  w.stone = 40;
+  w.bucketWater = 6;
+
+  // Claim a smith 2x1 lot
+  const spot = findNextModularLot(w, 'smith');
+  w.struct[spot.idx] = STRUCT.HUT;
+  const lot = claimModularLot(w, spot, 'smith');
+  const cOff = (MOD_SIZE / 2) | 0;
+  const stallIdx = (lot.modules[1].y + cOff) * w.size + (lot.modules[1].x + cOff);
+
+  assert.equal(getHutLevel(w, spot.idx), 0);
+  assert.equal(getStallTierAt(w, stallIdx), 0);
+
+  // Request 0 -> 1 (does not require builder)
+  const req1 = requestHutUpgrade(w, spot.idx);
+  assert.equal(req1.ok, true);
+
+  // Spawn a generalist right next to the hut and simulate work
+  w.villagers.push({
+    id: 1,
+    homeIdx: spot.idx,
+    x: spot.x,
+    y: spot.y,
+    job: 'generalist',
+    activeTask: 'builder_help',
+    targetX: spot.x,
+    targetY: spot.y,
+    path: [],
+    stepTimer: 0,
+    workTimer: 0,
+    eatTimer: 0
+  });
+  for (let i = 0; i < 50; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 1);
+  assert.equal(getStallTierAt(w, stallIdx), 0);
+
+  // Request 1 -> 2 without builder should fail
+  const check2 = canRequestHutUpgrade(w, spot.idx);
+  assert.equal(check2.ok, false);
+  assert.equal(check2.missingBuilder, true);
+
+  // Add a builder next to the hut and request 1 -> 2
+  w.villagers.push({
+    id: 2,
+    homeIdx: spot.idx,
+    x: spot.x,
+    y: spot.y,
+    job: 'builder',
+    activeTask: 'builder',
+    targetX: spot.x,
+    targetY: spot.y,
+    path: [],
+    stepTimer: 0,
+    workTimer: 0,
+    eatTimer: 0
+  });
+  const req2 = requestHutUpgrade(w, spot.idx);
+  assert.equal(req2.ok, true);
+  for (let i = 0; i < 40; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 2);
+  assert.equal(getStallTierAt(w, stallIdx), 1);
+
+  // Adobe (2 -> 3) & Stone (3 -> 4) -> Lojinha Entrável (tier 2)
+  assert.equal(requestHutUpgrade(w, spot.idx).ok, true);
+  for (let i = 0; i < 90; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 3);
+
+  assert.equal(requestHutUpgrade(w, spot.idx).ok, true);
+  for (let i = 0; i < 100; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 4);
+  assert.equal(getStallTierAt(w, stallIdx), 2);
+});

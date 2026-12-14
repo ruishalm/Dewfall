@@ -10,6 +10,7 @@ import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
 import { findNextModularLot, claimModularLot, nearestRoadRotation } from './city-grid.js';
 import { placeHutAmenities } from './step.js';
+import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -372,8 +373,8 @@ function findKeeperTorchTarget(world) {
 }
 
 const SPECIALIST_JOBS = [
-  'forager', 'farmer', 'water', 'lumberjack', 'mason', 'carpenter',
-  'miner', 'keeper', 'kiln', 'oven', 'smith', 'planter', 'caretaker', 'resident', 'builder'
+  'forager', 'farmer', 'water', 'lumberjack', 'builder', 'mason', 'carpenter',
+  'miner', 'keeper', 'kiln', 'oven', 'smith', 'planter', 'caretaker', 'resident'
 ];
 const VILLAGER_JOBS = ['generalist', 'generalist', 'generalist', ...SPECIALIST_JOBS];
 
@@ -381,6 +382,27 @@ function pickNextVillagerJob(world) {
   const count = Array.isArray(world.villagers) ? world.villagers.length : 0;
   if (count < 3) return 'generalist';
   return SPECIALIST_JOBS[(count - 3) % SPECIALIST_JOBS.length];
+}
+
+function findActiveUpgradeTarget(world, villager) {
+  if (!world || !Array.isArray(world.hutUpgrades) || world.hutUpgrades.length === 0) return null;
+  const isBuilder = villager?.job === 'builder';
+  const villageHasBuilder = isBuilder || hasVillageBuilder(world);
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < world.hutUpgrades.length; i++) {
+    const upg = world.hutUpgrades[i];
+    if (!upg || world.struct[upg.hutIdx] !== STRUCT.HUT) continue;
+    if (!isBuilder && upg.targetLevel >= 2 && !villageHasBuilder) continue;
+    const tx = upg.hutIdx % world.size;
+    const ty = (upg.hutIdx / world.size) | 0;
+    const d = Math.hypot((villager?.x ?? tx) - tx, (villager?.y ?? ty) - ty);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { x: tx, y: ty, idx: upg.hutIdx, upg };
+    }
+  }
+  return best;
 }
 
 export function spawnVillagerForTest(world) {
@@ -489,6 +511,19 @@ export function stepVillagers(world, dt) {
 
   for (let k = 0; k < world.villagers.length; k++) {
     const v = world.villagers[k];
+    // Trabalho contínuo de obra quando próximo a uma casa em reforma
+    if (Array.isArray(world.hutUpgrades) && world.hutUpgrades.length > 0) {
+      const ut = findActiveUpgradeTarget(world, v);
+      if (ut && Math.hypot(v.x - ut.x, v.y - ut.y) <= 2.2) {
+        const rate = v.job === 'builder' ? 1.0 : (v.activeTask === 'builder_help' ? 0.45 : 0);
+        if (rate > 0) {
+          const res = advanceHutUpgrade(world, ut.idx, dt * rate);
+          if (res?.completed) {
+            world.lastUpgradeToast = `${res.stage.icon} ${res.stage.name} concluída!`;
+          }
+        }
+      }
+    }
     // Daily food consumption
     v.eatTimer = (v.eatTimer || 0) + dt;
     if (v.eatTimer >= CLOCK_SECONDS_PER_DAY) {
@@ -532,9 +567,14 @@ export function stepVillagers(world, dt) {
         const destPool = [...kilns, ...ovens, ...smiths, ...cropBeds];
         let workDest = null;
         if (v.job === 'generalist') {
-          // Aldeão Lato Sensu: 1º água, 2º comida, 3º manutenção básica (mais devagar que o especialista)
-          const wt = findWaterCarrierTarget(world);
-          if (wt) {
+          // Aldeão Lato Sensu: ajuda na obra Nv.1 se houver pedido, senão 1º água, 2º comida
+          const bt = findActiveUpgradeTarget(world, v);
+          if (bt && bt.upg?.targetLevel === 1) {
+            workDest = bt;
+            v.activeTask = 'builder_help';
+          } else {
+            const wt = findWaterCarrierTarget(world);
+            if (wt) {
             if (Math.hypot(v.x - wt.x, v.y - wt.y) <= 1.5) {
               if (wt.action === 'refill_pot') {
                 if (!world.potWater) world.potWater = new Float32Array(world.size * world.size);
@@ -548,11 +588,18 @@ export function stepVillagers(world, dt) {
             v.activeTask = 'water';
           } else {
             const ft = findFarmerTarget(world, cropBeds);
-            if (ft && ft.action === 'harvest') {
-              if (Math.hypot(v.x - ft.x, v.y - ft.y) <= 1.5) harvestCrop(world, ft.x, ft.y);
-              workDest = ft;
-              v.activeTask = 'forager';
+              if (ft && ft.action === 'harvest') {
+                if (Math.hypot(v.x - ft.x, v.y - ft.y) <= 1.5) harvestCrop(world, ft.x, ft.y);
+                workDest = ft;
+                v.activeTask = 'forager';
+              }
             }
+          }
+        } else if (v.job === 'builder') {
+          const bt = findActiveUpgradeTarget(world, v);
+          if (bt) {
+            workDest = bt;
+            v.activeTask = 'builder';
           }
         } else if (v.job === 'miner' && (world.quarryX ?? -1) >= 0) {
           workDest = { x: world.quarryX, y: world.quarryY };
@@ -717,6 +764,13 @@ export function stepVillagers(world, dt) {
             if (!ripeTarget && cropBeds.length > 0 && world.crops) {
               const rc = cropBeds.find((c) => world.crops[c.idx] >= 1.0);
               if (rc) ripeTarget = { x: rc.x, y: rc.y, idx: rc.idx, isCrop: true };
+            }
+            if (!ripeTarget) {
+              const bt = findActiveUpgradeTarget(world, v);
+              if (bt) {
+                workDest = bt;
+                v.activeTask = 'builder_help';
+              }
             }
             if (ripeTarget) {
               if (Math.hypot(v.x - ripeTarget.x, v.y - ripeTarget.y) <= 1.5) {

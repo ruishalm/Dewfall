@@ -37,7 +37,7 @@ const FLOAT_FIELDS = [
   'waterPot'
 ];
 
-const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'paved', 'suggestedPath', 'bridgePaved', 'benches', 'torches'];
+const UINT8_FIELDS = ['struct', 'mat', 'flora', 'species', 'plantStage', 'plantFlags', 'dormantSeed', 'dormantSpecies', 'pathMask', 'structRot', 'hutLevel', 'paved', 'suggestedPath', 'bridgePaved', 'benches', 'torches'];
 
 const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'flora',
@@ -53,6 +53,7 @@ const OPTIONAL_ECOLOGY_FIELDS = new Set([
   'bridgeIdle',
   'bridgePaved',
   'structRot',
+  'hutLevel',
   'plantHp',
   'plantAge',
   'dormantTimer',
@@ -146,6 +147,7 @@ function serializeWorld(world) {
     tools: world.tools ?? 0,
     villagers: Array.isArray(world.villagers) ? world.villagers : [],
     lots: Array.isArray(world.lots) ? world.lots : [],
+    hutUpgrades: Array.isArray(world.hutUpgrades) ? world.hutUpgrades : [],
     caravan: world.caravan || null,
     shape: world.shape || 'basin',
     startMode: world.startMode || 'legacy',
@@ -255,6 +257,7 @@ function rehydrateWorld(data) {
     tools: Number.isFinite(data.tools) ? data.tools : 0,
     villagers: Array.isArray(data.villagers) ? data.villagers : [],
     lots: Array.isArray(data.lots) ? data.lots : [],
+    hutUpgrades: Array.isArray(data.hutUpgrades) ? data.hutUpgrades : [],
     fauna: [],
     caravan: data.caravan || null,
     crops: data.crops ? new Float32Array(data.crops) : new Float32Array(n),
@@ -407,6 +410,9 @@ function rehydrateWorld(data) {
       if (world.struct[i] === STRUCT.HUT) world.structRot[i] = ((i % size) + ((i / size) | 0)) % 2;
     }
   }
+  world.hutLevel = Array.isArray(data.hutLevel) && data.hutLevel.length === n
+    ? rehydrateUint8Array(data.hutLevel, n)
+    : new Uint8Array(n);
   world.paved = Array.isArray(data.paved) && data.paved.length === n
     ? rehydrateUint8Array(data.paved, n)
     : new Uint8Array(n);

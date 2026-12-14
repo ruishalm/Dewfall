@@ -26,6 +26,6 @@
    - Gaveta de construção limpa (sem `Carvoaria`/`Forno`/`Ferreiro` manuais).
 
 ## Próximos Passos (para retomar direto)
-1. **Upgrades das Casas (4 estágios) + Interiores Navegáveis:** `Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra` com o `Construtor (builder)` + interior das casas e do **Armazém Geral** (estantes visuais).
+1. **Upgrades das Casas (4 estágios) + Tendas/Lojinhas + Interiores Navegáveis:** `Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra` com o `Construtor (builder)` + evolução das barraquinhas/oficinas (`tendinha simples → tendinha melhorada → lojinha entrável`) + interior das casas e do **Armazém Geral** (estantes visuais).
 2. **Evolução do Oásis + Pesquisas das Profissões:** expansão do Oásis + 3 estágios por ofício (ex.: Ferramenteiro: simples → fundição → têmpera, com `%` de avanço na falha) + Mestre/Aprendizes.
-3. **Diálogo / Chat & Eventos (`DialogueProvider` / `EventDirector`)** + **variedade visual por aldeão** + **Legado `remains` na nuvem** + **code-split do bundle Vite**.
+3. **Aldeões Colecionáveis + Diálogo / Chat & Eventos (`DialogueProvider` / `EventDirector`):** catálogo grande de aldeões com **nomes, personalidades próprias, cabelos/roupas/sprites únicos** + diálogos/eventos + **Legado `remains` na nuvem** + **code-split do bundle Vite**.

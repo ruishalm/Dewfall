@@ -1361,6 +1361,287 @@
     return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
   }
 
+  // Nível 0: Tenda de Palha (cone simples de palha com estacas de madeira e aba de entrada)
+  function buildTentModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 44, h = 44, count = 34;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#2A1712', // 1: interior escuro
+      '#5C3820', // 2: estaca madeira escura
+      '#8C5A34', // 3: estaca madeira clara
+      '#8F692B', // 4: palha sombra
+      '#BC8F3D', // 5: palha média
+      '#E2BC68'  // 6: palha clara
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+    for (let z = 0; z < count; z++) {
+      const sl = vol[z];
+      const t = z / (count - 1);
+      const outerR = Math.max(1.2, 14.4 * (1 - t * 0.92));
+      const innerR = Math.max(0, outerR - 2.4);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          const r = Math.hypot(dx, dy);
+          if (r > outerR) continue;
+          const adx = Math.abs(dx);
+          // Abertura triangular na frente (+y)
+          if (dy > 2 && adx <= Math.max(0, 4.4 * (1 - z / 18)) && z <= 16) {
+            if (r >= innerR - 1.5) continue;
+          }
+          if (z <= 1 && r < innerR) { sl[y * w + x] = 1; continue; }
+          if (r < innerR) continue;
+          const ang = Math.atan2(dy, dx);
+          const pole = (z <= 28 && Math.abs(Math.sin(ang * 3)) > 0.95 && r >= outerR - 1.2);
+          if (pole) {
+            sl[y * w + x] = (dx + dy < 0) ? 2 : 3;
+          } else {
+            const weave = (((x + y + z) & 1) === 0);
+            const light = (dx + dy) * 0.08;
+            sl[y * w + x] = light > 0.35 ? 6 : (light < -0.35 || !weave ? 4 : 5);
+          }
+        }
+      }
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
+  // Nível 1: Cabana de Palha (paredes de caniço trançado + telhado espesso + janelinha)
+  function buildStrawHutModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 46, h = 46, count = 40;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#2A1712', // 1: interior
+      '#4D2E1D', // 2: madeira escura
+      '#7A4E2E', // 3: madeira média
+      '#8D6B3C', // 4: parede caniço sombra
+      '#B58E55', // 5: parede caniço médio
+      '#946A28', // 6: palha sombra
+      '#BD8E3B', // 7: palha média
+      '#DFB763', // 8: palha luz
+      '#F59E0B'  // 9: janelinha âmbar
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+    for (let z = 0; z <= 19; z++) {
+      const sl = vol[z];
+      const outerR = z <= 2 ? 15.6 : 14.8;
+      const innerR = 11.0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy);
+          if (z <= 1 && r < innerR) { sl[y * w + x] = 1; continue; }
+          if (r < innerR || r > outerR) continue;
+          if (dy > 8 && Math.abs(dx) <= 3.6 && z >= 2 && z <= 15) {
+            if (Math.abs(dx) >= 2.8 || z >= 14) sl[y * w + x] = 3;
+            continue;
+          }
+          if (dx > 8 && Math.abs(dy) <= 2.4 && z >= 8 && z <= 13) {
+            sl[y * w + x] = (Math.abs(dy) <= 1.2 && z >= 9 && z <= 12) ? 9 : 2;
+            continue;
+          }
+          if (z <= 2 || z === 19) sl[y * w + x] = 2;
+          else sl[y * w + x] = ((z + Math.floor(dx + dy)) & 1) === 0 ? 5 : 4;
+        }
+      }
+    }
+    for (let z = 19; z < count; z++) {
+      const sl = vol[z];
+      const t = (z - 19) / (count - 20);
+      const outerR = 17.6 * (1 - t * 0.94);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy);
+          if (r > outerR) continue;
+          const light = (dx + dy) * 0.08 + t * 0.25;
+          sl[y * w + x] = light > 0.4 ? 8 : (light < -0.35 ? 6 : 7);
+        }
+      }
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
+  // Nível 2: Casa de Madeira (paredes de tábuas, base de pedra e telhado de madeira)
+  function buildWoodHouseModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 48, h = 48, count = 44;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#24140E', // 1: interior
+      '#422616', // 2: madeira escura / viga
+      '#6E4226', // 3: tábuas médias
+      '#94603C', // 4: tábuas claras
+      '#6B635B', // 5: pedra base sombra
+      '#8E8478', // 6: pedra base clara
+      '#5C311B', // 7: telha madeira sombra
+      '#824729', // 8: telha madeira média
+      '#A8623B', // 9: telha madeira luz
+      '#FBBF24'  // 10: janela iluminada
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+    for (let z = 0; z <= 22; z++) {
+      const sl = vol[z];
+      const half = z <= 3 ? 15.2 : 14.2;
+      const inner = 10.6;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          const adx = Math.abs(dx), ady = Math.abs(dy);
+          if (adx > half || ady > half) continue;
+          if (z <= 1 && adx < inner && ady < inner) { sl[y * w + x] = 1; continue; }
+          if (adx < inner && ady < inner) continue;
+          // Porta na frente (+y)
+          if (dy > inner - 1 && adx <= 3.8 && z >= 2 && z <= 16) {
+            if (adx >= 2.9 || z >= 15) sl[y * w + x] = 2;
+            continue;
+          }
+          // Janelas laterais
+          if ((dx > inner - 1 || dx < -inner + 1) && ady <= 2.4 && z >= 9 && z <= 14) {
+            sl[y * w + x] = (ady <= 1.2 && z >= 10 && z <= 13) ? 10 : 2;
+            continue;
+          }
+          if (z <= 3) {
+            sl[y * w + x] = ((Math.floor(dx + dy) + z) & 1) === 0 ? 6 : 5;
+          } else if (adx >= half - 1.8 && ady >= half - 1.8) {
+            sl[y * w + x] = 2; // pilares nos cantos
+          } else {
+            const plank = (z % 4 === 0) ? 2 : ((dx + dy > 0) ? 4 : 3);
+            sl[y * w + x] = plank;
+          }
+        }
+      }
+    }
+    // Telhado duas águas de madeira
+    for (let z = 22; z < count; z++) {
+      const sl = vol[z];
+      const t = (z - 22) / (count - 23);
+      const halfX = Math.max(1.2, 16.6 * (1 - t * 0.94));
+      const halfY = 16.4 - t * 2.2;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          if (Math.abs(dx) > halfX || Math.abs(dy) > halfY) continue;
+          sl[y * w + x] = dx > 0 ? (t > 0.5 ? 9 : 8) : 7;
+        }
+      }
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
+  // Nível 4: Casa de Pedra (alvenaria robusta, parapeito de deserto e duas janelas)
+  function buildStoneHouseModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 48, h = 48, count = 40;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#1E1916', // 1: interior
+      '#473021', // 2: porta/viga madeira
+      '#6E4B32', // 3: madeira clara
+      '#5E5852', // 4: pedra sombra
+      '#847C73', // 5: pedra média
+      '#A89F94', // 6: pedra clara / arenito
+      '#C7BDAE', // 7: borda clara
+      '#F59E0B', // 8: janela âmbar
+      '#FEF08A'  // 9: núcleo janela
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+    for (let z = 0; z < count; z++) {
+      const sl = vol[z];
+      const half = z <= 4 ? 16.4 : (z >= 30 ? 16.0 : 15.4);
+      const inner = 11.0;
+      const isRoof = z >= 27 && z <= 29;
+      const isParapet = z >= 30;
+      if (z >= 36) continue;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          const adx = Math.abs(dx), ady = Math.abs(dy);
+          if (adx > half || ady > half) continue;
+          // Chaminé de pedra no canto traseiro
+          if (z >= 27 && dx >= -13 && dx <= -8 && dy >= -13 && dy <= -8) {
+            sl[y * w + x] = (dx + dy > -20) ? 6 : 4;
+            continue;
+          }
+          if (isParapet) {
+            if (adx < half - 2.2 && ady < half - 2.2) continue;
+            // Ameias leves
+            if (z >= 33 && (((Math.floor(dx + 20) + Math.floor(dy + 20)) % 5) < 2)) continue;
+            sl[y * w + x] = (dx + dy > 0) ? 7 : 5;
+            continue;
+          }
+          if (isRoof) {
+            sl[y * w + x] = (z === 29) ? 6 : 3;
+            continue;
+          }
+          if (z <= 1 && adx < inner && ady < inner) { sl[y * w + x] = 1; continue; }
+          if (adx < inner && ady < inner) continue;
+          // Porta em arco
+          if (dy > inner - 1 && adx <= 4.0 && z >= 2 && z <= 18) {
+            if (adx >= 3.0 || z >= 16) sl[y * w + x] = 2;
+            continue;
+          }
+          // Duas janelas iluminadas
+          if ((dx > inner - 1 || dx < -inner + 1) && ady <= 2.6 && z >= 10 && z <= 15) {
+            sl[y * w + x] = (ady <= 1.4 && z >= 11 && z <= 14) ? (z === 12 ? 9 : 8) : 2;
+            continue;
+          }
+          const block = ((Math.floor(dx * 0.4) + Math.floor(dy * 0.4) + Math.floor(z * 0.35)) & 1) === 0;
+          const light = (dx + dy) * 0.06;
+          sl[y * w + x] = light > 0.35 ? 6 : (light < -0.35 || !block ? 4 : 5);
+        }
+      }
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
+  // Lojinha Entrável (Tier 2 das oficinas quando a casa chega no Nv. 4)
+  function buildShopBoothModel() {
+    if (typeof buildSliceSheetFromVoxels !== 'function') return null;
+    const w = 40, h = 40, count = 30;
+    const paletteHex = [
+      'rgba(0,0,0,0)',
+      '#24140E', // 1: interior
+      '#4F2E1A', // 2: madeira escura
+      '#845230', // 3: madeira média
+      '#787067', // 4: pedra base
+      '#A89E92', // 5: parede clara
+      '#B45309', // 6: toldo terracota/âmbar
+      '#F59E0B'  // 7: lanterna / placa
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+    for (let z = 0; z < count; z++) {
+      const sl = vol[z];
+      const half = 12.5;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          const adx = Math.abs(dx), ady = Math.abs(dy);
+          if (adx > half || ady > half) continue;
+          if (z <= 1 && adx < 9.5 && ady < 9.5) { sl[y * w + x] = 1; continue; }
+          if (z >= 22 && z <= 27) {
+            const t = (z - 22) / 5;
+            if (adx <= half - t * 2 && ady <= half - t * 2) sl[y * w + x] = ((Math.floor(dx + 20) & 2) === 0) ? 6 : 3;
+            continue;
+          }
+          if (z >= 28) continue;
+          if (adx < 9.8 && ady < 9.8) continue;
+          // Frente aberta (+y) como entrada da lojinha
+          if (dy > 8.5 && adx <= 5.5 && z >= 2 && z <= 17) continue;
+          if (z <= 3) sl[y * w + x] = 4;
+          else if (adx >= half - 1.6 && ady >= half - 1.6) sl[y * w + x] = 2;
+          else sl[y * w + x] = z >= 19 ? 2 : 5;
+        }
+      }
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, paletteHex);
+  }
+
   // quebra-vento (GDD §7.15): uma cerca de varas trançadas, um tile de comprido; vizinhas se emendam
   function buildWindbreakModel() {
     if (typeof buildSliceSheetFromVoxels !== 'function') return null;
@@ -1437,6 +1718,16 @@
     if (hutModel) {
       propModels.desert_hut = hutModel;
     }
+    const tentModel = buildTentModel();
+    if (tentModel) propModels.hut_tent_0 = tentModel;
+    const strawHutModel = buildStrawHutModel();
+    if (strawHutModel) propModels.hut_straw_1 = strawHutModel;
+    const woodHouseModel = buildWoodHouseModel();
+    if (woodHouseModel) propModels.hut_wood_2 = woodHouseModel;
+    const stoneHouseModel = buildStoneHouseModel();
+    if (stoneHouseModel) propModels.hut_stone_4 = stoneHouseModel;
+    const shopBoothModel = buildShopBoothModel();
+    if (shopBoothModel) propModels.shop_booth = shopBoothModel;
     const windbreakModel = buildWindbreakModel();
     if (windbreakModel) {
       propModels.windbreak_fence = windbreakModel;
@@ -1577,6 +1868,11 @@
 
     if (typeof PROP_COLLIDER_META !== 'undefined') {
       PROP_COLLIDER_META.desert_hut = { mode: 'box', halfW: 15.5, halfD: 15.5, h: 45, shadowR: 22 };
+      PROP_COLLIDER_META.hut_tent_0 = { mode: 'box', halfW: 13.5, halfD: 13.5, h: 34, shadowR: 18 };
+      PROP_COLLIDER_META.hut_straw_1 = { mode: 'box', halfW: 14.5, halfD: 14.5, h: 40, shadowR: 20 };
+      PROP_COLLIDER_META.hut_wood_2 = { mode: 'box', halfW: 14.5, halfD: 14.5, h: 44, shadowR: 21 };
+      PROP_COLLIDER_META.hut_stone_4 = { mode: 'box', halfW: 15.5, halfD: 15.5, h: 38, shadowR: 22 };
+      PROP_COLLIDER_META.shop_booth = { mode: 'box', halfW: 12.0, halfD: 12.0, h: 28, shadowR: 16 };
       PROP_COLLIDER_META.windbreak_fence = { mode: 'box', halfW: 7.5, halfD: 1.5, h: 13, shadowR: 7 };
       if (PROP_COLLIDER_META.campfire) PROP_COLLIDER_META.campfire_out = { ...PROP_COLLIDER_META.campfire };
     }
@@ -1591,6 +1887,28 @@
   // fogueira acesa ou apagada (sem lenha na vila)
   function campfireKey(simWorld) {
     return simWorld.firesLit === false && typeof propModels !== 'undefined' && propModels.campfire_out ? 'campfire_out' : 'campfire';
+  }
+
+  function houseModelKeyForLevel(level) {
+    const keys = ['hut_tent_0', 'hut_straw_1', 'hut_wood_2', 'desert_hut', 'hut_stone_4'];
+    const k = keys[Math.max(0, Math.min(4, Math.floor(Number(level) || 0)))];
+    return (typeof propModels !== 'undefined' && propModels[k]) ? k : 'desert_hut';
+  }
+
+  function stallTierAtCell(simWorld, gx, gy) {
+    if (!simWorld || !Array.isArray(simWorld.lots)) return 0;
+    for (let i = 0; i < simWorld.lots.length; i++) {
+      const lot = simWorld.lots[i];
+      if (!lot || lot.hutIdx < 0 || !Array.isArray(lot.modules)) continue;
+      for (let m = 0; m < lot.modules.length; m++) {
+        const mod = lot.modules[m];
+        if (gx >= mod.x && gx < mod.x + 9 && gy >= mod.y && gy < mod.y + 9) {
+          const lv = simWorld.hutLevel ? (simWorld.hutLevel[lot.hutIdx] || 0) : 0;
+          return lv >= 4 ? 2 : (lv >= 2 ? 1 : 0);
+        }
+      }
+    }
+    return 0;
   }
 
   function syncCellProp(simWorld, gx, gy) {
@@ -1626,11 +1944,16 @@
       }
       spawnManaged(i, gx, gy, specs);
     } else if (st === 4) {
-      const hutKey = (typeof propModels !== 'undefined' && propModels.desert_hut) ? 'desert_hut' : 'stone_lantern';
-      spawnManaged(i, gx, gy, [
+      const lv = simWorld.hutLevel ? (simWorld.hutLevel[i] || 0) : 0;
+      const hutKey = (typeof propModels !== 'undefined') ? houseModelKeyForLevel(lv) : 'stone_lantern';
+      const specs = [
         // a porta olha para structRot (0..3); saves sem giro usam o de antes
         { modelKey: hutKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5) }
-      ]);
+      ];
+      if (Array.isArray(simWorld.hutUpgrades) && simWorld.hutUpgrades.some((u) => u && u.hutIdx === i)) {
+        specs.push({ modelKey: 'hay_bale', scale: 0.45, ox: 3.4, oy: -2.0 });
+      }
+      spawnManaged(i, gx, gy, specs);
     } else if (st === 1) {
       // de dia apaga (06h-20h); à noite (20h-06h) acende se houver lenha (GDD §7.15)
       const nightOn = simWorld.firesLit !== false && ((simWorld.timeOfDay ?? 22) >= 20 || (simWorld.timeOfDay ?? 22) < 6);
@@ -1677,23 +2000,32 @@
       });
       spawnManaged(i, gx, gy, specs);
     } else if (st === 9) {
+      const tier = stallTierAtCell(simWorld, gx, gy);
       const kModel = (typeof propModels !== 'undefined' && propModels.stall_kiln) ? 'stall_kiln' : 'boulder_large';
-      spawnManaged(i, gx, gy, [
-        { modelKey: kModel, scale: 0.96 },
-        { modelKey: campfireKey(simWorld), scale: 0.36, isFire: simWorld.firesLit !== false, ox: 2.8, oy: 1.8 }
-      ]);
+      const specs = [];
+      if (tier >= 2 && propModels?.shop_booth) specs.push({ modelKey: 'shop_booth', scale: 0.98, ox: 0, oy: -1.4 });
+      specs.push({ modelKey: kModel, scale: tier === 1 ? 1.06 : 0.96, ox: 0, oy: tier >= 2 ? 1.4 : 0 });
+      specs.push({ modelKey: campfireKey(simWorld), scale: 0.36, isFire: simWorld.firesLit !== false, ox: 2.8, oy: 1.8 });
+      if (tier === 1) specs.push({ modelKey: 'stone_lantern', scale: 0.42, ox: -2.6, oy: 2.0, isFire: simWorld.firesLit !== false });
+      spawnManaged(i, gx, gy, specs);
     } else if (st === 10) {
+      const tier = stallTierAtCell(simWorld, gx, gy);
       const oModel = (typeof propModels !== 'undefined' && propModels.stall_oven) ? 'stall_oven' : 'boulder_large';
-      spawnManaged(i, gx, gy, [
-        { modelKey: oModel, scale: 0.98 },
-        { modelKey: 'campfire', scale: 0.36, isFire: true, ox: 2.8, oy: 1.6 }
-      ]);
+      const specs = [];
+      if (tier >= 2 && propModels?.shop_booth) specs.push({ modelKey: 'shop_booth', scale: 0.98, ox: 0, oy: -1.4 });
+      specs.push({ modelKey: oModel, scale: tier === 1 ? 1.06 : 0.98, ox: 0, oy: tier >= 2 ? 1.4 : 0 });
+      specs.push({ modelKey: 'campfire', scale: 0.36, isFire: true, ox: 2.8, oy: 1.6 });
+      if (tier === 1) specs.push({ modelKey: 'stone_lantern', scale: 0.42, ox: -2.6, oy: 2.0, isFire: simWorld.firesLit !== false });
+      spawnManaged(i, gx, gy, specs);
     } else if (st === 11) {
+      const tier = stallTierAtCell(simWorld, gx, gy);
       const sModel = (typeof propModels !== 'undefined' && propModels.stall_smith) ? 'stall_smith' : 'stone_lantern';
-      spawnManaged(i, gx, gy, [
-        { modelKey: sModel, scale: 1.0 },
-        { modelKey: 'campfire', scale: 0.36, isFire: true, ox: -2.8, oy: -1.4 }
-      ]);
+      const specs = [];
+      if (tier >= 2 && propModels?.shop_booth) specs.push({ modelKey: 'shop_booth', scale: 0.98, ox: 0, oy: -1.4 });
+      specs.push({ modelKey: sModel, scale: tier === 1 ? 1.08 : 1.0, ox: 0, oy: tier >= 2 ? 1.4 : 0 });
+      specs.push({ modelKey: 'campfire', scale: 0.36, isFire: true, ox: -2.8, oy: -1.4 });
+      if (tier === 1) specs.push({ modelKey: 'stone_lantern', scale: 0.42, ox: 2.6, oy: 2.0, isFire: simWorld.firesLit !== false });
+      spawnManaged(i, gx, gy, specs);
     } else if (st === 12) {
       const qModel = (typeof propModels !== 'undefined' && propModels.quarry_cave) ? 'quarry_cave' : 'boulder_large';
       spawnManaged(i, gx, gy, [
@@ -1710,15 +2042,21 @@
         { modelKey: wModel, scale: 1.12 }
       ]);
     } else if (st === 15) {
+      const tier = stallTierAtCell(simWorld, gx, gy);
       const mModel = (typeof propModels !== 'undefined' && propModels.stall_mason) ? 'stall_mason' : 'boulder_large';
-      spawnManaged(i, gx, gy, [
-        { modelKey: mModel, scale: 0.96 }
-      ]);
+      const specs = [];
+      if (tier >= 2 && propModels?.shop_booth) specs.push({ modelKey: 'shop_booth', scale: 0.98, ox: 0, oy: -1.4 });
+      specs.push({ modelKey: mModel, scale: tier === 1 ? 1.06 : 0.96, ox: 0, oy: tier >= 2 ? 1.4 : 0 });
+      if (tier === 1) specs.push({ modelKey: 'stone_lantern', scale: 0.42, ox: -2.6, oy: 2.0, isFire: simWorld.firesLit !== false });
+      spawnManaged(i, gx, gy, specs);
     } else if (st === 16) {
+      const tier = stallTierAtCell(simWorld, gx, gy);
       const cModel = (typeof propModels !== 'undefined' && propModels.stall_carpenter) ? 'stall_carpenter' : 'windbreak_fence';
-      spawnManaged(i, gx, gy, [
-        { modelKey: cModel, scale: 0.96 }
-      ]);
+      const specs = [];
+      if (tier >= 2 && propModels?.shop_booth) specs.push({ modelKey: 'shop_booth', scale: 0.98, ox: 0, oy: -1.4 });
+      specs.push({ modelKey: cModel, scale: tier === 1 ? 1.06 : 0.96, ox: 0, oy: tier >= 2 ? 1.4 : 0 });
+      if (tier === 1) specs.push({ modelKey: 'stone_lantern', scale: 0.42, ox: -2.6, oy: 2.0, isFire: simWorld.firesLit !== false });
+      spawnManaged(i, gx, gy, specs);
     } else if (st === 17) {
       const lModel = (typeof propModels !== 'undefined' && propModels.lumber_yard) ? 'lumber_yard' : 'tree_stump';
       spawnManaged(i, gx, gy, [
@@ -3163,6 +3501,31 @@
           valid ? '#FBBF24' : '#F87171',
           '#F8FAFC'
         );
+      }
+
+      // 5d. Barrinhas de progresso sobre casas em reforma/upgrade
+      if (lastSimWorld && Array.isArray(lastSimWorld.hutUpgrades) && lastSimWorld.hutUpgrades.length > 0 && typeof isoProject === 'function') {
+        ctx.save();
+        for (let ui = 0; ui < lastSimWorld.hutUpgrades.length; ui++) {
+          const upg = lastSimWorld.hutUpgrades[ui];
+          if (!upg) continue;
+          const hx = upg.hutIdx % lastSimWorld.size;
+          const hy = (upg.hutIdx / lastSimWorld.size) | 0;
+          const wx = (hx + 0.5 - lastSimWorld.size * 0.5) * CELL_WORLD_SCALE;
+          const wy = (hy + 0.5 - lastSimWorld.size * 0.5) * CELL_WORLD_SCALE;
+          const wz = lastSimWorld.hmap ? lastSimWorld.hmap[upg.hutIdx] * TERRAIN_HEIGHT_SCALE : 0;
+          const p = isoProject(wx, wy, wz + 28, camYaw, camTilt, camX, camY, camZ);
+          if (!p) continue;
+          const px = p.x * pixelScale;
+          const py = p.y * pixelScale;
+          const ratio = Math.max(0, Math.min(1, (upg.progress || 0) / Math.max(1, upg.workNeeded || 1)));
+          const bw = 44, bh = 7;
+          ctx.fillStyle = 'rgba(20, 16, 12, 0.85)';
+          ctx.fillRect(px - bw * 0.5 - 1, py - 1, bw + 2, bh + 2);
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillRect(px - bw * 0.5, py, bw * ratio, bh);
+        }
+        ctx.restore();
       }
 
       // 6. Moradores, aves dispersoras e caravana do Bloco D projetados no mundo

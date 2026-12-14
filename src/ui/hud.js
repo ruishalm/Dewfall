@@ -2,6 +2,16 @@
  * Dewfall Mobile-First HUD & Collapse Modal Controller
  * Path: C:\github\Dewfall\src\ui\hud.js
  */
+import {
+  HOUSE_STAGES,
+  getHouseStage,
+  getHutLevel,
+  getHutUpgrade,
+  findLotForHut,
+  canRequestHutUpgrade,
+  formatUpgradeCost,
+  hasVillageBuilder
+} from '../sim/house-upgrades.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -172,6 +182,25 @@ export function createHud(rootEl, handlers = {}) {
 
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
+      <div class="seed-drawer house-inspector hidden" id="houseInspector">
+        <div class="seed-drawer-head">
+          <span class="seed-drawer-title" id="hiTitle">⛺ Tenda de Palha</span>
+          <button class="hi-close" id="btnHiClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="hi-meta" id="hiMeta">Moradia · Nv. 0/4</div>
+        <div class="hi-progress-wrap hidden" id="hiProgressWrap">
+          <div class="hi-progress-bar"><div class="hi-progress-fill" id="hiProgressFill"></div></div>
+          <div class="hi-progress-text" id="hiProgressText">Em obra... 0%</div>
+        </div>
+        <div class="hi-upgrade-box" id="hiUpgradeBox">
+          <div class="hi-next-row">
+            <span class="hi-next-label" id="hiNextLabel">Próximo: 🛖 Cabana de Palha</span>
+            <span class="hi-cost" id="hiCost">3 🪵  4 🌾</span>
+          </div>
+          <div class="hi-req" id="hiReq"></div>
+          <button class="btn-primary hi-upgrade-btn" id="btnHiUpgrade">Melhorar Casa</button>
+        </div>
+      </div>
       <div class="seed-drawer hidden" id="seedDrawer">
         <div class="seed-drawer-head">
           <span class="seed-drawer-title">Plantar</span>
@@ -293,6 +322,18 @@ export function createHud(rootEl, handlers = {}) {
     chipFirewood: rootEl.querySelector('#chipFirewood'),
     axeDrawer: rootEl.querySelector('#axeDrawer'),
     axeList: rootEl.querySelector('#axeList'),
+    houseInspector: rootEl.querySelector('#houseInspector'),
+    hiTitle: rootEl.querySelector('#hiTitle'),
+    hiMeta: rootEl.querySelector('#hiMeta'),
+    hiProgressWrap: rootEl.querySelector('#hiProgressWrap'),
+    hiProgressFill: rootEl.querySelector('#hiProgressFill'),
+    hiProgressText: rootEl.querySelector('#hiProgressText'),
+    hiUpgradeBox: rootEl.querySelector('#hiUpgradeBox'),
+    hiNextLabel: rootEl.querySelector('#hiNextLabel'),
+    hiCost: rootEl.querySelector('#hiCost'),
+    hiReq: rootEl.querySelector('#hiReq'),
+    btnHiUpgrade: rootEl.querySelector('#btnHiUpgrade'),
+    btnHiClose: rootEl.querySelector('#btnHiClose'),
     axeLabel: rootEl.querySelector('#axeLabel'),
     buildDrawer: rootEl.querySelector('#buildDrawer'),
     buildTabs: rootEl.querySelector('#buildTabs'),
@@ -618,6 +659,104 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
+  let inspectedHutIdx = -1;
+  const JOB_LABELS = {
+    player_hut: 'Casa do Jogador',
+    generalist: 'Aldeão Lato Sensu',
+    builder: 'Construtor',
+    smith: 'Ferramenteiro',
+    oven: 'Cozinheiro',
+    kiln: 'Carvoeiro',
+    mason: 'Pedreiro',
+    carpenter: 'Carpinteiro',
+    lumberjack: 'Lenhador',
+    farmer: 'Fazendeiro',
+    planter: 'Plantador',
+    water: 'Aguadeiro',
+    miner: 'Mineiro',
+    keeper: 'Lampeiro',
+    forager: 'Coletor',
+    caretaker: 'Zelador',
+    resident: 'Morador'
+  };
+
+  function renderHouseInspector(world) {
+    if (!refs.houseInspector || inspectedHutIdx < 0 || !world) return;
+    if (!world.struct || world.struct[inspectedHutIdx] !== 4) {
+      inspectedHutIdx = -1;
+      refs.houseInspector.classList.add('hidden');
+      return;
+    }
+    const level = getHutLevel(world, inspectedHutIdx);
+    const curStage = getHouseStage(level);
+    const lot = findLotForHut(world, inspectedHutIdx);
+    const jobLabel = lot?.job ? (JOB_LABELS[lot.job] || lot.job) : 'Moradia';
+    const hasWorkshop = lot && ['smith', 'oven', 'kiln', 'mason', 'carpenter'].includes(lot.job);
+
+    if (refs.hiTitle) refs.hiTitle.textContent = `${curStage.icon} ${curStage.name} (Nv. ${level}/4)`;
+    if (refs.hiMeta) {
+      refs.hiMeta.textContent = hasWorkshop
+        ? `${jobLabel} · ${curStage.stallName}`
+        : `${jobLabel}${curStage.enterable ? ' · Entrável (Etapa 2)' : ' · Abrigo básico'}`;
+    }
+
+    const active = getHutUpgrade(world, inspectedHutIdx);
+    if (active) {
+      const targetStage = getHouseStage(active.targetLevel);
+      const pct = Math.max(0, Math.min(100, Math.round(((active.progress || 0) / Math.max(1, active.workNeeded || 1)) * 100)));
+      refs.hiProgressWrap?.classList.remove('hidden');
+      if (refs.hiProgressFill) refs.hiProgressFill.style.width = `${pct}%`;
+      if (refs.hiProgressText) {
+        const needsBuilder = targetStage.requiresBuilder && !hasVillageBuilder(world);
+        refs.hiProgressText.textContent = needsBuilder
+          ? `Aguardando Construtor (${pct}%)`
+          : `Em construção: ${targetStage.name} (${pct}%)`;
+      }
+      refs.hiUpgradeBox?.classList.add('hidden');
+      return;
+    }
+
+    refs.hiProgressWrap?.classList.add('hidden');
+    if (level >= HOUSE_STAGES.length - 1) {
+      refs.hiUpgradeBox?.classList.remove('hidden');
+      if (refs.hiNextLabel) refs.hiNextLabel.textContent = '✨ Nível máximo alcançado!';
+      if (refs.hiCost) refs.hiCost.textContent = '';
+      if (refs.hiReq) refs.hiReq.textContent = hasWorkshop ? 'Oficina evoluída para Lojinha Entrável.' : 'Proteção máxima contra frio e vento.';
+      if (refs.btnHiUpgrade) refs.btnHiUpgrade.classList.add('hidden');
+      return;
+    }
+
+    const check = canRequestHutUpgrade(world, inspectedHutIdx);
+    const nextStage = HOUSE_STAGES[level + 1];
+    refs.hiUpgradeBox?.classList.remove('hidden');
+    if (refs.hiNextLabel) refs.hiNextLabel.textContent = `Próximo: ${nextStage.icon} ${nextStage.name}`;
+    if (refs.hiCost) refs.hiCost.textContent = formatUpgradeCost(nextStage.cost);
+    if (refs.hiReq) {
+      if (check.ok) {
+        refs.hiReq.textContent = nextStage.requiresBuilder
+          ? '👷 Construtor pronto para a obra.'
+          : 'Qualquer aldeão livre pode construir.';
+        refs.hiReq.classList.remove('warn');
+      } else {
+        refs.hiReq.textContent = check.reason;
+        refs.hiReq.classList.add('warn');
+      }
+    }
+    if (refs.btnHiUpgrade) {
+      refs.btnHiUpgrade.classList.remove('hidden');
+      refs.btnHiUpgrade.disabled = !check.ok;
+    }
+  }
+
+  refs.btnHiClose?.addEventListener('click', () => {
+    inspectedHutIdx = -1;
+    refs.houseInspector?.classList.add('hidden');
+  });
+
+  refs.btnHiUpgrade?.addEventListener('click', () => {
+    if (inspectedHutIdx >= 0) handlers.onRequestHutUpgrade?.(inspectedHutIdx);
+  });
+
   // 6. Debug Drawer Weather overrides
   refs.debugWeatherRow.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-weather]');
@@ -905,6 +1044,11 @@ export function createHud(rootEl, handlers = {}) {
         }
       }
 
+      // 4b. House Inspector live refresh
+      if (inspectedHutIdx >= 0 && refs.houseInspector && !refs.houseInspector.classList.contains('hidden')) {
+        renderHouseInspector(world);
+      }
+
       // 5. Collapse Modal
       const isCollapsed = Boolean(world.collapsed);
       if (refs.collapseOverlay) {
@@ -934,6 +1078,18 @@ export function createHud(rootEl, handlers = {}) {
 
     openSeedDrawer() {
       setDrawerOpen(true);
+    },
+
+    openHouseInspector(world, hutIdx) {
+      inspectedHutIdx = hutIdx;
+      setOpenDrawer(null);
+      refs.houseInspector?.classList.remove('hidden');
+      renderHouseInspector(world);
+    },
+
+    closeHouseInspector() {
+      inspectedHutIdx = -1;
+      refs.houseInspector?.classList.add('hidden');
     },
 
     showToast(msg) {

@@ -191,6 +191,7 @@ export function createWorld({
   const crops = new Float32Array(n); // crescimento de canteiros/roças (Bloco D1)
   const cropMulch = new Uint8Array(n); // cobertura morta de palha/feno nos canteiros
   const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
+  const hutLevel = new Uint8Array(n); // nível da casa (0=Tenda de Palha .. 4=Casa de Pedra)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
@@ -657,6 +658,7 @@ export function createWorld({
     villagers: [],
     fauna: [],
     caravan: null,
+    hutUpgrades: [],
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,
@@ -697,6 +699,7 @@ export function createWorld({
     crops,
     cropMulch,
     structRot,
+    hutLevel,
     pathMask,
     networkScore,
     struct,

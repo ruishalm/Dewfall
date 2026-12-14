@@ -16,6 +16,7 @@ import {
   recomputeCoverFields,
   recomputeStats
 } from './world.js';
+import { clearHutStateAt } from './house-upgrades.js';
 import {
   SPECIES_LIST,
   TOOL_SPECIES,
@@ -1238,6 +1239,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (st === STRUCT.CROP) {
           if (world.crops) world.crops[idx] = 0;
           if (world.cropMulch) world.cropMulch[idx] = 0;
+        }
+        if (st === STRUCT.HUT) {
+          clearHutStateAt(world, idx);
         }
         fire[idx] = 0;
         world.wood = (world.wood || 0) + back.wood;
