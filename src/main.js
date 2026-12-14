@@ -22,6 +22,8 @@ import {
 import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
 import { requestHutUpgrade } from './sim/house-upgrades.js';
+import { canEnterStructure, isShopStruct } from './sim/interiors.js';
+import { createInteriorView } from './render/interior-view.js';
 import {
   applyTool,
   awakenSpring,
@@ -230,6 +232,30 @@ function findHutNearCell(w, gx, gy) {
     }
   }
   return -1;
+}
+
+function findEnterableNearCell(w, gx, gy, radius = 1) {
+  if (!w || !w.struct) return -1;
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let oy = -radius; oy <= radius; oy++) {
+    for (let ox = -radius; ox <= radius; ox++) {
+      const nx = x + ox, ny = y + oy;
+      if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) continue;
+      const ni = ny * w.size + nx;
+      const st = w.struct[ni];
+      if (st === STRUCT.HUT || st === STRUCT.WAREHOUSE || isShopStruct(st)) {
+        const d = Math.hypot(ox, oy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = ni;
+        }
+      }
+    }
+  }
+  return bestIdx;
 }
 
 function canApplyToolPreview(w, tool, gx, gy) {
@@ -759,6 +785,9 @@ const handlers = {
       hud.showToast(res.reason);
     }
   },
+  onEnterStructure(idx) {
+    tryEnterStructure(idx);
+  },
   onTouchJump() {
     renderer?.triggerJump();
   }
@@ -766,6 +795,27 @@ const handlers = {
 
 hud = createHud(hudRoot, handlers);
 syncAudioButton();
+
+const interiorView = createInteriorView(document.body, {
+  onExit: () => {
+    audio.playSfx('dew');
+  }
+});
+
+function tryEnterStructure(idx) {
+  const check = canEnterStructure(world, idx);
+  if (!check.ok) {
+    if (check.reason) hud.showToast(check.reason);
+    return false;
+  }
+  hud.closeHouseInspector?.();
+  hud.closeDrawers?.();
+  if (interiorView.enter(world, idx)) {
+    audio.playSfx('build');
+    return true;
+  }
+  return false;
+}
 
 renderer = createEngine3dAdapter(canvas, () => world, {
   onCellTap(gx, gy) {
@@ -812,6 +862,11 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       const hutIdx = findHutNearCell(world, gx, gy);
       if (hutIdx >= 0) {
         hud.openHouseInspector(world, hutIdx);
+        return;
+      }
+      const enterIdx = findEnterableNearCell(world, gx, gy, 1);
+      if (enterIdx >= 0) {
+        tryEnterStructure(enterIdx);
         return;
       }
     }
@@ -938,7 +993,11 @@ function frame(now) {
 
     audio.update(world, realDt);
     syncHud();
-    renderer.syncStep(world, realDt);
+    if (interiorView.isActive()) {
+      interiorView.updateAndRender(realDt, now);
+    } else {
+      renderer.syncStep(world, realDt);
+    }
   }
 
   requestAnimationFrame(frame);
@@ -958,8 +1017,27 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target?.tagName || '';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  if (interiorView.isActive()) {
+    if (e.code === 'Escape') {
+      interiorView.exit();
+      return;
+    }
+    interiorView.setKey(e.code, true);
+    return;
+  }
+  if (e.code === 'KeyE') {
+    const pCell = renderer?.getPlayerSimCell?.();
+    if (pCell) {
+      const nearIdx = findEnterableNearCell(world, pCell.gx, pCell.gy, 2);
+      if (nearIdx >= 0) {
+        tryEnterStructure(nearIdx);
+        return;
+      }
+    }
+  }
   if (e.code === 'Escape') {
     hud.closeDrawers();
+    hud.closeHouseInspector?.();
     return;
   }
   if (e.code === 'KeyR' && (uiState.activeTool === 'hut' || uiState.activeTool === 'windbreak') && !uiState.panMode) {
@@ -971,6 +1049,14 @@ window.addEventListener('keydown', (e) => {
     handlers.onSelectTool(tool);
     hud.openDrawerFor(tool);
   }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (interiorView.isActive()) interiorView.setKey(e.code, false);
+});
+
+window.addEventListener('resize', () => {
+  interiorView.resize();
 });
 
 document.addEventListener('visibilitychange', () => {

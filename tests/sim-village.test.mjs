@@ -1034,3 +1034,49 @@ test('House upgrades: 0->1 without builder, 2+ requires builder, stalls evolve w
   assert.equal(getHutLevel(w, spot.idx), 4);
   assert.equal(getStallTierAt(w, stallIdx), 2);
 });
+
+test('Interiors: Nv.0 tent blocked, Nv.1+ house has straw bed, Warehouse shows live shelves, Nv.4 shop enterable', async () => {
+  const { canEnterStructure, buildInteriorLayout } = await import('../src/sim/interiors.js');
+  const w = createWorld({ size: 120, seed: 92 });
+  w.wood = 12;
+  w.firewood = 8;
+  w.stone = 15;
+  w.charcoal = 5;
+  w.tools = 3;
+
+  const spot = findNextModularLot(w, 'smith');
+  w.struct[spot.idx] = STRUCT.HUT;
+  const lot = claimModularLot(w, spot, 'smith');
+  const cOff = (MOD_SIZE / 2) | 0;
+  const smithIdx = (lot.modules[1].y + cOff) * w.size + (lot.modules[1].x + cOff);
+
+  // Level 0 tent cannot be entered; smith stall < Nv.4 cannot be entered
+  assert.equal(canEnterStructure(w, spot.idx).ok, false);
+  assert.equal(canEnterStructure(w, smithIdx).ok, false);
+
+  // Level 1 house -> enterable 6x6 with Caminha de Palha
+  w.hutLevel[spot.idx] = 1;
+  assert.equal(canEnterStructure(w, spot.idx).ok, true);
+  const h1 = buildInteriorLayout(w, spot.idx);
+  assert.equal(h1.width, 6);
+  assert.equal(h1.props.some((p) => p.kind === 'straw_bed'), true);
+
+  // Level 4 house -> 9x9 + smith shop becomes enterable
+  w.hutLevel[spot.idx] = 4;
+  const h4 = buildInteriorLayout(w, spot.idx);
+  assert.equal(h4.width, 9);
+  assert.equal(canEnterStructure(w, smithIdx).ok, true);
+  const shop = buildInteriorLayout(w, smithIdx);
+  assert.equal(shop.kind, 'shop');
+  assert.equal(shop.props.some((p) => p.kind === 'workbench'), true);
+
+  // Warehouse -> 5 visual shelves reflecting world stock
+  const whIdx = 50 * w.size + 50;
+  w.struct[whIdx] = STRUCT.WAREHOUSE;
+  assert.equal(canEnterStructure(w, whIdx).ok, true);
+  const wh = buildInteriorLayout(w, whIdx);
+  assert.equal(wh.kind, 'warehouse');
+  assert.equal(wh.shelves.length, 5);
+  assert.equal(wh.shelves.find((s) => s.id === 'wood').total, 20);
+  assert.equal(wh.shelves.find((s) => s.id === 'tools').total, 3);
+});

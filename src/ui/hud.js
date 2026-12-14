@@ -198,7 +198,10 @@ export function createHud(rootEl, handlers = {}) {
             <span class="hi-cost" id="hiCost">3 🪵  4 🌾</span>
           </div>
           <div class="hi-req" id="hiReq"></div>
-          <button class="btn-primary hi-upgrade-btn" id="btnHiUpgrade">Melhorar Casa</button>
+          <div class="hi-actions">
+            <button class="btn-secondary hi-enter-btn" id="btnHiEnter">🚪 Entrar</button>
+            <button class="btn-primary hi-upgrade-btn" id="btnHiUpgrade">Melhorar Casa</button>
+          </div>
         </div>
       </div>
       <div class="seed-drawer hidden" id="seedDrawer">
@@ -332,6 +335,7 @@ export function createHud(rootEl, handlers = {}) {
     hiNextLabel: rootEl.querySelector('#hiNextLabel'),
     hiCost: rootEl.querySelector('#hiCost'),
     hiReq: rootEl.querySelector('#hiReq'),
+    btnHiEnter: rootEl.querySelector('#btnHiEnter'),
     btnHiUpgrade: rootEl.querySelector('#btnHiUpgrade'),
     btnHiClose: rootEl.querySelector('#btnHiClose'),
     axeLabel: rootEl.querySelector('#axeLabel'),
@@ -697,7 +701,13 @@ export function createHud(rootEl, handlers = {}) {
     if (refs.hiMeta) {
       refs.hiMeta.textContent = hasWorkshop
         ? `${jobLabel} · ${curStage.stallName}`
-        : `${jobLabel}${curStage.enterable ? ' · Entrável (Etapa 2)' : ' · Abrigo básico'}`;
+        : `${jobLabel}${curStage.enterable ? ' · Entrável' : ' · Abrigo básico'}`;
+    }
+    if (refs.btnHiEnter) {
+      refs.btnHiEnter.disabled = !curStage.enterable;
+      refs.btnHiEnter.title = curStage.enterable
+        ? 'Entrar no interior da casa (ou aperte E perto da porta)'
+        : 'Tenda de Palha (Nv. 0) não possui interior';
     }
 
     const active = getHutUpgrade(world, inspectedHutIdx);
@@ -742,6 +752,12 @@ export function createHud(rootEl, handlers = {}) {
         refs.hiReq.classList.add('warn');
       }
     }
+    if (refs.btnHiEnter) {
+      refs.btnHiEnter.disabled = !curStage.enterable;
+      refs.btnHiEnter.title = curStage.enterable
+        ? 'Entrar no interior da casa (ou aperte E perto da porta)'
+        : 'Tenda de Palha (Nv. 0) não possui interior';
+    }
     if (refs.btnHiUpgrade) {
       refs.btnHiUpgrade.classList.remove('hidden');
       refs.btnHiUpgrade.disabled = !check.ok;
@@ -751,6 +767,10 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnHiClose?.addEventListener('click', () => {
     inspectedHutIdx = -1;
     refs.houseInspector?.classList.add('hidden');
+  });
+
+  refs.btnHiEnter?.addEventListener('click', () => {
+    if (inspectedHutIdx >= 0) handlers.onEnterStructure?.(inspectedHutIdx);
   });
 
   refs.btnHiUpgrade?.addEventListener('click', () => {
