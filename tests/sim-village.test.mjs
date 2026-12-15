@@ -775,10 +775,10 @@ test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeir
   assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
 });
 
-test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
+test('36. Modular 7x7 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
   const w = createWorld({ size: 128, seed: 42, startMode: 'oasis' });
   const oas = oasisLotOrigin(w);
-  assert.equal(MOD_SIZE, 9);
+  assert.equal(MOD_SIZE, 7);
   assert.equal(oas.w, MOD_SIZE * 2);
   assert.equal(oas.h, MOD_SIZE * 2);
   assert.equal(BLOCK_STEP, MOD_SIZE * 2 + STREET_WIDTH);
@@ -809,12 +809,12 @@ test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (
   assert.equal(farmerLot.modules.length, 2);
   const backMod = farmerLot.modules[1];
   let cropCount = 0;
-  for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
-    for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
+  for (let dy = 1; dy <= MOD_SIZE - 2; dy++) {
+    for (let dx = 1; dx <= MOD_SIZE - 2; dx++) {
       if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
     }
   }
-  assert.equal(cropCount, 25, 'Farmer 9x9 back module gets full 5x5 crop beds');
+  assert.equal(cropCount, 25, 'Farmer 7x7 back module gets full 5x5 crop beds');
 
   const kilnSpot = findNextModularLot(w, 'kiln');
   assert.ok(kilnSpot, 'Kiln 1x2 front-back lot found');

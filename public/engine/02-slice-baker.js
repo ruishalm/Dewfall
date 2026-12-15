@@ -15,9 +15,10 @@
         b = rgb[2] + delta; b = b < 0 ? 0 : (b > 255 ? 255 : b);
       } else {
         const f = 1 - shadowPct * 0.01;
-        r = Math.round((rgb[0] + delta) * f); r = r < 0 ? 0 : (r > 255 ? 255 : r);
-        g = Math.round((rgb[1] + delta) * f); g = g < 0 ? 0 : (g > 255 ? 255 : g);
-        b = Math.round((rgb[2] + delta) * f); b = b < 0 ? 0 : (b > 255 ? 255 : b);
+        const cool = Math.min(1, shadowPct / 50);
+        r = Math.round((rgb[0] + delta) * f * (1 - 0.08 * cool)); r = r < 0 ? 0 : (r > 255 ? 255 : r);
+        g = Math.round((rgb[1] + delta) * f * (1 - 0.02 * cool)); g = g < 0 ? 0 : (g > 255 ? 255 : g);
+        b = Math.round((rgb[2] + delta) * f * (1 + 0.14 * cool) + 6 * cool); b = b < 0 ? 0 : (b > 255 ? 255 : b);
       }
       if (IS_LE) return -16777216 | (b << 16) | (g << 8) | r;
       return (r << 24) | (g << 16) | (b << 8) | 255;
@@ -27,10 +28,18 @@
       [88, 178, 78], [80, 168, 72], [96, 188, 84], [108, 198, 90]
     ];
     const PAL_PATH = [[223, 182, 132], [211, 166, 115]];
-    // Estilo do caminho (coverMap 7..10 em células de caminho): terra, cascalho, calçamento, tábuas
-    const PAL_GRAVEL = [[176, 166, 150], [146, 139, 128], [196, 188, 172]];
-    const PAL_COBBLE = [[156, 152, 146], [134, 130, 124], [170, 164, 152]];
-    const PAL_MORTAR = [98, 92, 86];
+    // Estilo do caminho (coverMap 6..15 em células de caminho MAT_PATH):
+    // 6 caminho compactado, 7 areia/terra, 8 cascalho, 9 calçamento arenito, 10 tábuas,
+    // 11 picada, 12 trilha, 13 estradinha, 14 rua sugerida, 15 meio-fio
+    const PAL_GRAVEL = [[186, 174, 152], [164, 152, 134], [204, 194, 174]];
+    const PAL_COBBLE = [[206, 196, 176], [190, 179, 158], [218, 210, 192]];
+    const PAL_MORTAR = [155, 144, 125];
+    const PAL_CURB = [[226, 218, 200], [212, 203, 184]];
+    const PAL_PICADA = [[217, 190, 142], [205, 178, 130]];
+    const PAL_TRAIL = [[199, 159, 107], [186, 146, 95]];
+    const PAL_ROAD_EARTH = [[182, 138, 86], [168, 125, 76]];
+    const PAL_ROAD_HARD = [[176, 142, 102], [164, 131, 93]];
+    const PAL_SUGGEST_PATH = [[228, 206, 156], [212, 188, 136]];
     const PAL_PLANK = [[158, 106, 64], [142, 94, 56], [170, 116, 70]];
     const _pmod = (a, n) => ((a % n) + n) % n;
     function pathRGB(mx, my, idx, nHash) {
@@ -38,9 +47,12 @@
       mx += WORLD_OX; my += WORLD_OY;
       if (style === 7) return PAL_PATH[nHash & 1];
       if (style === 8) return PAL_GRAVEL[nHash % 3];
-      if (style === 12) return (nHash % 13 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_DAMP[nHash & 1];
-      if (style === 13) return (nHash % 7 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_DAMP[nHash & 1];
-      if (style === 14) return (nHash % 3 === 0) ? [194, 162, 116] : [204, 174, 128];
+      if (style === 11) return PAL_PICADA[nHash & 1];
+      if (style === 12) return PAL_TRAIL[nHash & 1];
+      if (style === 6) return (nHash % 17 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_ROAD_EARTH[nHash & 1];
+      if (style === 13) return (nHash % 5 === 0) ? PAL_GRAVEL[(nHash >>> 4) % 3] : PAL_ROAD_HARD[nHash & 1];
+      if (style === 14) return PAL_SUGGEST_PATH[nHash & 1];
+      if (style === 15) return PAL_CURB[nHash & 1];
       if (style === 9) {
         const row = Math.floor(my / 3), off = (row & 1) * 2;
         if (_pmod(my, 3) === 0 || _pmod(mx + off, 4) === 0) return PAL_MORTAR;
@@ -502,6 +514,9 @@
 
       // Passo 1b: Bounding boxes das pontes parabólicas em arco & píer
       for (const br of bridges) {
+        const brStage = br.stage || (br.hasRailings ? 4 : 3);
+        const isStoneBr = br.material === 'stone' || brStage >= 5;
+        const deckThick = brStage === 2 ? 1 : (isStoneBr ? 3 : 2);
         const gx0 = Math.max(0, Math.floor(br.xMin / VOX + HALF_GRID));
         const gx1 = Math.min(mw - 1, Math.floor(br.xMax / VOX + HALF_GRID));
         const gy0 = Math.max(0, Math.floor(br.yMin / VOX + HALF_GRID));
@@ -516,24 +531,35 @@
             const v = br.axis === 'x'
               ? Math.max(0, Math.min(1, (wy - br.yMin) / (br.yMax - br.yMin)))
               : Math.max(0, Math.min(1, (wx - br.xMin) / (br.xMax - br.xMin)));
+            const alongIdx = br.axis === 'x' ? (mx - gx0) : (my - gy0);
+            if (brStage === 2 && (alongIdx % 4) === 0 && (v < 0.16 || v > 0.84)) continue;
+
             const zDeck = Math.min(TERRAIN_Z_MAX - 1, getBridgeDeckZ(br, wx, wy));
-            const zDeckStart = Math.max(Z_MIN, zDeck - 2);
+            const zDeckStart = Math.max(Z_MIN, zDeck - deckThick);
             for (let z = zDeckStart; z <= zDeck; z++) markT(z, mx, my);
 
             const isPiling = br.isPier && ((Math.floor(wy - br.yMin) % 24) < 6) && (v <= 0.14 || v >= 0.86);
-            const isAbutment = !br.isPier && (u <= 0.09 || u >= 0.91);
-            if (isPiling || isAbutment) {
-              // estaca/encontro desce só até o chão/leito embaixo (não até o fundo do mundo)
-              const zFoot = Math.max(Z_MIN, Math.min(zDeckStart, Math.round(hmap[my * mw + mx]) - 2));
+            const isThinEnd = brStage === 2 && (u <= 0.08 || u >= 0.92) && (v <= 0.25 || v >= 0.75);
+            const isAbutment = !br.isPier && brStage >= 3 && (u <= (isStoneBr ? 0.10 : 0.09) || u >= (isStoneBr ? 0.90 : 0.91));
+            const hCell = Math.round(hmap[my * mw + mx]);
+            const isTallPillar = !br.isPier && (zDeckStart - hCell >= 5) && (v <= 0.22 || v >= 0.78) && (((alongIdx % 10) < 2) || u <= 0.10 || u >= 0.90);
+            if (isPiling || isThinEnd || isAbutment || isTallPillar) {
+              // estaca/encontro/pilar desce só até o chão/leito embaixo (não até o fundo do mundo)
+              const zFoot = Math.max(Z_MIN, Math.min(zDeckStart, hCell - 2));
               for (let z = zFoot; z < zDeckStart; z++) markT(z, mx, my);
             }
 
-            if (br.hasRailings && (v <= 0.08 || v >= 0.92)) {
-              const alongIdx = br.axis === 'x' ? (mx - gx0) : (my - gy0);
-              const isPost = (alongIdx % 7) === 0;
-              const rStart = isPost ? zDeck + 1 : zDeck + 5;
-              const rEnd = Math.min(TERRAIN_Z_MAX, zDeck + 6);
-              for (let z = rStart; z <= rEnd; z++) markT(z, mx, my);
+            if (br.hasRailings) {
+              if (isStoneBr && (v <= 0.12 || v >= 0.88)) {
+                const isPost = (alongIdx % 6) === 0;
+                const rEnd = Math.min(TERRAIN_Z_MAX, isPost ? zDeck + 4 : zDeck + 3);
+                for (let z = zDeck + 1; z <= rEnd; z++) markT(z, mx, my);
+              } else if (!isStoneBr && (v <= 0.08 || v >= 0.92)) {
+                const isPost = (alongIdx % 6) === 0;
+                const rStart = isPost ? zDeck + 1 : zDeck + 4;
+                const rEnd = Math.min(TERRAIN_Z_MAX, zDeck + 5);
+                for (let z = rStart; z <= rEnd; z++) markT(z, mx, my);
+              }
             }
           }
         }
@@ -813,8 +839,17 @@
       const COL_PIER_PILE_B = packRGBA(92, 56, 30, 255);
       const COL_ABUT_A = packRGBA(126, 134, 146, 255);
       const COL_ABUT_B = packRGBA(104, 112, 124, 255);
+      const COL_STONE_DECK_A = packRGBA(158, 150, 138, 255);   // #9E968A
+      const COL_STONE_DECK_B = packRGBA(140, 132, 120, 255);   // #8C8478
+      const COL_STONE_SEAM = packRGBA(92, 85, 76, 255);        // #5C554C
+      const COL_STONE_UNDER = packRGBA(110, 103, 94, 255);     // #6E675E
+      const COL_STONE_PARA_TOP = packRGBA(178, 170, 158, 255); // #B2AA9E
+      const COL_STONE_PARA_BODY = packRGBA(134, 126, 115, 255);// #867E73
 
       for (const br of bridges) {
+        const brStage = br.stage || (br.hasRailings ? 4 : 3);
+        const isStoneBr = br.material === 'stone' || brStage >= 5;
+        const deckThick = brStage === 2 ? 1 : (isStoneBr ? 3 : 2);
         const gx0 = Math.max(0, Math.floor(br.xMin / VOX + HALF_GRID));
         const gx1 = Math.min(mw - 1, Math.floor(br.xMax / VOX + HALF_GRID));
         const gy0 = Math.max(0, Math.floor(br.yMin / VOX + HALF_GRID));
@@ -829,37 +864,54 @@
             const v = br.axis === 'x'
               ? Math.max(0, Math.min(1, (wy - br.yMin) / (br.yMax - br.yMin)))
               : Math.max(0, Math.min(1, (wx - br.xMin) / (br.xMax - br.xMin)));
-            const zDeck = Math.min(TERRAIN_Z_MAX - 1, getBridgeDeckZ(br, wx, wy));
-            const zDeckStart = Math.max(Z_MIN, zDeck - 2);
             const alongIdx = br.axis === 'x' ? (mx - gx0) : (my - gy0);
-            const isSeam = (alongIdx % 3) === 0;
-            const topPlankCol = isSeam ? COL_PLANK_SEAM : ((Math.floor(alongIdx / 3) & 1) ? COL_PLANK_B : COL_PLANK_A);
+            if (brStage === 2 && (alongIdx % 4) === 0 && (v < 0.16 || v > 0.84)) continue;
+
+            const zDeck = Math.min(TERRAIN_Z_MAX - 1, getBridgeDeckZ(br, wx, wy));
+            const zDeckStart = Math.max(Z_MIN, zDeck - deckThick);
+            const isSeam = isStoneBr ? ((alongIdx % 4) === 0) : ((alongIdx % 3) === 0);
+            const topCol = isStoneBr
+              ? (isSeam ? COL_STONE_SEAM : (((Math.floor(alongIdx / 4) + ((mx + my) & 1)) & 1) ? COL_STONE_DECK_B : COL_STONE_DECK_A))
+              : (isSeam ? COL_PLANK_SEAM : ((Math.floor(alongIdx / 3) & 1) ? COL_PLANK_B : COL_PLANK_A));
+            const underCol = isStoneBr ? COL_STONE_UNDER : COL_DECK_UNDER;
 
             for (let z = zDeckStart; z <= zDeck; z++) {
               const si = z - Z_MIN;
-              terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = (z === zDeck) ? topPlankCol : COL_DECK_UNDER;
+              terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = (z === zDeck) ? topCol : underCol;
             }
 
             const isPiling = br.isPier && ((Math.floor(wy - br.yMin) % 24) < 6) && (v <= 0.14 || v >= 0.86);
-            const isAbutment = !br.isPier && (u <= 0.09 || u >= 0.91);
-            if (isPiling || isAbutment) {
-              const zFoot = Math.max(Z_MIN, Math.min(zDeckStart, Math.round(hmap[my * mw + mx]) - 2));
+            const isThinEnd = brStage === 2 && (u <= 0.08 || u >= 0.92) && (v <= 0.25 || v >= 0.75);
+            const isAbutment = !br.isPier && brStage >= 3 && (u <= (isStoneBr ? 0.10 : 0.09) || u >= (isStoneBr ? 0.90 : 0.91));
+            const hCell = Math.round(hmap[my * mw + mx]);
+            const isTallPillar = !br.isPier && (zDeckStart - hCell >= 5) && (v <= 0.22 || v >= 0.78) && (((alongIdx % 10) < 2) || u <= 0.10 || u >= 0.90);
+            if (isPiling || isThinEnd || isAbutment || isTallPillar) {
+              const zFoot = Math.max(Z_MIN, Math.min(zDeckStart, hCell - 2));
               for (let z = zFoot; z < zDeckStart; z++) {
                 const si = z - Z_MIN;
-                const col = isPiling
-                  ? (((mx + my + z) & 1) ? COL_PIER_PILE_A : COL_PIER_PILE_B)
-                  : (((mx + my + z) & 1) ? COL_ABUT_A : COL_ABUT_B);
+                const col = isStoneBr
+                  ? (((mx + my + z) & 1) ? COL_ABUT_A : COL_ABUT_B)
+                  : (((mx + my + z) & 1) ? COL_PIER_PILE_A : COL_PIER_PILE_B);
                 terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = col;
               }
             }
 
-            if (br.hasRailings && (v <= 0.08 || v >= 0.92)) {
-              const isPost = (alongIdx % 7) === 0;
-              const rStart = isPost ? zDeck + 1 : zDeck + 5;
-              const rEnd = Math.min(TERRAIN_Z_MAX, zDeck + 6);
-              for (let z = rStart; z <= rEnd; z++) {
-                const si = z - Z_MIN;
-                terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = (z === zDeck + 6) ? COL_RAIL_TOP : COL_RAIL_POST;
+            if (br.hasRailings) {
+              if (isStoneBr && (v <= 0.12 || v >= 0.88)) {
+                const isPost = (alongIdx % 6) === 0;
+                const rEnd = Math.min(TERRAIN_Z_MAX, isPost ? zDeck + 4 : zDeck + 3);
+                for (let z = zDeck + 1; z <= rEnd; z++) {
+                  const si = z - Z_MIN;
+                  terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = (z === rEnd) ? COL_STONE_PARA_TOP : COL_STONE_PARA_BODY;
+                }
+              } else if (!isStoneBr && (v <= 0.08 || v >= 0.92)) {
+                const isPost = (alongIdx % 6) === 0;
+                const rStart = isPost ? zDeck + 1 : zDeck + 4;
+                const rEnd = Math.min(TERRAIN_Z_MAX, zDeck + 5);
+                for (let z = rStart; z <= rEnd; z++) {
+                  const si = z - Z_MIN;
+                  terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = (z === rEnd) ? COL_RAIL_TOP : COL_RAIL_POST;
+                }
               }
             }
           }
@@ -1117,7 +1169,7 @@
         for (let my = my0; my <= my1; my++) for (let mx = mx0; mx <= mx1; mx++) { const cf = caveFloor[my * mw + mx]; if (cf > -32768 && cf < lo) lo = cf; }
       }
       let deck = -1e9;
-      if (!expand && typeof bridges !== 'undefined') for (const br of bridges) deck = Math.max(deck, (br.baseZ || 0) + (br.archH || 0) + 8);
+      if (!expand && typeof bridges !== 'undefined') for (const br of bridges) deck = Math.max(deck, Math.max(br.baseZ || 0, br.baseZ0 || 0, br.baseZ1 || 0) + (br.archH || 0) + 8);
       const bot = Math.max(Z_MIN, Math.min(-8, Math.floor(lo) - 3));
       const top = Math.min(Z_GRASS_MAX, Math.max(Math.ceil(hi), deck) + 14);
       if (expand) { terrainZBottom = Math.min(terrainZBottom, bot); terrainZTop = Math.max(terrainZTop, top); }

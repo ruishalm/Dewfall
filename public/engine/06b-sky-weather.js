@@ -114,11 +114,133 @@
     const rainDrops = [];
     const rainSplashes = [];
     const sandGrains = [];
+    const smokePuffs = [];
+    const SMOKE_MAX = 110;
+    const fireflies = [];
+    const FIREFLY_MAX = 48;
+    const ambientDust = [];
+    const DUST_MAX = 55;
     let rainSpawnAccum = 0;
     let sandSpawnAccum = 0;
+    let fireflySpawnAccum = 0;
+    let dustSpawnAccum = 0;
     function clearWeatherParticles() {
       rainDrops.length = 0; rainSplashes.length = 0; sandGrains.length = 0;
-      rainSpawnAccum = 0; sandSpawnAccum = 0;
+      smokePuffs.length = 0; fireflies.length = 0; ambientDust.length = 0;
+      rainSpawnAccum = 0; sandSpawnAccum = 0; fireflySpawnAccum = 0; dustSpawnAccum = 0;
+    }
+
+    function emitSmokePuff(wx, wy, z, opts = null) {
+      if (SKY.indoor || smokePuffs.length >= SMOKE_MAX) return;
+      smokePuffs.push({
+        x: wx + (Math.random() - 0.5) * 1.6,
+        y: wy + (Math.random() - 0.5) * 1.6,
+        z,
+        vx: (Math.random() - 0.5) * 2.2,
+        vy: (Math.random() - 0.5) * 2.2,
+        vz: 5.5 + Math.random() * 3.5,
+        age: 0,
+        maxAge: 1.9 + Math.random() * 1.2,
+        size: (opts && opts.size) || 2,
+        color: (opts && opts.color) || '#E6DFD6'
+      });
+    }
+
+    function stepSmoke(dt) {
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const p = smokePuffs[i];
+        const w = sampleWind(p.x, p.y, fluidTime);
+        const blend = 1 - Math.exp(-2.2 * dt);
+        p.vx += (w.wx * 4.5 - p.vx) * blend;
+        p.vy += (w.wy * 4.5 - p.vy) * blend;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.age += dt;
+        if (p.age >= p.maxAge) {
+          smokePuffs[i] = smokePuffs[smokePuffs.length - 1];
+          smokePuffs.pop();
+        }
+      }
+    }
+
+    function stepFireflies(dt, L) {
+      const active = !SKY.indoor && L.darkness > 0.14 && SKY.weather.rain < 0.35 && SKY.weather.sandstorm < 0.25;
+      if (active) {
+        fireflySpawnAccum += 9 * L.darkness * dt;
+        while (fireflySpawnAccum >= 1) {
+          fireflySpawnAccum -= 1;
+          if (fireflies.length >= FIREFLY_MAX) { fireflySpawnAccum = 0; break; }
+          const sp = weatherSpawnPoint();
+          if (!sp) break;
+          const c = getCellAt(sp.x, sp.y);
+          if (!c) continue;
+          const lush = (typeof MAT_GRASS !== 'undefined' && c.mat === MAT_GRASS) || isWetMat(c.mat);
+          if (!lush && Math.random() > 0.12) continue;
+          const baseZ = surfaceAt(c) + 4 + Math.random() * 15;
+          const life = 4 + Math.random() * 5;
+          fireflies.push({
+            x: sp.x, y: sp.y, z: baseZ, baseZ,
+            vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8,
+            phase: Math.random() * Math.PI * 2,
+            freq: 2.2 + Math.random() * 2.4,
+            life, maxLife: life
+          });
+        }
+      } else {
+        fireflySpawnAccum = 0;
+      }
+      const w = sampleWind(camX, camY, fluidTime);
+      for (let i = fireflies.length - 1; i >= 0; i--) {
+        const f = fireflies[i];
+        f.vx += (Math.sin(fluidTime * 1.7 + f.phase) * 5 + w.wx * 1.4 - f.vx) * Math.min(1, dt * 1.6);
+        f.vy += (Math.cos(fluidTime * 1.3 + f.phase * 1.3) * 5 + w.wy * 1.4 - f.vy) * Math.min(1, dt * 1.6);
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.z = f.baseZ + Math.sin(fluidTime * 1.8 + f.phase) * 2.8;
+        f.life -= active ? dt : dt * 3.5;
+        if (f.life <= 0) {
+          fireflies[i] = fireflies[fireflies.length - 1];
+          fireflies.pop();
+        }
+      }
+    }
+
+    function stepAmbientDust(dt, L) {
+      const active = !SKY.indoor && L.daylight > 0.22 && SKY.weather.rain < 0.2 && SKY.weather.sandstorm < 0.35;
+      if (active) {
+        dustSpawnAccum += 12 * L.daylight * dt;
+        while (dustSpawnAccum >= 1) {
+          dustSpawnAccum -= 1;
+          if (ambientDust.length >= DUST_MAX) { dustSpawnAccum = 0; break; }
+          const sp = weatherSpawnPoint();
+          if (!sp) break;
+          const c = getCellAt(sp.x, sp.y);
+          if (!c) continue;
+          const isGrass = typeof MAT_GRASS !== 'undefined' && c.mat === MAT_GRASS;
+          const life = 2.5 + Math.random() * 2.0;
+          ambientDust.push({
+            x: sp.x, y: sp.y, z: surfaceAt(c) + 3 + Math.random() * 23,
+            vz: (Math.random() - 0.4) * 2.5,
+            life, maxLife: life,
+            color: isGrass ? '#E7F6B8' : (Math.random() < 0.5 ? '#F7E3B5' : '#EED296')
+          });
+        }
+      } else {
+        dustSpawnAccum = 0;
+      }
+      for (let i = ambientDust.length - 1; i >= 0; i--) {
+        const d = ambientDust[i];
+        const w = sampleWind(d.x, d.y, fluidTime);
+        d.x += w.wx * 8.5 * dt;
+        d.y += w.wy * 8.5 * dt;
+        d.z += (d.vz + Math.sin(fluidTime * 2 + i) * 1.2) * dt;
+        d.life -= active ? dt : dt * 3;
+        if (d.life <= 0) {
+          ambientDust[i] = ambientDust[ambientDust.length - 1];
+          ambientDust.pop();
+        }
+      }
     }
 
     // Mapa interior: o relógio e o clima continuam correndo (lá fora), mas aqui dentro não chove, não venta
@@ -270,6 +392,10 @@
       }
       stepRain(dt);
       stepSand(dt);
+      const envL = skyLight();
+      stepSmoke(dt);
+      stepFireflies(dt, envL);
+      stepAmbientDust(dt, envL);
     }
 
     // =========================================================================
@@ -378,7 +504,7 @@
       const layers = [];
       if (L.darkness > 0.01) layers.push(`rgba(14, 22, 58, ${L.darkness.toFixed(3)})`);
       if (!SKY.indoor) { // dentro de casa só a noite escurece
-        if (L.warm > 0.01) layers.push(`rgba(255, 128, 64, ${(0.18 * L.warm * L.daylight).toFixed(3)})`);
+        if (L.warm > 0.01) layers.push(`rgba(255, 128, 64, ${(0.20 * L.warm * Math.max(0.32, L.daylight)).toFixed(3)})`);
         if (w.rain > 0.01) layers.push(`rgba(70, 82, 98, ${(0.22 * w.rain).toFixed(3)})`);
         if (w.sandstorm > 0.01) layers.push(`rgba(196, 150, 90, ${(0.38 * w.sandstorm).toFixed(3)})`);
       }
@@ -389,16 +515,82 @@
       ctx.restore();
     }
 
+    function drawSmokeAndDust(ctx, L) {
+      if (smokePuffs.length) {
+        for (const s of smokePuffs) {
+          const t = s.age / s.maxAge;
+          const p = project(s.x, s.y, s.z);
+          const sz = Math.round(s.size + t * 2);
+          const px = Math.round(p.x - sz * 0.5), py = Math.round(p.y - sz * 0.5);
+          if (px < -4 || py < -4 || px > LOW_W + 4 || py > LOW_H + 4) continue;
+          const alpha = 0.42 * Math.sin(Math.min(1, t) * Math.PI);
+          if (alpha <= 0.02) continue;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = s.color;
+          ctx.fillRect(px, py, sz, sz);
+          ctx.restore();
+        }
+      }
+      if (ambientDust.length && L.daylight > 0.15) {
+        for (const d of ambientDust) {
+          const t = 1 - d.life / d.maxLife;
+          const p = project(d.x, d.y, d.z);
+          const px = Math.round(p.x), py = Math.round(p.y);
+          if (px < -2 || py < -2 || px > LOW_W + 2 || py > LOW_H + 2) continue;
+          const alpha = (0.28 + 0.32 * L.warm) * Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
+          if (alpha <= 0.02) continue;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = d.color;
+          ctx.fillRect(px, py, 1, 1);
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawFireflies(ctx, L) {
+      if (!fireflies.length || L.darkness < 0.08) return;
+      const darkA = Math.min(1, (L.darkness - 0.08) * 1.8);
+      ctx.save();
+      for (const f of fireflies) {
+        const p = project(f.x, f.y, f.z);
+        const px = Math.round(p.x), py = Math.round(p.y);
+        if (px < -8 || py < -8 || px > LOW_W + 8 || py > LOW_H + 8) continue;
+        const lifeT = Math.min(1, f.life / 1.2, (f.maxLife - f.life + 1) / 1.0);
+        const pulse = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(fluidTime * f.freq + f.phase), 2);
+        const a = darkA * lifeT * pulse;
+        if (a <= 0.03) continue;
+        const r = 4.5 + 1.5 * pulse;
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        grad.addColorStop(0, `rgba(220, 255, 115, ${(0.55 * a).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(180, 240, 80, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(px - 6, py - 6, 12, 12);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.min(1, a * 1.15);
+        ctx.fillStyle = '#F7FFBE';
+        ctx.fillRect(px, py, 1, 1);
+      }
+      ctx.restore();
+    }
+
     // Luz de fogueiras, lanternas e props com `light` ({ color: [r,g,b], radius }), mais forte quanto mais escuro
     function drawSceneLights(ctx, lights, L) {
-      const k = Math.min(1, L.darkness * 1.25 + L.overcast * 0.25);
-      if (k < 0.04 || !lights.length) return;
+      const kBase = Math.min(1, L.darkness * 1.3 + L.overcast * 0.22 + L.warm * 0.24);
+      if ((kBase < 0.04 && !lights.some((l) => (l.minK || 0) >= 0.04)) || !lights.length) return;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const li of lights) {
+        const k = Math.max(kBase, li.minK || 0);
+        if (k < 0.04) continue;
         const p = project(li.wx, li.wy, li.z);
-        const flick = 1 + Math.sin(fluidTime * 11 + li.wx * 0.7) * 0.06;
+        const flick = li.flicker === false
+          ? 1
+          : (1 + Math.sin(fluidTime * 10.5 + li.wx * 0.7) * 0.055 + Math.sin(fluidTime * 17.3 + li.wy * 1.1) * 0.03);
         const r = li.radius * (0.7 + 0.5 * k) * flick;
+        if (!Number.isFinite(r) || r <= 0.5 || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
         if (p.x < -r || p.x > LOW_W + r || p.y < -r || p.y > LOW_H + r) continue;
         const [cr, cg, cb] = li.color;
         const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
@@ -407,6 +599,12 @@
         grad.addColorStop(1, `rgba(${cr}, ${Math.round(cg * 0.5)}, ${Math.round(cb * 0.3)}, 0)`);
         ctx.fillStyle = grad;
         ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+        if (li.warmCore) {
+          ctx.fillStyle = `rgba(255, 244, 196, ${(0.42 * k).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2.2, Math.min(3.6, r * 0.11)), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }

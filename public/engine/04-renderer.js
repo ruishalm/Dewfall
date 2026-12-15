@@ -166,7 +166,7 @@
     //     que a rotação das fatias deixa; linhas de 1 px continuam, porque os vizinhos ao longo delas são iguais);
     //  2) buraco de 1 px dentro do sólido é tapado;
     //  3) contorno de 1 px por fora da silhueta, na cor do vizinho escurecida.
-    const IMPOSTOR_CLEAN = { on: true, outline: true, dark: 0.68 };
+    const IMPOSTOR_CLEAN = { on: true, outline: true, dark: 0.42 };
     function cleanImpostorPixels(g, W, H) {
       let img;
       try { img = g.getImageData(0, 0, W, H); } catch (_) { return; }
@@ -350,7 +350,10 @@
 
     let tintCanvas = null, tintCtx = null; // rascunho da tinta por objeto (sombra do sol, névoa)
     let canopyCanvas = null, canopyCtx = null; // camada temporária para fade uniforme de copa e silhueta do jogador
+    let prevFluidTimeSmoke = 0;
     function renderScene() {
+      const dtSmoke = Math.max(0, Math.min(0.1, fluidTime - prevFluidTimeSmoke));
+      prevFluidTimeSmoke = fluidTime;
       const prevCamX = camX;
       const prevCamY = camY;
       if (shakeTimer > 0) {
@@ -517,16 +520,60 @@
           registerPropShadow(p.wx, p.wy, p.baseZ, r, r * 0.62, 0.2, propH);
         }
         if (p.isFire) {
-          const fz = p.baseZ + (p.modelKey === 'stone_lantern' ? 20 : (p.modelKey === 'campfire' ? 8 : Math.max(4, Math.round((p.topZ - p.baseZ) * 0.65))));
+          const fz = p.baseZ + (p.light && p.light.z !== undefined
+            ? p.light.z
+            : (p.modelKey === 'stone_lantern' ? 20 : (p.modelKey === 'street_torch' ? 18 : (p.modelKey === 'campfire' ? 8 : Math.max(4, Math.round((p.topZ - p.baseZ) * 0.65))))));
           if (fz > maxEntityTopZ) maxEntityTopZ = fz;
           if (!firesByZ.has(fz)) firesByZ.set(fz, []);
           firesByZ.get(fz).push(p);
-          sceneLights.push({ wx: p.wx, wy: p.wy, z: fz, radius: 34 * (p.scale || 1), color: [255, 186, 90] });
-        } else if (p.light) {
           sceneLights.push({
-            wx: p.wx, wy: p.wy, z: p.baseZ + (p.light.z ?? Math.round(propH * 0.7)),
-            radius: p.light.radius || 30, color: p.light.color || [255, 214, 140]
+            wx: p.wx,
+            wy: p.wy,
+            z: fz,
+            radius: (p.light && p.light.radius) || (34 * (p.scale || 1)),
+            color: (p.light && p.light.color) || [255, 186, 90],
+            flicker: true,
+            warmCore: true
           });
+        } else if (p.light || p.lights) {
+          const ang = p.selfAngle || 0;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const list = p.lights ? p.lights : [p.light];
+          for (const li of list) {
+            if (!li) continue;
+            const ox = (li.ox || 0) * (p.scale || 1);
+            const oy = (li.oy || 0) * (p.scale || 1);
+            sceneLights.push({
+              wx: p.wx + ox * ca - oy * sa,
+              wy: p.wy + ox * sa + oy * ca,
+              z: p.baseZ + (li.z ?? Math.round(propH * 0.7)),
+              radius: li.radius || 30,
+              color: li.color || [255, 214, 140],
+              flicker: li.flicker !== undefined ? li.flicker : false,
+              warmCore: !!li.warmCore,
+              minK: li.minK || 0
+            });
+          }
+        }
+        if (typeof emitSmokePuff === 'function' && dtSmoke > 0) {
+          if (p.smoke) {
+            if (Math.random() < (p.smoke.rate || 2.0) * dtSmoke) {
+              const ang = p.selfAngle || 0;
+              const ca = Math.cos(ang), sa = Math.sin(ang);
+              const ox = (p.smoke.ox || 0) * (p.scale || 1);
+              const oy = (p.smoke.oy || 0) * (p.scale || 1);
+              emitSmokePuff(
+                p.wx + ox * ca - oy * sa,
+                p.wy + ox * sa + oy * ca,
+                p.baseZ + (p.smoke.z ?? propH),
+                p.smoke
+              );
+            }
+          } else if (p.isFire && p.modelKey === 'campfire') {
+            if (Math.random() < 2.4 * dtSmoke) {
+              emitSmokePuff(p.wx, p.wy, p.baseZ + 12, { color: '#DDD5CC', size: 2 });
+            }
+          }
         }
       }
 
@@ -649,6 +696,69 @@
         }
       }
 
+      const resolveRenderModel = (key) => {
+        if (!key) return null;
+        return propModels[key] ||
+          (typeof customAvatarModels !== 'undefined' && customAvatarModels[key]) ||
+          (typeof window !== 'undefined' && window.customAvatarModels && window.customAvatarModels[key]) ||
+          null;
+      };
+      const pickWalkFrame = (model, isWalking, phase) => {
+        if (!model || !Array.isArray(model.walkFrames) || model.walkFrames.length < 3 || !isWalking) {
+          return { m: model, stepBob: 0, frameIdx: 0 };
+        }
+        const s = Math.sin(phase || 0);
+        if (s > 0.30) return { m: model.walkFrames[1], stepBob: 0.65, frameIdx: 1 };
+        if (s < -0.30) return { m: model.walkFrames[2], stepBob: 0.65, frameIdx: 2 };
+        return { m: model.walkFrames[0], stepBob: 0, frameIdx: 0 };
+      };
+      if (Array.isArray(window.__DEWFALL_NPCS__)) {
+        const pushNpcDrawable = (d) => {
+          activeDrawables.push(d);
+          if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
+        };
+        const fallbackRegAvatar = avatarRenderers[player.avatar];
+        for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
+          const npc = window.__DEWFALL_NPCS__[ni];
+          if (!npc || npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy) continue;
+          const npcBaseModel = (npc.avatar ? resolveRenderModel(npc.avatar) : null) || resolveRenderModel('custom_char_chibi');
+          const S = npc.scale || 0.92;
+          const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
+          const npcRegAvatar = (npc.avatar && avatarRenderers[npc.avatar]) || fallbackRegAvatar;
+          const walkPick = pickWalkFrame(npcBaseModel, npc.isWalking, npc.walkPhase);
+          const npcModel = walkPick.m;
+          registerShadow(npc.x, npc.y, npc.z, npc.z, 5.2 * S, 3.4 * S, 0.28, (npcModel ? npcModel.count : 18) * S);
+          if (npcModel) {
+            const npcBob = npc.isWalking ? (npcModel !== npcBaseModel ? walkPick.stepBob * S : Math.abs(Math.sin(npc.walkPhase || 0)) * 0.55 * S) : 0;
+            const avBaseZ = Math.round(npc.z + npcBob);
+            const avTopZ = avBaseZ + Math.ceil(npcModel.count * S);
+            activeDrawables.push({
+              baseZ: avBaseZ,
+              topZ: avTopZ,
+              depth: dpNpc + 0.5,
+              anchor: { x: npc.x, y: npc.y, z: avBaseZ, r: Math.hypot(npcModel.w, npcModel.h) * 0.5 * S + 2, h: avTopZ - avBaseZ },
+              drawSlice: (z, outCtx = entityCtx) => {
+                const sz = Math.min(npcModel.count - 1, Math.floor((z - avBaseZ) / S));
+                stampModelSlice(outCtx, npcModel, sz, npc.x, npc.y, z, npc.selfAngle || 0, S, cosA, sinA);
+              }
+            });
+            if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
+          } else if (npcRegAvatar) {
+            const cosN = Math.cos(npc.selfAngle || 0);
+            const sinN = Math.sin(npc.selfAngle || 0);
+            npcRegAvatar({
+              player: npc, cosA, sinA, cosC: cosN, sinC: sinN, bob: 0,
+              t: npc.walkPhase || 0, inAir: false, depth: dpNpc, S,
+              push: pushNpcDrawable,
+              pushToolSwing: () => {}
+            });
+          } else if (typeof pushHumanoidDrawables === 'function') {
+            const npcTop = pushHumanoidDrawables(activeDrawables, npc, cosA, sinA, 0);
+            if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
+          }
+        }
+      }
+
       // Jogador: avatar registrado pelo jogo (registerAvatarRenderer), 'custom_*' do Studio ou humanoide (padrão)
       const playerDrawStart = activeDrawables.length;
       let playerBlinkHidden = false;
@@ -672,7 +782,7 @@
             (typeof window !== 'undefined' && window.customAvatarModels && window.customAvatarModels[key]) ||
             null;
         };
-        const composeEquippedModel = (baseModel) => {
+        const composeEquippedModel = (baseModel, frameKey = '0') => {
           if (!baseModel || typeof EQUIP_SLOT_ORDER === 'undefined' || typeof equippedSlots === 'undefined') return baseModel;
           const eqPairs = [];
           for (const slot of EQUIP_SLOT_ORDER) {
@@ -682,7 +792,7 @@
           }
           if (!eqPairs.length) return baseModel;
           if (!baseModel._eqId) baseModel._eqId = Math.random().toString(36).slice(2, 9);
-          const sig = baseModel._eqId + '|' + eqPairs.map(([k]) => k).join(',');
+          const sig = baseModel._eqId + '|' + frameKey + '|' + eqPairs.map(([k]) => k).join(',');
           if (typeof equippedCacheSig !== 'undefined' && equippedCacheSig === sig && equippedCacheModel) return equippedCacheModel;
           if (typeof document === 'undefined' || typeof document.createElement !== 'function') return baseModel;
           const models = [baseModel, ...eqPairs.map(([, m]) => m)];
@@ -711,50 +821,13 @@
         const rawCustomAvModel = (typeof player.avatar === 'string' && player.avatar.startsWith('custom_'))
           ? resolveEquipModel(player.avatar)
           : null;
-        const customAvModel = rawCustomAvModel ? composeEquippedModel(rawCustomAvModel) : null;
+        const playerWalkPick = pickWalkFrame(rawCustomAvModel, player.isWalking && !inAir, t);
+        const customAvModel = playerWalkPick.m ? composeEquippedModel(playerWalkPick.m, String(playerWalkPick.frameIdx)) : null;
         const pushPlayerDrawable = (d) => {
           activeDrawables.push(d);
           if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
         };
         const registeredAvatar = avatarRenderers[player.avatar];
-        if (Array.isArray(window.__DEWFALL_NPCS__)) {
-          for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
-            const npc = window.__DEWFALL_NPCS__[ni];
-            const npcModel = (typeof resolveEquipModel === 'function' && npc.avatar)
-              ? (resolveEquipModel(npc.avatar) || resolveEquipModel('custom_char_chibi'))
-              : null;
-            if (npcModel) {
-              const S = npc.scale || 0.92;
-              const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
-              const npcBob = npc.isWalking ? Math.abs(Math.sin(npc.walkPhase || 0)) * 0.65 * S : 0;
-              const avBaseZ = Math.round(npc.z + npcBob);
-              const avTopZ = avBaseZ + Math.ceil(npcModel.count * S);
-              activeDrawables.push({
-                baseZ: avBaseZ,
-                topZ: avTopZ,
-                depth: dpNpc + 0.5,
-                drawSlice: (z, outCtx = entityCtx) => {
-                  const sz = Math.min(npcModel.count - 1, Math.floor((z - avBaseZ) / S));
-                  stampModelSlice(outCtx, npcModel, sz, npc.x, npc.y, z, npc.selfAngle || 0, S, cosA, sinA);
-                }
-              });
-              if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
-            } else if (registeredAvatar) {
-              const cosN = Math.cos(npc.selfAngle || 0);
-              const sinN = Math.sin(npc.selfAngle || 0);
-              const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
-              registeredAvatar({
-                player: npc, cosA, sinA, cosC: cosN, sinC: sinN, bob: 0,
-                t: npc.walkPhase || 0, inAir: false, depth: dpNpc, S: npc.scale || 0.92,
-                push: pushPlayerDrawable,
-                pushToolSwing: () => {}
-              });
-            } else if (typeof pushHumanoidDrawables === 'function') {
-              const npcTop = pushHumanoidDrawables(activeDrawables, npc, cosA, sinA, 0);
-              if (npcTop > maxEntityTopZ) maxEntityTopZ = npcTop;
-            }
-          }
-        }
         if (!playerBlinkHidden && registeredAvatar) {
           registeredAvatar({
             player, cosA, sinA, cosC, sinC, bob, t, inAir, depth: dpPlayer, S: player.scale || 1,
@@ -963,10 +1036,18 @@
 
           const sList = streaksByZ.get(z);
           if (sList) {
+            const warmStreak = skyL.warm > 0.25;
+            const nightStreak = skyL.darkness > 0.35;
+            const calmCol = warmStreak
+              ? 'rgba(255, 236, 200, 0.62)'
+              : (nightStreak ? 'rgba(190, 224, 255, 0.52)' : 'rgba(232, 248, 255, 0.58)');
+            const deflCol = warmStreak
+              ? 'rgba(255, 248, 230, 0.92)'
+              : (nightStreak ? 'rgba(232, 246, 255, 0.86)' : 'rgba(255, 255, 255, 0.92)');
             for (let i = 0; i < sList.length; i++) {
               const s = sList[i];
               const isDefl = s.deflect >= 0.16;
-              lowCtx.strokeStyle = isDefl ? 'rgba(248, 253, 255, 0.88)' : 'rgba(224, 242, 254, 0.48)';
+              lowCtx.strokeStyle = isDefl ? deflCol : calmCol;
               lowCtx.lineWidth = s.deflect > 0.35 ? 1.5 : 1;
               lowCtx.beginPath();
               const p0 = project(s.hist[0], s.hist[1], z + 0.25);
@@ -1276,6 +1357,14 @@
             const hN = npc.model.count * (npc.scale || 1);
             actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN, src: true });
           }
+          if (Array.isArray(window.__DEWFALL_NPCS__)) {
+            for (let ni = 0; ni < window.__DEWFALL_NPCS__.length && actors.length < 24; ni++) {
+              const npc = window.__DEWFALL_NPCS__[ni];
+              if (!npc || npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy) continue;
+              const hN = 20 * (npc.scale || 0.92);
+              actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN, src: true });
+            }
+          }
           // objetos parados perto dos atores só protegem (não recortam)
           if (actors.length) {
             for (const pr of props) {
@@ -1411,10 +1500,12 @@
         }
       }
 
-      // 5b. Dia/noite e clima: respingos nos telhados, tinta sobre a cena, luzes por cima, céu por trás
+      // 5b. Dia/noite e clima: respingos nos telhados, fumaça/poeira, tinta sobre a cena, luzes + vaga-lumes, céu por trás
       drawRoofSplashes(lowCtx);
+      if (typeof drawSmokeAndDust === 'function') drawSmokeAndDust(lowCtx, skyL);
       applySkyTint(lowCtx, skyL);
       drawSceneLights(lowCtx, sceneLights, skyL);
+      if (typeof drawFireflies === 'function') drawFireflies(lowCtx, skyL);
       if (!customBg) drawSkyBackdrop(lowCtx, skyL, cosA, sinA);
 
       // 6. Upscale inteiro físico 1:N Nearest-Neighbor para o canvas principal + Balões Hi-Res

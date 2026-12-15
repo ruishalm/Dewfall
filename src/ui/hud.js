@@ -93,9 +93,9 @@ export function createHud(rootEl, handlers = {}) {
 
   // Build structure inside rootEl matching styles.css 100%
   rootEl.innerHTML = `
-    <!-- Top Bar -->
+    <!-- Top Bar: Two Floating Cozy Wood Islands -->
     <div class="hud-top">
-      <div class="hud-top-row">
+      <div class="hud-island hud-island-left">
         <div class="hud-pills">
           <span class="pill pill-era" id="pillEra">Era 1 · Dia 1</span>
           <span class="pill pill-clock" id="pillClock">☀️ 06:00</span>
@@ -107,29 +107,31 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-green" id="pillGreen">🌿 0%</span>
           <span class="pill pill-aquifer" id="pillAquifer" title="HP do Lençol Freático">💧 Poço 30%</span>
         </div>
+        <div class="hud-resources" id="hudResources">
+          <span class="res-chip"><span class="res-icon">💧</span><span id="resWater">0/100</span></span>
+          <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
+          <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
+          <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
+          <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
+          <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
+          <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
+          <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
+        </div>
+      </div>
+      <div class="hud-island hud-island-right">
         <div class="hud-actions">
           <button class="btn-icon" id="btnRotL" title="Girar Câmera 45° Esquerda" aria-label="Girar Câmera Esquerda">⟲</button>
           <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
-          <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
-          <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
+          <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
+          <a class="btn-icon btn-icon-link" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
         </div>
       </div>
-      <div class="hud-resources" id="hudResources">
-        <span class="res-chip"><span class="res-icon">💧</span><span id="resWater">0/100</span></span>
-        <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
-        <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
-        <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
-        <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
-        <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
-        <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
-        <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
-      </div>
       <div class="debug-drawer hidden" id="inventoryPopover" style="left:12px; right:auto; width:auto; min-width:210px;">
-        <div style="font-size: 12px; font-weight: 700; color: #E8C07D; margin-bottom: 6px;">Estoque da Vila</div>
+        <div style="font-size: 12px; font-weight: 700; color: #FDE68A; margin-bottom: 6px;">Estoque da Vila</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
           <span class="res-chip" id="chipFirewood" title="Lenha: fogueiras, forno e forja"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
           <span class="res-chip" title="Pão cozido no Forno"><span class="res-icon">🍞</span><span id="resBread">0</span></span>

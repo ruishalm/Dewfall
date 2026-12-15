@@ -1,16 +1,16 @@
 /**
- * Grade Modular de Lotes (5x5 tiles por módulo, borda interna inclusa),
+ * Grade Modular de Lotes (7x7 tiles por módulo, borda interna inclusa),
  * Oásis como Quarteirão Zero (2x2) cercado por rua de 3 tiles, e encaixe por poliominós.
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { MAT, STRUCT, FLORA } from './world.js';
 
-export const MOD_SIZE = 9;
+export const MOD_SIZE = 7;
 export const STREET_WIDTH = 3; // [1 recuo] + [1 caminho sugerido] + [1 recuo]
-export const BLOCK_COLS = 3; // Quarteirões 3x2 módulos (27x18 tiles)
+export const BLOCK_COLS = 3; // Quarteirões 3x2 módulos (21x14 tiles)
 export const BLOCK_ROWS = 2;
-export const BLOCK_STEP_X = MOD_SIZE * BLOCK_COLS + STREET_WIDTH; // 30 tiles
-export const BLOCK_STEP_Y = MOD_SIZE * BLOCK_ROWS + STREET_WIDTH; // 21 tiles
+export const BLOCK_STEP_X = MOD_SIZE * BLOCK_COLS + STREET_WIDTH; // 24 tiles
+export const BLOCK_STEP_Y = MOD_SIZE * BLOCK_ROWS + STREET_WIDTH; // 17 tiles
 export const BLOCK_STEP = BLOCK_STEP_Y; // compatibilidade com o eixo do Oásis 2x2
 
 // Poliominós relativos em módulos 5x5
@@ -213,13 +213,17 @@ export function isModuleAreaFree(world, mx, my) {
       if (flora && flora[i] !== FLORA.NONE && flora[i] !== FLORA.GRASS) return false;
     }
   }
-  // Garante folga mínima de 3 tiles entre cabanas de módulos separados
-  for (let oy = -MOD_SIZE; oy < MOD_SIZE * 2; oy++) {
-    for (let ox = -MOD_SIZE; ox < MOD_SIZE * 2; ox++) {
-      const nx = mx + ox;
-      const ny = my + oy;
+  // Garante folga mínima entre cabanas sem impedir módulos vizinhos no mesmo quarteirão 3x2
+  const candCx = mx + ((MOD_SIZE / 2) | 0);
+  const candCy = my + ((MOD_SIZE / 2) | 0);
+  const minHutDist = MOD_SIZE - 0.5;
+  const scanR = MOD_SIZE;
+  for (let oy = -scanR; oy <= scanR; oy++) {
+    for (let ox = -scanR; ox <= scanR; ox++) {
+      const nx = candCx + ox;
+      const ny = candCy + oy;
       if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-      if (struct[ny * size + nx] === STRUCT.HUT) return false;
+      if (struct[ny * size + nx] === STRUCT.HUT && Math.hypot(ox, oy) < minHutDist) return false;
     }
   }
   return true;
@@ -340,7 +344,7 @@ export function findOrganicModularSpot(world, job = 'keeper') {
   const golden = 2.399963229728653;
 
   for (let step = 0; step < 220; step++) {
-    const r = 13 + Math.sqrt(step) * 2.9;
+    const r = 10 + Math.sqrt(step) * 2.4;
     if (r > maxR) break;
     const ang = step * golden + ((world.seed || 1) % 7) * 0.4;
     const originX = Math.round(wellX + Math.cos(ang) * r - half);
@@ -359,7 +363,7 @@ export function findOrganicModularSpot(world, job = 'keeper') {
     const hutY = originY + half;
     let tooClose = false;
     for (let h = 0; h < existingHuts.length; h++) {
-      if (Math.hypot(hutX - existingHuts[h].x, hutY - existingHuts[h].y) < 11) {
+      if (Math.hypot(hutX - existingHuts[h].x, hutY - existingHuts[h].y) < MOD_SIZE + 1) {
         tooClose = true;
         break;
       }
@@ -467,9 +471,9 @@ export function claimModularLot(world, spot, job = 'keeper') {
         if (world.moisture) world.moisture[cIdx] = Math.max(world.moisture[cIdx], 0.55);
       }
     } else if (job === 'farmer' || job === 'planter') {
-      // Fazendinha: preenche o miolo 5x5 de cada um dos 2 lotes do fundo, preservando 2 tiles de borda
-      for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
-        for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
+      // Fazendinha: preenche o miolo 5x5 do lote 7x7, preservando 1 tile de borda ao redor
+      for (let dy = 1; dy <= MOD_SIZE - 2; dy++) {
+        for (let dx = 1; dx <= MOD_SIZE - 2; dx++) {
           const fx = mod.x + dx;
           const fy = mod.y + dy;
           const fi = fy * world.size + fx;

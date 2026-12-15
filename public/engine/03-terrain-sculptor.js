@@ -698,9 +698,12 @@
 
     function getBridgeDeckZ(br, wx, wy) {
       const uc = br.axis === 'x'
-        ? Math.max(0, Math.min(1, (wx - br.xMin) / (br.xMax - br.xMin)))
-        : Math.max(0, Math.min(1, (wy - br.yMin) / (br.yMax - br.yMin)));
-      return Math.round(br.baseZ + br.archH * (1 - (2 * uc - 1) * (2 * uc - 1)));
+        ? Math.max(0, Math.min(1, (wx - br.xMin) / Math.max(1e-4, br.xMax - br.xMin)))
+        : Math.max(0, Math.min(1, (wy - br.yMin) / Math.max(1e-4, br.yMax - br.yMin)));
+      const z0 = br.baseZ0 !== undefined ? br.baseZ0 : br.baseZ;
+      const z1 = br.baseZ1 !== undefined ? br.baseZ1 : br.baseZ;
+      const lin = z0 + (z1 - z0) * uc;
+      return Math.round(lin + (br.archH || 0) * (1 - (2 * uc - 1) * (2 * uc - 1)));
     }
 
     function getBridgeAt(wx, wy, pad = 0) {
