@@ -1216,13 +1216,13 @@ test('All remaining tech bonuses apply in simulation (3x3 water, fast paving, st
   assert.equal(Math.abs(ecoDebt - w.fireBurnDebt * 0.75) < 1e-6, true);
 });
 
-test('Collectible Villagers: 40 unique catalog entries, optional traits, unique picks & discovery tracking', async () => {
+test('Collectible Villagers: 100 unique catalog entries, optional traits, unique picks & discovery tracking', async () => {
   const { VILLAGER_CATALOG, pickUniqueCatalogEntry } = await import('../src/sim/villager-catalog.js');
   const { attemptVillagerResearch } = await import('../src/sim/tech-tree.js');
 
-  assert.equal(VILLAGER_CATALOG.length, 40);
+  assert.equal(VILLAGER_CATALOG.length, 100);
   const ids = new Set(VILLAGER_CATALOG.map((c) => c.id));
-  assert.equal(ids.size, 40);
+  assert.equal(ids.size, 100);
   const withTrait = VILLAGER_CATALOG.filter((c) => Boolean(c.trait));
   const withoutTrait = VILLAGER_CATALOG.filter((c) => !c.trait);
   assert.equal(withTrait.length > 0 && withoutTrait.length > withTrait.length, true);

@@ -138,7 +138,7 @@ export function createHud(rootEl, handlers = {}) {
         </div>
         <div class="build-tabs" id="profTabs" style="margin-bottom:8px;">
           <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
-          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/40)</span></button>
+          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/100)</span></button>
         </div>
         <div class="prof-list" id="profList"></div>
       </div>
