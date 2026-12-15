@@ -162,6 +162,10 @@
     return v < min ? min : v > max ? max : v;
   }
 
+  function clamp01(v) {
+    return v < 0 ? 0 : (v > 1 ? 1 : v);
+  }
+
   // Anda até ficar a `rangeTiles` tiles da célula (gx, gy) e chama onArrive; onCancel(reason) se
   // travar, se o jogador usar o teclado ou se outro pedido substituir este.
   let activePathSeq = 0;
