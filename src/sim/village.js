@@ -11,6 +11,7 @@ import { hash2i } from './rng.js';
 import { findNextModularLot, claimModularLot, nearestRoadRotation } from './city-grid.js';
 import { placeHutAmenities } from './step.js';
 import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
+import { villagerHasTech } from './tech-tree.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -496,7 +497,9 @@ export function stepVillagers(world, dt) {
         path: [],
         stepTimer: 0,
         workTimer: 0,
-        eatTimer: 0
+        eatTimer: 0,
+        knownTechs: [],
+        researchProgress: {}
       });
     }
   }
@@ -515,7 +518,8 @@ export function stepVillagers(world, dt) {
     if (Array.isArray(world.hutUpgrades) && world.hutUpgrades.length > 0) {
       const ut = findActiveUpgradeTarget(world, v);
       if (ut && Math.hypot(v.x - ut.x, v.y - ut.y) <= 2.2) {
-        const rate = v.job === 'builder' ? 1.0 : (v.activeTask === 'builder_help' ? 0.45 : 0);
+        const builderRate = villagerHasTech(v, 'obra_economica') ? 1.35 : 1.0;
+        const rate = v.job === 'builder' ? builderRate : (v.activeTask === 'builder_help' ? 0.45 : 0);
         if (rate > 0) {
           const res = advanceHutUpgrade(world, ut.idx, dt * rate);
           if (res?.completed) {
@@ -537,15 +541,24 @@ export function stepVillagers(world, dt) {
     if (v.workTimer >= 30) {
       v.workTimer -= 30;
       if (v.job === 'miner' && (world.quarryX ?? -1) >= 0) {
-        world.stone = (world.stone || 0) + 4;
-        world.charcoal = (world.charcoal || 0) + 1;
+        const deepBonus = villagerHasTech(v, 'galeria_profunda') ? 2 : 0;
+        world.stone = (world.stone || 0) + 4 + deepBonus;
+        world.ore = (world.ore || 0) + 2 + deepBonus;
       } else if (kilns.length > 0 && (world.firewood || 0) >= 4) {
         world.firewood -= 4;
         world.charcoal = (world.charcoal || 0) + 1;
       } else if (ovens.length > 0 && (world.food || 0) >= 2 && (world.firewood || 0) >= 1) {
         world.food -= 2;
         world.firewood -= 1;
-        world.cookedFood = (world.cookedFood || 0) + 4;
+        world.cookedFood = (world.cookedFood || 0) + (villagerHasTech(v, 'forno_barro') ? 6 : 4);
+      } else if (smiths.length > 0 && villagerHasTech(v, 'fundicao') && (world.ore || 0) >= 1 && (world.firewood || 0) >= 1) {
+        world.ore -= 1;
+        world.firewood -= 1;
+        world.tools = (world.tools || 0) + (villagerHasTech(v, 'tempera') ? 3 : 2);
+      } else if (smiths.length > 0 && (world.firewood || 0) >= 1 && (world.stone || 0) >= 1) {
+        world.firewood -= 1;
+        world.stone -= 1;
+        world.tools = (world.tools || 0) + 1;
       } else if (smiths.length > 0 && (world.charcoal || 0) >= 1 && (world.stone || 0) >= 1) {
         world.charcoal -= 1;
         world.stone -= 1;

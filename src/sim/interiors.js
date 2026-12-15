@@ -60,11 +60,11 @@ export function buildWarehouseShelves(world) {
     },
     {
       id: 'stone',
-      label: 'Pedra & Carvão',
+      label: 'Pedra & Minério',
       icon: '🪨',
       items: [
         { key: 'stone', name: 'Pedra', qty: Math.floor(w.stone || 0), color: '#78716C' },
-        { key: 'charcoal', name: 'Carvão', qty: Math.floor(w.charcoal || 0), color: '#292524' }
+        { key: 'ore', name: 'Minério', qty: Math.floor(w.ore || 0), color: '#64748B' }
       ],
       cap: 40
     },

@@ -3644,7 +3644,25 @@
               selfAngle: ang
             });
             const jIcon = JOB_ICON[v.activeTask || v.job];
-            if (jIcon) drawWorldTag(v.x, v.y, jIcon, 'rgba(30, 41, 59, 0.84)', '#93C5FD');
+            const techStars = Array.isArray(v.knownTechs) ? v.knownTechs.length : 0;
+            if (jIcon || techStars > 0) {
+              const label = (jIcon || '') + (techStars > 0 ? ` ${'★'.repeat(techStars)}` : '');
+              drawWorldTag(v.x, v.y, label.trim(), 'rgba(30, 41, 59, 0.86)', techStars > 0 ? '#FBBF24' : '#93C5FD');
+            }
+          }
+          // Estrelinhas nas tendas/oficinas (ou cabanas) dos profissionais que dominam técnicas
+          if (Array.isArray(lastSimWorld.lots)) {
+            for (let li = 0; li < lastSimWorld.lots.length; li++) {
+              const lot = lastSimWorld.lots[li];
+              if (!lot || lot.hutIdx < 0 || !Array.isArray(lot.modules)) continue;
+              const owner = lastSimWorld.villagers.find((v) => v && v.homeIdx === lot.hutIdx);
+              const stars = Array.isArray(owner?.knownTechs) ? owner.knownTechs.length : 0;
+              if (stars <= 0) continue;
+              const targetMod = lot.modules.length > 1 ? lot.modules[1] : lot.modules[0];
+              const sx = targetMod.x + 4;
+              const sy = targetMod.y + 4;
+              drawWorldTag(sx, sy, '★'.repeat(stars), 'rgba(24, 18, 12, 0.88)', '#FBBF24');
+            }
           }
         }
         window.__DEWFALL_NPCS__ = npcList;

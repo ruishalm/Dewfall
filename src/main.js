@@ -22,6 +22,7 @@ import {
 import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
 import { requestHutUpgrade } from './sim/house-upgrades.js';
+import { attemptVillagerResearch, teachTechToApprentice } from './sim/tech-tree.js';
 import { canEnterStructure, isShopStruct } from './sim/interiors.js';
 import { createInteriorView } from './render/interior-view.js';
 import {
@@ -787,6 +788,34 @@ const handlers = {
   },
   onEnterStructure(idx) {
     tryEnterStructure(idx);
+  },
+  onAttemptResearch(villagerId, techId) {
+    const v = Array.isArray(world.villagers) ? world.villagers.find((x) => x && x.id === villagerId) : null;
+    const res = attemptVillagerResearch(world, v, techId);
+    if (res.ok) {
+      audio.playSfx(res.discovered ? 'dew' : 'build');
+      hud.showToast(res.message);
+      syncHud();
+      renderer?.syncStep(world, 0);
+      store.saveCheckpoint(world);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+    }
+  },
+  onTeachApprentice(masterId, apprenticeId, techId) {
+    const list = Array.isArray(world.villagers) ? world.villagers : [];
+    const master = list.find((x) => x && x.id === masterId);
+    const apprentice = list.find((x) => x && x.id === apprenticeId);
+    const res = teachTechToApprentice(world, master, apprentice, techId);
+    if (res.ok) {
+      audio.playSfx('dew');
+      hud.showToast(res.message);
+      syncHud();
+      renderer?.syncStep(world, 0);
+      store.saveCheckpoint(world);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+    }
   },
   onTouchJump() {
     renderer?.triggerJump();

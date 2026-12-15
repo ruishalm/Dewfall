@@ -116,25 +116,24 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 
 ---
 
-## 5. Evolução das Profissões (3 Estágios & Quests de Ofício)
+## 5. Tech Tree Enxuta (16 Descobertas por Aldeão, Minério & Lenha)
 
-Toda profissão começa operando de forma rústica e evolui por **descobertas / quests ligadas à ecologia e ao estoque do vale** (etapa futura, após estrutura de saves, interiores e upgrades):
+Em vez de 39 nós genéricos, o conhecimento pertence **a cada aldeão** (`knownTechs`) e aparece como **estrelinhas (`★`)** na tenda/oficina e no próprio profissional. Quando há vários aldeões na mesma profissão, o **Mestre** pode **ensinar** o **Aprendiz**. A cadeia de metalurgia usa **`minério` (`ore`, extraído pelo Mineiro) + `lenha` (`firewood`)** — sem depender de carvão.
 
-| Profissão | Estágio 1 (Inicial) | Estágio 2 (Quest / Descoberta) | Estágio 3 (Maestria) |
-|---|---|---|---|
-| **Ferramenteiro (`smith`)** | Ferramentas simples (pedra + madeira) | **Fundição** (carvão + minério da pedreira) | **Têmpera** (água + brasa; ferramentas duráveis) |
-| **Lenhador (`lumberjack`)** | Poda e coleta de galhos secos | **Manejo Florestal** (desbaste seletivo sem matar o bosque) | **Corte Nobre & Resina** (madeira tratada para obras) |
-| **Fazendeiro (`farmer`)** | Canteiros rústicos regados à mão | **Cobertura Morta & Cinza** (palha + adubo natural) | **Policultura & Sementes Selecionadas** (resiste à seca) |
-| **Pedreiro (`mason`)** | Alinhamento de trilha e pedra bruta | **Calçamento & Pontes de Pedra** | **Alvenaria & Adobe Reforçado** (casas até Pedra) |
-| **Carpinteiro (`carpenter`)** | Pinguelas e tábuas simples | **Marcenaria de Lotes** (cercas, banquinhos, barraquinhas) | **Móveis & Interiores** (estantes do Armazém, telhados) |
-| **Mantenedor (`keeper`)** | Acender fogueiras de chão | **Tochas de Rua** ao longo das estradas | **Lanternas de Pedra & Braseiros** (menos lenha, mais calor) |
-| **Mineiro (`miner`)** | Garimpo superficial na pedreira | **Galeria Escorada** (carvão mineral contínuo) | **Veio Profundo & Minério** (alimenta a Fundição) |
-| **Cozinheiro (`oven`)** | Assado simples na fogueira | **Forno de Barro** (pães com dobro de nutrição) | **Despensa & Conservas** (ração de longa duração) |
-| **Carvoeiro (`kiln`)** | Queima lenta de lenha | **Forno Vedado** (mais carvão por lenha) | **Carvão de Alta Brasa** (combustível de fundição) |
-| **Aguadeiro (`water`)** | Balde manual no poço/oásis | **Ânforas & Cisternas de Lote** | **Irrigação de Quarteirão** (mantém lotes hidratados) |
-| **Viveirista (`planter`)** | Plantio manual de arbustos | **Sementeira & Quebra-ventos Vivos** | **Aclimatação de Bioma** (recupera solo degradado) |
-| **Zelador (`caretaker`)** | Empilhamento externo no Armazém | **Estantes Organizadas** (interior navegável) | **Logística de Quarteirão** (abastece oficinas antes de faltar) |
-| **Construtor (`builder`)** | Tenda de Palha | **Cabana de Palha & Madeira** | **Casa de Adobe & Pedra** (upgrades com interior) |
+| Pilar | Profissão | Descobertas de Alto Impacto |
+|---|---|---|
+| **Água & Terra** | **Aguadeiro (`water`)** | **Cântaro Grande** (rega `3×3` e enche vasos mais rápido) |
+| **Água & Terra** | **Fazendeiro (`farmer`)** | **Cobertura Morta** (palha segura umidade) → **Semente Selecionada** (colheita dupla/resistente) |
+| **Água & Terra** | **Lenhador (`lumberjack`)** | **Manejo Sustentável** (`+50%` lenha/madeira na poda) |
+| **Água & Terra** | **Viveirista (`planter`)** | **Quebra-vento Vivo** (brotos plantados nascem mais fortes) |
+| **Vila & Obra** | **Construtor (`builder`)** | **Obra Econômica** (`-25%` tempo de construção e economia de pedra/madeira) |
+| **Vila & Obra** | **Pedreiro (`mason`)** | **Calçamento Rápido** (pavimenta sem desperdiçar pedra em trechos curtos) |
+| **Vila & Obra** | **Carpinteiro (`carpenter`)** | **Carpintaria Leve** (pontes duram mais e consomem menos madeira) |
+| **Vila & Obra** | **Mantenedor (`keeper`)** | **Tochas Econômicas** (fogueiras e tochas consomem `-25%` lenha) |
+| **Vila & Obra** | **Zelador (`caretaker`)** | **Abastecimento Direto** (reabastece oficinas direto do Armazém) |
+| **Forja & Despensa** | **Mineiro (`miner`)** | **Galeria Profunda** (`+2` pedra e `+2` minério extra por turno) |
+| **Forja & Despensa** | **Cozinheiro (`oven`)** | **Forno de Barro** (assado rende mais) → **Ração de Viagem** (reduz consumo diário) |
+| **Forja & Despensa** | **Ferramenteiro (`smith`)** | **Ferramentas Simples** (`pedra+madeira`) → **Fundição** (`minério+lenha`) → **Têmpera** (`minério+lenha+água`, ferramentas duráveis) |
 
 ---
 

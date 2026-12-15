@@ -1115,3 +1115,58 @@ test('Oasis Evolution: phases 1->4 follow aquiferRatio with hysteresis, stone ri
   assert.equal(w.potWater[potIdx], 1.0);
   assert.equal(computeCityOasisRadius(w) >= 24, true);
 });
+
+test('Tech Tree: per-villager research (+30% on fail), Master->Apprentice teaching, ore & firewood smelting', async () => {
+  const {
+    attemptVillagerResearch,
+    teachTechToApprentice,
+    getTechStarsForLotAt
+  } = await import('../src/sim/tech-tree.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+
+  const w = createWorld({ size: 120, seed: 94 });
+  w.wood = 20;
+  w.stone = 20;
+  w.ore = 10;
+  w.firewood = 20;
+  w.quarryX = 25;
+  w.quarryY = 25;
+
+  const spot = findNextModularLot(w, 'smith');
+  w.struct[spot.idx] = STRUCT.HUT;
+  const lot = claimModularLot(w, spot, 'smith');
+  const cOff = (MOD_SIZE / 2) | 0;
+  const stallIdx = (lot.modules[1].y + cOff) * w.size + (lot.modules[1].x + cOff);
+
+  const smithA = { id: 1, homeIdx: spot.idx, x: spot.x, y: spot.y, job: 'smith', knownTechs: [], researchProgress: {}, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 };
+  const smithB = { id: 2, homeIdx: spot.idx, x: spot.x, y: spot.y, job: 'smith', knownTechs: [], researchProgress: {}, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 };
+  const miner = { id: 3, homeIdx: spot.idx, x: 25, y: 25, job: 'miner', knownTechs: [], researchProgress: {}, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 };
+  w.villagers.push(smithA, smithB, miner);
+
+  // Fail roll -> +30% progress
+  const failRes = attemptVillagerResearch(w, smithA, 'ferramentas_simples', 0.99);
+  assert.equal(failRes.ok, true);
+  assert.equal(failRes.discovered, false);
+  assert.equal(smithA.researchProgress.ferramentas_simples, 0.30);
+
+  // Success roll -> learned + star shows on lot
+  const okRes = attemptVillagerResearch(w, smithA, 'ferramentas_simples', 0.1);
+  assert.equal(okRes.discovered, true);
+  assert.equal(getTechStarsForLotAt(w, stallIdx), 1);
+
+  // Discover Fundição on smithA, while smithB still has 0 techs
+  const fRes = attemptVillagerResearch(w, smithA, 'fundicao', 0.1);
+  assert.equal(fRes.discovered, true);
+  assert.equal(smithB.knownTechs.length, 0);
+
+  // Master teaches apprentice
+  assert.equal(teachTechToApprentice(w, smithA, smithB, 'ferramentas_simples').ok, true);
+  assert.equal(smithB.knownTechs.includes('ferramentas_simples'), true);
+
+  // Miner extracts ore + smith with fundicao smelts ore + firewood into +2 tools
+  const oreBefore = w.ore;
+  const toolsBefore = w.tools;
+  for (let i = 0; i < 31; i++) stepVillagers(w, 1.0);
+  assert.equal(w.ore >= oreBefore + 1, true); // miner +2 ore, smith -1 ore
+  assert.equal(w.tools >= toolsBefore + 2, true);
+});

@@ -12,6 +12,15 @@ import {
   formatUpgradeCost,
   hasVillageBuilder
 } from '../sim/house-upgrades.js';
+import {
+  TECH_DEFINITIONS,
+  getTechsForJob,
+  villagerHasTech,
+  getNextResearchableTech,
+  formatTechCost,
+  canAttemptResearch,
+  findVillagerForHut
+} from '../sim/tech-tree.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -106,18 +115,27 @@ export function createHud(rootEl, handlers = {}) {
         <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
         <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
         <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
-        <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, carvão, ferramentas)">🎒 Estoque</button>
+        <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
+        <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
         <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
       </div>
       <div class="debug-drawer hidden" id="inventoryPopover" style="left:12px; right:auto; width:auto; min-width:210px;">
         <div style="font-size: 12px; font-weight: 700; color: #E8C07D; margin-bottom: 6px;">Estoque da Vila</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
-          <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
+          <span class="res-chip" id="chipFirewood" title="Lenha: fogueiras, forno e forja"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
           <span class="res-chip" title="Pão cozido no Forno"><span class="res-icon">🍞</span><span id="resBread">0</span></span>
           <span class="res-chip" title="Palha / cobertura morta"><span class="res-icon">🌾</span><span id="resStraw">0</span></span>
-          <span class="res-chip" title="Carvão da Carvoaria / Pedreira"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
+          <span class="res-chip" title="Minério extraído pelo Mineiro"><span class="res-icon">⛓️</span><span id="resOre">0</span></span>
+          <span class="res-chip" title="Carvão da Carvoaria"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
           <span class="res-chip" title="Ferramentas do Ferreiro"><span class="res-icon">⚒️</span><span id="resTools">0</span></span>
         </div>
+      </div>
+      <div class="debug-drawer hidden prof-popover" id="professionsPopover">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:12.5px; font-weight:700; color:#FDE68A;">📜 Ofícios & Pesquisas</span>
+          <button class="hi-close" id="btnProfClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="prof-list" id="profList"></div>
       </div>
     </div>
 
@@ -301,10 +319,15 @@ export function createHud(rootEl, handlers = {}) {
     resBread: rootEl.querySelector('#resBread'),
     resStraw: rootEl.querySelector('#resStraw'),
     resCharcoal: rootEl.querySelector('#resCharcoal'),
+    resOre: rootEl.querySelector('#resOre'),
     resTools: rootEl.querySelector('#resTools'),
     resPop: rootEl.querySelector('#resPop'),
     btnInventory: rootEl.querySelector('#btnInventory'),
     inventoryPopover: rootEl.querySelector('#inventoryPopover'),
+    btnProfessions: rootEl.querySelector('#btnProfessions'),
+    professionsPopover: rootEl.querySelector('#professionsPopover'),
+    btnProfClose: rootEl.querySelector('#btnProfClose'),
+    profList: rootEl.querySelector('#profList'),
     btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
@@ -572,6 +595,80 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
+  let isProfessionsOpen = false;
+  let lastWorldForProf = null;
+  function renderProfessionsList(world) {
+    if (!refs.profList || !world) return;
+    lastWorldForProf = world;
+    const villagers = Array.isArray(world.villagers) ? world.villagers : [];
+    const specialists = villagers.filter((v) => v && getTechsForJob(v.job).length > 0);
+    if (specialists.length === 0) {
+      refs.profList.innerHTML = '<div class="prof-empty">Nenhum especialista com pesquisa ainda. Os 3 primeiros moradores são generalistas!</div>';
+      return;
+    }
+    refs.profList.innerHTML = specialists.map((v) => {
+      const known = Array.isArray(v.knownTechs) ? v.knownTechs : [];
+      const stars = known.length > 0 ? `<span class="prof-stars">${'★'.repeat(known.length)}</span>` : '';
+      const jobTitle = JOB_LABELS[v.job] || v.job;
+      const nextTech = getNextResearchableTech(v);
+      const check = nextTech ? canAttemptResearch(world, v, nextTech.id) : null;
+      const prog = nextTech && v.researchProgress?.[nextTech.id]
+        ? ` (${Math.round(v.researchProgress[nextTech.id] * 100)}% avanço)`
+        : '';
+      // Verifica se há aprendiz da mesma profissão que possa receber ensino de alguma técnica deste mestre
+      const apprentice = villagers.find((o) =>
+        o && o.id !== v.id && o.job === v.job &&
+        known.some((tid) => !villagerHasTech(o, tid) && (!TECH_DEFINITIONS[tid]?.requires || villagerHasTech(o, TECH_DEFINITIONS[tid].requires)))
+      );
+      const teachableId = apprentice
+        ? known.find((tid) => !villagerHasTech(apprentice, tid) && (!TECH_DEFINITIONS[tid]?.requires || villagerHasTech(apprentice, TECH_DEFINITIONS[tid].requires)))
+        : null;
+
+      return `
+        <div class="prof-card">
+          <div class="prof-card-head">
+            <span>${jobTitle} #${v.id}</span>
+            ${stars}
+          </div>
+          ${known.length > 0 ? `<div class="prof-known">Domina: ${known.map((id) => TECH_DEFINITIONS[id]?.name || id).join(', ')}</div>` : ''}
+          ${nextTech ? `
+            <div class="prof-next">
+              <div><strong>${nextTech.name}</strong>${prog} — <span class="prof-cost">${formatTechCost(nextTech.cost)}</span></div>
+              <div class="prof-desc">${nextTech.desc}</div>
+              <button class="btn-primary prof-btn" data-research-vid="${v.id}" data-research-tid="${nextTech.id}" ${check?.ok ? '' : 'disabled'} title="${check?.ok ? 'Tentar descobrir técnica' : check?.reason}">🔬 Pesquisar</button>
+            </div>
+          ` : '<div class="prof-mastered">✨ Maestria completa!</div>'}
+          ${teachableId ? `
+            <button class="btn-secondary prof-btn" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${TECH_DEFINITIONS[teachableId]?.name} p/ #${apprentice.id}</button>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  refs.btnProfessions?.addEventListener('click', () => {
+    isProfessionsOpen = !isProfessionsOpen;
+    refs.professionsPopover?.classList.toggle('hidden', !isProfessionsOpen);
+    refs.btnProfessions?.classList.toggle('active', isProfessionsOpen);
+    if (isProfessionsOpen && lastWorldForProf) renderProfessionsList(lastWorldForProf);
+  });
+  refs.btnProfClose?.addEventListener('click', () => {
+    isProfessionsOpen = false;
+    refs.professionsPopover?.classList.add('hidden');
+    refs.btnProfessions?.classList.remove('active');
+  });
+  refs.profList?.addEventListener('click', (e) => {
+    const rBtn = e.target.closest('button[data-research-vid]');
+    if (rBtn) {
+      handlers.onAttemptResearch?.(Number(rBtn.dataset.researchVid), rBtn.dataset.researchTid);
+      return;
+    }
+    const tBtn = e.target.closest('button[data-teach-mid]');
+    if (tBtn) {
+      handlers.onTeachApprentice?.(Number(tBtn.dataset.teachMid), Number(tBtn.dataset.teachAid), tBtn.dataset.teachTid);
+    }
+  });
+
   // 2. Pan Toggle Button
   refs.btnPan.addEventListener('click', () => {
     isPanActive = !isPanActive;
@@ -709,6 +806,11 @@ export function createHud(rootEl, handlers = {}) {
         ? 'Entrar no interior da casa (ou aperte E perto da porta)'
         : 'Tenda de Palha (Nv. 0) não possui interior';
     }
+    const hutOwner = findVillagerForHut(world, inspectedHutIdx);
+    const stars = Array.isArray(hutOwner?.knownTechs) ? hutOwner.knownTechs.length : 0;
+    if (refs.hiMeta && stars > 0) {
+      refs.hiMeta.textContent += ` · ${'★'.repeat(stars)}`;
+    }
 
     const active = getHutUpgrade(world, inspectedHutIdx);
     if (active) {
@@ -751,12 +853,6 @@ export function createHud(rootEl, handlers = {}) {
         refs.hiReq.textContent = check.reason;
         refs.hiReq.classList.add('warn');
       }
-    }
-    if (refs.btnHiEnter) {
-      refs.btnHiEnter.disabled = !curStage.enterable;
-      refs.btnHiEnter.title = curStage.enterable
-        ? 'Entrar no interior da casa (ou aperte E perto da porta)'
-        : 'Tenda de Palha (Nv. 0) não possui interior';
     }
     if (refs.btnHiUpgrade) {
       refs.btnHiUpgrade.classList.remove('hidden');
@@ -1008,6 +1104,7 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.resBread) refs.resBread.textContent = `${Math.floor(res.cookedFood ?? 0)}`;
       if (refs.resStraw) refs.resStraw.textContent = `${Math.floor(res.straw ?? 0)}`;
       if (refs.resCharcoal) refs.resCharcoal.textContent = `${Math.floor(res.charcoal ?? 0)}`;
+      if (refs.resOre) refs.resOre.textContent = `${Math.floor(world.ore ?? 0)}`;
       if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
       if (refs.resPop) refs.resPop.textContent = `${world.villagerCount ?? 0}`;
       if (refs.btnCaravanTrade) {
@@ -1068,7 +1165,9 @@ export function createHud(rootEl, handlers = {}) {
         }
       }
 
-      // 4b. House Inspector live refresh
+      // 4b. House Inspector & Professions live refresh
+      lastWorldForProf = world;
+      if (isProfessionsOpen) renderProfessionsList(world);
       if (inspectedHutIdx >= 0 && refs.houseInspector && !refs.houseInspector.classList.contains('hidden')) {
         renderHouseInspector(world);
       }

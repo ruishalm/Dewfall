@@ -655,6 +655,7 @@ export function createWorld({
     cookedFood: 0,
     straw: 0,
     charcoal: 0,
+    ore: 0,
     tools: 0,
     villagers: [],
     fauna: [],
