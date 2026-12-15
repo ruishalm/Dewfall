@@ -12,7 +12,7 @@ import { findNextModularLot, claimModularLot, nearestRoadRotation } from './city
 import { placeHutAmenities } from './step.js';
 import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 import { villagerHasTech } from './tech-tree.js';
-import { pickUniqueCatalogEntry } from './villager-catalog.js';
+import { pickUniqueCatalogEntry, getCatalogEntry, checkSpawnRequirement } from './villager-catalog.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -407,19 +407,20 @@ function findActiveUpgradeTarget(world, villager) {
   return best;
 }
 
-function createVillagerRecord(world, home, job) {
-  const entry = pickUniqueCatalogEntry(world);
+function createVillagerRecord(world, home, job, forcedEntry = null) {
+  const entry = forcedEntry || pickUniqueCatalogEntry(world);
   if (!Array.isArray(world.discoveredVillagers)) world.discoveredVillagers = [];
   if (entry?.id && !world.discoveredVillagers.includes(entry.id)) {
     world.discoveredVillagers.push(entry.id);
   }
+  const finalJob = entry?.preferredJob === 'homemaker' ? 'homemaker' : job;
   return {
     id: world.villagers.length + 1,
     x: home.x,
     y: home.y,
     homeIdx: home.idx ?? (home.y * world.size + home.x),
-    job,
-    activeTask: job,
+    job: finalJob,
+    activeTask: finalJob,
     targetX: world.wellX,
     targetY: world.wellY,
     path: [],
@@ -431,11 +432,61 @@ function createVillagerRecord(world, home, job) {
     catalogId: entry.id,
     name: entry.name,
     title: entry.title,
+    gender: entry.gender,
+    species: entry.species,
+    mbti: entry.mbti,
     personality: entry.personality,
+    rarity: entry.rarity,
     trait: entry.trait,
     quote: entry.quote,
+    coupleRole: entry.coupleRole || null,
+    partnerId: entry.partnerId || null,
+    triadIds: entry.triadIds || null,
     appearance: entry.appearance
   };
+}
+
+function houseCapacity(world, homeIdx) {
+  const lv = world?.hutLevel ? (world.hutLevel[homeIdx] || 0) : 0;
+  if (lv >= 3) return 3;
+  if (lv >= 2) return 2;
+  return 1;
+}
+
+function processVillageCouples(world) {
+  if (!world || !Array.isArray(world.villagers) || world.villagers.length === 0) return;
+  const usedIds = new Set(world.villagers.map((v) => v.catalogId).filter(Boolean));
+
+  // 1. Pares solteiros já na vila que se juntam quando uma das casas chega a Nv. 2+
+  for (let i = 0; i < world.villagers.length; i++) {
+    const a = world.villagers[i];
+    if (!a || a.coupleRole !== 'pair' || !a.partnerId) continue;
+    const b = world.villagers.find((v) => v && v.catalogId === a.partnerId);
+    if (!b || a.homeIdx === b.homeIdx) continue;
+    const capA = houseCapacity(world, a.homeIdx);
+    const occA = world.villagers.filter((v) => v.homeIdx === a.homeIdx).length;
+    if (capA >= 2 && occA < capA) {
+      b.homeIdx = a.homeIdx;
+      world.lastVillageToast = `💕 ${a.name} e ${b.name} foram morar juntos!`;
+      break;
+    }
+  }
+
+  // 2. Cônjuge por chamado (quando o parceiro já está na vila e o requisito + casa Nv.2+ estão prontos)
+  for (let i = 0; i < world.villagers.length; i++) {
+    const a = world.villagers[i];
+    if (!a || a.coupleRole !== 'primary' || !a.partnerId || usedIds.has(a.partnerId)) continue;
+    const cap = houseCapacity(world, a.homeIdx);
+    const occ = world.villagers.filter((v) => v.homeIdx === a.homeIdx).length;
+    if (occ >= cap) continue;
+    const spouse = getCatalogEntry(a.partnerId);
+    if (!spouse || !checkSpawnRequirement(world, spouse)) continue;
+    const homePos = { x: a.homeIdx % world.size, y: (a.homeIdx / world.size) | 0, idx: a.homeIdx };
+    world.villagers.push(createVillagerRecord(world, homePos, 'homemaker', spouse));
+    usedIds.add(spouse.id);
+    world.lastVillageToast = `💕 ${spouse.name} chegou para morar com ${a.name}!`;
+    break;
+  }
 }
 
 export function spawnVillagerForTest(world) {
@@ -476,7 +527,7 @@ export function stepVillagers(world, dt) {
   world._arrivalCooldown = Math.max(0, (world._arrivalCooldown || 0) - dt);
 
   // A 1a cabana pertence ao jogador; novos aldeões consomem 5 comidas + 5 madeiras e erguem a própria casa
-  if (huts.length >= 1 && world._arrivalCooldown <= 0 && totalFood >= 5 && (world.wood || 0) >= 5 && world.villagers.length < 12) {
+  if (huts.length >= 1 && world._arrivalCooldown <= 0 && totalFood >= 5 && (world.wood || 0) >= 5 && world.villagers.length < 40) {
     const usedHomes = new Set(world.villagers.map((v) => v.homeIdx));
     const extraHuts = huts.slice(1);
     const job = pickNextVillagerJob(world);
@@ -504,9 +555,28 @@ export function stepVillagers(world, dt) {
       world.wood = Math.max(0, (world.wood || 0) - 5);
       world._arrivalCooldown = 45;
 
-      world.villagers.push(createVillagerRecord(world, home, job));
+      const newbie = createVillagerRecord(world, home, job);
+      world.villagers.push(newbie);
+      // 6 casais pioneiros já chegam os 2 juntos na mesma tendinha!
+      if (newbie.coupleRole === 'pioneer' && newbie.partnerId) {
+        const partnerEntry = getCatalogEntry(newbie.partnerId);
+        if (partnerEntry && !world.villagers.some((v) => v.catalogId === partnerEntry.id)) {
+          world.villagers.push(createVillagerRecord(world, home, 'homemaker', partnerEntry));
+        }
+      }
+      // Trisal completo quando a casa Nv. 3+ comporta 3 pessoas
+      if (newbie.coupleRole === 'triad' && Array.isArray(newbie.triadIds) && houseCapacity(world, newbie.homeIdx) >= 3) {
+        for (const tid of newbie.triadIds) {
+          if (tid !== newbie.catalogId && !world.villagers.some((v) => v.catalogId === tid)) {
+            const te = getCatalogEntry(tid);
+            if (te) world.villagers.push(createVillagerRecord(world, home, te.preferredJob || 'resident', te));
+          }
+        }
+      }
     }
   }
+
+  processVillageCouples(world);
 
   if (world.villagers.length === 0) return;
 
@@ -767,8 +837,20 @@ export function stepVillagers(world, dt) {
             workDest = (tickSlot % 2 === 0) ? warehouses[0] : logisticsPool[(v.id + tickSlot) % logisticsPool.length];
             v.activeTask = 'caretaker';
           }
-        } else if (v.job === 'resident') {
-          const socialSpots = [];
+        } else if (v.job === 'resident' || v.job === 'homemaker') {
+          if (v.job === 'homemaker') {
+            const wt = findWaterCarrierTarget(world);
+            if (wt && wt.action === 'refill_pot' && Math.hypot(wt.x - homeX, wt.y - homeY) <= 5) {
+              if (Math.hypot(v.x - wt.x, v.y - wt.y) <= 1.5) {
+                if (!world.potWater) world.potWater = new Float32Array(world.size * world.size);
+                world.potWater[wt.idx] = 1.0;
+              }
+              workDest = wt;
+              v.activeTask = 'water';
+            }
+          }
+          if (!workDest) {
+            const socialSpots = [];
           if (world.benches) {
             for (let bi = 0; bi < world.benches.length; bi++) {
               if (world.benches[bi] === 1) socialSpots.push({ x: bi % world.size, y: (bi / world.size) | 0 });
@@ -787,6 +869,7 @@ export function stepVillagers(world, dt) {
             workDest = socialSpots[(v.id + Math.floor(world.timeOfDay || 0)) % socialSpots.length];
             v.activeTask = 'social';
           }
+        }
         } else if (v.job === 'keeper' && ((world.timeOfDay ?? 12) >= 19 || (world.timeOfDay ?? 12) < 6)) {
           const tt = findKeeperTorchTarget(world);
           if (tt) {

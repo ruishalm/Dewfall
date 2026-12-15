@@ -446,6 +446,15 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
     gate.classList.add('hidden');
     root.classList.remove('hidden');
     profile = await loadGuardianProfile(user).catch(() => null);
+    if (Array.isArray(profile?.unlockedVillagers)) {
+      const merged = new Set(profile.unlockedVillagers);
+      try {
+        const local = JSON.parse(localStorage.getItem('dewfall_album_v1') || '[]');
+        if (Array.isArray(local)) local.forEach((id) => merged.add(id));
+        localStorage.setItem('dewfall_album_v1', JSON.stringify([...merged]));
+      } catch {}
+      window.__DEWFALL_ACCOUNT_ALBUM__ = [...merged];
+    }
     renderAuthBar();
     await refreshSaves();
   });

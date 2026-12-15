@@ -1,8 +1,45 @@
 /**
- * Catálogo Colecionável de 40 Aldeões Únicos de Dewfall.
- * Nem todos possuem traço mecânico (~12 especiais); todos têm nome, título, personalidade, frase e visual próprios.
+ * Catálogo Colecionável de 200 Aldeões Únicos de Dewfall.
+ * - 5 Espécies (human, wolf, pigkin, lizard, horned)
+ * - 16 Personalidades MBTI (sigla + apelido amigável)
+ * - 4 Raridades (common, uncommon, rare, legendary) ligadas a requisitos do vale
+ * - 6 Casais Pioneiros (12) + 41 Casais por Chamado (82) + 15 Pares da Vila (30) + 2 Trisais (6) + 70 Independentes = 200
  * Pure ES Module — zero DOM dependencies.
  */
+
+export const SPECIES_META = {
+  human: { id: 'human', name: 'Humano', icon: '🧑' },
+  wolf: { id: 'wolf', name: 'Lobinho', icon: '🐺' },
+  pigkin: { id: 'pigkin', name: 'Porquinho', icon: '🐷' },
+  lizard: { id: 'lizard', name: 'Lagarto', icon: '🦎' },
+  horned: { id: 'horned', name: 'Chifrudo', icon: '🦌' }
+};
+
+export const MBTI_TYPES = [
+  { code: 'INTJ', label: 'Estrategista' },
+  { code: 'INTP', label: 'Lógico' },
+  { code: 'ENTJ', label: 'Comandante' },
+  { code: 'ENTP', label: 'Inventor' },
+  { code: 'INFJ', label: 'Conselheiro' },
+  { code: 'INFP', label: 'Sonhador' },
+  { code: 'ENFJ', label: 'Protagonista' },
+  { code: 'ENFP', label: 'Entusiasta' },
+  { code: 'ISTJ', label: 'Prático' },
+  { code: 'ISFJ', label: 'Protetor' },
+  { code: 'ESTJ', label: 'Organizador' },
+  { code: 'ESFJ', label: 'Acolhedor' },
+  { code: 'ISTP', label: 'Artesão' },
+  { code: 'ISFP', label: 'Artista' },
+  { code: 'ESTP', label: 'Aventureiro' },
+  { code: 'ESFP', label: 'Animador' }
+];
+
+export const RARITY_META = {
+  common: { id: 'common', label: 'Comum', icon: '⚪', order: 0 },
+  uncommon: { id: 'uncommon', label: 'Incomum', icon: '🟢', order: 1 },
+  rare: { id: 'rare', label: 'Raro', icon: '🔵', order: 2 },
+  legendary: { id: 'legendary', label: 'Lendário', icon: '🟡', order: 3 }
+};
 
 export const TRAIT_META = {
   research_bonus: { id: 'research_bonus', label: 'Curioso (+10% pesquisa)', icon: '🔬' },
@@ -11,140 +48,311 @@ export const TRAIT_META = {
   swift_walker: { id: 'swift_walker', label: 'Passo Ligeiro', icon: '💨' }
 };
 
-const SKINS = ['#F6D0B1', '#E5B28A', '#C88D60', '#9A6340', '#6E4228'];
+const SPECIES_LIST = ['human', 'wolf', 'pigkin', 'lizard', 'horned'];
+const SKIN_BY_SPECIES = {
+  human: ['#F6D0B1', '#E5B28A', '#C88D60', '#9A6340', '#6E4228'],
+  wolf: ['#C49460', '#9E7449', '#D6B892', '#735A45', '#E5D3B3'],
+  pigkin: ['#F4B6BA', '#EAA0A8', '#D98E8A', '#F7C9C4', '#C97B7E'],
+  lizard: ['#5CA460', '#4A8E6E', '#82A653', '#6E9A7A', '#A3914E'],
+  horned: ['#D6A894', '#B8816C', '#E0B8A8', '#9C6255', '#C49A8E']
+};
+const ACCENT_BY_SPECIES = {
+  human: ['#E2BC68', '#C89B54', '#A85535', '#78716C'],
+  wolf: ['#F5E2C4', '#E7D1B0', '#4A3728', '#D6D3D1'],
+  pigkin: ['#F98C9B', '#E06D7E', '#FBB6CE', '#D97777'],
+  lizard: ['#D9B344', '#F59E0B', '#3F6212', '#EAB308'],
+  horned: ['#E7D8C0', '#D6C3A5', '#57534E', '#A8A29E']
+};
 const HAIRS = ['#2C1D14', '#5A3825', '#8C5230', '#C68642', '#D4C5B2', '#1C1917', '#7F1D1D', '#E2E8F0'];
 const OUTFITS = ['#0F766E', '#B45309', '#991B1B', '#3F6212', '#1E40AF', '#7C2D12', '#57534E', '#6D28D9', '#0369A1', '#BE123C', '#4D7C0F', '#854D0E'];
 const HAIR_STYLES = ['short', 'ponytail', 'bun', 'curly', 'turban', 'straw_hat'];
 
-function makeEntry(idx, id, name, title, personality, quote, trait = null) {
-  return {
-    id,
-    name,
-    title,
-    personality,
-    quote,
-    trait,
-    appearance: {
-      skin: SKINS[idx % SKINS.length],
-      hairStyle: HAIR_STYLES[(idx * 5 + 1) % HAIR_STYLES.length],
-      hairColor: HAIRS[(idx * 3 + 2) % HAIRS.length],
-      outfitColor: OUTFITS[(idx * 7 + 3) % OUTFITS.length]
+function countStats(world) {
+  if (!world) return { trees: 0, bushes: 0, bridges: 0, paved: 0, social: 0, h2: 0, h3: 0, h4: 0 };
+  const trees = world.stats?.treeCount ?? world.treeCount ?? 0;
+  const bushes = world.stats?.bushCount ?? world.bushCount ?? 0;
+  let paved = 0, bridges = 0;
+  if (world.paved) for (let i = 0; i < world.paved.length; i++) if (world.paved[i] === 1) paved++;
+  if (world.bridgePaved) for (let i = 0; i < world.bridgePaved.length; i++) if (world.bridgePaved[i] === 1) bridges++;
+  else if (world.bridgeWear) for (let i = 0; i < world.bridgeWear.length; i++) if (world.bridgeWear[i] >= 15) { bridges++; break; }
+  const lots = Array.isArray(world.lots) ? world.lots : [];
+  const social = lots.filter((l) => l && l.job === 'social' && !l.isOasis).length;
+  let h2 = 0, h3 = 0, h4 = 0;
+  if (world.hutLevel) {
+    for (let i = 0; i < world.hutLevel.length; i++) {
+      const lv = world.hutLevel[i] || 0;
+      if (lv >= 2) h2++;
+      if (lv >= 3) h3++;
+      if (lv >= 4) h4++;
     }
+  }
+  return { trees, bushes, bridges, paved, social, h2, h3, h4 };
+}
+
+export const REQUIREMENT_PRESETS = {
+  none: { hint: 'Chega naturalmente com comida e madeira', check: () => true },
+  trees8: { hint: 'Requer 8+ árvores vivas no vale', check: (w, s) => s.trees >= 8 },
+  trees20: { hint: 'Requer 20+ árvores vivas no vale', check: (w, s) => s.trees >= 20 },
+  trees40: { hint: 'Requer 40+ árvores vivas (bosque maduro)', check: (w, s) => s.trees >= 40 },
+  bushes10: { hint: 'Requer 10+ arbustos no vale', check: (w, s) => s.bushes >= 10 },
+  water35: { hint: 'Requer lençol freático ≥ 35%', check: (w) => (w?.aquiferRatio ?? 0) >= 0.35 },
+  water65: { hint: 'Requer lençol freático ≥ 65%', check: (w) => (w?.aquiferRatio ?? 0) >= 0.65 },
+  oasis2: { hint: 'Requer Oásis na Fase 2+', check: (w) => (w?.oasisPhase || 1) >= 2 },
+  oasis3: { hint: 'Requer Oásis na Fase 3+ (Fonte de Pedra)', check: (w) => (w?.oasisPhase || 1) >= 3 },
+  oasis4: { hint: 'Requer Oásis na Fase 4 (Transbordante)', check: (w) => (w?.oasisPhase || 1) >= 4 },
+  bridges1: { hint: 'Requer pelo menos 1 ponte construída', check: (w, s) => s.bridges >= 1 },
+  bridges3: { hint: 'Requer 3+ trechos de ponte de pedra', check: (w, s) => s.bridges >= 3 },
+  paved15: { hint: 'Requer 15+ tiles de rua calçada', check: (w, s) => s.paved >= 15 },
+  paved50: { hint: 'Requer 50+ tiles de calçada na cidade', check: (w, s) => s.paved >= 50 },
+  social1: { hint: 'Requer 1+ Lote Social construído', check: (w, s) => s.social >= 1 },
+  social3: { hint: 'Requer 3+ Lotes Sociais na cidade', check: (w, s) => s.social >= 3 },
+  house2: { hint: 'Requer casa Nv. 2+ (Madeira ou superior)', check: (w, s) => s.h2 >= 1 },
+  house3: { hint: 'Requer casa Nv. 3+ (Adobe ou Pedra)', check: (w, s) => s.h3 >= 1 },
+  house4: { hint: 'Requer 2+ casas Nv. 4 (Pedra)', check: (w, s) => s.h4 >= 2 }
+};
+
+export function checkSpawnRequirement(world, entry, cachedStats = null) {
+  const req = REQUIREMENT_PRESETS[entry?.reqKey || 'none'] || REQUIREMENT_PRESETS.none;
+  const stats = cachedStats || countStats(world);
+  return req.check(world, stats);
+}
+
+export function getRequirementHint(entry) {
+  const req = REQUIREMENT_PRESETS[entry?.reqKey || 'none'] || REQUIREMENT_PRESETS.none;
+  return req.hint;
+}
+
+function makeAppearance(idx, species) {
+  const skins = SKIN_BY_SPECIES[species] || SKIN_BY_SPECIES.human;
+  const accents = ACCENT_BY_SPECIES[species] || ACCENT_BY_SPECIES.human;
+  return {
+    species,
+    skin: skins[idx % skins.length],
+    accent: accents[(idx * 3) % accents.length],
+    hairStyle: HAIR_STYLES[(idx * 5 + 1) % HAIR_STYLES.length],
+    hairColor: HAIRS[(idx * 3 + 2) % HAIRS.length],
+    outfitColor: OUTFITS[(idx * 7 + 3) % OUTFITS.length]
   };
 }
 
-export const VILLAGER_CATALOG = [
-  makeEntry(0, 'zara', 'Zara', 'a Tecelã de Vento', 'Curiosa', 'Se o vento sopra, dá pra aprender com ele.', 'research_bonus'),
-  makeEntry(1, 'bram', 'Bram', 'o Mãos-de-Barro', 'Pragmático', 'Parede torta cai antes da tempestade.', 'fast_builder'),
-  makeEntry(2, 'naila', 'Naila', 'da Nascente', 'Acolhedora', 'Onde tem gota, tem amanhã.', 'green_thumb'),
-  makeEntry(3, 'tarek', 'Tarek', 'o Resmungão', 'Resmungão', 'Areia demais, pedra de menos!'),
-  makeEntry(4, 'lina', 'Lina', 'Sementeira', 'Poética', 'Cada arbusto é uma sombra futura.', 'green_thumb'),
-  makeEntry(5, 'kael', 'Kael', 'o Vigia das Dunas', 'Meticuloso', 'Fogueira acesa, noite segura.'),
-  makeEntry(6, 'soraia', 'Soraia', 'do Forno', 'Acolhedora', 'Pão quente junta gente.'),
-  makeEntry(7, 'dante', 'Dante', 'o Quebra-Pedra', 'Teimoso', 'Só paro quando ficar em pé.', 'fast_builder'),
-  makeEntry(8, 'mira', 'Mira', 'das Estrelas', 'Sonhadora', 'De noite o deserto conversa.'),
-  makeEntry(9, 'orin', 'Orin', 'o Velho Carpinteiro', 'Pragmático', 'Madeira boa nunca range à toa.'),
-  makeEntry(10, 'yara', 'Yara', 'a Brisa Leve', 'Brincalhona', 'Quem corre no vento não cansa.', 'swift_walker'),
-  makeEntry(11, 'gael', 'Gael', 'das Cinzas', 'Curioso', 'Cinza de hoje aduba o verde de amanhã.', 'research_bonus'),
-  makeEntry(12, 'fatima', 'Fátima', 'Guardiã do Vaso', 'Meticulosa', 'Um vaso seco é um quintal triste.'),
-  makeEntry(13, 'ronan', 'Ronan', 'o Errante', 'Sonhador', 'Já vi sete desertos; este aqui vai florescer.'),
-  makeEntry(14, 'iris', 'Íris', 'do Orvalho', 'Poética', 'Antes do sol, a folha já bebeu.', 'green_thumb'),
-  makeEntry(15, 'ciro', 'Ciro', 'o Ferreiro Teimoso', 'Teimoso', 'Ferro ruim só precisa de mais fogo.', 'research_bonus'),
-  makeEntry(16, 'amara', 'Amara', 'da Sombra Alta', 'Acolhedora', 'Debaixo da copa todo mundo cabe.'),
-  makeEntry(17, 'leo', 'Léo', 'o Pés-Rápidos', 'Brincalhão', 'Chego antes da poeira assentar!', 'swift_walker'),
-  makeEntry(18, 'nora', 'Nora', 'das Tranças', 'Meticulosa', 'Palha bem trançada dura três estações.'),
-  makeEntry(19, 'samir', 'Samir', 'o Oleiro Calado', 'Pragmático', 'Barro, água e paciência.'),
-  makeEntry(20, 'clara', 'Clara', 'do Canteiro', 'Acolhedora', 'Terra fofa agradece quem cuida.'),
-  makeEntry(21, 'heitor', 'Heitor', 'o Lenhador Manso', 'Pragmático', 'Podar é dar fôlego à árvore.'),
-  makeEntry(22, 'selma', 'Selma', 'da Caravana', 'Curiosa', 'Sempre há algo novo além da duna.'),
-  makeEntry(23, 'tomas', 'Tomás', 'o Risonho', 'Brincalhão', 'Se a ponte balançar, é só dançar junto!'),
-  makeEntry(24, 'leila', 'Leila', 'da Lua Nova', 'Sonhadora', 'A areia esfria, mas a vila aquece.'),
-  makeEntry(25, 'bruno', 'Bruno', 'o Casca-Grossa', 'Teimoso', 'Vento forte não me tira do lugar.'),
-  makeEntry(26, 'maya', 'Maya', 'das Suculentas', 'Poética', 'Guardar água é uma arte silenciosa.', 'green_thumb'),
-  makeEntry(27, 'elias', 'Elias', 'o Contador de Tábuas', 'Meticuloso', 'Dois pregos, uma viga e zero desperdício.'),
-  makeEntry(28, 'rita', 'Rita', 'da Esquina', 'Acolhedora', 'Passou na minha rua, já tem conversa.'),
-  makeEntry(29, 'otto', 'Otto', 'o Desconfiado', 'Resmungão', 'Essa nuvem tá bonita demais pra ser chuva...'),
-  makeEntry(30, 'sofia', 'Sofia', 'dos Cadernos', 'Curiosa', 'Anotei cada tentativa pra não errar duas vezes.', 'research_bonus'),
-  makeEntry(31, 'caio', 'Caio', 'do Machado Curto', 'Pragmático', 'Galho seco no chão vira calor à noite.'),
-  makeEntry(32, 'dalila', 'Dalila', 'da Praça', 'Brincalhona', 'Banco vazio no Oásis é desperdício de prosa.'),
-  makeEntry(33, 'bento', 'Bento', 'o Pedreiro Paciente', 'Teimoso', 'Pedra por pedra se faz uma cidade.', 'fast_builder'),
-  makeEntry(34, 'helga', 'Helga', 'da Bigorna', 'Pragmática', 'Martelo leve não dobra ferro grosso.'),
-  makeEntry(35, 'nilo', 'Nilo', 'do Riacho', 'Sonhador', 'Um dia essa água vai cruzar o vale inteiro.'),
-  makeEntry(36, 'vera', 'Vera', 'da Despensa', 'Meticulosa', 'Semente contada é colheita garantida.'),
-  makeEntry(37, 'igor', 'Igor', 'o Enxuto', 'Resmungão', 'Menos conversa, mais balde cheio.'),
-  makeEntry(38, 'talia', 'Tália', 'das Lanternas', 'Poética', 'Cada tocha acesa é um pequeno farol.'),
-  makeEntry(39, 'hugo', 'Hugo', 'o Construtor Alegre', 'Brincalhão', 'Se sobrou tijolo, a gente faz mais um puxadinho!', 'fast_builder'),
-  makeEntry(40, 'nadia', 'Nádia', 'do Poço Fundo', 'Meticulosa', 'Água parada evapora; água cuidada fica.'),
-  makeEntry(41, 'mateus', 'Mateus', 'o Semeador', 'Acolhedor', 'Plantei ontem pensando na sombra de hoje.', 'green_thumb'),
-  makeEntry(42, 'celina', 'Celina', 'das Dunas Altas', 'Sonhadora', 'Do alto da duna, o oásis parece uma esmeralda.'),
-  makeEntry(43, 'rafael', 'Rafael', 'o Quebra-Brisa', 'Pragmático', 'Cerca baixa segura mais areia do que parece.'),
-  makeEntry(44, 'esther', 'Esther', 'da Argila', 'Curiosa', 'Barro bom canta quando seca ao sol.', 'research_bonus'),
-  makeEntry(45, 'davi', 'Davi', 'o Carvoeiro Manso', 'Pragmático', 'Fogo calmo rende mais do que labareda.'),
-  makeEntry(46, 'lara', 'Lara', 'dos Ventos', 'Brincalhona', 'Aposto que chego no oásis antes de você!', 'swift_walker'),
-  makeEntry(47, 'saul', 'Saul', 'o Velho Mineiro', 'Resmungão', 'Essa picareta já viu três eras desse vale.'),
-  makeEntry(48, 'bia', 'Bia', 'das Bagas Doces', 'Acolhedora', 'Guardei as mais maduras pro pessoal da obra.'),
-  makeEntry(49, 'enzo', 'Enzo', 'do Telhado', 'Teimoso', 'Palha frouxa voa no primeiro vendaval.', 'fast_builder'),
-  makeEntry(50, 'livia', 'Lívia', 'da Aurora', 'Poética', 'O orvalho da manhã é o suspiro do deserto.'),
-  makeEntry(51, 'igor2', 'Átila', 'o Firme', 'Pragmático', 'Fundação boa não pede desculpa.'),
-  makeEntry(52, 'flora', 'Flora', 'das Aroeiras', 'Acolhedora', 'Árvore forte cria uma família de brotos em volta.', 'green_thumb'),
-  makeEntry(53, 'lucas', 'Lucas', 'o Observador', 'Curioso', 'Notei que a areia muda de cor perto do rio.', 'research_bonus'),
-  makeEntry(54, 'marina', 'Marina', 'do Cântaro', 'Meticulosa', 'Nenhuma gota cai fora do canteiro.'),
-  makeEntry(55, 'pedro', 'Pedro', 'o Calçador', 'Teimoso', 'Pedra assentada fica por gerações.'),
-  makeEntry(56, 'helio', 'Hélio', 'do Sol-Posto', 'Sonhador', 'Quando o céu fica roxo, a vila parece um quadro.'),
-  makeEntry(57, 'olivia', 'Olívia', 'da Marcenaria', 'Pragmática', 'Tábua reta faz porta que fecha macio.'),
-  makeEntry(58, 'tiago', 'Tiago', 'o Ligeiro', 'Brincalhão', 'Já fui e voltei do armazém!', 'swift_walker'),
-  makeEntry(59, 'rosa', 'Rosa', 'dos Cactos', 'Poética', 'Até o espinho guarda doçura por dentro.'),
-  makeEntry(60, 'artur', 'Artur', 'o Ferreiro Calmo', 'Meticuloso', 'Tempera certa é questão de ouvir a água chiar.'),
-  makeEntry(61, 'stella', 'Stella', 'da Noite Clara', 'Sonhadora', 'Cada lanterna acesa parece uma estrela caída.'),
-  makeEntry(62, 'vitor', 'Vítor', 'o Corta-Vento', 'Pragmático', 'Plante uma fileira e salve um pomar.'),
-  makeEntry(63, 'alice', 'Alice', 'dos Pães', 'Acolhedora', 'Cheiro de pão acorda a rua inteira.'),
-  makeEntry(64, 'caua', 'Cauã', 'da Mata Ciliar', 'Curioso', 'Onde a raiz chega, o solo muda.', 'green_thumb'),
-  makeEntry(65, 'ines', 'Inês', 'a Direta', 'Resmungona', 'Se tá seco, rega. Se tá pronto, colhe.'),
-  makeEntry(66, 'murilo', 'Murilo', 'do Martelo', 'Teimoso', 'Prego torto a gente desentorta na marra.', 'fast_builder'),
-  makeEntry(67, 'eva', 'Eva', 'das Sementes', 'Meticulosa', 'Semente guardada hoje é floresta amanhã.'),
-  makeEntry(68, 'noah', 'Noah', 'do Wadi', 'Sonhador', 'Esse leito seco ainda vai cantar água corrente.'),
-  makeEntry(69, 'paula', 'Paula', 'da Esquina Sul', 'Acolhedora', 'Sempre tem banco sobrando na minha calçada.'),
-  makeEntry(70, 'diego', 'Diego', 'o Inventivo', 'Curioso', 'E se a gente misturar palha com barro úmido?', 'research_bonus'),
-  makeEntry(71, 'carla', 'Carla', 'do Armazém', 'Meticulosa', 'Tudo contado, empilhado e no lugar certo.'),
-  makeEntry(72, 'felipe', 'Felipe', 'o Andarilho', 'Brincalhão', 'Não há trilha longa quando a vista é boa.', 'swift_walker'),
-  makeEntry(73, 'sara', 'Sara', 'das Palmeiras', 'Poética', 'A sombra da palmeira balança feito leque.'),
-  makeEntry(74, 'renan', 'Renan', 'o Bruto Gentil', 'Acolhedor', 'Deixa que eu carrego as pedras mais pesadas.'),
-  makeEntry(75, 'juliana', 'Juliana', 'do Barro Claro', 'Pragmática', 'Adobe bom refresca a casa no meio-dia.'),
-  makeEntry(76, 'gustavo', 'Gustavo', 'o Foguista', 'Teimoso', 'Nenhuma fogueira apaga no meu turno.'),
-  makeEntry(77, 'camila', 'Camila', 'das Flores Secas', 'Sonhadora', 'Mesmo no deserto, sempre nasce uma florzinha.'),
-  makeEntry(78, 'andre', 'André', 'o Cortador', 'Pragmático', 'Galho velho fora deixa a copa respirar.'),
-  makeEntry(79, 'elena', 'Elena', 'dos Vitrais', 'Poética', 'Janela iluminada de noite aquece quem passa.'),
-  makeEntry(80, 'rodrigo', 'Rodrigo', 'o Serralheiro', 'Curioso', 'Minério bom brilha diferente na brasa.', 'research_bonus'),
-  makeEntry(81, 'tania', 'Tânia', 'da Horta', 'Acolhedora', 'Canteiro bem cuidado alimenta dez bocas.', 'green_thumb'),
-  makeEntry(82, 'breno', 'Breno', 'o Ponteiro', 'Meticuloso', 'Medir duas vezes economiza uma tora inteira.'),
-  makeEntry(83, 'luana', 'Luana', 'do Sereno', 'Sonhadora', 'A madrugada é a melhor hora pra escutar o vale.'),
-  makeEntry(84, 'fabio', 'Fábio', 'o Resiliente', 'Teimoso', 'Tempestade de areia? Já enfrentei piores.'),
-  makeEntry(85, 'simone', 'Simone', 'das Ânforas', 'Pragmática', 'Vaso cheio na porta é paz na certa.'),
-  makeEntry(86, 'igor3', 'Jonas', 'o Ranzinza', 'Resmungão', 'Quem pisou fora da estrada de novo?!'),
-  makeEntry(87, 'mel', 'Mel', 'das Algarobas', 'Brincalhona', 'Vagem doce de algaroba é o melhor lanche!'),
-  makeEntry(88, 'danilo', 'Danilo', 'do Cinzel', 'Meticuloso', 'Cada pedra da praça tem seu encaixe.'),
-  makeEntry(89, 'vitoria', 'Vitória', 'da Lojinha', 'Acolhedora', 'Porta aberta, balcão limpo e trabalho em dia.'),
-  makeEntry(90, 'helena', 'Helena', 'dos Mapas', 'Curiosa', 'Cada quarteirão novo muda o desenho da cidade.', 'research_bonus'),
-  makeEntry(91, 'ivan', 'Ivan', 'o Silencioso', 'Pragmático', 'Menos palavra, mais parede erguida.', 'fast_builder'),
-  makeEntry(92, 'debora', 'Débora', 'da Chuva', 'Poética', 'Quando chove no solo vivo, a terra respira.'),
-  makeEntry(93, 'marcos', 'Marcos', 'o Tropeiro', 'Brincalhão', 'Vim atrás da caravana e acabei ficando!', 'swift_walker'),
-  makeEntry(94, 'cecilia', 'Cecília', 'do Salgueiro', 'Acolhedora', 'Perto da água, tudo cresce mais depressa.', 'green_thumb'),
-  makeEntry(95, 'sergio', 'Sérgio', 'o Veterano', 'Resmungão', 'Na minha época a gente só tinha uma tenda de palha.'),
-  makeEntry(96, 'raquel', 'Raquel', 'das Cinzas Férteis', 'Curiosa', 'Nada se perde na fogueira; tudo vira adubo.'),
-  makeEntry(97, 'caetano', 'Caetano', 'do Cipreste', 'Poético', 'O cipreste segura o vento pra vila dormir.'),
-  makeEntry(98, 'aline', 'Aline', 'da Praça Central', 'Brincalhona', 'Todo mundo passa pelo oásis uma hora ou outra.'),
-  makeEntry(99, 'mateo', 'Mateo', 'o Pioneiro', 'Teimoso', 'Viemos pro pó e fizemos um lar.')
+function makePerson(idx, opts) {
+  const species = opts.species || SPECIES_LIST[idx % SPECIES_LIST.length];
+  const mbti = MBTI_TYPES[(opts.mbtiIdx ?? idx) % MBTI_TYPES.length];
+  const rarity = opts.rarity || 'common';
+  const reqKey = opts.reqKey || 'none';
+  return {
+    id: opts.id,
+    name: opts.name,
+    title: opts.title,
+    gender: opts.gender || ((idx & 1) === 0 ? 'F' : 'M'),
+    species,
+    mbti: mbti.code,
+    mbtiLabel: mbti.label,
+    personality: `${mbti.code} · ${mbti.label}`,
+    rarity,
+    reqKey,
+    trait: opts.trait || null,
+    quote: opts.quote,
+    coupleRole: opts.coupleRole || null, // 'pioneer' | 'primary' | 'spouse' | 'pair' | 'triad'
+    partnerId: opts.partnerId || null,
+    spouseReqKey: opts.spouseReqKey || null,
+    triadIds: opts.triadIds || null,
+    preferredJob: opts.preferredJob || null,
+    appearance: makeAppearance(idx, species)
+  };
+}
+
+// =========================================================================
+// Base nominal para construir os 200 aldeões de forma organizada e única
+// =========================================================================
+const CATALOG = [];
+let idxCounter = 0;
+
+// 1. 2 Trisais Lendários (6 pessoas)
+const FLOR_IDS = ['dona_flor', 'vadinho', 'teodoro'];
+CATALOG.push(makePerson(idxCounter++, {
+  id: 'dona_flor', name: 'Dona Flor', title: 'do Fogão Doce', gender: 'F', species: 'human',
+  rarity: 'legendary', reqKey: 'house3', trait: 'green_thumb',
+  quote: 'Tempero bom e paciência seguram qualquer casa.', coupleRole: 'triad', triadIds: FLOR_IDS, preferredJob: 'oven'
+}));
+CATALOG.push(makePerson(idxCounter++, {
+  id: 'vadinho', name: 'Vadinho', title: 'o Boêmio do Oásis', gender: 'M', species: 'wolf',
+  rarity: 'legendary', reqKey: 'house3', trait: 'swift_walker',
+  quote: 'A vida é curta demais pra dormir cedo na tenda!', coupleRole: 'triad', triadIds: FLOR_IDS, preferredJob: 'resident'
+}));
+CATALOG.push(makePerson(idxCounter++, {
+  id: 'teodoro', name: 'Teodoro', title: 'o Metódico', gender: 'M', species: 'horned',
+  rarity: 'legendary', reqKey: 'house3', trait: null,
+  quote: 'Cada coisa em sua prateleira, na hora exata.', coupleRole: 'triad', triadIds: FLOR_IDS, preferredJob: 'caretaker'
+}));
+
+const BENTO_TRIO_IDS = ['bento_trisal', 'solange_trisal', 'camila_trisal'];
+CATALOG.push(makePerson(idxCounter++, {
+  id: 'bento_trisal', name: 'Bento', title: 'da Praça Grande', gender: 'M', species: 'pigkin',
+  rarity: 'legendary', reqKey: 'house3', trait: 'fast_builder',
+  quote: 'Casa grande precisa de abraço grande.', coupleRole: 'triad', triadIds: BENTO_TRIO_IDS, preferredJob: 'mason'
+}));
+CATALOG.push(makePerson(idxCounter++, {
+  id: 'solange_trisal', name: 'Solange', title: 'das Estrelas', gender: 'F', species: 'lizard',
+  rarity: 'legendary', reqKey: 'house3', trait: 'research_bonus',
+  quote: 'Três cabeças pensam melhor sob a mesma sombra.', coupleRole: 'triad', triadIds: BENTO_TRIO_IDS, preferredJob: 'smith'
+}));
+CATALOG.push(makePerson(idxCounter++, {
+  id: 'camila_trisal', name: 'Camila', title: 'do Jardim Vivo', gender: 'F', species: 'human',
+  rarity: 'legendary', reqKey: 'house3', trait: null,
+  quote: 'Sempre cabe mais um banco na nossa varanda.', coupleRole: 'triad', triadIds: BENTO_TRIO_IDS, preferredJob: 'homemaker'
+}));
+
+// 2. 6 Casais Pioneiros (12 pessoas: 2 H+M, 2 M+M, 2 H+H) — chegam juntos em tendinha dupla
+const PIONEER_COUPLES = [
+  ['bram_p', 'Bram', 'o Mãos-de-Barro', 'M', 'human', 'fast_builder', 'naila_p', 'Naila', 'da Nascente', 'F', 'wolf', 'green_thumb'],
+  ['ciro_p', 'Ciro', 'da Bigorna', 'M', 'lizard', null, 'iris_p', 'Íris', 'do Orvalho', 'F', 'lizard', null],
+  ['zara_p', 'Zara', 'Tecelã de Vento', 'F', 'wolf', 'research_bonus', 'lina_p', 'Lina', 'Sementeira', 'F', 'human', null],
+  ['soraia_p', 'Soraia', 'do Forno', 'F', 'pigkin', null, 'amara_p', 'Amara', 'da Sombra', 'F', 'horned', null],
+  ['tarek_p', 'Tarek', 'o Firme', 'M', 'horned', null, 'gael_p', 'Gael', 'das Cinzas', 'M', 'human', 'research_bonus'],
+  ['orin_p', 'Orin', 'Velho Carpinteiro', 'M', 'pigkin', null, 'kael_p', 'Kael', 'das Dunas', 'M', 'wolf', null]
 ];
+for (const c of PIONEER_COUPLES) {
+  CATALOG.push(makePerson(idxCounter++, {
+    id: c[0], name: c[1], title: c[2], gender: c[3], species: c[4], rarity: 'common', reqKey: 'none',
+    trait: c[5], quote: `Chegamos juntos para erguer o vale.`, coupleRole: 'pioneer', partnerId: c[6]
+  }));
+  CATALOG.push(makePerson(idxCounter++, {
+    id: c[6], name: c[7], title: c[8], gender: c[9], species: c[10], rarity: 'common', reqKey: 'none',
+    trait: c[11], quote: `Onde meu amor for, eu faço nosso lar.`, coupleRole: 'pioneer', partnerId: c[0], preferredJob: 'homemaker'
+  }));
+}
+
+// 3. 41 Casais por Chamado (82 pessoas: H+M, M+M, H+H e inter-espécies)
+const CALL_FIRST_NAMES_F = ['Helena', 'Clara', 'Rosa', 'Lívia', 'Marina', 'Sofia', 'Eva', 'Maya', 'Tália', 'Rita', 'Carla', 'Sara', 'Juliana', 'Tânia', 'Luana', 'Simone', 'Mel', 'Vitória', 'Débora', 'Cecília', 'Raquel', 'Aline', 'Nora', 'Bia', 'Lara', 'Nádia', 'Esther', 'Alice', 'Inês', 'Paula', 'Camila', 'Flora', 'Olívia', 'Stella', 'Fátima', 'Yara', 'Dalila', 'Helga', 'Ágata', 'Beatriz', 'Diana'];
+const CALL_FIRST_NAMES_M = ['Dante', 'Léo', 'Samir', 'Heitor', 'Tomás', 'Bruno', 'Elias', 'Otto', 'Caio', 'Nilo', 'Igor', 'Hugo', 'Mateus', 'Rafael', 'Davi', 'Saul', 'Enzo', 'Lucas', 'Pedro', 'Hélio', 'Tiago', 'Artur', 'Vítor', 'Cauã', 'Murilo', 'Noah', 'Diego', 'Felipe', 'Renan', 'Gustavo', 'André', 'Rodrigo', 'Breno', 'Fábio', 'Jonas', 'Danilo', 'Ivan', 'Marcos', 'Sérgio', 'Caetano', 'Mateo'];
+const CALL_TITLES = ['do Moinho', 'da Pedreira', 'das Sementes', 'do Oásis', 'das Dunas', 'da Calçada', 'do Canteiro', 'da Brisa', 'do Poço', 'da Fogueira', 'do Horizonte', 'da Varanda', 'da Oficina', 'do Riacho', 'das Palmeiras'];
+const CALL_REQ_POOL = [
+  ['common', 'none', 'house2'],
+  ['uncommon', 'trees8', 'house2'],
+  ['uncommon', 'oasis2', 'social1'],
+  ['uncommon', 'bridges1', 'house2'],
+  ['rare', 'oasis3', 'house3'],
+  ['rare', 'paved15', 'social1'],
+  ['rare', 'trees20', 'water35'],
+  ['legendary', 'oasis4', 'house4'],
+  ['legendary', 'trees40', 'bridges3']
+];
+
+for (let i = 0; i < 41; i++) {
+  // Mistura natural: H+M (~27), M+M (~7), H+H (~7)
+  const pairKind = i % 6 === 1 ? 'MM' : (i % 6 === 4 ? 'HH' : 'HM');
+  const gA = pairKind === 'MM' ? 'F' : (pairKind === 'HH' ? 'M' : (i % 2 === 0 ? 'F' : 'M'));
+  const gB = pairKind === 'MM' ? 'F' : (pairKind === 'HH' ? 'M' : (gA === 'F' ? 'M' : 'F'));
+  const nameA = gA === 'F' ? CALL_FIRST_NAMES_F[i % CALL_FIRST_NAMES_F.length] : CALL_FIRST_NAMES_M[i % CALL_FIRST_NAMES_M.length];
+  const nameB = gB === 'F' ? CALL_FIRST_NAMES_F[(i + 13) % CALL_FIRST_NAMES_F.length] : CALL_FIRST_NAMES_M[(i + 17) % CALL_FIRST_NAMES_M.length];
+  const spA = SPECIES_LIST[i % SPECIES_LIST.length];
+  const spB = (i % 3 === 0) ? SPECIES_LIST[(i + 2) % SPECIES_LIST.length] : spA; // 1/3 inter-espécies
+  const [rarity, reqKey, spouseReqKey] = CALL_REQ_POOL[i % CALL_REQ_POOL.length];
+  const traitA = i % 7 === 0 ? 'research_bonus' : (i % 9 === 0 ? 'fast_builder' : null);
+  const idA = `call_a_${i}`;
+  const idB = `call_b_${i}`;
+
+  CATALOG.push(makePerson(idxCounter++, {
+    id: idA, name: nameA, title: CALL_TITLES[i % CALL_TITLES.length], gender: gA, species: spA,
+    rarity, reqKey, trait: traitA,
+    quote: `Assim que a vila estiver pronta, vou chamar ${nameB}!`,
+    coupleRole: 'primary', partnerId: idB, spouseReqKey
+  }));
+  CATALOG.push(makePerson(idxCounter++, {
+    id: idB, name: nameB, title: 'do Lar', gender: gB, species: spB,
+    rarity: rarity === 'common' ? 'uncommon' : rarity, reqKey: spouseReqKey, trait: i % 10 === 0 ? 'green_thumb' : null,
+    quote: `${nameA} me chamou e eu vim cuidar da nossa casa!`,
+    coupleRole: 'spouse', partnerId: idA, preferredJob: 'homemaker'
+  }));
+}
+
+// 4. 15 Pares que se juntam na vila (30 pessoas: H+M, M+M, H+H)
+for (let i = 0; i < 15; i++) {
+  const pk = i % 5 === 1 ? 'MM' : (i % 5 === 3 ? 'HH' : 'HM');
+  const gA = pk === 'MM' ? 'F' : (pk === 'HH' ? 'M' : 'F');
+  const gB = pk === 'MM' ? 'F' : (pk === 'HH' ? 'M' : 'M');
+  const nameA = (gA === 'F' ? ['Alba', 'Brisa', 'Cora', 'Dara', 'Ema', 'Fia', 'Gabi', 'Hana', 'Iara', 'Júlia', 'Kika', 'Luma', 'Malu', 'Nina', 'Olga'] : ['Abel', 'Beto', 'Cadu', 'Dudu', 'Éder', 'Fábio', 'Guto', 'Iago', 'João', 'Kauã', 'Luan', 'Mário', 'Neto', 'Otto', 'Pietro'])[i];
+  const nameB = (gB === 'F' ? ['Quitéria', 'Rute', 'Sônia', 'Talita', 'Úrsula', 'Val', 'Wanda', 'Xênia', 'Yasmin', 'Zélia', 'Amanda', 'Bruna', 'Célia', 'Duda', 'Elisa'] : ['Quico', 'Rui', 'Saulo', 'Téo', 'Uriel', 'Vasco', 'Wagner', 'Xavier', 'Yuri', 'Zeca', 'Alex', 'Breno', 'César', 'Dário', 'Estêvão'])[i];
+  const spA = SPECIES_LIST[(i + 1) % SPECIES_LIST.length];
+  const spB = (i % 2 === 0) ? SPECIES_LIST[(i + 3) % SPECIES_LIST.length] : spA;
+  const rarity = i < 5 ? 'uncommon' : (i < 12 ? 'rare' : 'legendary');
+  const reqKey = i < 5 ? 'social1' : (i < 12 ? 'oasis3' : 'house4');
+  const idA = `pair_a_${i}`;
+  const idB = `pair_b_${i}`;
+
+  CATALOG.push(makePerson(idxCounter++, {
+    id: idA, name: nameA, title: 'da Praça', gender: gA, species: spA, rarity, reqKey,
+    trait: i % 6 === 0 ? 'swift_walker' : null,
+    quote: `Quem sabe não encontro alguém especial por aqui...`,
+    coupleRole: 'pair', partnerId: idB
+  }));
+  CATALOG.push(makePerson(idxCounter++, {
+    id: idB, name: nameB, title: 'do Entardecer', gender: gB, species: spB, rarity, reqKey,
+    trait: null,
+    quote: `Adoro conversar nos bancos do Oásis ao pôr do sol.`,
+    coupleRole: 'pair', partnerId: idA
+  }));
+}
+
+// 5. 70 Independentes (Pioneiros, Especialistas e Vadios/Moradores) -> fecha exatos 200!
+const SOLO_NAMES = [
+  'Ronan', 'Selma', 'Mira', 'Vera', 'Átila', 'Lídia', 'Eros', 'Zeno', 'Cássia', 'Tadeu',
+  'Kléber', 'Mônica', 'Gideon', 'Laís', 'Osvaldo', 'Pilar', 'Sandro', 'Teresa', 'Ulisses', 'Vânia',
+  'Wilson', 'Zuleica', 'Afonso', 'Berenice', 'Clóvis', 'Denise', 'Edson', 'Fabiana', 'Geraldo', 'Hortênsia',
+  'Ismael', 'Janete', 'Lázaro', 'Marlene', 'Nélson', 'Ofélia', 'Plínio', 'Rosana', 'Silas', 'Telma',
+  'Valdir', 'Zilda', 'Adão', 'Celeste', 'Décio', 'Eunice', 'Flávio', 'Glória', 'Humberto', 'Irene',
+  'Jairo', 'Kátia', 'Leandro', 'Miriam', 'Norberto', 'Odila', 'Patrício', 'Regina', 'Sidney', 'Tatiana',
+  'Ubiratan', 'Verônica', 'Wander', 'Yolanda', 'Zaqueu', 'Aurora', 'Clemente', 'Doroteia', 'Estevão', 'Guadalupe'
+];
+const SOLO_TITLES = ['o Errante', 'da Duna', 'das Estrelas', 'da Sombra', 'do Vento', 'da Esquina', 'do Oásis', 'da Trilha', 'da Madrugada', 'do Vale'];
+const SOLO_REQS = [
+  ['common', 'none'], ['common', 'none'], ['common', 'none'],
+  ['uncommon', 'bushes10'], ['uncommon', 'trees8'], ['uncommon', 'water35'], ['uncommon', 'oasis2'],
+  ['rare', 'bridges1'], ['rare', 'paved15'], ['rare', 'social1'], ['rare', 'water65'],
+  ['legendary', 'oasis4'], ['legendary', 'paved50'], ['legendary', 'social3']
+];
+
+for (let i = 0; i < 70; i++) {
+  const [rarity, reqKey] = SOLO_REQS[i % SOLO_REQS.length];
+  const sp = SPECIES_LIST[(i * 2 + 1) % SPECIES_LIST.length];
+  const trait = i % 11 === 0 ? 'research_bonus' : (i % 13 === 0 ? 'green_thumb' : (i % 17 === 0 ? 'swift_walker' : null));
+  CATALOG.push(makePerson(idxCounter++, {
+    id: `solo_${i}`,
+    name: SOLO_NAMES[i],
+    title: SOLO_TITLES[i % SOLO_TITLES.length],
+    gender: (i & 1) === 0 ? 'M' : 'F',
+    species: sp,
+    rarity,
+    reqKey,
+    trait,
+    preferredJob: i % 4 === 0 ? 'resident' : null,
+    quote: `Cada dia neste oásis traz uma história nova.`
+  }));
+}
+
+export const VILLAGER_CATALOG = CATALOG;
 
 export function getCatalogEntry(catalogId) {
   if (!catalogId) return null;
   return VILLAGER_CATALOG.find((c) => c.id === catalogId) || null;
 }
 
-export function pickUniqueCatalogEntry(world) {
+/**
+ * Escolhe um aldeão elegível pelos requisitos do vale que ainda não esteja na vila.
+ * Cônjuges ('spouse') e membros de trisal só entram pelo chamado do parceiro ou quando o requisito do trisal bate.
+ */
+export function pickUniqueCatalogEntry(world, { allowCoupleJoin = true } = {}) {
   const used = new Set((world?.villagers || []).map((v) => v?.catalogId).filter(Boolean));
-  const pool = VILLAGER_CATALOG.filter((c) => !used.has(c.id));
-  const candidates = pool.length > 0 ? pool : VILLAGER_CATALOG;
+  const stats = countStats(world);
+  const eligible = VILLAGER_CATALOG.filter((c) => {
+    if (used.has(c.id)) return false;
+    if (c.coupleRole === 'spouse' || c.preferredJob === 'homemaker') return false;
+    if (!allowCoupleJoin && c.coupleRole === 'pioneer') return false;
+    return checkSpawnRequirement(world, c, stats);
+  });
+  const fallbackPool = VILLAGER_CATALOG.filter((c) => !used.has(c.id) && c.coupleRole !== 'spouse' && c.preferredJob !== 'homemaker');
+  const candidates = eligible.length > 0 ? eligible : (fallbackPool.length > 0 ? fallbackPool : VILLAGER_CATALOG);
   const seedOffset = Math.abs(Math.floor((world?.seed || 1) + (world?.villagers?.length || 0) * 17));
   return candidates[seedOffset % candidates.length];
 }

@@ -1216,13 +1216,18 @@ test('All remaining tech bonuses apply in simulation (3x3 water, fast paving, st
   assert.equal(Math.abs(ecoDebt - w.fireBurnDebt * 0.75) < 1e-6, true);
 });
 
-test('Collectible Villagers: 100 unique catalog entries, optional traits, unique picks & discovery tracking', async () => {
-  const { VILLAGER_CATALOG, pickUniqueCatalogEntry } = await import('../src/sim/villager-catalog.js');
+test('Collectible Villagers: 200 unique catalog entries, 5 species, 16 MBTI, couples & triads', async () => {
+  const { VILLAGER_CATALOG, SPECIES_META, MBTI_TYPES, pickUniqueCatalogEntry, getCatalogEntry } = await import('../src/sim/villager-catalog.js');
   const { attemptVillagerResearch } = await import('../src/sim/tech-tree.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
 
-  assert.equal(VILLAGER_CATALOG.length, 100);
+  assert.equal(VILLAGER_CATALOG.length, 200);
   const ids = new Set(VILLAGER_CATALOG.map((c) => c.id));
-  assert.equal(ids.size, 100);
+  assert.equal(ids.size, 200);
+  assert.equal(Object.keys(SPECIES_META).length, 5);
+  assert.equal(MBTI_TYPES.length, 16);
+  assert.equal(Boolean(getCatalogEntry('dona_flor') && getCatalogEntry('vadinho') && getCatalogEntry('teodoro')), true);
+
   const withTrait = VILLAGER_CATALOG.filter((c) => Boolean(c.trait));
   const withoutTrait = VILLAGER_CATALOG.filter((c) => !c.trait);
   assert.equal(withTrait.length > 0 && withoutTrait.length > withTrait.length, true);
@@ -1234,11 +1239,22 @@ test('Collectible Villagers: 100 unique catalog entries, optional traits, unique
   const spawnedIds = new Set(w.villagers.map((v) => v.catalogId));
   assert.equal(spawnedIds.size, 6);
   assert.equal(w.discoveredVillagers.length, 6);
-  assert.equal(Boolean(w.villagers[0].name && w.villagers[0].personality && w.villagers[0].appearance), true);
+  assert.equal(Boolean(w.villagers[0].name && w.villagers[0].mbti && w.villagers[0].species), true);
 
   // pickUniqueCatalogEntry never duplicates while pool has remaining entries
   const nextEntry = pickUniqueCatalogEntry(w);
   assert.equal(spawnedIds.has(nextEntry.id), false);
+
+  // Call-for-spouse joins same house when house reaches Nv. 2+
+  const primary = getCatalogEntry('call_a_0');
+  const hIdx = 35 * w.size + 35;
+  w.struct[hIdx] = STRUCT.HUT;
+  w.hutLevel[hIdx] = 2;
+  w.villagers = [{ id: 1, homeIdx: hIdx, x: 35, y: 35, job: 'smith', catalogId: primary.id, name: primary.name, coupleRole: 'primary', partnerId: primary.partnerId, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 }];
+  stepVillagers(w, 1.0);
+  assert.equal(w.villagers.length, 2);
+  assert.equal(w.villagers[1].homeIdx, hIdx);
+  assert.equal(w.villagers[1].job, 'homemaker');
 
   // research_bonus trait (+0.10) helps roll succeed at 0.80 when baseChance is 0.75
   const curiousSmith = { id: 99, job: 'smith', trait: 'research_bonus', knownTechs: [], researchProgress: {} };

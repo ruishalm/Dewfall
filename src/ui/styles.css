@@ -1087,3 +1087,11 @@ html, body, #app {
 .album-name { font-size: 12px; font-weight: 700; color: #FEF3C7; }
 .album-sub { font-size: 10.5px; color: rgba(245, 239, 230, 0.68); line-height: 1.25; }
 .album-trait { font-size: 10px; color: #A7F3D0; margin-top: 2px; }
+.album-filters { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.album-portrait { width: 44px; height: 54px; image-rendering: pixelated; object-fit: contain; }
+.album-species-icon { font-size: 24px; line-height: 1.2; margin: 4px 0; }
+.album-mbti { font-size: 10.5px; color: #FDE68A; font-weight: 600; }
+.album-hint { font-size: 10px; color: rgba(245, 239, 230, 0.58); line-height: 1.25; }
+.album-tag { font-size: 9.5px; padding: 2px 6px; border-radius: 999px; margin-top: 3px; font-weight: 600; }
+.album-tag.current { background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.35); }
+.album-tag.other { background: rgba(245, 158, 11, 0.18); color: #FDE68A; border: 1px solid rgba(245, 158, 11, 0.35); }

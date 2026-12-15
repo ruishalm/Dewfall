@@ -1885,6 +1885,91 @@
   initWave3ModelsAndMeta();
 
   // fogueira acesa ou apagada (sem lenha na vila)
+  function buildSpeciesChibiSliceSheet(app) {
+    if (typeof buildSliceSheetFromVoxels !== 'function' || !app) return null;
+    const w = 18, h = 18, count = 24;
+    const sp = app.species || 'human';
+    const hs = app.hairStyle || 'short';
+    const pal = [
+      'rgba(0,0,0,0)',
+      '#181210', // 1: olhos
+      '#462A1A', // 2: botas / cinto
+      app.skin || '#E5B28A', // 3: pele
+      app.hairColor || '#5A3825', // 4: cabelo
+      app.outfitColor || '#0F766E', // 5: roupa
+      app.accent || '#E2BC68', // 6: focinho / chifre / rabo / detalhe
+      '#E2BC68', // 7: palha chapéu
+      '#CA983E', // 8: copa chapéu
+      '#B4412D', // 9: fita chapéu
+      '#E2E8F0', // 10: turbante
+      '#FACC15'  // 11: olho lagarto
+    ];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const fill = (x0, x1, y0, y1, z0, z1, c) => {
+      for (let z = z0; z <= z1; z++) {
+        if (z < 0 || z >= count) continue;
+        const sl = vol[z];
+        for (let y = y0; y <= y1; y++) {
+          if (y < 0 || y >= h) continue;
+          for (let x = x0; x <= x1; x++) {
+            if (x >= 0 && x < w) sl[y * w + x] = c;
+          }
+        }
+      }
+    };
+    const put = (x, y, z, c) => {
+      if (x >= 0 && x < w && y >= 0 && y < h && z >= 0 && z < count) vol[z][y * w + x] = c;
+    };
+
+    fill(6, 7, 7, 10, 0, 1, 2);
+    fill(10, 11, 7, 10, 0, 1, 2);
+    fill(6, 11, 7, 10, 2, 10, 5);
+    fill(5, 12, 7, 10, 6, 10, 5);
+    fill(5, 12, 7, 10, 6, 6, 2);
+    fill(4, 4, 8, 9, 6, 9, 3);
+    fill(13, 13, 8, 9, 6, 9, 3);
+    fill(5, 12, 6, 11, 11, 17, 3);
+    put(7, 11, 14, 1); put(7, 11, 15, 1);
+    put(10, 11, 14, 1); put(10, 11, 15, 1);
+
+    if (sp === 'human') {
+      fill(5, 12, 5, 11, 17, 18, 4);
+      if (hs === 'straw_hat') {
+        fill(3, 14, 4, 13, 18, 18, 7);
+        fill(5, 12, 6, 11, 19, 21, 8);
+        fill(5, 12, 6, 11, 19, 19, 9);
+      } else if (hs === 'turban') {
+        fill(4, 13, 5, 12, 17, 20, 10);
+        fill(6, 11, 6, 11, 21, 21, 6);
+      } else if (hs === 'bun') {
+        fill(7, 10, 5, 8, 19, 21, 4);
+      } else if (hs === 'ponytail') {
+        fill(7, 10, 3, 5, 12, 17, 4);
+      } else if (hs === 'curly') {
+        fill(4, 13, 5, 12, 16, 19, 4);
+      }
+    } else if (sp === 'wolf') {
+      fill(5, 6, 7, 9, 18, 21, 3); put(5, 8, 22, 3); put(6, 8, 20, 6);
+      fill(11, 12, 7, 9, 18, 21, 3); put(12, 8, 22, 3); put(11, 8, 20, 6);
+      fill(7, 10, 12, 13, 11, 13, 6); put(8, 13, 13, 1); put(9, 13, 13, 1);
+      fill(8, 9, 3, 6, 4, 7, 3); fill(8, 9, 2, 3, 6, 8, 6);
+    } else if (sp === 'pigkin') {
+      fill(7, 10, 12, 13, 12, 14, 6); put(7, 13, 13, 9); put(10, 13, 13, 9);
+      fill(4, 5, 8, 10, 17, 19, 3); fill(12, 13, 8, 10, 17, 19, 3);
+      put(8, 6, 5, 6); put(9, 5, 6, 6); put(8, 4, 7, 6);
+    } else if (sp === 'lizard') {
+      fill(6, 11, 12, 14, 11, 14, 3); put(7, 14, 14, 11); put(10, 14, 14, 11);
+      for (let z = 15; z <= 20; z++) { put(8, z < 18 ? 7 : 8, z, 6); put(9, z < 18 ? 7 : 8, z, 6); }
+      fill(7, 10, 3, 6, 2, 5, 3); fill(8, 9, 0, 3, 1, 3, 6);
+    } else if (sp === 'horned') {
+      fill(5, 12, 5, 11, 17, 18, 4);
+      put(5, 8, 19, 6); put(4, 8, 20, 6); put(3, 8, 21, 6); put(4, 7, 22, 6);
+      put(12, 8, 19, 6); put(13, 8, 20, 6); put(14, 8, 21, 6); put(13, 7, 22, 6);
+      put(8, 6, 4, 6); put(8, 4, 3, 6); put(9, 3, 4, 6);
+    }
+    return buildSliceSheetFromVoxels(vol, w, h, count, pal);
+  }
+
   function campfireKey(simWorld) {
     return simWorld.firesLit === false && typeof propModels !== 'undefined' && propModels.campfire_out ? 'campfire_out' : 'campfire';
   }
@@ -3635,16 +3720,12 @@
             let avatarKey = `custom_npc_${varIdx}`;
             if (v.catalogId && v.appearance && typeof window.customAvatarModels === 'object') {
               const catKey = `custom_cat_${v.catalogId}`;
-              if (!window.customAvatarModels[catKey] && window.__STUDIO_PACK__?.char_chibi && typeof buildSliceSheet === 'function') {
-                const base = window.__STUDIO_PACK__.char_chibi;
-                const pal = base.palette.slice();
-                const hc = v.appearance.hairStyle === 'straw_hat' ? '#EAB308' : (v.appearance.hairStyle === 'turban' ? '#E2E8F0' : (v.appearance.hairColor || pal[5]));
-                const oc = v.appearance.outfitColor || pal[8];
-                pal[4] = hc; pal[5] = hc; pal[6] = hc;
-                pal[7] = oc; pal[8] = oc; pal[9] = oc;
-                const m = buildSliceSheet(base.slices, pal);
-                window.customAvatarModels[catKey] = m;
-                if (typeof customAvatarModels !== 'undefined') customAvatarModels[catKey] = m;
+              if (!window.customAvatarModels[catKey]) {
+                const m = buildSpeciesChibiSliceSheet(v.appearance);
+                if (m) {
+                  window.customAvatarModels[catKey] = m;
+                  if (typeof customAvatarModels !== 'undefined') customAvatarModels[catKey] = m;
+                }
               }
               if (window.customAvatarModels[catKey]) avatarKey = catKey;
             }

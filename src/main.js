@@ -23,6 +23,7 @@ import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
 import { requestHutUpgrade } from './sim/house-upgrades.js';
 import { attemptVillagerResearch, teachTechToApprentice } from './sim/tech-tree.js';
+import { saveGuardianProfile } from './services/auth-service.js';
 import { canEnterStructure, isShopStruct } from './sim/interiors.js';
 import { createInteriorView } from './render/interior-view.js';
 import {
@@ -1002,6 +1003,13 @@ function frame(now) {
       store.saveCheckpoint(world);
     }
 
+    if (world.lastVillageToast) {
+      hud.showToast(world.lastVillageToast);
+      world.lastVillageToast = null;
+      audio.playSfx('dew');
+      store.saveCheckpoint(world);
+    }
+
     if (world.lastEvent === 'spring_awakened') {
       world.lastEvent = null;
       audio.playSfx('dew');
@@ -1110,8 +1118,18 @@ let landingHub = null;
 
 function persistActiveSlot() {
   store.saveCheckpoint(world);
+  const user = landingHub?.getUser?.() || null;
   if (activeSlotId) {
-    saveProfileSlot(landingHub?.getUser?.() || null, store, activeSlotId, world, activeSlotName);
+    saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
+  }
+  if (user && Array.isArray(world?.discoveredVillagers) && world.discoveredVillagers.length > 0) {
+    const merged = new Set(world.discoveredVillagers);
+    if (Array.isArray(window.__DEWFALL_ACCOUNT_ALBUM__)) {
+      window.__DEWFALL_ACCOUNT_ALBUM__.forEach((id) => merged.add(id));
+    }
+    const list = [...merged];
+    window.__DEWFALL_ACCOUNT_ALBUM__ = list;
+    saveGuardianProfile(user, { unlockedVillagers: list }).catch(() => {});
   }
 }
 

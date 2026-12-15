@@ -21,7 +21,14 @@ import {
   canAttemptResearch,
   findVillagerForHut
 } from '../sim/tech-tree.js';
-import { VILLAGER_CATALOG, TRAIT_META } from '../sim/villager-catalog.js';
+import {
+  VILLAGER_CATALOG,
+  TRAIT_META,
+  SPECIES_META,
+  RARITY_META,
+  getRequirementHint
+} from '../sim/villager-catalog.js';
+import { getVillagerPortraitUrl } from '../render/portrait-renderer.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -138,7 +145,7 @@ export function createHud(rootEl, handlers = {}) {
         </div>
         <div class="build-tabs" id="profTabs" style="margin-bottom:8px;">
           <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
-          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/100)</span></button>
+          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/200)</span></button>
         </div>
         <div class="prof-list" id="profList"></div>
       </div>
@@ -604,39 +611,70 @@ export function createHud(rootEl, handlers = {}) {
 
   let isProfessionsOpen = false;
   let profTab = 'workers';
+  let albumRarityFilter = 'all';
   let lastWorldForProf = null;
-  function getDiscoveredSet(world) {
-    const set = new Set(Array.isArray(world?.discoveredVillagers) ? world.discoveredVillagers : []);
+  function getAlbumSets(world) {
+    const currentSet = new Set(Array.isArray(world?.discoveredVillagers) ? world.discoveredVillagers : []);
+    for (const v of world?.villagers || []) {
+      if (v?.catalogId) currentSet.add(v.catalogId);
+    }
+    const accountSet = new Set(currentSet);
+    if (Array.isArray(window.__DEWFALL_ACCOUNT_ALBUM__)) {
+      window.__DEWFALL_ACCOUNT_ALBUM__.forEach((id) => accountSet.add(id));
+    }
     try {
       const saved = JSON.parse(localStorage.getItem('dewfall_album_v1') || '[]');
-      if (Array.isArray(saved)) saved.forEach((id) => set.add(id));
-      for (const v of world?.villagers || []) {
-        if (v?.catalogId) set.add(v.catalogId);
-      }
-      localStorage.setItem('dewfall_album_v1', JSON.stringify([...set]));
+      if (Array.isArray(saved)) saved.forEach((id) => accountSet.add(id));
+      localStorage.setItem('dewfall_album_v1', JSON.stringify([...accountSet]));
     } catch {}
-    return set;
+    return { currentSet, accountSet };
   }
 
   function renderProfessionsList(world) {
     if (!refs.profList || !world) return;
     lastWorldForProf = world;
-    const discovered = getDiscoveredSet(world);
-    if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${discovered.size}/${VILLAGER_CATALOG.length})`;
+    const { currentSet, accountSet } = getAlbumSets(world);
+    if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${accountSet.size}/${VILLAGER_CATALOG.length})`;
 
     if (profTab === 'album') {
-      refs.profList.innerHTML = `<div class="album-grid">${VILLAGER_CATALOG.map((c) => {
-        const known = discovered.has(c.id);
+      const filterBar = `
+        <div class="album-filters">
+          <button class="debug-btn${albumRarityFilter === 'all' ? ' active' : ''}" data-rarity-filter="all">Todos</button>
+          <button class="debug-btn${albumRarityFilter === 'common' ? ' active' : ''}" data-rarity-filter="common">⚪</button>
+          <button class="debug-btn${albumRarityFilter === 'uncommon' ? ' active' : ''}" data-rarity-filter="uncommon">🟢</button>
+          <button class="debug-btn${albumRarityFilter === 'rare' ? ' active' : ''}" data-rarity-filter="rare">🔵</button>
+          <button class="debug-btn${albumRarityFilter === 'legendary' ? ' active' : ''}" data-rarity-filter="legendary">🟡</button>
+        </div>
+      `;
+      const filtered = VILLAGER_CATALOG.filter((c) => albumRarityFilter === 'all' || c.rarity === albumRarityFilter);
+      refs.profList.innerHTML = filterBar + `<div class="album-grid">${filtered.map((c) => {
+        const inCurrent = currentSet.has(c.id);
+        const unlocked = inCurrent || accountSet.has(c.id);
+        const sp = SPECIES_META[c.species] || SPECIES_META.human;
+        const rar = RARITY_META[c.rarity] || RARITY_META.common;
         const trait = c.trait ? TRAIT_META[c.trait] : null;
-        if (!known) {
-          return `<div class="album-card locked"><div class="album-avatar locked">?</div><div class="album-name">???</div><div class="album-sub">Ainda não chegou</div></div>`;
+        if (!unlocked) {
+          return `
+            <div class="album-card locked" title="${getRequirementHint(c)}">
+              <div class="album-species-icon">${sp.icon}</div>
+              <div class="album-name">${rar.icon} ???</div>
+              <div class="album-sub">${sp.name} · ${rar.label}</div>
+              <div class="album-hint">${getRequirementHint(c)}</div>
+            </div>
+          `;
         }
+        const imgUrl = getVillagerPortraitUrl(c);
+        const sessionTag = inCurrent
+          ? '<span class="album-tag current">🟢 Neste vale</span>'
+          : '<span class="album-tag other">🟡 Outra sessão</span>';
         return `
           <div class="album-card" title="${c.quote}">
-            <div class="album-avatar" style="background:${c.appearance.outfitColor}; border-top:6px solid ${c.appearance.hairColor};"></div>
-            <div class="album-name">${c.name}</div>
-            <div class="album-sub">${c.title} · ${c.personality}</div>
+            ${imgUrl ? `<img class="album-portrait" src="${imgUrl}" alt="${c.name}" />` : `<div class="album-species-icon">${sp.icon}</div>`}
+            <div class="album-name">${rar.icon} ${c.name}</div>
+            <div class="album-sub">${sp.icon} ${c.title}</div>
+            <div class="album-mbti">${c.personality}</div>
             ${trait ? `<div class="album-trait">${trait.icon} ${trait.label}</div>` : ''}
+            ${sessionTag}
           </div>
         `;
       }).join('')}</div>`;
@@ -715,6 +753,12 @@ export function createHud(rootEl, handlers = {}) {
     const rBtn = e.target.closest('button[data-research-vid]');
     if (rBtn) {
       handlers.onAttemptResearch?.(Number(rBtn.dataset.researchVid), rBtn.dataset.researchTid);
+      return;
+    }
+    const fBtn = e.target.closest('button[data-rarity-filter]');
+    if (fBtn) {
+      albumRarityFilter = fBtn.dataset.rarityFilter || 'all';
+      if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
       return;
     }
     const tBtn = e.target.closest('button[data-teach-mid]');
@@ -832,7 +876,8 @@ export function createHud(rootEl, handlers = {}) {
     keeper: 'Lampeiro',
     forager: 'Coletor',
     caretaker: 'Zelador',
-    resident: 'Morador'
+    resident: 'Morador',
+    homemaker: 'Dono(a) de Casa'
   };
 
   function renderHouseInspector(world) {
