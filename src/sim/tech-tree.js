@@ -241,7 +241,8 @@ export function attemptVillagerResearch(world, villager, techId, rollOverride = 
 
   if (!villager.researchProgress) villager.researchProgress = {};
   const bonus = villager.researchProgress[techId] || 0;
-  const chance = Math.min(1, tech.baseChance + bonus);
+  const traitBonus = villager.trait === 'research_bonus' ? 0.10 : 0;
+  const chance = Math.min(1, tech.baseChance + bonus + traitBonus);
   const roll = rollOverride !== null ? rollOverride : Math.random();
 
   if (roll <= chance || bonus >= 0.99) {

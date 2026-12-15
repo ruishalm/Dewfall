@@ -1076,3 +1076,14 @@ html, body, #app {
 .prof-btn { width: 100%; padding: 6px 10px; font-size: 12px; border-radius: 8px; margin-top: 2px; }
 .prof-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .prof-mastered { font-size: 11.5px; color: #FDE68A; }
+
+/* Villager Album Grid */
+.prof-sub { font-size: 11px; color: rgba(245, 239, 230, 0.68); }
+.album-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.album-card { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(232, 192, 125, 0.24); border-radius: 9px; padding: 7px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; }
+.album-card.locked { opacity: 0.45; border-style: dashed; }
+.album-avatar { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.5); }
+.album-avatar.locked { display: flex; align-items: center; justify-content: center; font-weight: 700; color: #A8A29E; background: rgba(255, 255, 255, 0.06); }
+.album-name { font-size: 12px; font-weight: 700; color: #FEF3C7; }
+.album-sub { font-size: 10.5px; color: rgba(245, 239, 230, 0.68); line-height: 1.25; }
+.album-trait { font-size: 10px; color: #A7F3D0; margin-top: 2px; }

@@ -12,6 +12,7 @@ import { findNextModularLot, claimModularLot, nearestRoadRotation } from './city
 import { placeHutAmenities } from './step.js';
 import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 import { villagerHasTech } from './tech-tree.js';
+import { pickUniqueCatalogEntry } from './villager-catalog.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -406,6 +407,37 @@ function findActiveUpgradeTarget(world, villager) {
   return best;
 }
 
+function createVillagerRecord(world, home, job) {
+  const entry = pickUniqueCatalogEntry(world);
+  if (!Array.isArray(world.discoveredVillagers)) world.discoveredVillagers = [];
+  if (entry?.id && !world.discoveredVillagers.includes(entry.id)) {
+    world.discoveredVillagers.push(entry.id);
+  }
+  return {
+    id: world.villagers.length + 1,
+    x: home.x,
+    y: home.y,
+    homeIdx: home.idx ?? (home.y * world.size + home.x),
+    job,
+    activeTask: job,
+    targetX: world.wellX,
+    targetY: world.wellY,
+    path: [],
+    stepTimer: 0,
+    workTimer: 0,
+    eatTimer: 0,
+    knownTechs: [],
+    researchProgress: {},
+    catalogId: entry.id,
+    name: entry.name,
+    title: entry.title,
+    personality: entry.personality,
+    trait: entry.trait,
+    quote: entry.quote,
+    appearance: entry.appearance
+  };
+}
+
 export function spawnVillagerForTest(world) {
   if (!Array.isArray(world.villagers)) world.villagers = [];
   const huts = collectStructCells(world, STRUCT.HUT);
@@ -428,20 +460,7 @@ export function spawnVillagerForTest(world) {
       home = { x: world.wellX ?? 30, y: world.wellY ?? 29, idx: (world.wellY ?? 29) * world.size + (world.wellX ?? 30) };
     }
   }
-  const v = {
-    id: world.villagers.length + 1,
-    x: home.x,
-    y: home.y,
-    homeIdx: home.idx,
-    job,
-    activeTask: job,
-    targetX: world.wellX,
-    targetY: world.wellY,
-    path: [],
-    stepTimer: 0,
-    workTimer: 0,
-    eatTimer: 0
-  };
+  const v = createVillagerRecord(world, home, job);
   world.villagers.push(v);
   return v;
 }
@@ -485,22 +504,7 @@ export function stepVillagers(world, dt) {
       world.wood = Math.max(0, (world.wood || 0) - 5);
       world._arrivalCooldown = 45;
 
-      world.villagers.push({
-        id: world.villagers.length + 1,
-        x: home.x,
-        y: home.y,
-        homeIdx: home.idx ?? (home.y * world.size + home.x),
-        job,
-        activeTask: job,
-        targetX: world.wellX,
-        targetY: world.wellY,
-        path: [],
-        stepTimer: 0,
-        workTimer: 0,
-        eatTimer: 0,
-        knownTechs: [],
-        researchProgress: {}
-      });
+      world.villagers.push(createVillagerRecord(world, home, job));
     }
   }
 
@@ -521,7 +525,8 @@ export function stepVillagers(world, dt) {
       const ut = findActiveUpgradeTarget(world, v);
       if (ut && Math.hypot(v.x - ut.x, v.y - ut.y) <= 2.2) {
         const builderRate = villagerHasTech(v, 'obra_economica') ? 1.35 : 1.0;
-        const rate = v.job === 'builder' ? builderRate : (v.activeTask === 'builder_help' ? 0.45 : 0);
+        const traitBuildMult = v.trait === 'fast_builder' ? 1.2 : 1.0;
+        const rate = (v.job === 'builder' ? builderRate : (v.activeTask === 'builder_help' ? 0.45 : 0)) * traitBuildMult;
         if (rate > 0) {
           const res = advanceHutUpgrade(world, ut.idx, dt * rate);
           if (res?.completed) {
@@ -705,7 +710,8 @@ export function stepVillagers(world, dt) {
                 world.potWater[wt.idx] = 1.0;
                 if (world.moisture) world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.35);
               } else if (world.moisture) {
-                world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.38);
+                const greenBonus = v.trait === 'green_thumb' ? 0.10 : 0;
+                world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.38 + greenBonus);
                 if (world.plantHp) world.plantHp[wt.idx] = Math.min(200, world.plantHp[wt.idx] + 22);
                 if (villagerHasTech(v, 'cantaro_grande')) {
                   for (let oy = -1; oy <= 1; oy++) {

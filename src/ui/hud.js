@@ -21,6 +21,7 @@ import {
   canAttemptResearch,
   findVillagerForHut
 } from '../sim/tech-tree.js';
+import { VILLAGER_CATALOG, TRAIT_META } from '../sim/villager-catalog.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -132,8 +133,12 @@ export function createHud(rootEl, handlers = {}) {
       </div>
       <div class="debug-drawer hidden prof-popover" id="professionsPopover">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span style="font-size:12.5px; font-weight:700; color:#FDE68A;">📜 Ofícios & Pesquisas</span>
+          <span style="font-size:12.5px; font-weight:700; color:#FDE68A;">📜 Ofícios & Álbum</span>
           <button class="hi-close" id="btnProfClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="build-tabs" id="profTabs" style="margin-bottom:8px;">
+          <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
+          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/40)</span></button>
         </div>
         <div class="prof-list" id="profList"></div>
       </div>
@@ -327,6 +332,8 @@ export function createHud(rootEl, handlers = {}) {
     btnProfessions: rootEl.querySelector('#btnProfessions'),
     professionsPopover: rootEl.querySelector('#professionsPopover'),
     btnProfClose: rootEl.querySelector('#btnProfClose'),
+    profTabs: rootEl.querySelector('#profTabs'),
+    albumCountLabel: rootEl.querySelector('#albumCountLabel'),
     profList: rootEl.querySelector('#profList'),
     btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
     btnAudio: rootEl.querySelector('#btnAudio'),
@@ -596,10 +603,46 @@ export function createHud(rootEl, handlers = {}) {
   }
 
   let isProfessionsOpen = false;
+  let profTab = 'workers';
   let lastWorldForProf = null;
+  function getDiscoveredSet(world) {
+    const set = new Set(Array.isArray(world?.discoveredVillagers) ? world.discoveredVillagers : []);
+    try {
+      const saved = JSON.parse(localStorage.getItem('dewfall_album_v1') || '[]');
+      if (Array.isArray(saved)) saved.forEach((id) => set.add(id));
+      for (const v of world?.villagers || []) {
+        if (v?.catalogId) set.add(v.catalogId);
+      }
+      localStorage.setItem('dewfall_album_v1', JSON.stringify([...set]));
+    } catch {}
+    return set;
+  }
+
   function renderProfessionsList(world) {
     if (!refs.profList || !world) return;
     lastWorldForProf = world;
+    const discovered = getDiscoveredSet(world);
+    if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${discovered.size}/${VILLAGER_CATALOG.length})`;
+
+    if (profTab === 'album') {
+      refs.profList.innerHTML = `<div class="album-grid">${VILLAGER_CATALOG.map((c) => {
+        const known = discovered.has(c.id);
+        const trait = c.trait ? TRAIT_META[c.trait] : null;
+        if (!known) {
+          return `<div class="album-card locked"><div class="album-avatar locked">?</div><div class="album-name">???</div><div class="album-sub">Ainda não chegou</div></div>`;
+        }
+        return `
+          <div class="album-card" title="${c.quote}">
+            <div class="album-avatar" style="background:${c.appearance.outfitColor}; border-top:6px solid ${c.appearance.hairColor};"></div>
+            <div class="album-name">${c.name}</div>
+            <div class="album-sub">${c.title} · ${c.personality}</div>
+            ${trait ? `<div class="album-trait">${trait.icon} ${trait.label}</div>` : ''}
+          </div>
+        `;
+      }).join('')}</div>`;
+      return;
+    }
+
     const villagers = Array.isArray(world.villagers) ? world.villagers : [];
     const specialists = villagers.filter((v) => v && getTechsForJob(v.job).length > 0);
     if (specialists.length === 0) {
@@ -610,6 +653,8 @@ export function createHud(rootEl, handlers = {}) {
       const known = Array.isArray(v.knownTechs) ? v.knownTechs : [];
       const stars = known.length > 0 ? `<span class="prof-stars">${'★'.repeat(known.length)}</span>` : '';
       const jobTitle = JOB_LABELS[v.job] || v.job;
+      const displayName = v.name ? `${v.name} (${jobTitle})` : `${jobTitle} #${v.id}`;
+      const trait = v.trait ? TRAIT_META[v.trait] : null;
       const nextTech = getNextResearchableTech(v);
       const check = nextTech ? canAttemptResearch(world, v, nextTech.id) : null;
       const prog = nextTech && v.researchProgress?.[nextTech.id]
@@ -627,9 +672,10 @@ export function createHud(rootEl, handlers = {}) {
       return `
         <div class="prof-card">
           <div class="prof-card-head">
-            <span>${jobTitle} #${v.id}</span>
+            <span>${displayName}</span>
             ${stars}
           </div>
+          ${v.personality ? `<div class="prof-sub">${v.title || ''} · ${v.personality}${trait ? ` · ${trait.icon} ${trait.label}` : ''}</div>` : ''}
           ${known.length > 0 ? `<div class="prof-known">Domina: ${known.map((id) => TECH_DEFINITIONS[id]?.name || id).join(', ')}</div>` : ''}
           ${nextTech ? `
             <div class="prof-next">
@@ -639,12 +685,20 @@ export function createHud(rootEl, handlers = {}) {
             </div>
           ` : '<div class="prof-mastered">✨ Maestria completa!</div>'}
           ${teachableId ? `
-            <button class="btn-secondary prof-btn" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${TECH_DEFINITIONS[teachableId]?.name} p/ #${apprentice.id}</button>
+            <button class="btn-secondary prof-btn" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${TECH_DEFINITIONS[teachableId]?.name} p/ ${apprentice.name || ('#' + apprentice.id)}</button>
           ` : ''}
         </div>
       `;
     }).join('');
   }
+
+  refs.profTabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.build-tab[data-prof-tab]');
+    if (!btn) return;
+    profTab = btn.dataset.profTab || 'workers';
+    refs.profTabs.querySelectorAll('.build-tab').forEach((b) => b.classList.toggle('active', b === btn));
+    if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
+  });
 
   refs.btnProfessions?.addEventListener('click', () => {
     isProfessionsOpen = !isProfessionsOpen;
@@ -808,6 +862,9 @@ export function createHud(rootEl, handlers = {}) {
     }
     const hutOwner = findVillagerForHut(world, inspectedHutIdx);
     const stars = Array.isArray(hutOwner?.knownTechs) ? hutOwner.knownTechs.length : 0;
+    if (refs.hiMeta && hutOwner?.name) {
+      refs.hiMeta.textContent = `${hutOwner.name}, ${hutOwner.title} (${jobLabel}) · ${hutOwner.personality}`;
+    }
     if (refs.hiMeta && stars > 0) {
       refs.hiMeta.textContent += ` · ${'★'.repeat(stars)}`;
     }

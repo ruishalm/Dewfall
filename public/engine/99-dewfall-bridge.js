@@ -3632,12 +3632,28 @@
             const moving = Array.isArray(v.path) && v.path.length > 0;
             const JOB_AVATAR = { generalist: 0, forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
+            let avatarKey = `custom_npc_${varIdx}`;
+            if (v.catalogId && v.appearance && typeof window.customAvatarModels === 'object') {
+              const catKey = `custom_cat_${v.catalogId}`;
+              if (!window.customAvatarModels[catKey] && window.__STUDIO_PACK__?.char_chibi && typeof buildSliceSheet === 'function') {
+                const base = window.__STUDIO_PACK__.char_chibi;
+                const pal = base.palette.slice();
+                const hc = v.appearance.hairStyle === 'straw_hat' ? '#EAB308' : (v.appearance.hairStyle === 'turban' ? '#E2E8F0' : (v.appearance.hairColor || pal[5]));
+                const oc = v.appearance.outfitColor || pal[8];
+                pal[4] = hc; pal[5] = hc; pal[6] = hc;
+                pal[7] = oc; pal[8] = oc; pal[9] = oc;
+                const m = buildSliceSheet(base.slices, pal);
+                window.customAvatarModels[catKey] = m;
+                if (typeof customAvatarModels !== 'undefined') customAvatarModels[catKey] = m;
+              }
+              if (window.customAvatarModels[catKey]) avatarKey = catKey;
+            }
             npcList.push({
               x: wPos.wx,
               y: wPos.wy,
               z: gz,
               scale: 0.92,
-              avatar: `custom_npc_${varIdx}`,
+              avatar: avatarKey,
               walkPhase: moving ? (nowSec * 8 + k * 1.7) : 0,
               onGround: true,
               isWalking: moving,
@@ -3645,9 +3661,9 @@
             });
             const jIcon = JOB_ICON[v.activeTask || v.job];
             const techStars = Array.isArray(v.knownTechs) ? v.knownTechs.length : 0;
-            if (jIcon || techStars > 0) {
-              const label = (jIcon || '') + (techStars > 0 ? ` ${'★'.repeat(techStars)}` : '');
-              drawWorldTag(v.x, v.y, label.trim(), 'rgba(30, 41, 59, 0.86)', techStars > 0 ? '#FBBF24' : '#93C5FD');
+            if (jIcon || v.name || techStars > 0) {
+              const label = [jIcon, v.name, techStars > 0 ? '★'.repeat(techStars) : ''].filter(Boolean).join(' ');
+              drawWorldTag(v.x, v.y, label, 'rgba(30, 41, 59, 0.86)', techStars > 0 ? '#FBBF24' : '#93C5FD');
             }
           }
           // Estrelinhas nas tendas/oficinas (ou cabanas) dos profissionais que dominam técnicas

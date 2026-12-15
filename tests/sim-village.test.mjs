@@ -1215,3 +1215,33 @@ test('All remaining tech bonuses apply in simulation (3x3 water, fast paving, st
   stepCampfireFuel(w, 100);
   assert.equal(Math.abs(ecoDebt - w.fireBurnDebt * 0.75) < 1e-6, true);
 });
+
+test('Collectible Villagers: 40 unique catalog entries, optional traits, unique picks & discovery tracking', async () => {
+  const { VILLAGER_CATALOG, pickUniqueCatalogEntry } = await import('../src/sim/villager-catalog.js');
+  const { attemptVillagerResearch } = await import('../src/sim/tech-tree.js');
+
+  assert.equal(VILLAGER_CATALOG.length, 40);
+  const ids = new Set(VILLAGER_CATALOG.map((c) => c.id));
+  assert.equal(ids.size, 40);
+  const withTrait = VILLAGER_CATALOG.filter((c) => Boolean(c.trait));
+  const withoutTrait = VILLAGER_CATALOG.filter((c) => !c.trait);
+  assert.equal(withTrait.length > 0 && withoutTrait.length > withTrait.length, true);
+
+  const w = createWorld({ size: 120, seed: 97 });
+  w.wood = 20;
+  w.stone = 20;
+  for (let i = 0; i < 6; i++) spawnVillagerForTest(w);
+  const spawnedIds = new Set(w.villagers.map((v) => v.catalogId));
+  assert.equal(spawnedIds.size, 6);
+  assert.equal(w.discoveredVillagers.length, 6);
+  assert.equal(Boolean(w.villagers[0].name && w.villagers[0].personality && w.villagers[0].appearance), true);
+
+  // pickUniqueCatalogEntry never duplicates while pool has remaining entries
+  const nextEntry = pickUniqueCatalogEntry(w);
+  assert.equal(spawnedIds.has(nextEntry.id), false);
+
+  // research_bonus trait (+0.10) helps roll succeed at 0.80 when baseChance is 0.75
+  const curiousSmith = { id: 99, job: 'smith', trait: 'research_bonus', knownTechs: [], researchProgress: {} };
+  const res = attemptVillagerResearch(w, curiousSmith, 'ferramentas_simples', 0.80);
+  assert.equal(res.discovered, true);
+});
