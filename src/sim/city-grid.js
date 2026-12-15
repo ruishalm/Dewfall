@@ -178,7 +178,7 @@ export function markStreetRingAroundRect(world, bx, by, bw, bh) {
   }
 }
 
-function isModuleAreaFree(world, mx, my) {
+export function isModuleAreaFree(world, mx, my) {
   const { size, struct, mat, water, flora } = world;
   if (mx < 3 || my < 3 || mx + MOD_SIZE > size - 3 || my + MOD_SIZE > size - 3) return false;
   const oas = oasisLotOrigin(world);
@@ -312,6 +312,76 @@ export function findNextModularLot(world, job = 'keeper', customShape = null) {
           }
         }
       }
+    }
+  }
+  return best;
+}
+
+/**
+ * Busca um ponto orgânico ao redor do Oásis / trilhas existentes (sem grade quadradona),
+ * garantindo distância mínima (>= 11 tiles entre cabanas) e espaço livre pro módulo acoplado.
+ */
+export function findOrganicModularSpot(world, job = 'keeper') {
+  if (!world || world.size < 80) return null;
+  const shape = LOT_SHAPES[job] || LOT_SHAPES.keeper;
+  const { size, struct } = world;
+  const wellX = world.wellX ?? Math.floor(size * 0.48);
+  const wellY = world.wellY ?? Math.floor(size * 0.46);
+  const half = (MOD_SIZE / 2) | 0;
+
+  const existingHuts = [];
+  for (let i = 0; i < struct.length; i++) {
+    if (struct[i] === STRUCT.HUT) existingHuts.push({ x: i % size, y: (i / size) | 0 });
+  }
+
+  let best = null;
+  let bestScore = -Infinity;
+  const maxR = Math.min(54, Math.floor(size * 0.42));
+  const golden = 2.399963229728653;
+
+  for (let step = 0; step < 220; step++) {
+    const r = 13 + Math.sqrt(step) * 2.9;
+    if (r > maxR) break;
+    const ang = step * golden + ((world.seed || 1) % 7) * 0.4;
+    const originX = Math.round(wellX + Math.cos(ang) * r - half);
+    const originY = Math.round(wellY + Math.sin(ang) * r - half);
+
+    let fits = true;
+    for (let k = 0; k < shape.length; k++) {
+      if (!isModuleAreaFree(world, originX + shape[k][0] * MOD_SIZE, originY + shape[k][1] * MOD_SIZE)) {
+        fits = false;
+        break;
+      }
+    }
+    if (!fits) continue;
+
+    const hutX = originX + half;
+    const hutY = originY + half;
+    let tooClose = false;
+    for (let h = 0; h < existingHuts.length; h++) {
+      if (Math.hypot(hutX - existingHuts[h].x, hutY - existingHuts[h].y) < 11) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+
+    let nearTrail = 0;
+    for (let oy = -5; oy <= MOD_SIZE + 4 && !nearTrail; oy++) {
+      for (let ox = -5; ox <= MOD_SIZE + 4; ox++) {
+        const tx = originX + ox, ty = originY + oy;
+        if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+        const ti = ty * size + tx;
+        if ((world.wear?.[ti] || 0) >= 6 || world.paved?.[ti] === 1 || world.suggestedPath?.[ti] === 1) {
+          nearTrail = 1;
+          break;
+        }
+      }
+    }
+    const score = nearTrail * 12 - r;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x: hutX, y: hutY, idx: hutY * size + hutX, originX, originY, shape, organic: true };
     }
   }
   return best;

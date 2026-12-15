@@ -80,9 +80,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
   });
 
   sleepBtn?.addEventListener('click', () => {
-    if (layout?.kind === 'house' && layout?.isPlayerHouse) {
-      onSleep?.();
-    }
+    if (layout?.kind === 'house' && layout?.isPlayerHouse) onSleep?.();
   });
 
   furnishBar?.addEventListener('click', (e) => {
@@ -140,10 +138,10 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
 
   function resize() {
     if (!active) return;
-    const rect = wrap.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.max(320, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+    canvas.width = Math.max(320, Math.floor((rect.width || wrap.clientWidth || 720) * dpr));
+    canvas.height = Math.max(240, Math.floor((rect.height || 460) * dpr));
   }
 
   function setKey(code, pressed) {
@@ -167,28 +165,73 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     return false;
   }
 
-  function getLayoutTransform() {
+  function getIsoMetrics() {
     const w = canvas.width;
     const h = canvas.height;
-    const padX = w * 0.14;
-    const padY = h * 0.20;
-    const tile = Math.floor(Math.min((w - padX * 2) / layout.width, (h - padY * 2) / (layout.height + 0.9)));
-    const roomW = tile * layout.width;
-    const roomH = tile * layout.height;
-    const ox = Math.floor((w - roomW) * 0.5);
-    const oy = Math.floor((h - roomH) * 0.54);
-    return { tile, ox, oy, roomW, roomH };
+    const span = layout.width + layout.height;
+    const tileW = Math.floor(Math.min((w * 0.80) / span, (h * 0.72) / (span * 0.5 + 3.2)));
+    const tileH = Math.floor(tileW * 0.5);
+    const tileZ = Math.floor(tileW * 0.85);
+    const ox = Math.floor(w * 0.5 + (layout.height - layout.width) * tileW * 0.5);
+    const oy = Math.floor(h * 0.5 - (layout.width + layout.height) * tileH * 0.5 + tileZ * 1.1);
+    return { tileW, tileH, tileZ, ox, oy };
+  }
+
+  function isoToScreen(gx, gy, gz, m) {
+    return {
+      x: m.ox + (gx - gy) * m.tileW,
+      y: m.oy + (gx + gy) * m.tileH - gz * m.tileZ
+    };
+  }
+
+  function screenToIso(sx, sy, m) {
+    const dx = (sx - m.ox) / m.tileW;
+    const dy = (sy - m.oy) / m.tileH;
+    return {
+      gx: (dx + dy) * 0.5,
+      gy: (dy - dx) * 0.5
+    };
+  }
+
+  function drawIsoQuad(p0, p1, p2, p3, fill, stroke = null) {
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  function drawIsoBox(x, y, z, w, d, h, topCol, leftCol, rightCol, m, stroke = 'rgba(28, 20, 14, 0.55)') {
+    const t0 = isoToScreen(x, y, z + h, m);
+    const t1 = isoToScreen(x + w, y, z + h, m);
+    const t2 = isoToScreen(x + w, y + d, z + h, m);
+    const t3 = isoToScreen(x, y + d, z + h, m);
+    const b1 = isoToScreen(x + w, y, z, m);
+    const b2 = isoToScreen(x + w, y + d, z, m);
+    const b3 = isoToScreen(x, y + d, z, m);
+
+    drawIsoQuad(t0, t1, t2, t3, topCol, stroke);
+    drawIsoQuad(t3, t2, b2, b3, leftCol, stroke);  // front-left (+y)
+    drawIsoQuad(t2, t1, b1, b2, rightCol, stroke); // front-right (+x)
   }
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!active || !layout) return;
     const rect = canvas.getBoundingClientRect();
     const dpr = canvas.width / Math.max(1, rect.width);
-    const cx = (e.clientX - rect.left) * dpr;
-    const cy = (e.clientY - rect.top) * dpr;
-    const { tile, ox, oy } = getLayoutTransform();
-    const gx = (cx - ox) / tile;
-    const gy = (cy - oy) / tile;
+    const sx = (e.clientX - rect.left) * dpr;
+    const sy = (e.clientY - rect.top) * dpr;
+    const m = getIsoMetrics();
+    const { gx, gy } = screenToIso(sx, sy, m);
+
     if (furnishMode && layout.kind === 'house' && worldRef) {
       const tx = Math.floor(gx), ty = Math.floor(gy);
       const res = selectedFurnKind === '__remove'
@@ -209,7 +252,6 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
   function updateAndRender(dt, nowMs) {
     if (!active || !layout) return;
 
-    // Refresh live warehouse shelves from world stock
     if (layout.kind === 'warehouse' && worldRef) {
       const fresh = buildWarehouseShelves(worldRef);
       for (let i = 0; i < layout.shelves.length && i < fresh.length; i++) {
@@ -219,12 +261,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       }
     }
 
-    // Movement
     let dx = 0, dy = 0;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) { dx -= 1; dy -= 1; }
+    if (keys.has('KeyS') || keys.has('ArrowDown')) { dx += 1; dy += 1; }
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) { dx -= 1; dy += 1; }
+    if (keys.has('KeyD') || keys.has('ArrowRight')) { dx += 1; dy -= 1; }
 
     if (dx !== 0 || dy !== 0) {
       walkTarget = null;
@@ -244,11 +285,8 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       if (!isBlocked(player.x + vx, player.y)) player.x += vx;
       if (!isBlocked(player.x, player.y + vy)) player.y += vy;
       player.walkPhase += dt * 10;
-      if (Math.abs(dx) > Math.abs(dy)) player.facing = dx > 0 ? 'right' : 'left';
-      else player.facing = dy > 0 ? 'down' : 'up';
     }
 
-    // Door exit check (only triggers after stepping away from spawn or stepping onto the mat intentionally)
     const distDoor = Math.hypot(player.x - (layout.door.x + 0.5), player.y - (layout.door.y + 0.65));
     if (distDoor > 1.05) leftDoorOnce = true;
     if (leftDoorOnce && distDoor <= 0.45) {
@@ -256,13 +294,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       return;
     }
 
-    // Proximity hint
     let nearLabel = '';
     for (const s of layout.shelves || []) {
       const cx = s.x + s.w * 0.5, cy = s.y + s.h * 0.5;
       if (Math.hypot(player.x - cx, player.y - cy) <= 1.65) {
-        const desc = s.items.map((it) => `${it.name}: ${it.qty}`).join(' · ');
-        nearLabel = `${s.icon} ${s.label} — ${desc}`;
+        nearLabel = `${s.icon} ${s.label} — ${s.items.map((it) => `${it.name}: ${it.qty}`).join(' · ')}`;
         break;
       }
     }
@@ -270,206 +306,137 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       for (const p of layout.props || []) {
         const cx = p.x + p.w * 0.5, cy = p.y + p.h * 0.5;
         if (Math.hypot(player.x - cx, player.y - cy) <= 1.45) {
-          nearLabel = p.label;
+          nearLabel = p.label + (p.isBed && layout.isPlayerHouse ? ' (aperte E para dormir)' : '');
           break;
         }
       }
     }
     if (!nearLabel && distDoor <= 1.3) nearLabel = '🚪 Saída para o Vale (aperte E ou pise no tapete)';
-    hintEl.textContent = nearLabel || 'WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair';
+    if (!furnishMode) hintEl.textContent = nearLabel || 'WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair';
 
-    // Render room
+    // Render Isometric 3D Room
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#140F0B';
+    ctx.fillStyle = '#18120D';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const { tile, ox, oy, roomW, roomH } = getLayoutTransform();
+    const m = getIsoMetrics();
     const t = layout.theme;
+    const W = layout.width, H = layout.height;
 
-    // Outer frame shadow
-    ctx.fillStyle = '#090705';
-    ctx.fillRect(ox - 10, oy - tile * 0.8 - 10, roomW + 20, roomH + tile * 0.8 + 20);
-
-    // Back wall
-    ctx.fillStyle = t.wall;
-    ctx.fillRect(ox, oy - tile * 0.7, roomW, tile * 1.55);
-    ctx.fillStyle = t.wallDark;
-    ctx.fillRect(ox, oy + tile * 0.72, roomW, Math.max(4, Math.floor(tile * 0.14)));
-
-    // Timber beams on back wall
-    ctx.fillStyle = t.trim;
-    for (let x = 0; x <= layout.width; x += 2) {
-      ctx.fillRect(ox + x * tile - 3, oy - tile * 0.7, 6, tile * 1.45);
+    // Back L-shaped walls (gx = 0 and gy = 0.8)
+    const wallH = 1.9;
+    // Left-back wall (y = 0.8, x = 0..W)
+    drawIsoQuad(
+      isoToScreen(0, 0.8, wallH, m), isoToScreen(W, 0.8, wallH, m),
+      isoToScreen(W, 0.8, 0, m), isoToScreen(0, 0.8, 0, m),
+      t.wall, t.wallDark
+    );
+    // Right-back wall (x = 0, y = 0.8..H)
+    drawIsoQuad(
+      isoToScreen(0, 0.8, wallH, m), isoToScreen(0, H, wallH, m),
+      isoToScreen(0, H, 0, m), isoToScreen(0, 0.8, 0, m),
+      t.wallDark, t.trim
+    );
+    // Timber wall beams
+    for (let x = 0; x <= W; x += 2) {
+      const a = isoToScreen(x, 0.8, wallH, m);
+      const b = isoToScreen(x, 0.8, 0, m);
+      ctx.strokeStyle = t.trim;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
 
-    // Floor tiles
-    for (let y = 1; y < layout.height; y++) {
-      for (let x = 0; x < layout.width; x++) {
-        ctx.fillStyle = ((x + y) & 1) === 0 ? t.floorA : t.floorB;
-        ctx.fillRect(ox + x * tile, oy + y * tile, tile, tile);
+    // Isometric floor tiles
+    for (let y = 1; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const col = ((x + y) & 1) === 0 ? t.floorA : t.floorB;
+        drawIsoQuad(
+          isoToScreen(x, y, 0, m), isoToScreen(x + 1, y, 0, m),
+          isoToScreen(x + 1, y + 1, 0, m), isoToScreen(x, y + 1, 0, m),
+          col, 'rgba(0,0,0,0.08)'
+        );
       }
     }
 
     // Exit mat
-    const dxDoor = ox + layout.door.x * tile;
-    const dyDoor = oy + layout.door.y * tile;
-    ctx.fillStyle = '#7C2D12';
-    ctx.fillRect(dxDoor + tile * 0.12, dyDoor + tile * 0.35, tile * 0.76, tile * 0.58);
-    ctx.fillStyle = '#D97706';
-    ctx.fillRect(dxDoor + tile * 0.2, dyDoor + tile * 0.43, tile * 0.6, tile * 0.42);
+    drawIsoBox(layout.door.x + 0.1, layout.door.y + 0.25, 0, 0.8, 0.65, 0.05, '#D97706', '#92400E', '#78350F', m);
 
-    // Props (tapetes primeiro, depois móveis sólidos)
+    // Draw walkable rugs on floor before 3D objects
+    for (const p of layout.props || []) {
+      if (p.kind !== 'rug') continue;
+      drawIsoBox(p.x + 0.06, p.y + 0.06, 0, p.w - 0.12, p.h - 0.12, 0.04, '#991B1B', '#7F1D1D', '#7F1D1D', m);
+      drawIsoBox(p.x + 0.22, p.y + 0.2, 0.04, p.w - 0.44, p.h - 0.4, 0.02, '#D97706', '#B45309', '#B45309', m);
+    }
+
+    // Depth-sorted 3D items (furniture, shelves, player)
     const flicker = Math.sin(nowMs * 0.012) * 0.5 + 0.5;
-    const orderedProps = [...(layout.props || [])].sort((a, b) => (a.walkable ? -1 : 0) - (b.walkable ? -1 : 0));
-    for (const p of orderedProps) {
-      const px = ox + p.x * tile;
-      const py = oy + p.y * tile;
-      const pw = p.w * tile;
-      const ph = p.h * tile;
-      if (p.kind === 'rug') {
-        ctx.fillStyle = '#991B1B';
-        ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
-        ctx.fillStyle = '#D97706';
-        ctx.fillRect(px + 9, py + 9, pw - 18, ph - 18);
-        ctx.fillStyle = '#0F766E';
-        ctx.fillRect(px + 15, py + 15, pw - 30, ph - 30);
-      } else if (p.kind === 'straw_bed' || p.kind === 'wood_bed' || p.kind === 'plush_bed') {
-        ctx.fillStyle = p.kind === 'plush_bed' ? '#451A03' : '#5C3820';
-        ctx.fillRect(px + 4, py + 6, pw - 8, ph - 10);
-        ctx.fillStyle = p.kind === 'plush_bed' ? '#991B1B' : (p.kind === 'wood_bed' ? '#0F766E' : '#CA8A04');
-        ctx.fillRect(px + 8, py + 10, pw - 16, ph - 18);
-        ctx.fillStyle = p.kind === 'plush_bed' ? '#DC2626' : (p.kind === 'wood_bed' ? '#14B8A6' : '#EAB308');
-        ctx.fillRect(px + 10, py + 12, pw - 24, ph - 24);
-        ctx.fillStyle = '#FEF3C7';
-        ctx.fillRect(px + 10, py + 13, Math.max(10, tile * 0.34), ph - 26);
-      } else if (p.kind === 'hearth') {
-        const cx = px + pw * 0.5;
-        const cy = py + ph * 0.55;
-        const rad = tile * (1.35 + flicker * 0.15);
-        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
-        grad.addColorStop(0, 'rgba(251, 146, 60, 0.36)');
-        grad.addColorStop(1, 'rgba(251, 146, 60, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-
-        ctx.fillStyle = '#57534E';
-        ctx.fillRect(px + tile * 0.22, py + tile * 0.28, tile * 0.56, tile * 0.48);
-        ctx.fillStyle = '#EA580C';
-        ctx.fillRect(px + tile * 0.34, py + tile * 0.30 - flicker * 4, tile * 0.32, tile * 0.32);
-        ctx.fillStyle = '#FDE047';
-        ctx.fillRect(px + tile * 0.41, py + tile * 0.34 - flicker * 3, tile * 0.18, tile * 0.20);
-      } else if (p.kind === 'table' || p.kind === 'counter') {
-        ctx.fillStyle = '#451A03';
-        ctx.fillRect(px + 6, py + 10, pw - 12, ph - 14);
-        ctx.fillStyle = '#92400E';
-        ctx.fillRect(px + 6, py + 6, pw - 12, ph - 18);
-        ctx.fillStyle = '#B45309';
-        ctx.fillRect(px + 9, py + 8, pw - 18, ph - 24);
-      } else if (p.kind === 'stool') {
-        ctx.fillStyle = '#5C3820';
-        ctx.fillRect(px + pw * 0.28, py + ph * 0.32, pw * 0.44, ph * 0.44);
-        ctx.fillStyle = '#B45309';
-        ctx.fillRect(px + pw * 0.24, py + ph * 0.24, pw * 0.52, ph * 0.36);
-      } else if (p.kind === 'armchair') {
-        ctx.fillStyle = '#451A03';
-        ctx.fillRect(px + 8, py + 8, pw - 16, ph - 14);
-        ctx.fillStyle = '#B45309';
-        ctx.fillRect(px + 12, py + 14, pw - 24, ph - 24);
-      } else if (p.kind === 'plant_pot') {
-        ctx.fillStyle = '#9A3412';
-        ctx.fillRect(px + pw * 0.28, py + ph * 0.48, pw * 0.44, ph * 0.38);
-        ctx.fillStyle = '#16A34A';
-        ctx.fillRect(px + pw * 0.22, py + ph * 0.18, pw * 0.56, ph * 0.36);
-      } else if (p.kind === 'lantern') {
-        ctx.fillStyle = '#44403C';
-        ctx.fillRect(px + pw * 0.32, py + ph * 0.34, pw * 0.36, ph * 0.46);
-        ctx.fillStyle = '#FACC15';
-        ctx.fillRect(px + pw * 0.38, py + ph * 0.40, pw * 0.24, ph * 0.26);
-      } else if (p.kind === 'chest') {
-        ctx.fillStyle = '#451A03';
-        ctx.fillRect(px + 8, py + 12, pw - 16, ph - 18);
-        ctx.fillStyle = '#92400E';
-        ctx.fillRect(px + 10, py + 14, pw - 20, ph - 24);
-        ctx.fillStyle = '#FBBF24';
-        ctx.fillRect(px + pw * 0.44, py + ph * 0.48, pw * 0.12, 6);
-      } else if (p.kind === 'bookshelf') {
-        ctx.fillStyle = '#451A03';
-        ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
-        ctx.fillStyle = '#78350F';
-        ctx.fillRect(px + 8, py + 8, pw - 16, ph - 16);
-        const colors = ['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#A855F7'];
-        for (let bi = 0; bi < 6; bi++) {
-          ctx.fillStyle = colors[bi % colors.length];
-          ctx.fillRect(px + 11 + bi * ((pw - 24) / 6), py + 11, 6, ph - 24);
-        }
-      } else if (p.kind === 'workbench') {
-        ctx.fillStyle = '#44403C';
-        ctx.fillRect(px + 6, py + 8, pw - 12, ph - 12);
-        ctx.fillStyle = p.accent || '#F59E0B';
-        ctx.fillRect(px + 12, py + 12, pw - 24, ph - 24);
-      }
+    const renderables = [];
+    for (const p of layout.props || []) {
+      if (p.kind === 'rug') continue;
+      renderables.push({ kind: 'prop', data: p, depth: p.x + p.w * 0.5 + p.y + p.h * 0.5 });
     }
-
-    // Warehouse Visual Shelves
     for (const s of layout.shelves || []) {
-      const sx = ox + s.x * tile;
-      const sy = oy + s.y * tile;
-      const sw = s.w * tile;
-      const sh = s.h * tile;
-
-      // Estante de madeira
-      ctx.fillStyle = '#451A03';
-      ctx.fillRect(sx + 4, sy + 2, sw - 8, sh - 6);
-      ctx.fillStyle = '#78350F';
-      ctx.fillRect(sx + 8, sy + 6, sw - 16, sh - 14);
-      // Prateleiras horizontais
-      ctx.fillStyle = '#B45309';
-      ctx.fillRect(sx + 8, sy + Math.floor(sh * 0.45), sw - 16, 4);
-      ctx.fillRect(sx + 8, sy + sh - 12, sw - 16, 4);
-
-      // Blocos visuais proporcionais ao estoque real!
-      const slots = Math.round(s.fillRatio * 8);
-      const itemA = s.items[0];
-      const itemB = s.items[1] || s.items[0];
-      const blockW = Math.max(6, Math.floor((sw - 24) / 4) - 3);
-      const blockH = Math.max(6, Math.floor(sh * 0.24));
-      for (let b = 0; b < slots; b++) {
-        const row = b < 4 ? 0 : 1;
-        const col = b % 4;
-        const bx = sx + 12 + col * (blockW + 3);
-        const by = sy + (row === 0 ? Math.floor(sh * 0.45) - blockH - 2 : sh - 12 - blockH - 2);
-        const it = row === 0 ? itemA : itemB;
-        ctx.fillStyle = it?.color || '#FBBF24';
-        ctx.fillRect(bx, by, blockW, blockH);
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
-        ctx.fillRect(bx, by, blockW, 2);
-      }
-
-      // Quantidade total no topo da estante
-      ctx.fillStyle = 'rgba(18, 14, 10, 0.85)';
-      ctx.fillRect(sx + sw * 0.5 - 22, sy - 14, 44, 15);
-      ctx.fillStyle = '#FDE68A';
-      ctx.font = 'bold 11px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${s.icon} ${s.total}`, sx + sw * 0.5, sy - 3);
+      renderables.push({ kind: 'shelf', data: s, depth: s.x + s.w * 0.5 + s.y + s.h * 0.5 });
     }
+    renderables.push({ kind: 'player', depth: player.x + player.y });
+    renderables.sort((a, b) => a.depth - b.depth);
 
-    // Chibi Player inside room
-    const px = ox + player.x * tile;
-    const py = oy + player.y * tile;
-    const bob = Math.abs(Math.sin(player.walkPhase)) * 3;
-    const unit = Math.max(3, Math.floor(tile * 0.08));
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(px - unit * 2.5, py - unit, unit * 5, unit * 2);
-    // Body (teal tunic)
-    ctx.fillStyle = '#0F766E';
-    ctx.fillRect(px - unit * 2, py - unit * 5 - bob, unit * 4, unit * 4);
-    // Head + hair
-    ctx.fillStyle = '#FCD34D';
-    ctx.fillRect(px - unit * 2, py - unit * 9 - bob, unit * 4, unit * 4);
-    ctx.fillStyle = '#5C3820';
-    ctx.fillRect(px - unit * 2.2, py - unit * 9.5 - bob, unit * 4.4, unit * 1.8);
+    for (const r of renderables) {
+      if (r.kind === 'player') {
+        const bob = Math.abs(Math.sin(player.walkPhase)) * 0.08;
+        const px = player.x - 0.22, py = player.y - 0.22;
+        drawIsoBox(px, py, 0.02 + bob, 0.44, 0.44, 0.46, '#14B8A6', '#0F766E', '#115E59', m);
+        drawIsoBox(px - 0.02, py - 0.02, 0.48 + bob, 0.48, 0.48, 0.44, '#FCD34D', '#F59E0B', '#D97706', m);
+        drawIsoBox(px - 0.03, py - 0.03, 0.88 + bob, 0.50, 0.50, 0.14, '#78350F', '#5C3820', '#451A03', m);
+      } else if (r.kind === 'shelf') {
+        const s = r.data;
+        drawIsoBox(s.x + 0.08, s.y + 0.12, 0, s.w - 0.16, s.h - 0.24, 1.15, '#92400E', '#78350F', '#451A03', m);
+        const slots = Math.round(s.fillRatio * 6);
+        for (let b = 0; b < slots; b++) {
+          const it = b < 3 ? s.items[0] : (s.items[1] || s.items[0]);
+          const bx = s.x + 0.2 + (b % 3) * 0.52;
+          const bz = b < 3 ? 0.55 : 1.15;
+          drawIsoBox(bx, s.y + 0.24, bz, 0.38, 0.42, 0.30, it?.color || '#FBBF24', '#44403C', '#292524', m);
+        }
+        const lblPos = isoToScreen(s.x + s.w * 0.5, s.y + s.h * 0.5, 1.55, m);
+        ctx.fillStyle = 'rgba(18, 14, 10, 0.86)';
+        ctx.fillRect(lblPos.x - 24, lblPos.y - 12, 48, 16);
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${s.icon} ${s.total}`, lblPos.x, lblPos.y);
+      } else {
+        const p = r.data;
+        if (p.kind === 'straw_bed' || p.kind === 'wood_bed' || p.kind === 'plush_bed') {
+          const topC = p.kind === 'plush_bed' ? '#DC2626' : (p.kind === 'wood_bed' ? '#14B8A6' : '#EAB308');
+          const sideC = p.kind === 'plush_bed' ? '#991B1B' : (p.kind === 'wood_bed' ? '#0F766E' : '#CA8A04');
+          drawIsoBox(p.x + 0.08, p.y + 0.1, 0, p.w - 0.16, p.h - 0.2, 0.28, '#78350F', '#5C3820', '#451A03', m);
+          drawIsoBox(p.x + 0.14, p.y + 0.16, 0.28, p.w - 0.28, p.h - 0.32, 0.22, topC, sideC, sideC, m);
+          drawIsoBox(p.x + 0.18, p.y + 0.22, 0.50, 0.42, p.h - 0.44, 0.14, '#FEF3C7', '#E5E7EB', '#D1D5DB', m);
+        } else if (p.kind === 'hearth') {
+          drawIsoBox(p.x + 0.15, p.y + 0.15, 0, 0.7, 0.7, 0.32, '#78716C', '#57534E', '#44403C', m);
+          drawIsoBox(p.x + 0.32, p.y + 0.32, 0.32, 0.36, 0.36, 0.28 + flicker * 0.18, '#FDE047', '#EA580C', '#C2410C', m, null);
+        } else if (p.kind === 'table' || p.kind === 'counter') {
+          drawIsoBox(p.x + 0.12, p.y + 0.12, 0, p.w - 0.24, p.h - 0.24, 0.56, '#B45309', '#92400E', '#78350F', m);
+        } else if (p.kind === 'stool') {
+          drawIsoBox(p.x + 0.25, p.y + 0.25, 0, 0.5, 0.5, 0.38, '#B45309', '#78350F', '#5C3820', m);
+        } else if (p.kind === 'armchair') {
+          drawIsoBox(p.x + 0.14, p.y + 0.14, 0, 0.72, 0.72, 0.42, '#B45309', '#92400E', '#78350F', m);
+          drawIsoBox(p.x + 0.14, p.y + 0.14, 0.42, 0.72, 0.22, 0.42, '#92400E', '#78350F', '#451A03', m);
+        } else if (p.kind === 'plant_pot') {
+          drawIsoBox(p.x + 0.26, p.y + 0.26, 0, 0.48, 0.48, 0.36, '#B45309', '#9A3412', '#7C2D12', m);
+          drawIsoBox(p.x + 0.20, p.y + 0.20, 0.36, 0.60, 0.60, 0.46, '#22C55E', '#16A34A', '#15803D', m);
+        } else if (p.kind === 'lantern') {
+          drawIsoBox(p.x + 0.30, p.y + 0.30, 0, 0.40, 0.40, 0.52, '#FACC15', '#EAB308', '#44403C', m);
+        } else if (p.kind === 'chest') {
+          drawIsoBox(p.x + 0.14, p.y + 0.18, 0, 0.72, 0.64, 0.52, '#B45309', '#92400E', '#78350F', m);
+        } else if (p.kind === 'bookshelf') {
+          drawIsoBox(p.x + 0.10, p.y + 0.12, 0, p.w - 0.20, p.h - 0.24, 1.25, '#92400E', '#78350F', '#451A03', m);
+        } else if (p.kind === 'workbench') {
+          drawIsoBox(p.x + 0.10, p.y + 0.14, 0, p.w - 0.20, p.h - 0.28, 0.62, p.accent || '#F59E0B', '#57534E', '#44403C', m);
+        }
+      }
+    }
   }
 
   return {

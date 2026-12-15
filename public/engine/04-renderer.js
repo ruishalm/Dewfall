@@ -166,7 +166,7 @@
     //     que a rotação das fatias deixa; linhas de 1 px continuam, porque os vizinhos ao longo delas são iguais);
     //  2) buraco de 1 px dentro do sólido é tapado;
     //  3) contorno de 1 px por fora da silhueta, na cor do vizinho escurecida.
-    const IMPOSTOR_CLEAN = { on: true, outline: true, dark: 0.42 };
+    const IMPOSTOR_CLEAN = { on: true, outline: true, dark: 0.68 };
     function cleanImpostorPixels(g, W, H) {
       let img;
       try { img = g.getImageData(0, 0, W, H); } catch (_) { return; }

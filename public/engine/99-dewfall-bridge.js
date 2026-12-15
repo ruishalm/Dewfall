@@ -647,10 +647,10 @@
         }
 
         const nearFeature = wadiMask[idx] === 1 || (hmap[idx] >= 10 && hmap[idx] <= 15) || nearTrail;
-        if (nearFeature && hash2i(mx, my) < 0.18) {
+        if (nearFeature && hash2i(mx, my) < 0.02) {
           coverMap[idx] = 6;
         } else if (m === MAT_SAND) {
-          coverMap[idx] = hash2i(mx + 41, my + 73) < 0.08 ? 6 : 1;
+          coverMap[idx] = hash2i(mx + 41, my + 73) < 0.006 ? 6 : 1;
         }
         noGrassMask[idx] = 0;
       }
@@ -1974,9 +1974,155 @@
     return simWorld.firesLit === false && typeof propModels !== 'undefined' && propModels.campfire_out ? 'campfire_out' : 'campfire';
   }
 
-  function houseModelKeyForLevel(level) {
+  const HOUSE_MAT_PALETTES = {
+    1: ['rgba(0,0,0,0)', '#24140E', '#5C3820', '#8D6B3C', '#B58E55', '#D6B47B', '#946A28', '#BD8E3B', '#DFB763', '#F59E0B', '#6B635B'],
+    2: ['rgba(0,0,0,0)', '#24140E', '#422616', '#6E4226', '#94603C', '#BA8358', '#5C311B', '#824729', '#A8623B', '#FBBF24', '#6B635B'],
+    3: ['rgba(0,0,0,0)', '#2A1712', '#4D2E1D', '#9E724E', '#BE9168', '#D6AE84', '#946A28', '#BD8E3B', '#DFB763', '#F59E0B', '#7C746B'],
+    4: ['rgba(0,0,0,0)', '#1E1916', '#473021', '#5E5852', '#847C73', '#A89F94', '#6B635B', '#8E8478', '#C7BDAE', '#FEF08A', '#473021']
+  };
+
+  function buildSlicedHouseVariant(level, vIdx) {
+    if (typeof buildSliceSheetFromVoxels !== 'function' || level < 1 || level > 4) return null;
+    const w = 48, h = 48, count = 46;
+    const pal = HOUSE_MAT_PALETTES[level];
+    const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
+    const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+    const bodyType = vIdx % 5;         // 0: square, 1: elongated, 2: L-shape, 3: stepped tower, 4: rounded
+    const roofType = Math.floor(vIdx / 5) % 5;  // 0: flat parapet, 1: gable, 2: hip, 3: dome/cone, 4: sloped
+    const doorType = (vIdx * 3) % 5;   // 0: frame, 1: arch, 2: porch pillars, 3: awning, 4: steps
+    const detailType = (vIdx * 7) % 5; // 0: twin windows, 1: chimney, 2: beams, 3: flowerbox, 4: lantern
+
+    const wallTop = bodyType === 3 ? 22 : (level === 4 ? 26 : 22);
+    const inBody = (dx, dy, z) => {
+      const adx = Math.abs(dx), ady = Math.abs(dy);
+      if (bodyType === 4) return Math.hypot(dx, dy) <= (z <= 2 ? 15.6 : 14.8);
+      if (bodyType === 1) return adx <= 16.4 && ady <= 12.2;
+      if (bodyType === 2) return (adx <= 13.4 && ady <= 13.4) || (dx >= 2 && dx <= 17.4 && dy >= -10 && dy <= 4);
+      return adx <= 14.4 && ady <= 14.4;
+    };
+
+    for (let z = 0; z <= wallTop + 8; z++) {
+      const sl = vol[z];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          const idx = y * w + x;
+          // Corpo principal
+          if (z <= wallTop && inBody(dx, dy, z)) {
+            const inner = inBody(dx * 1.28, dy * 1.28, z);
+            if (z <= 1 && inner) { sl[idx] = 1; continue; }
+            if (inner) continue;
+            // Porta frontal (+y)
+            const doorHalfW = doorType === 1 ? 3.8 : 3.4;
+            const doorH = doorType === 1 ? 17 : 15;
+            if (dy > 9 && Math.abs(dx) <= doorHalfW && z >= 2 && z <= doorH) {
+              if (doorType === 1 && z >= 14 && Math.abs(dx) > 2.0) { sl[idx] = 2; continue; }
+              if (Math.abs(dx) >= doorHalfW - 0.9 || z >= doorH - 1) sl[idx] = 2;
+              continue;
+            }
+            // Janelas laterais
+            if (Math.abs(dx) > 9 && Math.abs(dy) <= (detailType === 0 ? 4.2 : 2.2) && z >= 9 && z <= 14) {
+              const isWin = detailType === 0 ? (Math.abs(Math.abs(dy) - 2.2) <= 1.1) : (Math.abs(dy) <= 1.2);
+              if (isWin && z >= 10 && z <= 13) { sl[idx] = 9; continue; }
+            }
+            // Base / vigas / paredes
+            if (z <= 3) sl[idx] = 10;
+            else if (detailType === 2 && (z === wallTop - 1 || z === 11)) sl[idx] = 2;
+            else sl[idx] = (dx + dy > 0) ? 5 : ((dx + dy < -6) ? 3 : 4);
+          }
+          // Torre/puxadinho elevado (bodyType === 3)
+          if (bodyType === 3 && z > wallTop && z <= wallTop + 8 && dx >= -14 && dx <= -2 && dy >= -14 && dy <= -2) {
+            if (z === wallTop + 8 && ((Math.floor(dx + dy) & 1) === 0)) continue;
+            sl[idx] = (dx + dy > -15) ? 5 : 3;
+          }
+          // Chaminé (detailType === 1)
+          if (detailType === 1 && z >= wallTop - 2 && z <= wallTop + 11 && dx >= 6 && dx <= 10 && dy >= -11 && dy <= -7) {
+            sl[idx] = (dx + dy > -3) ? 10 : 3;
+          }
+        }
+      }
+    }
+
+    // Telhados (5 variações)
+    for (let z = wallTop; z < count - 2; z++) {
+      const sl = vol[z];
+      const dz = z - wallTop;
+      if (roofType === 0 && dz > 4) break;
+      if (roofType === 4 && dz > 8) break;
+      if (dz > 14) break;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          const idx = y * w + x;
+          if (roofType === 0) {
+            // Parapeito plano
+            if (dz === 0 && inBody(dx * 0.96, dy * 0.96, z)) sl[idx] = 7;
+            else if (dz <= 3 && inBody(dx * 0.96, dy * 0.96, z) && !inBody(dx * 1.15, dy * 1.15, z)) {
+              if (dz === 3 && ((Math.floor(dx + 20) + Math.floor(dy + 20)) % 4 === 0)) continue;
+              sl[idx] = (dx + dy > 0) ? 8 : 6;
+            }
+          } else if (roofType === 1) {
+            // Duas águas
+            const halfX = Math.max(1.2, 16.5 - dz * 1.15);
+            if (Math.abs(dx) <= halfX && Math.abs(dy) <= 15.8) sl[idx] = dx > 0 ? 8 : 6;
+          } else if (roofType === 2) {
+            // Quatro águas
+            const rHalf = Math.max(1.2, 16.8 - dz * 1.15);
+            if (Math.abs(dx) <= rHalf && Math.abs(dy) <= rHalf) sl[idx] = (dx + dy > 0) ? 8 : (dx + dy < -4 ? 6 : 7);
+          } else if (roofType === 3) {
+            // Cúpula / cônico
+            const rad = Math.max(1.0, 16.6 * (1 - dz / 15));
+            if (Math.hypot(dx, dy) <= rad) sl[idx] = (dx + dy > 0) ? 8 : 7;
+          } else if (roofType === 4) {
+            // Telhado inclinado único
+            const targetZ = 4 + (14 - dy) * 0.22;
+            if (Math.abs(dx) <= 15.6 && Math.abs(dy) <= 15.6 && dz <= targetZ && dz >= targetZ - 2) {
+              sl[idx] = (dx + dy > 0) ? 8 : 7;
+            }
+          }
+        }
+      }
+    }
+
+    // Alpendre / Toldo / Degraus frontais
+    if (doorType === 2 || doorType === 3 || doorType === 4) {
+      for (let z = 0; z <= 17; z++) {
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const dx = x - cx, dy = y - cy;
+            if (dy < 14 || dy > 20 || Math.abs(dx) > 6.5) continue;
+            if (doorType === 4 && z <= 1 && Math.abs(dx) <= 5) vol[z][y * w + x] = 10;
+            if (doorType === 2 && z <= 14 && (Math.abs(Math.abs(dx) - 4.5) <= 0.8) && dy >= 18) vol[z][y * w + x] = 2;
+            if ((doorType === 2 || doorType === 3) && z >= 15 && z <= 16 && dy <= 19) vol[z][y * w + x] = doorType === 3 ? 9 : 7;
+          }
+        }
+      }
+    }
+
+    return buildSliceSheetFromVoxels(vol, w, h, count, pal);
+  }
+
+  function houseModelKeyForLevel(level, cellIdx = 0) {
+    const lv = Math.max(0, Math.min(4, Math.floor(Number(level) || 0)));
+    if (lv === 0) {
+      return (typeof propModels !== 'undefined' && propModels.hut_tent_0) ? 'hut_tent_0' : 'desert_hut';
+    }
+    const vIdx = ((Math.abs(cellIdx) * 2654435761) >>> 0) % 16;
+    const varKey = `hut_lv${lv}_v${vIdx}`;
+    if (typeof propModels !== 'undefined') {
+      if (!propModels[varKey]) {
+        const built = buildSlicedHouseVariant(lv, vIdx);
+        if (built) {
+          propModels[varKey] = built;
+          if (typeof PROP_COLLIDER_META !== 'undefined') {
+            PROP_COLLIDER_META[varKey] = { mode: 'box', halfW: 15.0, halfD: 15.0, h: 42, shadowR: 21 };
+          }
+        }
+      }
+      if (propModels[varKey]) return varKey;
+    }
     const keys = ['hut_tent_0', 'hut_straw_1', 'hut_wood_2', 'desert_hut', 'hut_stone_4'];
-    const k = keys[Math.max(0, Math.min(4, Math.floor(Number(level) || 0)))];
+    const k = keys[lv];
     return (typeof propModels !== 'undefined' && propModels[k]) ? k : 'desert_hut';
   }
 
@@ -2030,10 +2176,13 @@
       spawnManaged(i, gx, gy, specs);
     } else if (st === 4) {
       const lv = simWorld.hutLevel ? (simWorld.hutLevel[i] || 0) : 0;
-      const hutKey = (typeof propModels !== 'undefined') ? houseModelKeyForLevel(lv) : 'stone_lantern';
+      const hutKey = (typeof propModels !== 'undefined') ? houseModelKeyForLevel(lv, i) : 'stone_lantern';
+      const isPlayerHut = Array.isArray(simWorld.lots) && simWorld.lots.some((l) => l && l.job === 'player_hut' && l.hutIdx === i);
+      const baseRot = (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5);
+      // Casas dos aldeões ganham inclinação orgânica em 8 direções (45° incluso!)
+      const organic45 = isPlayerHut ? 0 : ((((i * 1103515245) >>> 16) % 3) - 1) * (Math.PI * 0.25);
       const specs = [
-        // a porta olha para structRot (0..3); saves sem giro usam o de antes
-        { modelKey: hutKey, scale: 1.0, angle: (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5) }
+        { modelKey: hutKey, scale: 1.0, angle: baseRot + organic45 }
       ];
       if (Array.isArray(simWorld.hutUpgrades) && simWorld.hutUpgrades.some((u) => u && u.hutIdx === i)) {
         specs.push({ modelKey: 'hay_bale', scale: 0.45, ox: 3.4, oy: -2.0 });
@@ -3169,7 +3318,7 @@
   }
 
   const GHOST_MODEL_SPECS = {
-    hut: { key: 'desert_hut', scale: 1.0 },
+    hut: { key: 'hut_tent_0', scale: 1.0 },
     campfire: { key: 'campfire', scale: 0.62 },
     windbreak: { key: 'windbreak_fence', scale: 1.0 },
     bridge_plank: { key: 'windbreak_fence', scale: 0.85 },

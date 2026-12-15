@@ -8,7 +8,7 @@ import { pruneAt, FIREWOOD_CONFIG } from './firewood.js';
 import { tramplePass, wakeTileRegion, wearStage, WEAR_STAGE, BRIDGE_CONFIG } from './trample.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
-import { findNextModularLot, claimModularLot, nearestRoadRotation } from './city-grid.js';
+import { findNextModularLot, findOrganicModularSpot, claimModularLot, nearestRoadRotation } from './city-grid.js';
 import { placeHutAmenities } from './step.js';
 import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 import { villagerHasTech } from './tech-tree.js';
@@ -176,6 +176,8 @@ function collectStructCells(world, targetStruct) {
 }
 
 function findSelfBuildHutSpot(world, job = 'keeper') {
+  const org = findOrganicModularSpot(world, job);
+  if (org) return org;
   const mod = findNextModularLot(world, job);
   if (mod) return mod;
   const { size, struct, mat, water, flora } = world;
