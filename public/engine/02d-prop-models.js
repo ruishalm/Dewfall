@@ -211,26 +211,29 @@
       propModels.stall_kiln = buildSliceSheet(slices, pal);
     }
 
-    // Banco de madeira comprido (2:1) com encosto, braços e pernas para o Oásis e lotes sociais
+    // Banco de madeira comprido (~2 tiles) com ripas, braços e encosto visível para o Oásis e lotes sociais
     if (!propModels.bench_wood && typeof buildSliceSheet === 'function') {
-      const w = 16, h = 8, zc = 10;
-      const pal = [null, '#7C4D2B', '#A66E38', '#44403C', '#C48A52'];
+      const w = 18, h = 9, zc = 8;
+      const pal = [null, '#6E4226', '#94603C', '#3F3A36', '#B87D4B', '#422616'];
       const slices = [];
       for (let z = 0; z < zc; z++) {
         const rows = [];
         for (let y = 0; y < h; y++) rows.push(new Array(w).fill(0));
         for (let y = 1; y < h - 1; y++) {
           for (let x = 1; x < w - 1; x++) {
-            const leg = (x === 2 || x === 3 || x === 12 || x === 13) && (y === 1 || y === 6);
-            if (z <= 2 && leg) rows[y][x] = 3;
-            if (z === 3 && y >= 2 && y <= 6) rows[y][x] = (x % 2 === 0) ? 2 : 1;
-            if (z === 4 && y >= 2 && y <= 6 && (x >= 2 && x <= 13)) rows[y][x] = (y === 4) ? 4 : 2;
+            const leg = (x === 2 || x === 3 || x === 14 || x === 15) && (y === 2 || y === 6);
+            if (z <= 1 && leg) rows[y][x] = 3;
+            // Assento largo com ripas
+            if (z === 2 && y >= 2 && y <= 6 && x >= 1 && x <= 16) rows[y][x] = (x % 2 === 0) ? 1 : 2;
+            if (z === 3 && y >= 2 && y <= 6 && x >= 1 && x <= 16) rows[y][x] = (y === 4) ? 5 : ((x % 3 === 0) ? 4 : 2);
             // Braços laterais
-            if (z >= 4 && z <= 5 && (x === 2 || x === 13) && y >= 2 && y <= 5) rows[y][x] = 1;
-            // Encosto comprido atrás (y = 1..2)
-            if (z >= 4 && z <= 8 && (y === 1 || y === 2) && x >= 2 && x <= 13) {
-              if (z === 6) continue; // vão entre ripas do encosto
-              rows[y][x] = (z >= 7) ? 4 : ((x % 3 === 0) ? 1 : 2);
+            if (z >= 4 && z <= 5 && (x === 1 || x === 2 || x === 15 || x === 16) && y >= 2 && y <= 5) {
+              rows[y][x] = (z === 5) ? 4 : 1;
+            }
+            // Encosto bem definido atrás (y = 1..2)
+            if (z >= 4 && z <= 7 && (y === 1 || y === 2) && x >= 2 && x <= 15) {
+              if (z === 5 && x > 3 && x < 14 && x % 3 === 0) continue; // vão entre ripas
+              rows[y][x] = (z === 7) ? 4 : ((x === 2 || x === 15) ? 5 : ((x % 2 === 0) ? 2 : 1));
             }
           }
         }

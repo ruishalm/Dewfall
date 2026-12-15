@@ -805,6 +805,17 @@ const handlers = {
     store.saveCheckpoint(world);
     hud.showToast(upgraded > 0 ? `⬆️ ${upgraded} casa(s) evoluída(s) em +1 nível!` : 'Todas as casas já estão no Nv. 4.');
   },
+  onDebugToggleInfiniteResources() {
+    if (!world) return false;
+    world.debugInfiniteResources = !world.debugInfiniteResources;
+    if (world.debugInfiniteResources) {
+      refillInfiniteResources(world);
+    }
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(world.debugInfiniteResources ? '♾️ Recursos infinitos ATIVADOS (9999)!' : '♾️ Recursos infinitos desativados.');
+    return world.debugInfiniteResources;
+  },
   onDebugSpawnJob(job) {
     const v = spawnVillagerForTest(world, job);
     renderer?.syncFull?.(world);
@@ -1002,6 +1013,7 @@ function frame(now) {
       let ticks = 0;
       while (simAccum >= SIM_TICK && ticks < SIM_MAX_TICKS_PER_FRAME) {
         stepWorld(world, SIM_TICK);
+        if (world.debugInfiniteResources) refillInfiniteResources(world);
         simAccum -= SIM_TICK;
         ticks++;
         if (world.collapsed) break;
@@ -1252,3 +1264,24 @@ window.__DEWFALL_APP__ = {
   renderer,
   handlers
 };
+
+function refillInfiniteResources(w) {
+  if (!w) return;
+  const CAP = 9999;
+  w.wood = CAP;
+  w.stone = CAP;
+  w.straw = CAP;
+  w.firewood = CAP;
+  w.food = CAP;
+  w.cookedFood = CAP;
+  w.charcoal = CAP;
+  w.ore = CAP;
+  w.tools = CAP;
+  w.seeds = CAP;
+  w.bucketWater = Math.max(w.bucketWater || 0, w.bucketMax || 6);
+  if (w.seedBank && typeof w.seedBank === 'object') {
+    for (const k of Object.keys(w.seedBank)) {
+      w.seedBank[k] = CAP;
+    }
+  }
+}

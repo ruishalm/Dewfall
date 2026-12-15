@@ -126,7 +126,7 @@ export function initOasisSocialPlaza(world) {
   if (!world.torches) world.torches = new Uint8Array(size * size);
   const cx = world.wellX ?? Math.floor(size * 0.48);
   const cy = world.wellY ?? Math.floor(size * 0.46);
-  const benchOffsets = [[-3, 0], [3, 0], [0, -3], [0, 3], [-5, -5], [5, 5]];
+  const benchOffsets = [[-5, 0], [5, 0]];
   for (let k = 0; k < benchOffsets.length; k++) {
     const bx = cx + benchOffsets[k][0];
     const by = cy + benchOffsets[k][1];

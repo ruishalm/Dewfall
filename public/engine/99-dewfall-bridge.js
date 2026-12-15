@@ -1975,10 +1975,10 @@
   }
 
   const HOUSE_MAT_PALETTES = {
-    1: ['rgba(0,0,0,0)', '#24140E', '#5C3820', '#8D6B3C', '#B58E55', '#D6B47B', '#946A28', '#BD8E3B', '#DFB763', '#F59E0B', '#6B635B'],
-    2: ['rgba(0,0,0,0)', '#24140E', '#422616', '#6E4226', '#94603C', '#BA8358', '#5C311B', '#824729', '#A8623B', '#FBBF24', '#6B635B'],
-    3: ['rgba(0,0,0,0)', '#2A1712', '#4D2E1D', '#9E724E', '#BE9168', '#D6AE84', '#946A28', '#BD8E3B', '#DFB763', '#F59E0B', '#7C746B'],
-    4: ['rgba(0,0,0,0)', '#1E1916', '#473021', '#5E5852', '#847C73', '#A89F94', '#6B635B', '#8E8478', '#C7BDAE', '#FEF08A', '#473021']
+    1: ['rgba(0,0,0,0)', '#24140E', '#5C3820', '#8D6B3C', '#B58E55', '#D6B47B', '#946A28', '#BD8E3B', '#DFB763', '#F59E0B', '#6B635B', '#8E8478'],
+    2: ['rgba(0,0,0,0)', '#24140E', '#422616', '#6E4226', '#94603C', '#BA8358', '#5C311B', '#824729', '#A8623B', '#FBBF24', '#6B635B', '#8E8478'],
+    3: ['rgba(0,0,0,0)', '#2A1712', '#4D2E1D', '#9E724E', '#BE9168', '#D6AE84', '#946A28', '#BD8E3B', '#DFB763', '#F59E0B', '#7C746B', '#A89F94'],
+    4: ['rgba(0,0,0,0)', '#1E1916', '#473021', '#5E5852', '#847C73', '#A89F94', '#6B635B', '#8E8478', '#C7BDAE', '#FEF08A', '#5E5852', '#8E8478']
   };
 
   function buildSlicedHouseVariant(level, vIdx) {
@@ -1987,113 +1987,164 @@
     const pal = HOUSE_MAT_PALETTES[level];
     const vol = Array.from({ length: count }, () => new Uint8Array(w * h));
     const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
-    const bodyType = vIdx % 5;         // 0: square, 1: elongated, 2: L-shape, 3: stepped tower, 4: rounded
-    const roofType = Math.floor(vIdx / 5) % 5;  // 0: flat parapet, 1: gable, 2: hip, 3: dome/cone, 4: sloped
-    const doorType = (vIdx * 3) % 5;   // 0: frame, 1: arch, 2: porch pillars, 3: awning, 4: steps
-    const detailType = (vIdx * 7) % 5; // 0: twin windows, 1: chimney, 2: beams, 3: flowerbox, 4: lantern
+    const bodyType = vIdx % 5;         // 0: square+pillars, 1: wide cottage, 2: L-shape, 3: stepped loft, 4: chamfered
+    const roofType = Math.floor(vIdx / 5) % 5;  // 0: parapet+beams, 1: gable+rafters, 2: hip+ribs, 3: layered dome, 4: sloped
+    const doorType = (vIdx * 3) % 5;   // 0: stone steps, 1: arch, 2: porch pillars, 3: striped awning, 4: timber frame
+    const detailType = (vIdx * 7) % 5; // 0: shuttered twin windows, 1: stone chimney, 2: timber beams, 3: window sill+box, 4: lantern+logs
 
-    const wallTop = bodyType === 3 ? 22 : (level === 4 ? 26 : 22);
-    const inBody = (dx, dy, z) => {
+    const wallTop = level === 4 ? 24 : 21;
+    const inBody = (dx, dy, pad = 0) => {
       const adx = Math.abs(dx), ady = Math.abs(dy);
-      if (bodyType === 4) return Math.hypot(dx, dy) <= (z <= 2 ? 15.6 : 14.8);
-      if (bodyType === 1) return adx <= 16.4 && ady <= 12.2;
-      if (bodyType === 2) return (adx <= 13.4 && ady <= 13.4) || (dx >= 2 && dx <= 17.4 && dy >= -10 && dy <= 4);
-      return adx <= 14.4 && ady <= 14.4;
+      if (bodyType === 4) return (adx <= 14.5 + pad && ady <= 14.5 + pad) && (adx + ady <= 22.5 + pad * 1.4);
+      if (bodyType === 1) return adx <= 16.2 + pad && ady <= 12.2 + pad;
+      if (bodyType === 2) return (adx <= 13.0 + pad && ady <= 13.0 + pad) || (dx >= 2 - pad && dx <= 17.5 + pad && dy >= -10 - pad && dy <= 4 + pad);
+      return adx <= 14.0 + pad && ady <= 14.0 + pad;
     };
 
-    for (let z = 0; z <= wallTop + 8; z++) {
+    for (let z = 0; z <= wallTop + 9; z++) {
       const sl = vol[z];
+      const basePad = z <= 3 ? 1.1 : 0;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const dx = x - cx, dy = y - cy;
           const idx = y * w + x;
-          // Corpo principal
-          if (z <= wallTop && inBody(dx, dy, z)) {
-            const inner = inBody(dx * 1.28, dy * 1.28, z);
+          // Corpo principal com base de pedra saliente e textura voxel
+          if (z <= wallTop && inBody(dx, dy, basePad)) {
+            const inner = inBody(dx, dy, -3.2);
             if (z <= 1 && inner) { sl[idx] = 1; continue; }
             if (inner) continue;
-            // Porta frontal (+y)
+            // Porta frontal (+y) recuada com batente
             const doorHalfW = doorType === 1 ? 3.8 : 3.4;
-            const doorH = doorType === 1 ? 17 : 15;
-            if (dy > 9 && Math.abs(dx) <= doorHalfW && z >= 2 && z <= doorH) {
-              if (doorType === 1 && z >= 14 && Math.abs(dx) > 2.0) { sl[idx] = 2; continue; }
+            const doorH = doorType === 1 ? 16 : 14;
+            if (dy > 8.5 && Math.abs(dx) <= doorHalfW && z >= 2 && z <= doorH) {
+              if (doorType === 1 && z >= 13 && Math.abs(dx) > 2.0) { sl[idx] = 2; continue; }
               if (Math.abs(dx) >= doorHalfW - 0.9 || z >= doorH - 1) sl[idx] = 2;
               continue;
             }
-            // Janelas laterais
-            if (Math.abs(dx) > 9 && Math.abs(dy) <= (detailType === 0 ? 4.2 : 2.2) && z >= 9 && z <= 14) {
-              const isWin = detailType === 0 ? (Math.abs(Math.abs(dy) - 2.2) <= 1.1) : (Math.abs(dy) <= 1.2);
-              if (isWin && z >= 10 && z <= 13) { sl[idx] = 9; continue; }
+            // Janelas laterais com moldura e peitoril saliente
+            const winSpan = detailType === 0 ? 4.4 : 2.5;
+            if (Math.abs(dx) > 8.5 && Math.abs(dy) <= winSpan && z >= 8 && z <= 14) {
+              if (z === 8) { sl[idx] = 2; continue; }
+              const isGlass = detailType === 0 ? (Math.abs(Math.abs(dy) - 2.2) <= 1.0) : (Math.abs(dy) <= 1.2);
+              if (isGlass && z >= 10 && z <= 13) { sl[idx] = 9; continue; }
+              sl[idx] = 2;
+              continue;
             }
-            // Base / vigas / paredes
-            if (z <= 3) sl[idx] = 10;
-            else if (detailType === 2 && (z === wallTop - 1 || z === 11)) sl[idx] = 2;
-            else sl[idx] = (dx + dy > 0) ? 5 : ((dx + dy < -6) ? 3 : 4);
+            // Base de pedra xadrez
+            if (z <= 3) {
+              sl[idx] = ((Math.floor(dx + dy) + z) & 1) === 0 ? 11 : 10;
+              continue;
+            }
+            // Pilares de madeira nos cantos (relevo)
+            const corner = !inBody(dx + Math.sign(dx) * 1.6, dy, 0) && !inBody(dx, dy + Math.sign(dy) * 1.6, 0);
+            if (corner) { sl[idx] = 2; continue; }
+            // Vigas horizontais / tábuas / alvenaria texturizada
+            if (z === wallTop || (z % 4 === 0) || (detailType === 2 && z === 11)) {
+              sl[idx] = 2;
+            } else {
+              const grain = ((Math.floor(dx * 0.5) + Math.floor(dy * 0.5) + Math.floor(z * 0.5)) & 1);
+              sl[idx] = (dx + dy > 0) ? (grain ? 5 : 4) : (grain ? 4 : 3);
+            }
           }
-          // Torre/puxadinho elevado (bodyType === 3)
-          if (bodyType === 3 && z > wallTop && z <= wallTop + 8 && dx >= -14 && dx <= -2 && dy >= -14 && dy <= -2) {
+          // Puxadinho/torre elevada (bodyType === 3)
+          if (bodyType === 3 && z > wallTop && z <= wallTop + 8 && dx >= -13.5 && dx <= -1.5 && dy >= -13.5 && dy <= -1.5) {
             if (z === wallTop + 8 && ((Math.floor(dx + dy) & 1) === 0)) continue;
-            sl[idx] = (dx + dy > -15) ? 5 : 3;
+            sl[idx] = (z % 4 === 0) ? 2 : ((dx + dy > -14) ? 5 : 3);
           }
-          // Chaminé (detailType === 1)
-          if (detailType === 1 && z >= wallTop - 2 && z <= wallTop + 11 && dx >= 6 && dx <= 10 && dy >= -11 && dy <= -7) {
-            sl[idx] = (dx + dy > -3) ? 10 : 3;
+          // Chaminé de pedra com relevo (detailType === 1)
+          if (detailType === 1 && z >= wallTop - 4 && z <= wallTop + 13 && dx >= 5.5 && dx <= 9.5 && dy >= -11.5 && dy <= -7.5) {
+            if (z === wallTop + 13 && Math.abs(dx - 7.5) <= 0.8 && Math.abs(dy + 9.5) <= 0.8) continue;
+            sl[idx] = ((Math.floor(dx + dy) + z) & 1) === 0 ? 11 : 10;
           }
         }
       }
     }
 
-    // Telhados (5 variações)
+    // Peitoril saliente + floreira / lenha lateral (relevo externo)
+    for (let z = 1; z <= 9; z++) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          if (detailType === 3 && z === 8 && Math.abs(dx) >= 14 && Math.abs(dx) <= 15.8 && Math.abs(dy) <= 2.6) {
+            vol[z][y * w + x] = 2;
+          }
+          if (detailType === 4 && z <= 4 && dx >= -17.2 && dx <= -14.8 && Math.abs(dy + 5) <= 3.5) {
+            vol[z][y * w + x] = (z % 2 === 0) ? 2 : 3; // lenha empilhada na lateral
+          }
+        }
+      }
+    }
+
+    // Telhados com beiral saliente, caibros e telhas em relevo
     for (let z = wallTop; z < count - 2; z++) {
       const sl = vol[z];
       const dz = z - wallTop;
-      if (roofType === 0 && dz > 4) break;
-      if (roofType === 4 && dz > 8) break;
-      if (dz > 14) break;
+      const maxDz = roofType === 0 ? 5 : (roofType === 4 ? 9 : 14);
+      if (dz > maxDz) break;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const dx = x - cx, dy = y - cy;
           const idx = y * w + x;
+          const rib = ((Math.floor(dx) + Math.floor(dy) + dz) & 1) === 0;
           if (roofType === 0) {
-            // Parapeito plano
-            if (dz === 0 && inBody(dx * 0.96, dy * 0.96, z)) sl[idx] = 7;
-            else if (dz <= 3 && inBody(dx * 0.96, dy * 0.96, z) && !inBody(dx * 1.15, dy * 1.15, z)) {
-              if (dz === 3 && ((Math.floor(dx + 20) + Math.floor(dy + 20)) % 4 === 0)) continue;
-              sl[idx] = (dx + dy > 0) ? 8 : 6;
+            // Parapeito de deserto + ameias + vigas de madeira saindo da parede
+            if (dz === 0 && inBody(dx, dy, 0.5)) sl[idx] = 7;
+            else if (dz === 0 && (Math.abs(Math.abs(dx) - 7) <= 0.7 || Math.abs(Math.abs(dy) - 7) <= 0.7) && inBody(dx, dy, 2.2) && !inBody(dx, dy, 0.2)) {
+              sl[idx] = 2; // vigas aparentes
+            } else if (dz <= 4 && inBody(dx, dy, 0.5) && !inBody(dx, dy, -1.6)) {
+              if (dz === 4 && ((Math.floor(dx + 20) + Math.floor(dy + 20)) % 3 === 0)) continue;
+              sl[idx] = rib ? 8 : 6;
             }
           } else if (roofType === 1) {
-            // Duas águas
-            const halfX = Math.max(1.2, 16.5 - dz * 1.15);
-            if (Math.abs(dx) <= halfX && Math.abs(dy) <= 15.8) sl[idx] = dx > 0 ? 8 : 6;
+            // Duas águas com beiral largo (+2.4) e cumeeira
+            const halfX = Math.max(1.2, 17.2 - dz * 1.15);
+            const halfY = 17.0 - dz * 0.14;
+            if (Math.abs(dx) <= halfX && Math.abs(dy) <= halfY) {
+              if (dz === 0 && (Math.abs(dy) % 4 < 1.0)) sl[idx] = 2; // caibros no beiral
+              else if (Math.abs(dx) <= 1.5 && dz >= maxDz - 2) sl[idx] = 2; // cumeeira
+              else sl[idx] = dx > 0 ? (rib ? 8 : 7) : (rib ? 7 : 6);
+            }
           } else if (roofType === 2) {
-            // Quatro águas
-            const rHalf = Math.max(1.2, 16.8 - dz * 1.15);
-            if (Math.abs(dx) <= rHalf && Math.abs(dy) <= rHalf) sl[idx] = (dx + dy > 0) ? 8 : (dx + dy < -4 ? 6 : 7);
+            // Quatro águas com nervuras de telha
+            const rHalf = Math.max(1.4, 17.4 - dz * 1.12);
+            if (Math.abs(dx) <= rHalf && Math.abs(dy) <= rHalf) {
+              const diag = Math.abs(Math.abs(dx) - Math.abs(dy)) <= 1.1;
+              sl[idx] = diag ? 6 : ((dx + dy > 0) ? (rib ? 8 : 7) : (rib ? 7 : 6));
+            }
           } else if (roofType === 3) {
-            // Cúpula / cônico
-            const rad = Math.max(1.0, 16.6 * (1 - dz / 15));
-            if (Math.hypot(dx, dy) <= rad) sl[idx] = (dx + dy > 0) ? 8 : 7;
+            // Cúpula / palha em anéis
+            const rad = Math.max(1.2, 17.2 * (1 - (dz / 15) * 0.92));
+            if (Math.hypot(dx, dy) <= rad) {
+              sl[idx] = (dz % 3 === 0) ? 6 : ((dx + dy > 0) ? 8 : 7);
+            }
           } else if (roofType === 4) {
-            // Telhado inclinado único
-            const targetZ = 4 + (14 - dy) * 0.22;
-            if (Math.abs(dx) <= 15.6 && Math.abs(dy) <= 15.6 && dz <= targetZ && dz >= targetZ - 2) {
-              sl[idx] = (dx + dy > 0) ? 8 : 7;
+            // Telhado inclinado com beiral duplo e vigas
+            const targetZ = 4.5 + (14 - dy) * 0.28;
+            if (Math.abs(dx) <= 16.8 && Math.abs(dy) <= 16.8 && dz <= targetZ && dz >= targetZ - 2.4) {
+              sl[idx] = (dz <= 1 && Math.abs(dx) % 5 < 1) ? 2 : ((dx + dy > 0) ? (rib ? 8 : 7) : 6);
             }
           }
         }
       }
     }
 
-    // Alpendre / Toldo / Degraus frontais
-    if (doorType === 2 || doorType === 3 || doorType === 4) {
-      for (let z = 0; z <= 17; z++) {
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            const dx = x - cx, dy = y - cy;
-            if (dy < 14 || dy > 20 || Math.abs(dx) > 6.5) continue;
-            if (doorType === 4 && z <= 1 && Math.abs(dx) <= 5) vol[z][y * w + x] = 10;
-            if (doorType === 2 && z <= 14 && (Math.abs(Math.abs(dx) - 4.5) <= 0.8) && dy >= 18) vol[z][y * w + x] = 2;
-            if ((doorType === 2 || doorType === 3) && z >= 15 && z <= 16 && dy <= 19) vol[z][y * w + x] = doorType === 3 ? 9 : 7;
+    // Alpendre / Toldo / Degraus frontais (+y)
+    for (let z = 0; z <= 17; z++) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx, dy = y - cy;
+          if (dy < 13 || dy > 20.5 || Math.abs(dx) > 6.5) continue;
+          if ((doorType === 0 || doorType === 2) && z <= 1 && Math.abs(dx) <= 4.6 && dy <= 17.5) {
+            vol[z][y * w + x] = 10; // degrau de pedra
+          }
+          if (doorType === 2 && z >= 2 && z <= 14 && (Math.abs(Math.abs(dx) - 4.4) <= 0.8) && dy >= 18) {
+            vol[z][y * w + x] = 2; // pilares do alpendre
+          }
+          if ((doorType === 2 || doorType === 3) && z >= 14 && z <= 15 && dy <= 19.5) {
+            vol[z][y * w + x] = doorType === 3 ? ((Math.floor(dx + 10) & 1) ? 9 : 8) : 7;
+          }
+          if (detailType === 4 && z >= 12 && z <= 14 && Math.abs(dx - 5.2) <= 0.7 && dy <= 15.5) {
+            vol[z][y * w + x] = (z === 12) ? 9 : 2; // lanterna frontal
           }
         }
       }
@@ -2179,10 +2230,10 @@
       const hutKey = (typeof propModels !== 'undefined') ? houseModelKeyForLevel(lv, i) : 'stone_lantern';
       const isPlayerHut = Array.isArray(simWorld.lots) && simWorld.lots.some((l) => l && l.job === 'player_hut' && l.hutIdx === i);
       const baseRot = (simWorld.structRot ? simWorld.structRot[i] & 3 : (gx + gy) % 2) * (Math.PI * 0.5);
-      // Casas dos aldeões ganham inclinação orgânica em 8 direções (45° incluso!)
-      const organic45 = isPlayerHut ? 0 : ((((i * 1103515245) >>> 16) % 3) - 1) * (Math.PI * 0.25);
+      // Casas dos aldeões giram organicamente em 8 direções (45° incluso)
+      const organicRot = isPlayerHut ? baseRot : ((((i * 2654435761) >>> 24) & 7) * (Math.PI * 0.25));
       const specs = [
-        { modelKey: hutKey, scale: 1.0, angle: baseRot + organic45 }
+        { modelKey: hutKey, scale: 1.0, angle: organicRot }
       ];
       if (Array.isArray(simWorld.hutUpgrades) && simWorld.hutUpgrades.some((u) => u && u.hutIdx === i)) {
         specs.push({ modelKey: 'hay_bale', scale: 0.45, ox: 3.4, oy: -2.0 });
@@ -2302,8 +2353,12 @@
       ]);
     } else if (st === 0 && simWorld.benches && simWorld.benches[i] === 1) {
       const bModel = (typeof propModels !== 'undefined' && propModels.bench_wood) ? 'bench_wood' : 'windbreak_fence';
+      const ox = simWorld.wellX ?? Math.floor(size * 0.48);
+      const oy = simWorld.wellY ?? Math.floor(size * 0.46);
+      const dOasis = Math.hypot(gx - ox, gy - oy);
+      const bAngle = dOasis <= 10 ? (Math.atan2(oy - gy, ox - gx) - Math.PI * 0.5) : 0;
       spawnManaged(i, gx, gy, [
-        { modelKey: bModel, scale: 0.85 }
+        { modelKey: bModel, scale: 0.92, angle: bAngle }
       ]);
     } else if (st === 0 && m !== 0) {
       const h = ((gx * 73856093 ^ gy * 19349663) >>> 0);
@@ -3821,7 +3876,7 @@
               ctx.fill();
               ctx.stroke();
             }
-          } else {
+          } else if (lot.job === 'player_hut') {
             const arm = 1.4;
             const lCorners = [
               [[minX, minY], [minX + arm, minY], [minX, minY + arm]],
@@ -3889,12 +3944,7 @@
               isWalking: moving,
               selfAngle: ang
             });
-            const jIcon = JOB_ICON[v.activeTask || v.job];
-            const techStars = Array.isArray(v.knownTechs) ? v.knownTechs.length : 0;
-            if (jIcon || v.name || techStars > 0) {
-              const label = [jIcon, v.name, techStars > 0 ? '★'.repeat(techStars) : ''].filter(Boolean).join(' ');
-              drawWorldTag(v.x, v.y, label, 'rgba(30, 41, 59, 0.86)', techStars > 0 ? '#FBBF24' : '#93C5FD');
-            }
+            // Nome/cargo dos aldeões fica apenas na caixa de inspeção/diálogo para não tampar o rosto
           }
           // Estrelinhas nas tendas/oficinas (ou cabanas) dos profissionais que dominam técnicas
           if (Array.isArray(lastSimWorld.lots)) {

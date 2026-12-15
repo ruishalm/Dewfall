@@ -175,6 +175,7 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
         <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
         <button class="debug-btn" id="btnDebugUpgradeAll" title="Sobe todas as casas em +1 nível instantaneamente">⬆️ Upar Casas +1</button>
+        <button class="debug-btn" id="btnDebugInfiniteRes" title="Ativa/desativa recursos infinitos (9999) para testar construções e móveis">♾️ Recursos: OFF</button>
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">+Construção por Profissão (Teste):</div>
       <div class="debug-row" id="debugSpawnJobs">
@@ -1007,6 +1008,13 @@ export function createHud(rootEl, handlers = {}) {
 
   rootEl.querySelector('#btnDebugUpgradeAll')?.addEventListener('click', () => {
     handlers.onDebugUpgradeAllHouses?.();
+  });
+
+  const btnInfRes = rootEl.querySelector('#btnDebugInfiniteRes');
+  btnInfRes?.addEventListener('click', () => {
+    const active = handlers.onDebugToggleInfiniteResources?.();
+    btnInfRes.classList.toggle('active', Boolean(active));
+    btnInfRes.textContent = active ? '♾️ Recursos: ON' : '♾️ Recursos: OFF';
   });
 
   rootEl.querySelector('#debugSpawnJobs')?.addEventListener('click', (e) => {

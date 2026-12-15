@@ -725,25 +725,17 @@
               : null;
             if (npcModel) {
               const S = npc.scale || 0.92;
-              const cosN = Math.cos(npc.selfAngle || 0);
-              const sinN = Math.sin(npc.selfAngle || 0);
               const dpNpc = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
-              const avBaseZ = Math.round(npc.z);
+              const npcBob = npc.isWalking ? Math.abs(Math.sin(npc.walkPhase || 0)) * 0.65 * S : 0;
+              const avBaseZ = Math.round(npc.z + npcBob);
               const avTopZ = avBaseZ + Math.ceil(npcModel.count * S);
-              const legCut = Math.max(1, Math.floor(npcModel.count * 0.28));
-              const legSway = npc.isWalking ? Math.sin(npc.walkPhase || 0) * 0.8 * S : 0;
-              const swayWx = legSway * cosN;
-              const swayWy = legSway * sinN;
               activeDrawables.push({
                 baseZ: avBaseZ,
                 topZ: avTopZ,
                 depth: dpNpc + 0.5,
                 drawSlice: (z, outCtx = entityCtx) => {
                   const sz = Math.min(npcModel.count - 1, Math.floor((z - avBaseZ) / S));
-                  const isLeg = sz < legCut;
-                  const wx = isLeg ? npc.x + swayWx : npc.x;
-                  const wy = isLeg ? npc.y + swayWy : npc.y;
-                  stampModelSlice(outCtx, npcModel, sz, wx, wy, z, npc.selfAngle || 0, S, cosA, sinA);
+                  stampModelSlice(outCtx, npcModel, sz, npc.x, npc.y, z, npc.selfAngle || 0, S, cosA, sinA);
                 }
               });
               if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
@@ -795,20 +787,13 @@
           const S = player.scale || 1;
           const avBaseZ = Math.round(player.z + bob * S);
           const avTopZ = avBaseZ + Math.ceil(customAvModel.count * S);
-          const legCut = Math.max(1, Math.floor(customAvModel.count * 0.28));
-          const legSway = (player.isWalking && !inAir) ? Math.sin(t) * 0.8 * S : 0;
-          const swayWx = legSway * cosC;
-          const swayWy = legSway * sinC;
           activeDrawables.push({
             baseZ: avBaseZ,
             topZ: avTopZ,
             depth: dpPlayer + 0.5,
             drawSlice: (z, outCtx = entityCtx) => {
               const sz = Math.min(customAvModel.count - 1, Math.floor((z - avBaseZ) / S));
-              const isLeg = sz < legCut;
-              const wx = isLeg ? player.x + swayWx : player.x;
-              const wy = isLeg ? player.y + swayWy : player.y;
-              stampModelSlice(outCtx, customAvModel, sz, wx, wy, z, player.selfAngle, S, cosA, sinA);
+              stampModelSlice(outCtx, customAvModel, sz, player.x, player.y, z, player.selfAngle, S, cosA, sinA);
             }
           });
           if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
