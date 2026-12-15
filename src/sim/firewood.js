@@ -113,7 +113,10 @@ export function stepCampfireFuel(world, dt) {
   // 1 lenha mantém uma fogueira acesa por ~20h de noite (~2 dias/noites de jogo)
   const nightBurnPerHour = 1 / 20;
   const hoursDt = (dt / CLOCK_SECONDS_PER_DAY) * 24;
-  world.fireBurnDebt = (world.fireBurnDebt || 0) + fires * nightBurnPerHour * hoursDt;
+  const hasEcoKeeper = Array.isArray(world.villagers) &&
+    world.villagers.some((v) => v?.job === 'keeper' && Array.isArray(v.knownTechs) && v.knownTechs.includes('tochas_economicas'));
+  const fuelMult = hasEcoKeeper ? 0.75 : 1.0;
+  world.fireBurnDebt = (world.fireBurnDebt || 0) + fires * nightBurnPerHour * fuelMult * hoursDt;
   while (world.fireBurnDebt >= 1 && world.firewood >= 1) {
     world.firewood -= 1;
     world.fireBurnDebt -= 1;

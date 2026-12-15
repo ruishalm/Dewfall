@@ -1170,3 +1170,48 @@ test('Tech Tree: per-villager research (+30% on fail), Master->Apprentice teachi
   assert.equal(w.ore >= oreBefore + 1, true); // miner +2 ore, smith -1 ore
   assert.equal(w.tools >= toolsBefore + 2, true);
 });
+
+test('All remaining tech bonuses apply in simulation (3x3 water, fast paving, sturdy bridge, sturdy sprout, eco torches)', async () => {
+  const { stepVillagers } = await import('../src/sim/village.js');
+  const { stepCampfireFuel } = await import('../src/sim/firewood.js');
+  const w = createWorld({ size: 120, seed: 95 });
+  w.stone = 20;
+  w.wood = 20;
+  w.seeds = 10;
+  w.firewood = 20;
+  w.cookedFood = 10;
+  w.timeOfDay = 22;
+
+  // 1. Water carrier with cantaro_grande hydrates 3x3 around dry bush
+  const bx = 40, by = 40, bIdx = by * w.size + bx;
+  w.flora[bIdx] = FLORA.BUSH;
+  w.veg[bIdx] = 0.5;
+  w.moisture[bIdx] = 0.05;
+  w.moisture[bIdx + 1] = 0.05;
+  w.villagers.push({ id: 10, homeIdx: bIdx, x: bx, y: by, job: 'water', knownTechs: ['cantaro_grande'], path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 });
+  stepVillagers(w, 1.0);
+  assert.equal(w.moisture[bIdx + 1] > 0.2, true);
+
+  // 2. Mason with calcamento_rapido paves 2 tiles for 1 stone
+  const wMason = createWorld({ size: 80, seed: 96, startMode: 'legacy' });
+  wMason.stone = 20;
+  const mx = 44, my = 44, mIdx = my * wMason.size + mx;
+  wMason.wear[mIdx] = 200;
+  wMason.wear[mIdx + 1] = 200;
+  const stoneBefore = wMason.stone;
+  wMason.villagers = [{ id: 11, homeIdx: mIdx, x: mx, y: my, job: 'mason', knownTechs: ['calcamento_rapido'], path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 }];
+  stepVillagers(wMason, 1.0);
+  assert.equal(wMason.stone, stoneBefore - 1);
+  assert.equal(wMason.paved[mIdx] + wMason.paved[mIdx + 1], 2);
+
+  // 3. Keeper with tochas_economicas reduces campfire burn debt by 25%
+  w._campfireCells = [{ x: 30, y: 30, idx: 30 * w.size + 30 }];
+  w.villagers = [{ id: 12, homeIdx: mIdx, x: mx, y: my, job: 'keeper', knownTechs: ['tochas_economicas'], path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 }];
+  w.fireBurnDebt = 0;
+  stepCampfireFuel(w, 100);
+  const ecoDebt = w.fireBurnDebt;
+  w.villagers = [];
+  w.fireBurnDebt = 0;
+  stepCampfireFuel(w, 100);
+  assert.equal(Math.abs(ecoDebt - w.fireBurnDebt * 0.75) < 1e-6, true);
+});

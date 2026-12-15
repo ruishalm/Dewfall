@@ -512,6 +512,8 @@ export function stepVillagers(world, dt) {
   const warehouses = collectStructCells(world, STRUCT.WAREHOUSE);
   const cropBeds = collectStructCells(world, STRUCT.CROP);
 
+  const hasTravelRation = world.villagers.some((v) => v?.job === 'oven' && villagerHasTech(v, 'racao_viagem'));
+
   for (let k = 0; k < world.villagers.length; k++) {
     const v = world.villagers[k];
     // Trabalho contínuo de obra quando próximo a uma casa em reforma
@@ -528,8 +530,9 @@ export function stepVillagers(world, dt) {
         }
       }
     }
-    // Daily food consumption
-    v.eatTimer = (v.eatTimer || 0) + dt;
+    // Daily food consumption (Ração de Viagem faz pães durarem ~33% mais)
+    const eatRate = (hasTravelRation && (world.cookedFood || 0) > 0) ? 0.75 : 1.0;
+    v.eatTimer = (v.eatTimer || 0) + dt * eatRate;
     if (v.eatTimer >= CLOCK_SECONDS_PER_DAY) {
       v.eatTimer -= CLOCK_SECONDS_PER_DAY;
       if ((world.cookedFood || 0) > 0) world.cookedFood -= 1;
@@ -563,6 +566,14 @@ export function stepVillagers(world, dt) {
         world.charcoal -= 1;
         world.stone -= 1;
         world.tools = (world.tools || 0) + 1;
+      } else if (v.job === 'caretaker' && villagerHasTech(v, 'abastecimento_direto')) {
+        // Abastecimento Direto: acelera o ciclo de produção das oficinas
+        for (let ai = 0; ai < world.villagers.length; ai++) {
+          const av = world.villagers[ai];
+          if (av && ['kiln', 'oven', 'smith', 'miner'].includes(av.job)) {
+            av.workTimer = (av.workTimer || 0) + 5;
+          }
+        }
       } else if (cropBeds.length > 0 && world.crops) {
         const ripe = cropBeds.find((c) => world.crops[c.idx] >= 1.0);
         if (ripe) harvestCrop(world, ripe.x, ripe.y);
@@ -631,6 +642,10 @@ export function stepVillagers(world, dt) {
                 world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_TREE;
               } else if (lt.action === 'prune') {
                 pruneAt(world, lt.x, lt.y);
+                if (villagerHasTech(v, 'manejo_sustentavel')) {
+                  world.firewood = (world.firewood || 0) + 2;
+                  world.wood = (world.wood || 0) + 1;
+                }
               }
             }
             workDest = lt;
@@ -643,6 +658,13 @@ export function stepVillagers(world, dt) {
               world.stone -= 1;
               if (mt.kind === 'bridge' && world.bridgePaved) world.bridgePaved[mt.idx] = 1;
               else if (world.paved) world.paved[mt.idx] = 1;
+              if (villagerHasTech(v, 'calcamento_rapido')) {
+                const extra = findMasonTarget(world);
+                if (extra && extra.idx !== mt.idx) {
+                  if (extra.kind === 'bridge' && world.bridgePaved) world.bridgePaved[extra.idx] = 1;
+                  else if (world.paved) world.paved[extra.idx] = 1;
+                }
+              }
             }
             workDest = mt;
             v.activeTask = 'mason';
@@ -651,11 +673,24 @@ export function stepVillagers(world, dt) {
           const ft = findFarmerTarget(world, cropBeds);
           if (ft) {
             if (Math.hypot(v.x - ft.x, v.y - ft.y) <= 1.5) {
-              if (ft.action === 'harvest') harvestCrop(world, ft.x, ft.y);
-              else if (ft.action === 'water' && world.moisture) world.moisture[ft.idx] = Math.min(1, world.moisture[ft.idx] + 0.35);
+              if (ft.action === 'harvest') {
+                harvestCrop(world, ft.x, ft.y);
+                if (villagerHasTech(v, 'semente_selecionada')) world.food = (world.food || 0) + 1;
+              } else if (ft.action === 'water' && world.moisture) world.moisture[ft.idx] = Math.min(1, world.moisture[ft.idx] + 0.35);
               else if (ft.action === 'mulch' && (world.straw || 0) >= 1 && world.cropMulch) {
                 world.straw -= 1;
                 world.cropMulch[ft.idx] = 1;
+                if (villagerHasTech(v, 'cobertura_morta')) {
+                  for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const nx = ft.x + ox, ny = ft.y + oy;
+                    if (nx < 0 || ny < 0 || nx >= world.size || ny >= world.size) continue;
+                    const ni = ny * world.size + nx;
+                    if (world.struct[ni] === STRUCT.CROP && !world.cropMulch[ni]) {
+                      world.cropMulch[ni] = 1;
+                      break;
+                    }
+                  }
+                }
               }
             }
             workDest = ft;
@@ -672,6 +707,17 @@ export function stepVillagers(world, dt) {
               } else if (world.moisture) {
                 world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.38);
                 if (world.plantHp) world.plantHp[wt.idx] = Math.min(200, world.plantHp[wt.idx] + 22);
+                if (villagerHasTech(v, 'cantaro_grande')) {
+                  for (let oy = -1; oy <= 1; oy++) {
+                    for (let ox = -1; ox <= 1; ox++) {
+                      if (ox === 0 && oy === 0) continue;
+                      const nx = wt.x + ox, ny = wt.y + oy;
+                      if (nx < 0 || ny < 0 || nx >= world.size || ny >= world.size) continue;
+                      const ni = ny * world.size + nx;
+                      if (world.mat[ni] !== MAT.ROCK) world.moisture[ni] = Math.min(1, world.moisture[ni] + 0.22);
+                    }
+                  }
+                }
               }
             }
             workDest = wt;
@@ -683,7 +729,8 @@ export function stepVillagers(world, dt) {
             if (Math.hypot(v.x - ct.x, v.y - ct.y) <= 1.5 && (world.wood || 0) >= 1) {
               world.wood -= 1;
               if (!world.bridgeWear) world.bridgeWear = new Float32Array(world.size * world.size);
-              world.bridgeWear[ct.idx] = Math.min(BRIDGE_CONFIG.MAX, (world.bridgeWear[ct.idx] || 0) + 15);
+              const bridgeGain = villagerHasTech(v, 'carpintaria_leve') ? 30 : 15;
+              world.bridgeWear[ct.idx] = Math.min(BRIDGE_CONFIG.MAX, (world.bridgeWear[ct.idx] || 0) + bridgeGain);
             }
             workDest = ct;
             v.activeTask = 'carpenter';
@@ -696,9 +743,10 @@ export function stepVillagers(world, dt) {
                 world.seeds -= 1;
                 world.flora[pt.idx] = FLORA.BUSH;
                 if (world.species) world.species[pt.idx] = SPECIES.COMMON_BUSH;
-                if (world.veg) world.veg[pt.idx] = 0.25;
+                const windbreakTech = villagerHasTech(v, 'quebra_vento_vivo');
+                if (world.veg) world.veg[pt.idx] = windbreakTech ? 0.35 : 0.25;
                 if (world.plantStage) world.plantStage[pt.idx] = 0;
-                if (world.plantHp) world.plantHp[pt.idx] = 80;
+                if (world.plantHp) world.plantHp[pt.idx] = windbreakTech ? 120 : 80;
               } else if (pt.action === 'water_sprout' && world.moisture) {
                 world.moisture[pt.idx] = Math.min(1, world.moisture[pt.idx] + 0.35);
               }
@@ -737,7 +785,8 @@ export function stepVillagers(world, dt) {
           const tt = findKeeperTorchTarget(world);
           if (tt) {
             if (Math.hypot(v.x - tt.x, v.y - tt.y) <= 1.5 && (world.firewood || 0) >= 1) {
-              world.firewood -= 1;
+              const freeTorch = villagerHasTech(v, 'tochas_economicas') && ((tt.x + tt.y + v.id) % 2 === 0);
+              if (!freeTorch) world.firewood -= 1;
               if (!world.torches) world.torches = new Uint8Array(world.size * world.size);
               world.torches[tt.idx] = 1;
             }
