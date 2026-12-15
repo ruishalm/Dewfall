@@ -489,10 +489,10 @@ function processVillageCouples(world) {
   }
 }
 
-export function spawnVillagerForTest(world) {
+export function spawnVillagerForTest(world, forcedJob = null) {
   if (!Array.isArray(world.villagers)) world.villagers = [];
   const huts = collectStructCells(world, STRUCT.HUT);
-  const job = pickNextVillagerJob(world);
+  const job = forcedJob || pickNextVillagerJob(world);
   let home = huts.slice(1).find((h) => !world.villagers.some((v) => v.homeIdx === h.idx)) || null;
   if (!home) {
     const spot = findSelfBuildHutSpot(world, job);

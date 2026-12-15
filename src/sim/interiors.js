@@ -1,5 +1,6 @@
 import { STRUCT } from './world.js';
 import { getHouseStage, getHutLevel, getStallTierAt, findLotForHut } from './house-upgrades.js';
+import { FURNITURE_CATALOG, ensureHouseFurniture, computeHouseComfort } from './furniture.js';
 
 const SHOP_META = {
   [STRUCT.SMITH]: { key: 'smith', title: 'Lojinha do Ferramenteiro', icon: '⚒️', benchLabel: 'Bigorna & Forja', accent: '#F97316' },
@@ -121,17 +122,32 @@ export function buildInteriorLayout(world, idx) {
     const height = 5 + lv;
     const door = { x: Math.floor(width / 2), y: height - 1 };
     const spawn = { x: door.x + 0.5, y: height - 1.7 };
-    const props = [
-      { kind: 'straw_bed', label: 'Caminha de Palha', x: 1, y: 1, w: 2, h: 1 },
-      { kind: 'hearth', label: 'Fogueira Interna', x: width - 2, y: 1, w: 1, h: 1 },
-      { kind: 'table', label: 'Mesinha Rústica', x: Math.floor(width / 2), y: 2, w: 1, h: 1 }
-    ];
+    const rawItems = ensureHouseFurniture(world, idx);
+    const props = rawItems.map((it) => {
+      if (it.kind === 'hearth') {
+        return { kind: 'hearth', label: 'Fogueira Interna', x: it.x, y: it.y, w: 1, h: 1, walkable: false, isBed: false };
+      }
+      const spec = FURNITURE_CATALOG[it.kind];
+      return {
+        kind: it.kind,
+        label: spec ? `${spec.icon} ${spec.name} (+${spec.comfort})` : it.kind,
+        x: it.x,
+        y: it.y,
+        w: spec?.w || 1,
+        h: spec?.h || 1,
+        walkable: Boolean(spec?.walkable),
+        isBed: Boolean(spec?.isBed)
+      };
+    });
+    const comfortStats = computeHouseComfort(world, idx);
     return {
       kind: 'house',
       idx,
       level: lv,
+      isPlayerHouse: lot?.job === 'player_hut',
+      comfortStats,
       title: `${stage.icon} ${stage.name}`,
-      subtitle: lot?.job === 'player_hut' ? 'Casa do Jogador' : `Moradia · Nv. ${lv}`,
+      subtitle: `${lot?.job === 'player_hut' ? 'Casa do Jogador' : `Moradia · Nv. ${lv}`} · 🛋️ Conforto ${comfortStats.comfort} (${comfortStats.count}/${comfortStats.maxItems})`,
       width,
       height,
       door,

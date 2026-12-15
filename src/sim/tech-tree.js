@@ -3,6 +3,8 @@
  * Pure ES Module — zero DOM dependencies.
  */
 
+import { computeHouseComfort } from './furniture.js';
+
 export const TECH_DEFINITIONS = {
   // Água & Terra
   cantaro_grande: {
@@ -242,7 +244,8 @@ export function attemptVillagerResearch(world, villager, techId, rollOverride = 
   if (!villager.researchProgress) villager.researchProgress = {};
   const bonus = villager.researchProgress[techId] || 0;
   const traitBonus = villager.trait === 'research_bonus' ? 0.10 : 0;
-  const chance = Math.min(1, tech.baseChance + bonus + traitBonus);
+  const shelfBonus = (villager.homeIdx >= 0 && computeHouseComfort(world, villager.homeIdx).hasBookshelf) ? 0.05 : 0;
+  const chance = Math.min(1, tech.baseChance + bonus + traitBonus + shelfBonus);
   const roll = rollOverride !== null ? rollOverride : Math.random();
 
   if (roll <= chance || bonus >= 0.99) {

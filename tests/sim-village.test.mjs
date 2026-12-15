@@ -1261,3 +1261,35 @@ test('Collectible Villagers: 200 unique catalog entries, 5 species, 16 MBTI, cou
   const res = attemptVillagerResearch(w, curiousSmith, 'ferramentas_simples', 0.80);
   assert.equal(res.discovered, true);
 });
+
+test('Furniture & Comfort: placing/removing items updates comfort, respects level cap, and bookshelf boosts research', async () => {
+  const { computeHouseComfort, placeHouseFurniture, removeHouseFurniture } = await import('../src/sim/furniture.js');
+  const { attemptVillagerResearch } = await import('../src/sim/tech-tree.js');
+  const w = createWorld({ size: 80, seed: 98, startMode: 'legacy' });
+  w.wood = 30;
+  w.straw = 30;
+  w.stone = 20;
+
+  const hIdx = 30 * w.size + 30;
+  w.struct[hIdx] = STRUCT.HUT;
+  w.hutLevel[hIdx] = 1; // 6x6 room, max 5 items, starts with straw_bed(+1), hearth(+1), table(+2) => comfort 4
+
+  const base = computeHouseComfort(w, hIdx);
+  assert.equal(base.comfort, 4);
+  assert.equal(base.count, 2); // straw_bed + table (hearth is fixed)
+
+  // Place a rug at (2, 3) (walkable) and bookshelf at (1, 4)
+  assert.equal(placeHouseFurniture(w, hIdx, 'rug', 2, 3, 6, 6).ok, true);
+  assert.equal(placeHouseFurniture(w, hIdx, 'bookshelf', 1, 4, 6, 6).ok, true);
+  const after = computeHouseComfort(w, hIdx);
+  assert.equal(after.comfort, 9); // 4 + 2 + 3
+  assert.equal(after.hasBookshelf, true);
+
+  // Bookshelf (+0.05) helps smith succeed at 0.80 when baseChance is 0.75
+  const smith = { id: 1, homeIdx: hIdx, job: 'smith', knownTechs: [], researchProgress: {} };
+  assert.equal(attemptVillagerResearch(w, smith, 'ferramentas_simples', 0.80).discovered, true);
+
+  // Remove rug -> comfort drops back by 2
+  assert.equal(removeHouseFurniture(w, hIdx, 2, 3).ok, true);
+  assert.equal(computeHouseComfort(w, hIdx).comfort, 7);
+});

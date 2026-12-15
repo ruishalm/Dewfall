@@ -1,6 +1,7 @@
 import { buildInteriorLayout, buildWarehouseShelves } from '../sim/interiors.js';
+import { FURNITURE_CATALOG, formatFurnitureCost, placeHouseFurniture, removeHouseFurniture } from '../sim/furniture.js';
 
-export function createInteriorView(containerEl, { onExit } = {}) {
+export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'interior-overlay hidden';
   wrap.innerHTML = `
@@ -9,8 +10,13 @@ export function createInteriorView(containerEl, { onExit } = {}) {
         <span class="interior-title" id="intTitle">Interior</span>
         <span class="interior-sub" id="intSub"></span>
       </div>
-      <button class="btn-secondary interior-exit-btn" id="btnInteriorExit">⬅️ Sair para o Vale</button>
+      <div class="interior-top-actions">
+        <button class="btn-secondary interior-exit-btn hidden" id="btnInteriorSleep">🛏️ Dormir</button>
+        <button class="btn-secondary interior-exit-btn hidden" id="btnInteriorFurnish">🛋️ Mobiliar</button>
+        <button class="btn-secondary interior-exit-btn" id="btnInteriorExit">⬅️ Sair para o Vale</button>
+      </div>
     </div>
+    <div class="interior-furnish-bar hidden" id="intFurnishBar"></div>
     <canvas class="interior-canvas" id="interiorCanvas"></canvas>
     <div class="interior-hint" id="intHint">WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair</div>
   `;
@@ -22,10 +28,16 @@ export function createInteriorView(containerEl, { onExit } = {}) {
   const subEl = wrap.querySelector('#intSub');
   const hintEl = wrap.querySelector('#intHint');
   const exitBtn = wrap.querySelector('#btnInteriorExit');
+  const furnishBtn = wrap.querySelector('#btnInteriorFurnish');
+  const sleepBtn = wrap.querySelector('#btnInteriorSleep');
+  const furnishBar = wrap.querySelector('#intFurnishBar');
 
   let active = false;
   let layout = null;
   let worldRef = null;
+  let currentIdx = -1;
+  let furnishMode = false;
+  let selectedFurnKind = 'wood_bed';
   let player = { x: 3, y: 4, facing: 'down', walkPhase: 0 };
   let walkTarget = null;
   let leftDoorOnce = false;
@@ -33,13 +45,60 @@ export function createInteriorView(containerEl, { onExit } = {}) {
 
   exitBtn.addEventListener('click', () => exit());
 
+  function refreshLayout() {
+    if (!worldRef || currentIdx < 0) return;
+    const nextLayout = buildInteriorLayout(worldRef, currentIdx);
+    if (!nextLayout) return;
+    layout = nextLayout;
+    titleEl.textContent = layout.title;
+    subEl.textContent = layout.subtitle;
+    furnishBtn.classList.toggle('hidden', layout.kind !== 'house');
+    sleepBtn.classList.toggle('hidden', !(layout.kind === 'house' && layout.isPlayerHouse));
+  }
+
+  function renderFurnishBar() {
+    if (!furnishBar || !layout || layout.kind !== 'house') return;
+    const items = Object.values(FURNITURE_CATALOG);
+    furnishBar.innerHTML = items.map((it) => `
+      <button class="furn-chip${selectedFurnKind === it.id ? ' active' : ''}" data-furn-kind="${it.id}" title="${it.name} (+${it.comfort} Conforto)">
+        <span>${it.icon} ${it.name}</span>
+        <small>+${it.comfort} · ${formatFurnitureCost(it.cost)}</small>
+      </button>
+    `).join('') + `
+      <button class="furn-chip remove${selectedFurnKind === '__remove' ? ' active' : ''}" data-furn-kind="__remove" title="Remover móvel clicado">
+        <span>🗑️ Remover</span>
+        <small>50% volta</small>
+      </button>
+    `;
+  }
+
+  furnishBtn?.addEventListener('click', () => {
+    furnishMode = !furnishMode;
+    furnishBtn.classList.toggle('active', furnishMode);
+    furnishBar.classList.toggle('hidden', !furnishMode);
+    if (furnishMode) renderFurnishBar();
+  });
+
+  sleepBtn?.addEventListener('click', () => {
+    if (layout?.kind === 'house' && layout?.isPlayerHouse) {
+      onSleep?.();
+    }
+  });
+
+  furnishBar?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-furn-kind]');
+    if (!btn) return;
+    selectedFurnKind = btn.dataset.furnKind;
+    renderFurnishBar();
+  });
+
   function isBlocked(nx, ny) {
     if (!layout) return true;
     const r = 0.28;
     if (nx - r < 0.1 || ny - r < 0.85 || nx + r > layout.width - 0.1 || ny + r > layout.height - 0.05) {
       return true;
     }
-    const solids = [...(layout.props || []), ...(layout.shelves || [])];
+    const solids = [...(layout.props || []).filter((p) => !p.walkable), ...(layout.shelves || [])];
     for (let i = 0; i < solids.length; i++) {
       const s = solids[i];
       if (nx + r > s.x + 0.08 && nx - r < s.x + s.w - 0.08 && ny + r > s.y + 0.12 && ny - r < s.y + s.h - 0.05) {
@@ -53,13 +112,16 @@ export function createInteriorView(containerEl, { onExit } = {}) {
     const nextLayout = buildInteriorLayout(world, idx);
     if (!nextLayout) return false;
     worldRef = world;
+    currentIdx = idx;
     layout = nextLayout;
+    furnishMode = false;
+    furnishBtn?.classList.remove('active');
+    furnishBar?.classList.add('hidden');
     player = { x: layout.spawn.x, y: layout.spawn.y, facing: 'up', walkPhase: 0 };
     walkTarget = null;
     leftDoorOnce = false;
     keys.clear();
-    titleEl.textContent = layout.title;
-    subEl.textContent = layout.subtitle;
+    refreshLayout();
     active = true;
     wrap.classList.remove('hidden');
     resize();
@@ -94,6 +156,13 @@ export function createInteriorView(containerEl, { onExit } = {}) {
         exit();
         return true;
       }
+      if (layout.kind === 'house' && layout.isPlayerHouse) {
+        const nearBed = (layout.props || []).some((p) => p.isBed && Math.hypot(player.x - (p.x + p.w * 0.5), player.y - (p.y + p.h * 0.5)) <= 1.6);
+        if (nearBed) {
+          onSleep?.();
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -120,6 +189,18 @@ export function createInteriorView(containerEl, { onExit } = {}) {
     const { tile, ox, oy } = getLayoutTransform();
     const gx = (cx - ox) / tile;
     const gy = (cy - oy) / tile;
+    if (furnishMode && layout.kind === 'house' && worldRef) {
+      const tx = Math.floor(gx), ty = Math.floor(gy);
+      const res = selectedFurnKind === '__remove'
+        ? removeHouseFurniture(worldRef, currentIdx, tx, ty)
+        : placeHouseFurniture(worldRef, currentIdx, selectedFurnKind, tx, ty, layout.width, layout.height);
+      hintEl.textContent = res.message || res.reason || '';
+      if (res.ok) {
+        refreshLayout();
+        onMutate?.();
+      }
+      return;
+    }
     if (gx >= 0 && gx <= layout.width && gy >= 0.8 && gy <= layout.height) {
       walkTarget = { x: gx, y: gy };
     }
@@ -237,25 +318,31 @@ export function createInteriorView(containerEl, { onExit } = {}) {
     ctx.fillStyle = '#D97706';
     ctx.fillRect(dxDoor + tile * 0.2, dyDoor + tile * 0.43, tile * 0.6, tile * 0.42);
 
-    // Props
+    // Props (tapetes primeiro, depois móveis sólidos)
     const flicker = Math.sin(nowMs * 0.012) * 0.5 + 0.5;
-    for (const p of layout.props || []) {
+    const orderedProps = [...(layout.props || [])].sort((a, b) => (a.walkable ? -1 : 0) - (b.walkable ? -1 : 0));
+    for (const p of orderedProps) {
       const px = ox + p.x * tile;
       const py = oy + p.y * tile;
       const pw = p.w * tile;
       const ph = p.h * tile;
-      if (p.kind === 'straw_bed') {
-        // Caminha de palha: moldura simples de madeira + colchão trançado de palha + travesseiro
-        ctx.fillStyle = '#5C3820';
+      if (p.kind === 'rug') {
+        ctx.fillStyle = '#991B1B';
+        ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
+        ctx.fillStyle = '#D97706';
+        ctx.fillRect(px + 9, py + 9, pw - 18, ph - 18);
+        ctx.fillStyle = '#0F766E';
+        ctx.fillRect(px + 15, py + 15, pw - 30, ph - 30);
+      } else if (p.kind === 'straw_bed' || p.kind === 'wood_bed' || p.kind === 'plush_bed') {
+        ctx.fillStyle = p.kind === 'plush_bed' ? '#451A03' : '#5C3820';
         ctx.fillRect(px + 4, py + 6, pw - 8, ph - 10);
-        ctx.fillStyle = '#CA8A04';
+        ctx.fillStyle = p.kind === 'plush_bed' ? '#991B1B' : (p.kind === 'wood_bed' ? '#0F766E' : '#CA8A04');
         ctx.fillRect(px + 8, py + 10, pw - 16, ph - 18);
-        ctx.fillStyle = '#EAB308';
+        ctx.fillStyle = p.kind === 'plush_bed' ? '#DC2626' : (p.kind === 'wood_bed' ? '#14B8A6' : '#EAB308');
         ctx.fillRect(px + 10, py + 12, pw - 24, ph - 24);
         ctx.fillStyle = '#FEF3C7';
         ctx.fillRect(px + 10, py + 13, Math.max(10, tile * 0.34), ph - 26);
       } else if (p.kind === 'hearth') {
-        // Fogueira / braseiro interno
         const cx = px + pw * 0.5;
         const cy = py + ph * 0.55;
         const rad = tile * (1.35 + flicker * 0.15);
@@ -278,6 +365,43 @@ export function createInteriorView(containerEl, { onExit } = {}) {
         ctx.fillRect(px + 6, py + 6, pw - 12, ph - 18);
         ctx.fillStyle = '#B45309';
         ctx.fillRect(px + 9, py + 8, pw - 18, ph - 24);
+      } else if (p.kind === 'stool') {
+        ctx.fillStyle = '#5C3820';
+        ctx.fillRect(px + pw * 0.28, py + ph * 0.32, pw * 0.44, ph * 0.44);
+        ctx.fillStyle = '#B45309';
+        ctx.fillRect(px + pw * 0.24, py + ph * 0.24, pw * 0.52, ph * 0.36);
+      } else if (p.kind === 'armchair') {
+        ctx.fillStyle = '#451A03';
+        ctx.fillRect(px + 8, py + 8, pw - 16, ph - 14);
+        ctx.fillStyle = '#B45309';
+        ctx.fillRect(px + 12, py + 14, pw - 24, ph - 24);
+      } else if (p.kind === 'plant_pot') {
+        ctx.fillStyle = '#9A3412';
+        ctx.fillRect(px + pw * 0.28, py + ph * 0.48, pw * 0.44, ph * 0.38);
+        ctx.fillStyle = '#16A34A';
+        ctx.fillRect(px + pw * 0.22, py + ph * 0.18, pw * 0.56, ph * 0.36);
+      } else if (p.kind === 'lantern') {
+        ctx.fillStyle = '#44403C';
+        ctx.fillRect(px + pw * 0.32, py + ph * 0.34, pw * 0.36, ph * 0.46);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(px + pw * 0.38, py + ph * 0.40, pw * 0.24, ph * 0.26);
+      } else if (p.kind === 'chest') {
+        ctx.fillStyle = '#451A03';
+        ctx.fillRect(px + 8, py + 12, pw - 16, ph - 18);
+        ctx.fillStyle = '#92400E';
+        ctx.fillRect(px + 10, py + 14, pw - 20, ph - 24);
+        ctx.fillStyle = '#FBBF24';
+        ctx.fillRect(px + pw * 0.44, py + ph * 0.48, pw * 0.12, 6);
+      } else if (p.kind === 'bookshelf') {
+        ctx.fillStyle = '#451A03';
+        ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(px + 8, py + 8, pw - 16, ph - 16);
+        const colors = ['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#A855F7'];
+        for (let bi = 0; bi < 6; bi++) {
+          ctx.fillStyle = colors[bi % colors.length];
+          ctx.fillRect(px + 11 + bi * ((pw - 24) / 6), py + 11, 6, ph - 24);
+        }
       } else if (p.kind === 'workbench') {
         ctx.fillStyle = '#44403C';
         ctx.fillRect(px + 6, py + 8, pw - 12, ph - 12);

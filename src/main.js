@@ -21,7 +21,7 @@ import {
 } from './sim/world.js';
 import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
-import { requestHutUpgrade } from './sim/house-upgrades.js';
+import { requestHutUpgrade, MAX_HOUSE_LEVEL } from './sim/house-upgrades.js';
 import { attemptVillagerResearch, teachTechToApprentice } from './sim/tech-tree.js';
 import { saveGuardianProfile } from './services/auth-service.js';
 import { canEnterStructure, isShopStruct } from './sim/interiors.js';
@@ -790,6 +790,28 @@ const handlers = {
   onEnterStructure(idx) {
     tryEnterStructure(idx);
   },
+  onDebugUpgradeAllHouses() {
+    if (!world?.struct || !world?.hutLevel) return;
+    let upgraded = 0;
+    for (let i = 0; i < world.struct.length; i++) {
+      if (world.struct[i] === STRUCT.HUT && (world.hutLevel[i] || 0) < MAX_HOUSE_LEVEL) {
+        world.hutLevel[i] = (world.hutLevel[i] || 0) + 1;
+        upgraded++;
+      }
+    }
+    world.hutUpgrades = [];
+    renderer?.syncFull?.(world);
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(upgraded > 0 ? `⬆️ ${upgraded} casa(s) evoluída(s) em +1 nível!` : 'Todas as casas já estão no Nv. 4.');
+  },
+  onDebugSpawnJob(job) {
+    const v = spawnVillagerForTest(world, job);
+    renderer?.syncFull?.(world);
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(`🏠 ${v.name || job} (${job}) adicionado ao vale!`);
+  },
   onAttemptResearch(villagerId, techId) {
     const v = Array.isArray(world.villagers) ? world.villagers.find((x) => x && x.id === villagerId) : null;
     const res = attemptVillagerResearch(world, v, techId);
@@ -829,6 +851,14 @@ syncAudioButton();
 const interiorView = createInteriorView(document.body, {
   onExit: () => {
     audio.playSfx('dew');
+  },
+  onSleep: () => {
+    handlers.onRestDawn?.();
+    hud.showToast('🛏️ Você descansou até o amanhecer!');
+  },
+  onMutate: () => {
+    syncHud();
+    store.saveCheckpoint(world);
   }
 });
 

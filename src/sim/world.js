@@ -661,6 +661,7 @@ export function createWorld({
     fauna: [],
     caravan: null,
     hutUpgrades: [],
+    houseFurniture: {},
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,

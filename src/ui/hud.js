@@ -29,6 +29,7 @@ import {
   getRequirementHint
 } from '../sim/villager-catalog.js';
 import { getVillagerPortraitUrl } from '../render/portrait-renderer.js';
+import { computeHouseComfort } from '../sim/furniture.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -173,6 +174,25 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
         <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
+        <button class="debug-btn" id="btnDebugUpgradeAll" title="Sobe todas as casas em +1 nível instantaneamente">⬆️ Upar Casas +1</button>
+      </div>
+      <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">+Construção por Profissão (Teste):</div>
+      <div class="debug-row" id="debugSpawnJobs">
+        <button class="debug-btn" data-spawn-job="smith">⚒️ Ferreiro</button>
+        <button class="debug-btn" data-spawn-job="oven">🍞 Cozinheiro</button>
+        <button class="debug-btn" data-spawn-job="kiln">⚫ Carvoeiro</button>
+        <button class="debug-btn" data-spawn-job="mason">🧱 Pedreiro</button>
+        <button class="debug-btn" data-spawn-job="carpenter">🪚 Carpinteiro</button>
+        <button class="debug-btn" data-spawn-job="farmer">🌱 Fazendeiro</button>
+        <button class="debug-btn" data-spawn-job="water">💧 Aguadeiro</button>
+        <button class="debug-btn" data-spawn-job="lumberjack">🪓 Lenhador</button>
+        <button class="debug-btn" data-spawn-job="builder">🏗️ Construtor</button>
+        <button class="debug-btn" data-spawn-job="miner">⛏️ Mineiro</button>
+        <button class="debug-btn" data-spawn-job="keeper">🕯️ Lampeiro</button>
+        <button class="debug-btn" data-spawn-job="planter">🌿 Viveirista</button>
+        <button class="debug-btn" data-spawn-job="caretaker">📦 Zelador</button>
+        <button class="debug-btn" data-spawn-job="resident">🏠 Morador</button>
+        <button class="debug-btn" data-spawn-job="generalist">🧑‍🌾 Generalista</button>
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Formato do Novo Vale:</div>
       <div class="debug-row" id="debugShapeRow">
@@ -230,6 +250,7 @@ export function createHud(rootEl, handlers = {}) {
           <div class="hi-req" id="hiReq"></div>
           <div class="hi-actions">
             <button class="btn-secondary hi-enter-btn" id="btnHiEnter">🚪 Entrar</button>
+            <button class="btn-secondary hi-enter-btn hidden" id="btnHiSleep">🛏️ Dormir</button>
             <button class="btn-primary hi-upgrade-btn" id="btnHiUpgrade">Melhorar Casa</button>
           </div>
         </div>
@@ -373,6 +394,7 @@ export function createHud(rootEl, handlers = {}) {
     hiCost: rootEl.querySelector('#hiCost'),
     hiReq: rootEl.querySelector('#hiReq'),
     btnHiEnter: rootEl.querySelector('#btnHiEnter'),
+    btnHiSleep: rootEl.querySelector('#btnHiSleep'),
     btnHiUpgrade: rootEl.querySelector('#btnHiUpgrade'),
     btnHiClose: rootEl.querySelector('#btnHiClose'),
     axeLabel: rootEl.querySelector('#axeLabel'),
@@ -913,6 +935,14 @@ export function createHud(rootEl, handlers = {}) {
     if (refs.hiMeta && stars > 0) {
       refs.hiMeta.textContent += ` · ${'★'.repeat(stars)}`;
     }
+    if (level >= 1 && refs.hiMeta) {
+      const cStats = computeHouseComfort(world, inspectedHutIdx);
+      refs.hiMeta.textContent += ` · 🛋️ Conforto ${cStats.comfort}`;
+    }
+    if (refs.btnHiSleep) {
+      const canTentSleep = lot?.job === 'player_hut' && level === 0;
+      refs.btnHiSleep.classList.toggle('hidden', !canTentSleep);
+    }
 
     const active = getHutUpgrade(world, inspectedHutIdx);
     if (active) {
@@ -969,6 +999,19 @@ export function createHud(rootEl, handlers = {}) {
 
   refs.btnHiEnter?.addEventListener('click', () => {
     if (inspectedHutIdx >= 0) handlers.onEnterStructure?.(inspectedHutIdx);
+  });
+
+  refs.btnHiSleep?.addEventListener('click', () => {
+    handlers.onRestDawn?.();
+  });
+
+  rootEl.querySelector('#btnDebugUpgradeAll')?.addEventListener('click', () => {
+    handlers.onDebugUpgradeAllHouses?.();
+  });
+
+  rootEl.querySelector('#debugSpawnJobs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-spawn-job]');
+    if (btn) handlers.onDebugSpawnJob?.(btn.dataset.spawnJob);
   });
 
   refs.btnHiUpgrade?.addEventListener('click', () => {
