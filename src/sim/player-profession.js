@@ -26,7 +26,7 @@ export const PLAYER_PROFESSIONS = {
   },
   water_keeper: {
     id: 'water_keeper',
-    name: 'Guardião das Águas',
+    name: 'Aguadeiro',
     icon: '💧',
     perk: 'Balde 2× maior (12 usos) e +35% raio/umidade ao regar'
   }

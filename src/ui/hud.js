@@ -131,7 +131,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
           <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
           <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
-          <button class="link-pill" id="btnPlayerProf" title="Escolher especialidade do Guardião (Botânico, Arquiteto, Artesão ou Guardião das Águas)">🎭 Profissão</button>
+          <button class="link-pill" id="btnPlayerProf" title="Escolher especialidade do Guardião (Botânico, Arquiteto, Artesão ou Aguadeiro)">🎭 Profissão</button>
           <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
         </div>
       </div>
