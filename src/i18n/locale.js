@@ -38,6 +38,7 @@ const DICTIONARIES = {
     'landing.langLabel': 'Idioma',
     'landing.aiLabel': 'IA Local (NPCs)',
     'landing.aiHint': 'Gera falas vivas localmente no navegador; se desligada, usa falas clássicas da vila.',
+    'landing.aiHintMobile': 'No celular, a IA local começa desligada para evitar travamentos por falta de memória. O modo clássico responde na hora!',
     'landing.aiOn': 'Ativada',
     'landing.aiOff': 'Desativada',
 
@@ -75,6 +76,7 @@ const DICTIONARIES = {
     'landing.langLabel': 'Language',
     'landing.aiLabel': 'Local AI (NPCs)',
     'landing.aiHint': 'Generates lively dialogue locally in your browser; when off, uses classic village lines.',
+    'landing.aiHintMobile': 'On mobile, local AI starts off to avoid out-of-memory crashes. Classic mode replies instantly!',
     'landing.aiOn': 'On',
     'landing.aiOff': 'Off',
 
@@ -112,6 +114,7 @@ const DICTIONARIES = {
     'landing.langLabel': 'Idioma',
     'landing.aiLabel': 'IA Local (Aldeanos)',
     'landing.aiHint': 'Genera diálogos vivos localmente en tu navegador; si está desactivada, usa líneas clásicas de la aldea.',
+    'landing.aiHintMobile': 'En móvil, la IA local inicia apagada para evitar cierres por memoria. ¡El modo clásico responde al instante!',
     'landing.aiOn': 'Activada',
     'landing.aiOff': 'Desactivada',
 
@@ -149,6 +152,7 @@ const DICTIONARIES = {
 /** @type {'pt-BR' | 'en' | 'es'} */
 let memoryLocale = DEFAULT_LOCALE;
 let memoryLocalAiEnabled = true;
+let hasExplicitMemoryAi = false;
 let storageWriteFailedLang = false;
 let storageWriteFailedAi = false;
 
@@ -263,8 +267,29 @@ export function onLocaleChange(fn) {
 }
 
 /**
- * Get whether local browser AI for NPCs is enabled (defaults to `true`).
- * Only returns `false` when explicitly stored as `'false'` or `'0'`.
+ * Detect whether the current environment is a mobile or tablet device.
+ * Checks User-Agent first, then falls back to coarse pointer + viewport width.
+ * @returns {boolean}
+ */
+export function isMobileDevice() {
+  if (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) {
+    return true;
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      if (window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900) {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return false;
+}
+
+/**
+ * Get whether local browser AI for NPCs is enabled (defaults to `!isMobileDevice()`).
+ * When no explicit preference is stored, returns `false` on mobile devices and `true` on desktop.
  * @returns {boolean}
  */
 export function getLocalAiEnabled() {
@@ -275,9 +300,9 @@ export function getLocalAiEnabled() {
       memoryLocalAiEnabled = parsed;
       return parsed;
     }
-    return storageWriteFailedAi ? memoryLocalAiEnabled : true;
+    return storageWriteFailedAi && hasExplicitMemoryAi ? memoryLocalAiEnabled : !isMobileDevice();
   }
-  return memoryLocalAiEnabled;
+  return hasExplicitMemoryAi ? memoryLocalAiEnabled : !isMobileDevice();
 }
 
 /**
@@ -294,6 +319,7 @@ export function setLocalAiEnabled(enabled) {
     Boolean(enabled);
 
   memoryLocalAiEnabled = next;
+  hasExplicitMemoryAi = true;
   storageWriteFailedAi = !writeStorage(LOCAL_AI_STORAGE_KEY, next ? 'true' : 'false');
 
   for (const fn of [...aiToggleSubscribers]) {

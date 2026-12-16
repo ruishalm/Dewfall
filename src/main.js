@@ -1100,6 +1100,7 @@ let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
 let refillCheckAccum = 0;
+let hudSyncAccum = 0;
 
 function frame(now) {
   const realDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -1235,7 +1236,11 @@ function frame(now) {
     }
 
     audio.update(world, realDt);
-    syncHud();
+    hudSyncAccum += realDt;
+    if (hudSyncAccum >= 0.18) {
+      hudSyncAccum = 0;
+      syncHud();
+    }
     if (interiorView.isActive()) {
       interiorView.updateAndRender(realDt, now);
     } else {

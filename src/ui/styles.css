@@ -147,43 +147,61 @@ button, input, select, textarea {
 
 .touch-pad {
   display: none;
+  position: absolute;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  left: 14px;
+  right: 14px;
   pointer-events: none;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 0 10px 8px;
-  width: 100%;
-  margin-top: auto;
-  margin-bottom: 6px;
   box-sizing: border-box;
 }
 
-.touch-dpad {
+.touch-joystick {
   pointer-events: auto;
-  display: grid;
-  grid-template-columns: repeat(3, 40px);
-  grid-template-rows: repeat(2, 40px);
-  gap: 4px;
-  touch-action: none;
-}
-
-.touch-key {
-  border-radius: 10px;
-  background: rgba(28, 22, 17, 0.72);
-  border: 1px solid rgba(232, 192, 125, 0.35);
-  color: #F5EFE6;
-  font-size: 14px;
-  font-weight: 700;
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
   touch-action: none;
   user-select: none;
+  cursor: pointer;
 }
 
-.touch-key:active {
-  background: rgba(232, 192, 125, 0.3);
+.touch-joy-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(28, 22, 17, 0.48), rgba(20, 14, 9, 0.78));
+  border: 1.5px solid rgba(232, 192, 125, 0.38);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4), inset 0 0 12px rgba(232, 192, 125, 0.08);
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+
+.touch-joystick.active .touch-joy-ring {
   border-color: #E8C07D;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(232, 192, 125, 0.22);
+}
+
+.touch-joy-knob {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #FDE68A, #D99B43);
+  border: 1.5px solid rgba(254, 243, 199, 0.75);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 0.08s ease-out;
+}
+
+.touch-joystick.active .touch-joy-knob {
+  transition: none;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.55), 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
 .touch-jump {
@@ -590,6 +608,28 @@ button, input, select, textarea {
   display: none;
 }
 
+.debug-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.debug-drawer-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #E8C07D;
+}
+
+.debug-close-btn {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .debug-row {
   display: flex;
   gap: 6px;
@@ -988,8 +1028,17 @@ button, input, select, textarea {
     white-space: nowrap;
   }
   .debug-drawer {
-    top: 136px;
-    max-height: 50dvh;
+    top: 96px;
+    left: 10px;
+    right: auto;
+    width: min(320px, calc(100vw - 20px));
+    max-height: 48dvh;
+    z-index: 65;
+  }
+  .debug-btn {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 10.5px;
   }
   .pill {
     padding: 3px 6px;
@@ -1496,6 +1545,19 @@ button, input, select, textarea {
   align-items: center;
   gap: 8px;
 }
+.ce-canvas-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.ce-stage-meta {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
 .char-preview-canvas {
   width: 180px;
   height: 204px;
@@ -1540,8 +1602,29 @@ button, input, select, textarea {
   text-align: center;
 }
 .char-editor-controls { display: flex; flex-direction: column; gap: 10px; }
-.ce-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ce-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(240, 184, 90, 0.55) rgba(20, 14, 9, 0.4);
+}
+.ce-tabs::-webkit-scrollbar {
+  height: 5px;
+}
+.ce-tabs::-webkit-scrollbar-track {
+  background: rgba(20, 14, 9, 0.4);
+  border-radius: 999px;
+}
+.ce-tabs::-webkit-scrollbar-thumb {
+  background: rgba(240, 184, 90, 0.55);
+  border-radius: 999px;
+}
 .ce-tab-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
   background: rgba(255, 255, 255, 0.05);
   color: rgba(247, 239, 228, 0.82);
   border: 1px solid rgba(240, 184, 90, 0.25);
@@ -1551,6 +1634,9 @@ button, input, select, textarea {
   font-weight: 700;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ce-tab-btn.hidden {
+  display: none;
 }
 .ce-tab-btn:hover {
   background: rgba(240, 184, 90, 0.12);
@@ -1708,6 +1794,92 @@ button, input, select, textarea {
 }
 .ce-btn-confirm:hover {
   filter: brightness(1.06);
+}
+
+@media (max-width: 640px) {
+  .char-editor-backdrop {
+    padding: 8px;
+  }
+  .char-editor-card {
+    height: 92dvh;
+    max-height: 92dvh;
+    padding: 12px;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .char-editor-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .char-editor-stage {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 8px;
+  }
+  .char-preview-canvas {
+    width: 104px;
+    height: 118px;
+  }
+  .ce-stage-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: stretch;
+    gap: 5px;
+  }
+  .ce-stage-actions {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .ce-stage-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .ce-name-label {
+    display: none;
+  }
+  .ce-name-input {
+    padding: 5px 8px;
+    font-size: 12px;
+    text-align: left;
+  }
+  .char-editor-controls {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    gap: 8px;
+  }
+  .ce-tab-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 4px;
+    padding-bottom: 6px;
+  }
+  .char-editor-footer {
+    flex: 0 0 auto;
+    padding-top: 4px;
+  }
+}
+
+@media (pointer: coarse) {
+  .hud-island,
+  .debug-drawer,
+  .tool-bar,
+  .seed-drawer,
+  .npc-chat-panel,
+  .landing-hub,
+  .char-editor-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
 /* Bloco E.2 — Player Profession Modal */

@@ -1358,7 +1358,8 @@
             actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN, src: true });
           }
           if (Array.isArray(window.__DEWFALL_NPCS__)) {
-            for (let ni = 0; ni < window.__DEWFALL_NPCS__.length && actors.length < 44; ni++) {
+            const maxNpcCutout = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 10 : 44;
+            for (let ni = 0; ni < window.__DEWFALL_NPCS__.length && actors.length < maxNpcCutout; ni++) {
               const npc = window.__DEWFALL_NPCS__[ni];
               if (!npc || npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy) continue;
               const hN = 20 * (npc.scale || 0.92);

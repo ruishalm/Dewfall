@@ -1717,3 +1717,63 @@ test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning 
   stepVillagers(reloaded, 0.1);
   assert.equal(resident.x, startX);
 });
+
+test('v0.9.6 — Mobile AI guard defaults local AI off on mobile UAs and respects explicit override', async () => {
+  const {
+    isMobileDevice,
+    getLocalAiEnabled,
+    setLocalAiEnabled,
+    t
+  } = await import('../src/i18n/locale.js');
+
+  const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const origLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  try {
+    // 1) Desktop / Node default (no stored override) -> local AI enabled
+    assert.equal(isMobileDevice(), false);
+    assert.equal(getLocalAiEnabled(), true);
+
+    // 2) Mobile User-Agent (Android Chrome) with no stored override -> local AI disabled
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+      },
+      configurable: true,
+      writable: true
+    });
+    assert.equal(isMobileDevice(), true);
+    assert.equal(getLocalAiEnabled(), false);
+
+    // Also verify mobile default when localStorage is available but empty
+    const memStorage = createMemoryStorage();
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: memStorage,
+      configurable: true,
+      writable: true
+    });
+    assert.equal(getLocalAiEnabled(), false);
+
+    // Verify mobile hint i18n keys exist in all supported locales
+    for (const loc of ['pt-BR', 'en', 'es']) {
+      const hint = t('landing.aiHintMobile', loc);
+      assert.notEqual(hint, 'landing.aiHintMobile');
+      assert.ok(hint.length > 10);
+    }
+
+    // 3) Explicit user override turns local AI on even on mobile
+    assert.equal(setLocalAiEnabled(true), true);
+    assert.equal(getLocalAiEnabled(), true);
+  } finally {
+    if (origNavDesc) {
+      Object.defineProperty(globalThis, 'navigator', origNavDesc);
+    } else {
+      delete globalThis.navigator;
+    }
+    if (origLocalStorageDesc) {
+      Object.defineProperty(globalThis, 'localStorage', origLocalStorageDesc);
+    } else {
+      delete globalThis.localStorage;
+    }
+  }
+});

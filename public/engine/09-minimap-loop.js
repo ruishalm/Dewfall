@@ -74,8 +74,10 @@
         mmBaseCtx.fillRect(x0, y0, bw, bh);
       }
     }
+    let mmDrawSkip = 0;
     function drawMinimap() {
-      if (!mmCtx) return;
+      if (!mmCtx || !mmCanvas || mmCanvas.offsetParent === null) return;
+      if ((++mmDrawSkip % 3) !== 0) return;
       const mmSize = mmCanvas.width || MM_RES;
       mmCtx.imageSmoothingEnabled = false;
       mmCtx.drawImage(mmBase, 0, 0, mmSize, mmSize);

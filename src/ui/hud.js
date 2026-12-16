@@ -175,7 +175,10 @@ export function createHud(rootEl, handlers = {}) {
 
     <!-- Collapsible Debug Drawer -->
     <div class="debug-drawer hidden" id="debugDrawer">
-      <div style="font-size: 12px; font-weight: 700; color: #E8C07D; margin-bottom: 2px;">Painel de Depuração & Testes</div>
+      <div class="debug-drawer-head">
+        <span class="debug-drawer-title">🛠️ Depuração & Testes</span>
+        <button class="hi-close debug-close-btn" id="btnDebugClose" type="button" aria-label="Fechar painel de depuração">✕</button>
+      </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-bottom: 4px;">Clima:</div>
       <div class="debug-row" id="debugWeatherRow">
         <button class="debug-btn" data-weather="null">Auto</button>
@@ -248,15 +251,11 @@ export function createHud(rootEl, handlers = {}) {
       </div>
     </div>
 
-    <!-- Mobile Touch D-Pad + Jump Overlay -->
+    <!-- Mobile Virtual Joystick + Jump Overlay -->
     <div class="touch-pad" id="touchPad">
-      <div class="touch-dpad">
-        <div></div>
-        <button class="touch-key" data-key="KeyW" aria-label="Andar Norte">▲</button>
-        <div></div>
-        <button class="touch-key" data-key="KeyA" aria-label="Andar Oeste">◀</button>
-        <button class="touch-key" data-key="KeyS" aria-label="Andar Sul">▼</button>
-        <button class="touch-key" data-key="KeyD" aria-label="Andar Leste">▶</button>
+      <div class="touch-joystick" id="touchJoystick" role="application" aria-label="Joystick de movimento">
+        <div class="touch-joy-ring"></div>
+        <div class="touch-joy-knob" id="touchJoyKnob"></div>
       </div>
       <button class="touch-jump" id="btnTouchJump" aria-label="Pular">PULAR</button>
     </div>
@@ -424,6 +423,7 @@ export function createHud(rootEl, handlers = {}) {
     btnRotR: rootEl.querySelector('#btnRotR'),
     btnCenterCam: rootEl.querySelector('#btnCenterCam'),
     btnDebug: rootEl.querySelector('#btnDebug'),
+    btnDebugClose: rootEl.querySelector('#btnDebugClose'),
     btnHub: rootEl.querySelector('#btnHub'),
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
@@ -981,25 +981,88 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
-  // Touch Pad D-Pad & Jump wire
+  // Touch Pad Virtual Joystick & Jump wire
   const touchPadEl = rootEl.querySelector('#touchPad');
+  let resetJoystickFn = null;
   if (touchPadEl) {
-    touchPadEl.querySelectorAll('.touch-key[data-key]').forEach(keyBtn => {
-      const key = keyBtn.getAttribute('data-key');
-      keyBtn.addEventListener('pointerdown', (e) => {
+    const joystickEl = touchPadEl.querySelector('#touchJoystick');
+    const knobEl = touchPadEl.querySelector('#touchJoyKnob');
+    if (joystickEl && knobEl) {
+      const MAX_R = 34;
+      const DEAD_R = 9;
+      const AXIS_TH = 11;
+      let joyPointerId = null;
+      let joyOriginX = 0;
+      let joyOriginY = 0;
+      const activeKeys = { KeyW: false, KeyA: false, KeyS: false, KeyD: false };
+
+      function setJoyKeys(w, a, s, d) {
+        const next = { KeyW: w, KeyA: a, KeyS: s, KeyD: d };
+        for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
+          if (activeKeys[k] !== next[k]) {
+            activeKeys[k] = next[k];
+            handlers.onTouchKey?.(k, next[k]);
+          }
+        }
+      }
+
+      function updateJoyFromPoint(clientX, clientY) {
+        const dx = clientX - joyOriginX;
+        const dy = clientY - joyOriginY;
+        const dist = Math.hypot(dx, dy);
+        let cx = dx;
+        let cy = dy;
+        if (dist > MAX_R) {
+          const scale = MAX_R / dist;
+          cx *= scale;
+          cy *= scale;
+        }
+        knobEl.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+        if (dist < DEAD_R) {
+          setJoyKeys(false, false, false, false);
+        } else {
+          setJoyKeys(dy < -AXIS_TH, dx < -AXIS_TH, dy > AXIS_TH, dx > AXIS_TH);
+        }
+      }
+
+      function resetJoystick() {
+        joyPointerId = null;
+        joystickEl.classList.remove('active');
+        knobEl.style.transform = 'translate3d(0px, 0px, 0)';
+        setJoyKeys(false, false, false, false);
+      }
+      resetJoystickFn = resetJoystick;
+
+      joystickEl.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        if (handlers.onTouchKey) handlers.onTouchKey(key, true);
+        joyPointerId = e.pointerId;
+        try {
+          joystickEl.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore environments without pointer capture
+        }
+        const rect = joystickEl.getBoundingClientRect();
+        joyOriginX = rect.left + rect.width / 2;
+        joyOriginY = rect.top + rect.height / 2;
+        joystickEl.classList.add('active');
+        updateJoyFromPoint(e.clientX, e.clientY);
       });
-      keyBtn.addEventListener('pointerup', (e) => {
-        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
+
+      joystickEl.addEventListener('pointermove', (e) => {
+        if (joyPointerId === null || e.pointerId !== joyPointerId) return;
+        updateJoyFromPoint(e.clientX, e.clientY);
       });
-      keyBtn.addEventListener('pointercancel', (e) => {
-        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
-      });
-      keyBtn.addEventListener('pointerleave', (e) => {
-        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
-      });
-    });
+
+      const handleJoyEnd = (e) => {
+        if (joyPointerId !== null && e.pointerId === joyPointerId) {
+          resetJoystick();
+        }
+      };
+      joystickEl.addEventListener('pointerup', handleJoyEnd);
+      joystickEl.addEventListener('pointercancel', handleJoyEnd);
+      joystickEl.addEventListener('lostpointercapture', handleJoyEnd);
+      window.addEventListener('blur', resetJoystick);
+    }
 
     const btnTouchJump = touchPadEl.querySelector('#btnTouchJump');
     if (btnTouchJump) {
@@ -1010,12 +1073,26 @@ export function createHud(rootEl, handlers = {}) {
     }
   }
 
+  function closeDebugDrawer() {
+    isDebugOpen = false;
+    refs.debugDrawer?.classList.add('hidden');
+    refs.btnDebug?.classList.remove('active');
+  }
+
+  function handleHudKeydown(e) {
+    if (e.key === 'Escape' && isDebugOpen) {
+      closeDebugDrawer();
+    }
+  }
+  window.addEventListener('keydown', handleHudKeydown);
+
   // 5. Debug Drawer Toggle Button
   refs.btnDebug.addEventListener('click', () => {
     isDebugOpen = !isDebugOpen;
     refs.debugDrawer.classList.toggle('hidden', !isDebugOpen);
     refs.btnDebug.classList.toggle('active', isDebugOpen);
   });
+  refs.btnDebugClose?.addEventListener('click', closeDebugDrawer);
 
   if (refs.btnHub) {
     refs.btnHub.addEventListener('click', () => {
@@ -1558,6 +1635,8 @@ export function createHud(rootEl, handlers = {}) {
 
     destroy() {
       if (toastTimer) clearTimeout(toastTimer);
+      window.removeEventListener('keydown', handleHudKeydown);
+      if (resetJoystickFn) window.removeEventListener('blur', resetJoystickFn);
       rootEl.innerHTML = '';
     }
   };

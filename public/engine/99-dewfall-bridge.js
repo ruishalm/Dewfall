@@ -6216,6 +6216,7 @@
           let bakedThisFrame = 0;
           for (let k = 0; k < allHumans.length; k++) {
             const v = allHumans[k];
+            if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.y)) continue;
             const key = v.id !== undefined ? String(v.id) : (v.catalogId || ('idx_' + k));
             seenKeys.add(key);
             const targetW = simCellToWorld(v.x, v.y);
@@ -6224,6 +6225,7 @@
               vis = { x: targetW.wx, y: targetW.wy, ang: 0, walkPhase: k * 1.7, walkHold: 0 };
               npcSmoothState.set(key, vis);
             }
+            if (!Number.isFinite(vis.x) || !Number.isFinite(vis.y)) { vis.x = targetW.wx; vis.y = targetW.wy; }
             const dx = targetW.wx - vis.x;
             const dy = targetW.wy - vis.y;
             let dist = Math.hypot(dx, dy);
@@ -6261,7 +6263,7 @@
               }
             }
             const moving = !isChatFrozen && (dist > 0.2 || (vis.walkHold > 0 && Array.isArray(v.path) && v.path.length > 0));
-            const gz = typeof groundHeightAt === 'function' ? groundHeightAt(vis.x, vis.y) : 7;
+            const gz = (typeof getHeightAt === 'function' ? getHeightAt(vis.x, vis.y) : 7) ?? 7;
             const JOB_AVATAR = { generalist: 0, forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
             let avatarKey = `custom_npc_${varIdx}`;
@@ -6298,7 +6300,7 @@
                 const tentKey = houseModelKeyForLevel(0, Number(v.catalogId?.length || 1) + k);
                 if (tentKey) {
                   const campW = simCellToWorld(v.campX, v.campY);
-                  const campGz = typeof groundHeightAt === 'function' ? groundHeightAt(campW.wx, campW.wy) : 7;
+                  const campGz = (typeof getHeightAt === 'function' ? getHeightAt(campW.wx, campW.wy) : 7) ?? 7;
                   npcList.push({
                     x: campW.wx,
                     y: campW.wy,
@@ -6398,7 +6400,7 @@
               }
               const readyModel = typeof window.customAvatarModels === 'object' ? window.customAvatarModels[mKey] : null;
               if (readyModel) {
-                const fGz = typeof groundHeightAt === 'function' ? groundHeightAt(fVis.x, fVis.y) : (getHeightAt(fVis.x, fVis.y) ?? 6);
+                const fGz = (typeof getHeightAt === 'function' ? getHeightAt(fVis.x, fVis.y) : 6) ?? 6;
                 const flightZ = (kind === 'songbird' || kind === 'owl') ? (10.5 + Math.sin(nowT * 0.45 + k) * 2.0) : 0;
                 const hop3d = (kind === 'frog' || kind === 'hare') ? Math.max(0, Math.sin(nowT * 1.3 + k * 1.7)) * 2.2 : 0;
                 const fMoving = fDist > 0.14 || fVis.walkHold > 0;
@@ -6598,7 +6600,7 @@
             if (!spItem || !spItem.text || (spItem.untilMs && nowSpeechMs > spItem.untilMs)) continue;
             const smooth = spItem.npcId !== undefined ? npcSmoothState.get(String(spItem.npcId)) : null;
             const wp = smooth ? { wx: smooth.x, wy: smooth.y } : simCellToWorld(spItem.x || 0, spItem.y || 0);
-            const gz = (typeof groundHeightAt === 'function' ? groundHeightAt(wp.wx, wp.wy) : getHeightAt(wp.wx, wp.wy)) ?? 6;
+            const gz = (typeof getHeightAt === 'function' ? getHeightAt(wp.wx, wp.wy) : 6) ?? 6;
             const scr = project(wp.wx, wp.wy, gz + 18);
             if (!scr) continue;
             const cx = Math.round(scr.x * pixelScale);

@@ -39,10 +39,11 @@ const HAT_STYLE_LABELS = {
 };
 
 const TABS = [
-  { id: 'species', label: 'Espécie' },
-  { id: 'hair', label: 'Cabeça & Chapéu' },
-  { id: 'colors', label: 'Roupas & Cores' },
-  { id: 'personality', label: 'Personalidade' }
+  { id: 'species', label: '🐾 Espécie' },
+  { id: 'hair', label: '💇 Cabelo' },
+  { id: 'hat', label: '👒 Chapéu' },
+  { id: 'clothes', label: '👕 Roupas' },
+  { id: 'personality', label: '✨ Perfil' }
 ];
 
 function pickRandom(arr) {
@@ -84,18 +85,20 @@ export function createCharEditorModal({ onConfirm } = {}) {
         <div class="char-editor-stage">
           <div class="ce-canvas-wrap">
             <canvas id="cePreviewCanvas" class="char-preview-canvas" width="180" height="204"></canvas>
+            <div class="ce-stage-hint">Arraste 360°</div>
           </div>
-          <div class="ce-stage-hint">Arraste para girar 360°</div>
-          <div class="ce-stage-actions">
-            <button type="button" id="ceBtnWalk" class="lbtn lbtn-mini ce-stage-btn">🚶 Andar</button>
-            <button type="button" id="ceBtnRandom" class="lbtn lbtn-mini ce-stage-btn">🎲 Aleatório</button>
-            <button type="button" id="ceBtnFlor" class="lbtn lbtn-mini ce-stage-btn">🌸 Dona Flor</button>
+          <div class="ce-stage-meta">
+            <div class="ce-stage-actions">
+              <button type="button" id="ceBtnWalk" class="lbtn lbtn-mini ce-stage-btn">🚶 Andar</button>
+              <button type="button" id="ceBtnRandom" class="lbtn lbtn-mini ce-stage-btn">🎲 Aleatório</button>
+              <button type="button" id="ceBtnFlor" class="lbtn lbtn-mini ce-stage-btn">🌸 Dona Flor</button>
+            </div>
+            <label class="ce-name-field">
+              <span class="ce-name-label">Nome</span>
+              <input id="ceNameInput" class="ce-name-input" type="text" maxlength="24" placeholder="Nome do Guardião" />
+            </label>
+            <div class="ce-mbti-preview" id="ceMbtiPreview"></div>
           </div>
-          <label class="ce-name-field">
-            <span class="ce-name-label">Nome</span>
-            <input id="ceNameInput" class="ce-name-input" type="text" maxlength="24" placeholder="Nome do Guardião" />
-          </label>
-          <div class="ce-mbti-preview" id="ceMbtiPreview"></div>
         </div>
         <div class="char-editor-controls">
           <div class="ce-tabs" role="tablist">
@@ -216,6 +219,19 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
     section.appendChild(grid);
     tabContent.appendChild(section);
+
+    const speciesSkins = SKIN_BY_SPECIES[draft.species] || SKIN_BY_SPECIES.human;
+    const speciesAccents = ACCENT_BY_SPECIES[draft.species] || ACCENT_BY_SPECIES.human;
+    tabContent.appendChild(
+      renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
+        draft.skin = hex;
+      })
+    );
+    tabContent.appendChild(
+      renderSwatches('Detalhes / Chifres / Cauda', speciesAccents, draft.accent, (hex) => {
+        draft.accent = hex;
+      })
+    );
   }
 
   function renderOptionGrid(title, options, labels, selectedId, onSelect) {
@@ -251,6 +267,22 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
   function renderHairTab() {
     tabContent.appendChild(
+      renderOptionGrid('Estilo de Cabelo', PLAYER_HAIR_STYLES, HAIR_STYLE_LABELS, draft.hairStyle, (styleId) => {
+        draft.hairStyle = styleId;
+      })
+    );
+
+    if (draft.hairStyle !== 'bald') {
+      tabContent.appendChild(
+        renderSwatches('Cor do Cabelo', HAIRS, draft.hairColor, (hex) => {
+          draft.hairColor = hex;
+        })
+      );
+    }
+  }
+
+  function renderHatTab() {
+    tabContent.appendChild(
       renderOptionGrid('Chapéu / Acessório', HAT_STYLES, HAT_STYLE_LABELS, draft.hat, (hatId) => {
         draft.hat = hatId;
       })
@@ -263,28 +295,9 @@ export function createCharEditorModal({ onConfirm } = {}) {
         })
       );
     }
-
-    if (SPECIES_HAS_HAIR[draft.species]) {
-      tabContent.appendChild(
-        renderOptionGrid('Estilo de Cabelo', PLAYER_HAIR_STYLES, HAIR_STYLE_LABELS, draft.hairStyle, (styleId) => {
-          draft.hairStyle = styleId;
-        })
-      );
-
-      if (draft.hairStyle !== 'bald') {
-        tabContent.appendChild(
-          renderSwatches('Cor do Cabelo', HAIRS, draft.hairColor, (hex) => {
-            draft.hairColor = hex;
-          })
-        );
-      }
-    }
   }
 
-  function renderColorsTab() {
-    const speciesSkins = SKIN_BY_SPECIES[draft.species] || SKIN_BY_SPECIES.human;
-    const speciesAccents = ACCENT_BY_SPECIES[draft.species] || ACCENT_BY_SPECIES.human;
-
+  function renderClothesTab() {
     tabContent.appendChild(
       renderSwatches('Blusa / Túnica', OUTFITS, draft.outfitColor, (hex) => {
         draft.outfitColor = hex;
@@ -293,16 +306,6 @@ export function createCharEditorModal({ onConfirm } = {}) {
     tabContent.appendChild(
       renderSwatches('Calça / Saia', PANTS_COLORS, draft.pantsColor, (hex) => {
         draft.pantsColor = hex;
-      })
-    );
-    tabContent.appendChild(
-      renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
-        draft.skin = hex;
-      })
-    );
-    tabContent.appendChild(
-      renderSwatches('Detalhes / Chifres / Cauda', speciesAccents, draft.accent, (hex) => {
-        draft.accent = hex;
       })
     );
   }
@@ -336,6 +339,19 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
     section.appendChild(grid);
     tabContent.appendChild(section);
+
+    const speciesSkins = SKIN_BY_SPECIES[draft.species] || SKIN_BY_SPECIES.human;
+    const speciesAccents = ACCENT_BY_SPECIES[draft.species] || ACCENT_BY_SPECIES.human;
+    tabContent.appendChild(
+      renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
+        draft.skin = hex;
+      })
+    );
+    tabContent.appendChild(
+      renderSwatches('Detalhes / Chifres / Cauda', speciesAccents, draft.accent, (hex) => {
+        draft.accent = hex;
+      })
+    );
   }
 
   function renderControls() {
@@ -347,7 +363,15 @@ export function createCharEditorModal({ onConfirm } = {}) {
       mbtiPreview.textContent = `✨ ${mbtiEntry.code} · ${mbtiEntry.label}`;
     }
 
+    const hasHair = Boolean(SPECIES_HAS_HAIR[draft.species]);
+    if (activeTab === 'hair' && !hasHair) {
+      activeTab = 'hat';
+    }
+
     for (const btn of tabButtons) {
+      if (btn.dataset.tab === 'hair') {
+        btn.classList.toggle('hidden', !hasHair);
+      }
       const isActive = btn.dataset.tab === activeTab;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-selected', String(isActive));
@@ -358,10 +382,14 @@ export function createCharEditorModal({ onConfirm } = {}) {
       renderSpeciesTab();
     } else if (activeTab === 'hair') {
       renderHairTab();
+    } else if (activeTab === 'hat') {
+      renderHatTab();
+    } else if (activeTab === 'clothes') {
+      renderClothesTab();
     } else if (activeTab === 'personality') {
       renderPersonalityTab();
     } else {
-      renderColorsTab();
+      renderSpeciesTab();
     }
   }
 
