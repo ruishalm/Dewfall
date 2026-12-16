@@ -1777,3 +1777,249 @@ test('v0.9.6 — Mobile AI guard defaults local AI off on mobile UAs and respect
     }
   }
 });
+
+test('v0.9.7 — Caravan commerce (goodwill/malice, haggle, era style), collectibles (sculptures, crafts, paintings, hats), recruitment & save roundtrip', async () => {
+  const {
+    MERCHANT_CATALOG,
+    getCaravanVisualStyle,
+    ensureMerchantRelation,
+    summonCaravanNow,
+    stepCaravanSystem,
+    executeCaravanDeal,
+    applyMerchantChatGoodwill,
+    canRecruitMerchant,
+    recruitMerchant
+  } = await import('../src/sim/commerce.js');
+  const {
+    grantCollectible,
+    placeSculptureAt,
+    computeVillagePrestige
+  } = await import('../src/sim/collectibles.js');
+  const {
+    getCatalogForInterior,
+    placeHouseFurniture,
+    computeHouseComfort
+  } = await import('../src/sim/furniture.js');
+
+  const w = createWorld({ size: 64, seed: 907, startMode: 'oasis' });
+  w.wood = 500;
+  w.stone = 500;
+  w.food = 500;
+  w.cookedFood = 500;
+  w.straw = 500;
+  w.firewood = 500;
+  w.charcoal = 500;
+
+  // 1) Era visual evolution: Era 1 oasis -> desert/camel; Era 3+ valley -> wagon/mule
+  assert.ok((w.stats?.greenRatio || 0) < 0.08, 'Fresh oasis world should start below Era 3');
+  const firstCaravan = summonCaravanNow(w);
+  assert.ok(firstCaravan);
+  assert.equal(w.caravan.active, true);
+  assert.equal(w.caravan.visualStyle, 'desert');
+  assert.equal(w.caravan.hasCamel, true);
+  assert.equal(w.caravan.hasWagon, false);
+  assert.equal(w.caravan.hasMule, false);
+  assert.ok(w.caravan.offers.some((o) => o.rewardType === 'resource' || o.rewardType === 'seed'));
+  assert.ok(w.caravan.offers.some((o) => o.rewardType === 'collectible'));
+
+  const prospered = createWorld({ size: 64, seed: 908, startMode: 'oasis' });
+  prospered.stats.greenRatio = 0.12; // Era 3+ (Oásis Desperto >= 8%)
+  const era3Style = getCaravanVisualStyle(prospered, MERCHANT_CATALOG[0]);
+  assert.equal(era3Style.visualStyle, 'valley');
+  assert.equal(era3Style.hasWagon, true);
+  assert.equal(era3Style.hasMule, true);
+  summonCaravanNow(prospered, 'm_darius');
+  assert.equal(prospered.caravan.visualStyle, 'valley');
+  assert.equal(prospered.caravan.hasWagon, true);
+  assert.equal(prospered.caravan.hasMule, true);
+
+  // 2) Barter modes: fair, gift, haggle (success/failure, repricing >= 40, grumpy >= 75, close >= 95)
+  summonCaravanNow(w, 'm_darius');
+  const relDarius = ensureMerchantRelation(w, 'm_darius');
+  relDarius.malice = 4; // Verify fair deal reduces malice by 2
+  const fairOffer = w.caravan.offers[0];
+  const cookedBefore = w.cookedFood;
+  const toolsBefore = w.tools;
+  const gwBeforeFair = relDarius.goodwill;
+  const fairRes = executeCaravanDeal(w, 0, 'fair');
+  assert.equal(fairRes.ok, true);
+  assert.equal(w.cookedFood, cookedBefore - fairOffer.giveQty);
+  assert.equal(w.tools, toolsBefore + fairOffer.wantQty);
+  assert.equal(relDarius.goodwill, gwBeforeFair + 6);
+  assert.equal(relDarius.malice, 2);
+
+  const giftOffer = w.caravan.offers[1];
+  const woodBeforeGift = w.wood;
+  const oreBeforeGift = w.ore;
+  const gwBeforeGift = relDarius.goodwill;
+  const memBeforeGift = relDarius.memories.length;
+  const giftRes = executeCaravanDeal(w, 1, 'gift');
+  assert.equal(giftRes.ok, true);
+  assert.equal(w.wood, woodBeforeGift - (giftOffer.giveQty + 1));
+  assert.equal(w.ore, oreBeforeGift + giftOffer.wantQty);
+  assert.equal(relDarius.goodwill, gwBeforeGift + 14);
+  assert.ok(relDarius.memories.length > memBeforeGift);
+  assert.ok(relDarius.memories.some((m) => m.kind === 'gift'));
+
+  // Haggle deterministic outcomes & malice escalation on fresh merchant m_bram (goodwill < 50)
+  summonCaravanNow(w, 'm_bram');
+  const relBram = ensureMerchantRelation(w, 'm_bram');
+  let sawHaggleSuccess = false;
+  let sawHaggleFailure = false;
+  let sawRepriceSurcharge = false;
+  let sawGrumpyFlag = false;
+  let closedEarly = false;
+
+  for (let step = 0; step < 30; step++) {
+    if (!w.caravan.active) break;
+    w.simTime = (w.simTime || 0) + 0.1;
+    const offerIdx = w.caravan.offers.findIndex(
+      (o) => !o.sold && (o.buysRemaining === undefined || o.buysRemaining > 0)
+    );
+    if (offerIdx < 0) break;
+    const malicePrev = relBram.malice;
+    const gwPrev = relBram.goodwill;
+    const res = executeCaravanDeal(w, offerIdx, 'haggle');
+
+    if (res.ok) {
+      sawHaggleSuccess = true;
+      assert.equal(relBram.goodwill, Math.min(100, gwPrev + 2));
+      assert.equal(relBram.malice, Math.min(100, malicePrev + 5));
+    } else if (res.action === 'haggle_failed') {
+      sawHaggleFailure = true;
+      assert.equal(relBram.malice, Math.min(100, malicePrev + 15));
+      assert.ok(relBram.malice - malicePrev >= 15);
+      if (relBram.malice >= 40 && relBram.malice < 70 && relBram.goodwill < 50) {
+        const unsoldRes = w.caravan.offers.find(
+          (o) => !o.sold && o.rewardType === 'resource' && (o.baseGiveQty || 0) >= 4
+        );
+        if (unsoldRes) {
+          assert.ok(unsoldRes.giveQty > unsoldRes.baseGiveQty, 'Malice >= 40 should add repricing surcharge');
+          sawRepriceSurcharge = true;
+        }
+      }
+      if (relBram.malice >= 75) {
+        assert.equal(w.caravan.grumpy, true);
+        sawGrumpyFlag = true;
+      }
+    } else if (res.action === 'haggle_closed') {
+      assert.equal(res.closed, true);
+      assert.ok(relBram.malice >= 95);
+      assert.equal(w.caravan.active, false);
+      closedEarly = true;
+      break;
+    }
+
+    if (!w.caravan.offers.some((o) => !o.sold && (o.buysRemaining === undefined || o.buysRemaining > 0))) {
+      // Refresh offers while preserving accumulated malice/goodwill if all offers sold out
+      const savedMalice = relBram.malice;
+      const savedGw = relBram.goodwill;
+      summonCaravanNow(w, 'm_bram');
+      relBram.malice = savedMalice;
+      relBram.goodwill = savedGw;
+    }
+  }
+
+  assert.equal(sawHaggleSuccess, true, 'Should observe at least one deterministic haggle success');
+  assert.equal(sawHaggleFailure, true, 'Repeated haggling should trigger at least one haggle failure');
+  assert.equal(sawRepriceSurcharge, true, 'Should observe repricing surcharge when malice >= 40');
+  assert.equal(sawGrumpyFlag, true, 'Should observe grumpy flag when malice >= 75');
+  assert.equal(closedEarly, true, 'Caravan should close early when malice >= 95');
+
+  // 3) Collectibles: buy from caravan + sculpture placement on oasis plaza + house crafts/paintings + rare hat
+  summonCaravanNow(w, 'm_kaelia');
+  const colIdx = w.caravan.offers.findIndex((o) => o.rewardType === 'collectible');
+  assert.ok(colIdx >= 0, 'Caravan should include a collectible offer');
+  const boughtColId = w.caravan.offers[colIdx].collectibleId;
+  const colBuyRes = executeCaravanDeal(w, colIdx, 'fair');
+  assert.equal(colBuyRes.ok, true);
+  assert.equal(w.discoveredCollectibles.includes(boughtColId), true);
+  assert.ok((w.collectibleInventory[boughtColId] || 0) >= 1);
+
+  const bustGrant = grantCollectible(w, 'sculpt_oasis_bust', 1);
+  assert.equal(bustGrant.ok, true);
+  assert.equal(w.discoveredCollectibles.includes('sculpt_oasis_bust'), true);
+  const bustInvBefore = w.collectibleInventory.sculpt_oasis_bust;
+  const prestigeBefore = computeVillagePrestige(w);
+
+  const placeOk = placeSculptureAt(w, 'sculpt_oasis_bust', w.wellX + 2, w.wellY + 2);
+  assert.equal(placeOk.ok, true);
+  assert.equal(w.socialArt.some((a) => a.id === 'sculpt_oasis_bust' && a.x === w.wellX + 2 && a.y === w.wellY + 2), true);
+  assert.equal(w.collectibleInventory.sculpt_oasis_bust, bustInvBefore - 1);
+  assert.ok(computeVillagePrestige(w) > prestigeBefore);
+
+  grantCollectible(w, 'sculpt_wind_totem', 1);
+  const placeBad = placeSculptureAt(w, 'sculpt_wind_totem', 2, 2);
+  assert.equal(placeBad.ok, false);
+
+  grantCollectible(w, 'craft_dune_rug', 1);
+  grantCollectible(w, 'paint_oasis_dawn', 1);
+  grantCollectible(w, 'hat_merchant_fez', 1);
+
+  const houseCatalog = getCatalogForInterior('house', null, w);
+  assert.equal(houseCatalog.some((it) => it.id === 'craft_dune_rug'), true);
+  assert.equal(houseCatalog.some((it) => it.id === 'paint_oasis_dawn'), true);
+  assert.equal(houseCatalog.some((it) => it.id === 'hat_merchant_fez'), false);
+
+  // Build a hut before recruitment checks and interior furniture placement
+  const hutIdx = 20 * w.size + 20;
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, false, 'Recruitment should block with 0 huts');
+  w.struct[hutIdx] = STRUCT.HUT;
+  w.hutLevel[hutIdx] = 1;
+  recomputeStats(w);
+
+  const comfortBefore = computeHouseComfort(w, hutIdx);
+  const rugRes = placeHouseFurniture(w, hutIdx, 'craft_dune_rug', 1, 2, 7, 6);
+  assert.equal(rugRes.ok, true);
+  const paintRes = placeHouseFurniture(w, hutIdx, 'paint_oasis_dawn', 2, 1, 7, 6);
+  assert.equal(paintRes.ok, true);
+  const comfortAfter = computeHouseComfort(w, hutIdx);
+  assert.ok(comfortAfter.comfort > comfortBefore.comfort);
+
+  // 4) Merchant recruitment & passive expeditions
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, false, 'Should block when goodwill < 60');
+  summonCaravanNow(w, 'm_samira');
+  summonCaravanNow(w, 'm_samira'); // visits === 2
+  const relSamira = ensureMerchantRelation(w, 'm_samira');
+  assert.ok(relSamira.visits >= 2);
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, false, 'Still blocked until goodwill >= 60');
+
+  applyMerchantChatGoodwill(w, 'm_samira', 50);
+  assert.ok(relSamira.goodwill >= 60);
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, true);
+
+  const recRes = recruitMerchant(w, 'm_samira');
+  assert.equal(recRes.ok, true);
+  assert.equal(w.villagers.some((v) => v.catalogId === 'm_samira' && v.isMerchant === true), true);
+  const recEntry = w.recruitedMerchants.find((r) => r.merchantId === 'm_samira');
+  assert.ok(recEntry);
+  assert.equal(relSamira.recruited, true);
+
+  const foodBeforeExp = w.food;
+  const strawBeforeExp = w.straw;
+  stepCaravanSystem(w, CLOCK_SECONDS_PER_DAY * 2);
+  assert.ok(recEntry.expeditionsCompleted >= 1);
+  assert.ok(w.food > foodBeforeExp);
+  assert.ok(w.straw > strawBeforeExp);
+
+  // 5) Save-store roundtrip preserves commerce, collectibles, socialArt & active caravan
+  summonCaravanNow(w, 'm_tariq');
+  assert.equal(w.caravan.active, true);
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(w), true);
+  const reloaded = store.loadCheckpoint();
+  assert.ok(reloaded);
+
+  assert.deepEqual(reloaded.merchantRelations.m_samira, w.merchantRelations.m_samira);
+  assert.equal(reloaded.merchantRelations.m_bram.malice, w.merchantRelations.m_bram.malice);
+  assert.equal(reloaded.recruitedMerchants.length, w.recruitedMerchants.length);
+  assert.equal(reloaded.recruitedMerchants[0].merchantId, 'm_samira');
+  assert.ok(reloaded.recruitedMerchants[0].expeditionsCompleted >= 1);
+  assert.deepEqual(reloaded.discoveredCollectibles, w.discoveredCollectibles);
+  assert.deepEqual(reloaded.collectibleInventory, w.collectibleInventory);
+  assert.deepEqual(reloaded.socialArt, w.socialArt);
+  assert.equal(reloaded.caravan.active, true);
+  assert.equal(reloaded.caravan.merchantId, 'm_tariq');
+  assert.equal(reloaded.caravan.offers.length, w.caravan.offers.length);
+});

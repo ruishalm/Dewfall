@@ -668,6 +668,11 @@ export function createWorld({
     discoveredFauna: [],
     fauna: [],
     caravan: null,
+    merchantRelations: {},
+    recruitedMerchants: [],
+    discoveredCollectibles: [],
+    collectibleInventory: {},
+    socialArt: [],
     hutUpgrades: [],
     houseFurniture: {},
     playerAppearance: {

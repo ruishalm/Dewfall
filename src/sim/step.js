@@ -95,6 +95,24 @@ export {
   tradeWithCaravan,
   stepVillageSystems
 } from './village.js';
+export {
+  MERCHANT_CATALOG,
+  merchantById,
+  ensureMerchantRelation,
+  summonCaravanNow,
+  executeCaravanDeal,
+  applyMerchantChatGoodwill,
+  canRecruitMerchant,
+  recruitMerchant
+} from './commerce.js';
+export {
+  COLLECTIBLE_CATALOG,
+  COLLECTIBLE_CATEGORIES,
+  collectibleById,
+  grantCollectible,
+  placeSculptureAt,
+  computeVillagePrestige
+} from './collectibles.js';
 import {
   regionOf,
   wellRegion,

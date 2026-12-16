@@ -113,7 +113,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     sleepBtn.disabled = !isNight;
     sleepBtn.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Só à noite';
     sleepBtn.title = isNight ? 'Dormir até o amanhecer (crescimento 2× na noite)' : 'Só é possível dormir durante a noite (após 19h)';
-    const catalog = getCatalogForInterior(layout.kind, layout.profKey);
+    const catalog = getCatalogForInterior(layout.kind, layout.profKey, worldRef);
     if (selectedFurnKind !== '__remove' && !catalog.some((c) => c.id === selectedFurnKind)) {
       selectedFurnKind = catalog[0]?.id || '__remove';
     }
@@ -122,14 +122,17 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
 
   function renderFurnishBar() {
     if (!furnishBar || !isEditableInterior()) return;
-    const items = getCatalogForInterior(layout.kind, layout.profKey);
+    const items = getCatalogForInterior(layout.kind, layout.profKey, worldRef);
     const statTag = (it) => (layout.kind === 'house' ? `+${it.comfort} · ` : '');
-    furnishBar.innerHTML = items.map((it) => `
+    furnishBar.innerHTML = items.map((it) => {
+      const costText = formatFurnitureCost(it.cost) || (it.isCollectible ? 'Coleção' : '');
+      return `
       <button class="furn-chip${selectedFurnKind === it.id ? ' active' : ''}" data-furn-kind="${it.id}" title="${it.name}">
         <span>${it.icon} ${it.name}</span>
-        <small>${statTag(it)}${formatFurnitureCost(it.cost)}</small>
+        <small>${statTag(it)}${costText}</small>
       </button>
-    `).join('') + `
+    `;
+    }).join('') + `
       <button class="furn-chip remove${selectedFurnKind === '__remove' ? ' active' : ''}" data-furn-kind="__remove" title="Remover item clicado">
         <span>🗑️ Remover</span>
         <small>50% volta</small>
@@ -498,7 +501,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     if (selectedFurnKind === '__remove') {
       return { ok: true, w: 1, h: 1, isRemove: true };
     }
-    const catalog = getCatalogForInterior(layout.kind, layout.profKey);
+    const catalog = getCatalogForInterior(layout.kind, layout.profKey, worldRef);
     const spec = catalog.find((it) => it.id === selectedFurnKind);
     const sw = spec?.w || 1, sh = spec?.h || 1;
     if (layout.kind === 'house') {

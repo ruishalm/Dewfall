@@ -4,6 +4,7 @@
  */
 
 import { getHutLevel } from './house-upgrades.js';
+import { COLLECTIBLE_CATALOG } from './collectibles.js';
 
 export const FURNITURE_CATALOG = {
   straw_bed: { id: 'straw_bed', name: 'Caminha de Palha', icon: '🛏️', scope: 'home', comfort: 1, w: 2, h: 1, isBed: true, cost: { straw: 2 } },
@@ -31,11 +32,31 @@ export const SHOP_FURNITURE_CATALOG = {
   hay_bale_int: { id: 'hay_bale_int', name: 'Fardo de Feno', icon: '🌾', scope: 'shop', prof: 'warehouse', comfort: 1, w: 1, h: 1, cost: { straw: 2 } }
 };
 
-export const ALL_FURNITURE_CATALOG = { ...FURNITURE_CATALOG, ...SHOP_FURNITURE_CATALOG };
+export const COLLECTIBLE_FURNITURE_CATALOG = Object.fromEntries(
+  COLLECTIBLE_CATALOG
+    .filter((it) => it.category === 'craft' || it.category === 'painting')
+    .map((it) => [it.id, { ...it, scope: 'home', isCollectible: true, cost: {} }])
+);
 
-export function getCatalogForInterior(kind = 'house', profKey = null) {
+export const ALL_FURNITURE_CATALOG = {
+  ...FURNITURE_CATALOG,
+  ...SHOP_FURNITURE_CATALOG,
+  ...COLLECTIBLE_FURNITURE_CATALOG
+};
+
+function getHouseFurnitureSpec(id) {
+  return FURNITURE_CATALOG[id] || COLLECTIBLE_FURNITURE_CATALOG[id] || null;
+}
+
+export function getCatalogForInterior(kind = 'house', profKey = null, world = null) {
   if (kind === 'house') {
-    return Object.values(FURNITURE_CATALOG).filter((it) => it.scope === 'home' || it.scope === 'shared');
+    const base = Object.values(FURNITURE_CATALOG).filter((it) => it.scope === 'home' || it.scope === 'shared');
+    if (world && Array.isArray(world.discoveredCollectibles) && world.discoveredCollectibles.length > 0) {
+      const discoveredSet = new Set(world.discoveredCollectibles);
+      const unlocked = Object.values(COLLECTIBLE_FURNITURE_CATALOG).filter((it) => discoveredSet.has(it.id));
+      return [...base, ...unlocked];
+    }
+    return base;
   }
   const shared = Object.values(FURNITURE_CATALOG).filter((it) => it.scope === 'shared');
   const shop = Object.values(SHOP_FURNITURE_CATALOG).filter((it) => {
@@ -92,7 +113,7 @@ export function computeHouseComfort(world, hutIdx) {
       comfort += 1;
       continue;
     }
-    const spec = FURNITURE_CATALOG[item.kind];
+    const spec = getHouseFurnitureSpec(item.kind);
     if (!spec) continue;
     count++;
     comfort += spec.comfort || 0;
@@ -107,7 +128,7 @@ export function computeHouseComfort(world, hutIdx) {
 }
 
 export function canPlaceFurniture(world, hutIdx, kind, gx, gy, roomW, roomH) {
-  const spec = FURNITURE_CATALOG[kind];
+  const spec = getHouseFurnitureSpec(kind);
   if (!world || !spec || (spec.scope && spec.scope === 'shop')) return { ok: false, reason: 'Móvel inválido para residência.' };
   const lv = getHutLevel(world, hutIdx);
   if (lv < 1) return { ok: false, reason: 'Tenda não possui interior.' };
@@ -132,7 +153,7 @@ export function canPlaceFurniture(world, hutIdx, kind, gx, gy, roomW, roomH) {
   const list = ensureHouseFurniture(world, hutIdx);
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
-    const itSpec = it.kind === 'hearth' ? { w: 1, h: 1, walkable: false } : FURNITURE_CATALOG[it.kind];
+    const itSpec = it.kind === 'hearth' ? { w: 1, h: 1, walkable: false } : getHouseFurnitureSpec(it.kind);
     if (!itSpec) continue;
     // Tapetes só colidem com outros tapetes; móveis sólidos só colidem com móveis sólidos
     if (Boolean(spec.walkable) !== Boolean(itSpec.walkable)) continue;
@@ -171,13 +192,13 @@ export function removeHouseFurniture(world, hutIdx, gx, gy) {
   const x = Math.floor(gx), y = Math.floor(gy);
   const idx = list.findIndex((it) => {
     if (!it || it.kind === 'hearth') return false;
-    const sp = FURNITURE_CATALOG[it.kind];
+    const sp = getHouseFurnitureSpec(it.kind);
     if (!sp) return false;
     return x >= it.x && x < it.x + sp.w && y >= it.y && y < it.y + sp.h;
   });
   if (idx < 0) return { ok: false, reason: 'Nenhum móvel removível aqui.' };
   const [removed] = list.splice(idx, 1);
-  const spec = FURNITURE_CATALOG[removed.kind];
+  const spec = getHouseFurnitureSpec(removed.kind);
   if (spec?.cost) {
     if (spec.cost.wood) world.wood = (world.wood || 0) + Math.floor(spec.cost.wood / 2);
     if (spec.cost.stone) world.stone = (world.stone || 0) + Math.floor(spec.cost.stone / 2);

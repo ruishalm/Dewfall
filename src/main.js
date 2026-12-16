@@ -77,6 +77,15 @@ import {
 } from './sim/visitors.js';
 import { createDialogueProvider } from './ai/dialogue-provider.js';
 import { createNpcChat } from './ui/npc-chat.js';
+import {
+  summonCaravanNow,
+  executeCaravanDeal,
+  applyMerchantChatGoodwill,
+  recruitMerchant,
+  ensureMerchantRelation
+} from './sim/commerce.js';
+import { placeSculptureAt, collectibleById } from './sim/collectibles.js';
+import { createCaravanModal } from './ui/caravan-modal.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -167,7 +176,8 @@ const uiState = {
   valleyShape: 'basin',
   panMode: false,
   speed: 1,
-  audioEnabled: false
+  audioEnabled: false,
+  placingSculptureId: null
 };
 
 const canvas = document.getElementById('viewport');
@@ -211,9 +221,15 @@ function buildHudSnapshot(w) {
     villagers: Array.isArray(w.villagers) ? w.villagers : [],
     discoveredVillagers: Array.isArray(w.discoveredVillagers) ? w.discoveredVillagers : [],
     discoveredFauna: Array.isArray(w.discoveredFauna) ? w.discoveredFauna : [],
+    discoveredCollectibles: Array.isArray(w.discoveredCollectibles) ? w.discoveredCollectibles : [],
+    collectibleInventory: w.collectibleInventory || {},
+    socialArt: Array.isArray(w.socialArt) ? w.socialArt : [],
+    merchantRelations: w.merchantRelations || {},
+    recruitedMerchants: Array.isArray(w.recruitedMerchants) ? w.recruitedMerchants : [],
     playerProfession: w.playerProfession || null,
     professionUnlocked: isProfessionUnlocked(w),
-    caravan: w.caravan ? { active: Boolean(w.caravan.active), label: w.caravan.offer?.label || '' } : null,
+    caravan: w.caravan ? { ...w.caravan } : null,
+    caravanScreen: (typeof window !== 'undefined' && window.__DEWFALL_CARAVAN_SCREEN__) ? window.__DEWFALL_CARAVAN_SCREEN__ : null,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -488,7 +504,8 @@ function syncHud() {
     plantSpecies: uiState.plantSpecies,
     axeMode: uiState.axeMode,
     buildKind: uiState.buildKind,
-    buildRot: uiState.buildRot
+    buildRot: uiState.buildRot,
+    placingSculptureId: uiState.placingSculptureId
   });
 }
 
@@ -778,10 +795,69 @@ const handlers = {
   },
 
   onTradeCaravan() {
+    if (world?.caravan?.active) {
+      caravanModal.open(world);
+      return;
+    }
     const res = tradeWithCaravan(world);
     if (res.ok) audio.playSfx('build');
     syncHud();
     hud.showToast(res.message);
+  },
+
+  onClickCaravanPointer() {
+    const c = world?.caravan;
+    if (!c || !c.active) return;
+    if (c.merchantId) ensureMerchantRelation(world, c.merchantId);
+    const pCell = renderer?.getPlayerSimCell?.();
+    const dist = pCell ? Math.hypot(pCell.gx - c.x, pCell.gy - c.y) : 0;
+    if (!pCell || dist <= 7 || !renderer?.walkToCell) {
+      caravanModal.open(world);
+      return;
+    }
+    renderer.walkToCell(c.x, c.y, 4, {
+      onArrive: () => caravanModal.open(world)
+    });
+    hud.showToast('Indo até a caravana...');
+  },
+
+  onDebugSummonCaravan() {
+    const c = summonCaravanNow(world);
+    if (!c) return;
+    wasCaravanActive = true;
+    audio.playSfx('dew');
+    renderer?.syncStep(world, 0);
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(`${c.icon || '🐪'} Caravana de ${c.merchantName} (${c.title}) chegou ao vale!`);
+  },
+
+  onSelectSculpturePlacement(id) {
+    uiState.placingSculptureId = id || null;
+    syncHud();
+    if (id) {
+      hud.showToast('Clique em um Lote Social ou na Praça do Oásis para instalar a escultura (ESC cancela).');
+    }
+  },
+
+  onCancelSculpturePlacement() {
+    if (!uiState.placingSculptureId) return;
+    uiState.placingSculptureId = null;
+    syncHud();
+    hud.showToast('Instalação de escultura cancelada.');
+  },
+
+  onEquipCollectibleHat(hatStyle, name) {
+    if (!world) return;
+    world.playerAppearance = {
+      ...(world.playerAppearance || loadGuardianAppearancePreset()),
+      hat: hatStyle || 'none'
+    };
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
+    saveGuardianAppearancePreset(world.playerAppearance);
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(`👒 Chapéu equipado: ${name || hatStyle}!`);
   },
 
   onSelectShape(shape) {
@@ -798,6 +874,9 @@ const handlers = {
       startMode: 'oasis',
       playerAppearance: loadGuardianAppearancePreset()
     });
+    uiState.placingSculptureId = null;
+    caravanModal?.close?.();
+    wasCaravanActive = Boolean(world.caravan?.active);
     renderer?.syncFull(world);
     renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
@@ -815,6 +894,9 @@ const handlers = {
       pace: world.pace || DEFAULT_PACE,
       playerAppearance: world.playerAppearance || loadGuardianAppearancePreset()
     });
+    uiState.placingSculptureId = null;
+    caravanModal?.close?.();
+    wasCaravanActive = Boolean(world.caravan?.active);
     renderer?.syncFull(world);
     renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
@@ -958,6 +1040,64 @@ const charEditorModal = createCharEditorModal({
 hud = createHud(hudRoot, handlers);
 syncAudioButton();
 
+const caravanModal = createCaravanModal({
+  onTrade(offerIdx, mode) {
+    const res = executeCaravanDeal(world, offerIdx, mode);
+    if (res.ok) {
+      audio.playSfx(res.collectibleId ? 'dew' : 'build');
+      if (res.collectibleId) {
+        const spec = collectibleById(res.collectibleId);
+        hud.showToast(spec ? `✨ Colecionável obtido: ${spec.icon} ${spec.name}!` : res.message);
+      } else {
+        hud.showToast(res.message);
+      }
+      store.saveCheckpoint(world);
+    } else {
+      if (res.action === 'haggle_failed' || res.action === 'haggle_closed') {
+        audio.playSfx('collapse');
+        store.saveCheckpoint(world);
+      }
+      if (res.message) hud.showToast(res.message);
+    }
+    renderer?.syncStep(world, 0);
+    caravanModal.update(world);
+    syncHud();
+  },
+  onChat() {
+    const c = world?.caravan;
+    caravanModal.close();
+    if (!c || !c.active) return;
+    const pCell = renderer?.getPlayerSimCell?.();
+    const dist = pCell ? Math.hypot(pCell.gx - c.x, pCell.gy - c.y) : 0;
+    const openMerchantChat = () => {
+      const curCell = renderer?.getPlayerSimCell?.();
+      if (curCell) updateNearbyNpcChat(curCell);
+      npcChat?.setCollapsed?.(false);
+      npcChat?.focusInput?.();
+    };
+    if (pCell && dist > 5.2 && renderer?.walkToCell) {
+      renderer.walkToCell(c.x, c.y, 4, { onArrive: openMerchantChat });
+      hud.showToast(`Indo conversar com ${c.merchantName || 'o mercador'}...`);
+    } else {
+      openMerchantChat();
+    }
+  },
+  onRecruit() {
+    const res = recruitMerchant(world, world?.caravan?.merchantId);
+    if (res.ok) {
+      audio.playSfx('dew');
+      caravanModal.close();
+      renderer?.syncStep(world, 0);
+      syncHud();
+      store.saveCheckpoint(world);
+      hud.showToast(res.message);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+      caravanModal.update(world);
+    }
+  }
+});
+
 const interiorView = createInteriorView(document.body, {
   onExit: () => {
     audio.playSfx('dew');
@@ -1007,6 +1147,38 @@ renderer = createEngine3dAdapter(canvas, () => world, {
     if (uiState.panMode) return;
     if (uiState.audioEnabled) {
       audio.unlock();
+    }
+    if (uiState.placingSculptureId) {
+      const res = placeSculptureAt(world, uiState.placingSculptureId, gx, gy);
+      if (res.ok) {
+        uiState.placingSculptureId = null;
+        audio.playSfx('build');
+        renderer?.syncStep(world, 0);
+        syncHud();
+        store.saveCheckpoint(world);
+        hud.showToast(res.message);
+      } else {
+        if ((world.collectibleInventory?.[uiState.placingSculptureId] || 0) <= 0) {
+          uiState.placingSculptureId = null;
+          syncHud();
+        }
+        hud.showToast(res.reason || res.message || 'Não foi possível colocar a escultura aqui.');
+      }
+      return;
+    }
+    if (world.caravan?.active && Number.isFinite(world.caravan.x) && Math.hypot(gx - world.caravan.x, gy - world.caravan.y) <= 3.5) {
+      if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
+      const pCell = renderer?.getPlayerSimCell?.();
+      const dist = pCell ? Math.hypot(pCell.gx - world.caravan.x, pCell.gy - world.caravan.y) : 0;
+      if (!pCell || dist <= 7 || !renderer?.walkToCell) {
+        caravanModal.open(world);
+      } else {
+        renderer.walkToCell(world.caravan.x, world.caravan.y, 4, {
+          onArrive: () => caravanModal.open(world)
+        });
+        hud.showToast(`Indo até a caravana de ${world.caravan.merchantName || 'mercador'}...`);
+      }
+      return;
     }
     const pickupR = uiState.activeTool === 'harvest' ? 28 : 18;
     const picked = renderer?.collectLogsNearCell?.(gx, gy, pickupR);
@@ -1099,6 +1271,7 @@ const SIM_MAX_TICKS_PER_FRAME = 24;
 let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
+let wasCaravanActive = Boolean(world.caravan?.active);
 let refillCheckAccum = 0;
 let hudSyncAccum = 0;
 
@@ -1182,6 +1355,15 @@ function frame(now) {
       scheduleSaveCheckpoint(world);
     }
 
+    const isCaravanActive = Boolean(world.caravan?.active);
+    if (isCaravanActive && !wasCaravanActive) {
+      wasCaravanActive = true;
+      hud.showToast(`🐪 Caravana de ${world.caravan.merchantName || 'Mercador'} chegou ao vale!`);
+      audio.playSfx('dew');
+    } else if (!isCaravanActive && wasCaravanActive) {
+      wasCaravanActive = false;
+    }
+
     refillCheckAccum += realDt;
     if (refillCheckAccum >= 0.25) {
       refillCheckAccum = 0;
@@ -1240,6 +1422,9 @@ function frame(now) {
     if (hudSyncAccum >= 0.18) {
       hudSyncAccum = 0;
       syncHud();
+      if (caravanModal.isOpen()) {
+        caravanModal.update(world);
+      }
     }
     if (interiorView.isActive()) {
       interiorView.updateAndRender(realDt, now);
@@ -1291,6 +1476,16 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (e.code === 'Escape') {
+    if (caravanModal?.isOpen?.()) {
+      caravanModal.close();
+      return;
+    }
+    if (uiState.placingSculptureId) {
+      uiState.placingSculptureId = null;
+      syncHud();
+      hud.showToast('Instalação de escultura cancelada.');
+      return;
+    }
     hud.closeDrawers();
     hud.closeHouseInspector?.();
     return;
@@ -1367,7 +1562,11 @@ function allTalkableNpcs() {
   if (!world) return [];
   const vills = Array.isArray(world.villagers) ? world.villagers : [];
   const vis = Array.isArray(world.visitors) ? world.visitors : [];
-  return [...vills, ...vis];
+  const list = [...vills, ...vis];
+  if (world.caravan && world.caravan.active && Number.isFinite(world.caravan.x)) {
+    list.push(world.caravan);
+  }
+  return list;
 }
 
 function freezeNpcForChat(npc, pCell, seconds = 12) {
@@ -1414,6 +1613,10 @@ async function handleChatSend({ npcId, text }) {
     if (prog?.advanced) {
       hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! (${prog.stage}/${npc.targetStages})`);
     }
+  }
+  if (npc.isMerchant) {
+    applyMerchantChatGoodwill(world, npc.merchantId || npc.id, 4);
+    if (caravanModal?.isOpen?.()) caravanModal.update(world);
   }
 
   history.push({ role: 'user', content: cleanText });
@@ -1632,6 +1835,9 @@ landingHub = createLandingHub({
     world = loadedWorld;
     activeSlotId = slotId || 'slot1';
     activeSlotName = slotName || 'Vale #1';
+    uiState.placingSculptureId = null;
+    caravanModal?.close?.();
+    wasCaravanActive = Boolean(world.caravan?.active);
     chatHistoryByNpc.clear();
     chatChipsSeeded.clear();
     chatGreetedNpcs.clear();

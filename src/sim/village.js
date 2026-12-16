@@ -16,6 +16,7 @@ import { pickUniqueCatalogEntry, getCatalogEntry, checkSpawnRequirement } from '
 import { getAvailableStock } from './interiors.js';
 import { faunaById, CAT_VARIANTS, CHICKEN_VARIANTS } from './fauna-catalog.js';
 import { stepVisitors } from './visitors.js';
+import { stepCaravanSystem, executeCaravanDeal } from './commerce.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -23,13 +24,6 @@ export const VILLAGE_COSTS = {
   oven: { wood: 1, stone: 4 },
   smith: { wood: 3, stone: 4 }
 };
-
-const CARAVAN_OFFERS = [
-  { give: 'charcoal', giveQty: 1, want: 'seeds_aroeira', wantQty: 3, label: '1 ⚫ Carvão → 3 sementes de Aroeira' },
-  { give: 'food', giveQty: 4, want: 'stone', wantQty: 4, label: '4 🫐 Comida → 4 🪨 Pedra' },
-  { give: 'straw', giveQty: 3, want: 'seeds_suculenta', wantQty: 3, label: '3 🌾 Palha → 3 sementes de Suculenta' },
-  { give: 'cookedFood', giveQty: 3, want: 'tools', wantQty: 1, label: '3 🍞 Pão → 1 ⚒️ Ferramenta' }
-];
 
 /**
  * Plant a dedicated crop bed (STRUCT.CROP), separate from environmental flora (Bloco D1).
@@ -1410,51 +1404,14 @@ export function stepFauna(world, ecoDt) {
  * Desert Caravan: visits periodically once a hut exists, offering asymmetric barter (Bloco D3).
  */
 export function stepCaravan(world, dt) {
-  const huts = world.stats?.hutCount ?? 0;
-  if (huts < 1 && (world.day || 1) < 3) return;
-  if (!world.caravan) {
-    world.caravan = { active: false, cooldown: 0, stayTimer: 0, x: world.wellX, y: world.wellY, offerIdx: 0 };
-  }
-  const c = world.caravan;
-  if (c.active) {
-    c.stayTimer -= dt;
-    if (c.stayTimer <= 0) {
-      c.active = false;
-      c.cooldown = CLOCK_SECONDS_PER_DAY;
-    }
-  } else {
-    c.cooldown = Math.max(0, (c.cooldown || 0) - dt);
-    if (c.cooldown <= 0 && huts >= 1) {
-      c.active = true;
-      c.stayTimer = CLOCK_SECONDS_PER_DAY * 0.5;
-      c.x = Math.min(world.size - 4, world.wellX + 3);
-      c.y = Math.min(world.size - 4, world.wellY + 3);
-      c.offerIdx = (c.offerIdx + 1) % CARAVAN_OFFERS.length;
-      c.offer = CARAVAN_OFFERS[c.offerIdx];
-    }
-  }
+  return stepCaravanSystem(world, dt);
 }
 
 /**
  * Execute the active caravan asymmetric trade (Bloco D3).
  */
 export function tradeWithCaravan(world) {
-  const c = world.caravan;
-  if (!c || !c.active || !c.offer) {
-    return { ok: false, action: 'no_caravan', message: 'Nenhuma caravana acampada agora.' };
-  }
-  const { give, giveQty, want, wantQty } = c.offer;
-  if ((world[give] || 0) < giveQty) {
-    return { ok: false, action: 'no_resources', message: `Falta ${giveQty} de ${give} para a troca.` };
-  }
-  world[give] -= giveQty;
-  if (want.startsWith('seeds_')) {
-    const sp = speciesByKey(want.slice(6));
-    if (sp) addSeeds(world, sp, wantQty);
-  } else {
-    world[want] = (world[want] || 0) + wantQty;
-  }
-  return { ok: true, action: 'caravan_trade', message: `Escambo concluído: ${c.offer.label}!` };
+  return executeCaravanDeal(world, 0, 'fair');
 }
 
 /**

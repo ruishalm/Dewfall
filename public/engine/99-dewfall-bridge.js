@@ -72,6 +72,7 @@
   let lastNpcSmoothMs = 0;
   const faunaSmoothState = new Map();
   let lastFaunaSmoothMs = 0;
+  let caravanMerchantAng = 0;
   let onHarvestPropCallback = null;
   let onPickupLogCallback = null;
   const hoverPreview = {
@@ -6549,9 +6550,219 @@
             if (!seenFaunaKeys.has(oldFKey)) faunaSmoothState.delete(oldFKey);
           }
         }
+        // Esculturas de Arte Social colocadas no mundo (socialArt)
+        const cm = typeof window !== 'undefined' ? window.DewfallCaravanModels : null;
+        if (cm && Array.isArray(lastSimWorld.socialArt) && lastSimWorld.socialArt.length > 0) {
+          let artBakedThisFrame = 0;
+          for (let ai = 0; ai < lastSimWorld.socialArt.length; ai++) {
+            const art = lastSimWorld.socialArt[ai];
+            if (!art || !art.id || !Number.isFinite(art.x) || !Number.isFinite(art.y)) continue;
+            const scKey = cm.getSculptureKey(art.id);
+            if (!scKey) continue;
+            let scModel = typeof window.customAvatarModels === 'object' ? window.customAvatarModels[scKey] : null;
+            if (!scModel && artBakedThisFrame < 1) {
+              artBakedThisFrame++;
+              scModel = cm.ensureSculptureModel(art.id);
+            }
+            if (scModel) {
+              const aw = simCellToWorld(art.x, art.y);
+              const artGz = (typeof getHeightAt === 'function' ? getHeightAt(aw.wx, aw.wy) : 7) ?? 7;
+              npcList.push({
+                x: aw.wx,
+                y: aw.wy,
+                z: artGz,
+                scale: 0.9,
+                avatar: scKey,
+                walkPhase: 0,
+                onGround: true,
+                isWalking: false,
+                selfAngle: 0
+              });
+            }
+          }
+        }
+
+        // Acampamento 3D da Caravana (Tenda + Animais/Carroça + Mercador Chibi)
+        let caravanCenterW = null;
+        let caravanGz = 7;
+        let caravanMerchPos = null;
+        let caravanMerchGz = 7;
+        const c = lastSimWorld.caravan;
+        if (c && c.active && Number.isFinite(c.x) && Number.isFinite(c.y)) {
+          caravanCenterW = simCellToWorld(c.x, c.y);
+          caravanGz = (typeof getHeightAt === 'function' ? getHeightAt(caravanCenterW.wx, caravanCenterW.wy) : 7) ?? 7;
+          const arch = c.archetype || 'botany';
+          const visualStyle = c.visualStyle || 'desert';
+          const campT = performance.now() * 0.002;
+          let caravanBakedThisFrame = 0;
+
+          const ensureCaravanCached = (kind) => {
+            if (!cm) return null;
+            const mKey = cm.getCaravanKey(kind, arch);
+            if (!mKey) return null;
+            const existing = typeof window.customAvatarModels === 'object' ? window.customAvatarModels[mKey] : null;
+            if (existing) return mKey;
+            if (caravanBakedThisFrame < 2) {
+              caravanBakedThisFrame++;
+              if (cm.ensureCaravanModel(kind, arch)) return mKey;
+            }
+            return null;
+          };
+
+          const tentKey = ensureCaravanCached('tent');
+          if (tentKey) {
+            npcList.push({
+              x: caravanCenterW.wx,
+              y: caravanCenterW.wy,
+              z: caravanGz,
+              scale: 0.95,
+              avatar: tentKey,
+              walkPhase: 0,
+              onGround: true,
+              isWalking: false,
+              selfAngle: 0
+            });
+          }
+
+          if (visualStyle === 'desert' || c.hasCamel) {
+            const camelKey = ensureCaravanCached('camel');
+            if (camelKey) {
+              const cx = caravanCenterW.wx - 22;
+              const cy = caravanCenterW.wy + 12;
+              const cGz = (typeof getHeightAt === 'function' ? getHeightAt(cx, cy) : caravanGz) ?? caravanGz;
+              npcList.push({
+                x: cx,
+                y: cy,
+                z: cGz,
+                scale: 0.9,
+                avatar: camelKey,
+                walkPhase: 0,
+                onGround: true,
+                isWalking: false,
+                selfAngle: -0.95 + Math.sin(campT * 1.1) * 0.05
+              });
+            }
+          }
+
+          if (visualStyle === 'valley' || c.hasWagon) {
+            const wagonKey = ensureCaravanCached('wagon');
+            if (wagonKey) {
+              const wx = caravanCenterW.wx + 22;
+              const wy = caravanCenterW.wy - 8;
+              const wGz = (typeof getHeightAt === 'function' ? getHeightAt(wx, wy) : caravanGz) ?? caravanGz;
+              npcList.push({
+                x: wx,
+                y: wy,
+                z: wGz,
+                scale: 0.95,
+                avatar: wagonKey,
+                walkPhase: 0,
+                onGround: true,
+                isWalking: false,
+                selfAngle: 0.28
+              });
+            }
+            const muleKey = ensureCaravanCached('mule');
+            if (muleKey) {
+              const mx = caravanCenterW.wx + 24;
+              const my = caravanCenterW.wy + 14;
+              const mGz = (typeof getHeightAt === 'function' ? getHeightAt(mx, my) : caravanGz) ?? caravanGz;
+              npcList.push({
+                x: mx,
+                y: my,
+                z: mGz,
+                scale: 0.88,
+                avatar: muleKey,
+                walkPhase: 0,
+                onGround: true,
+                isWalking: false,
+                selfAngle: 0.95 + Math.sin(campT * 1.25 + 1.4) * 0.05
+              });
+            }
+          }
+
+          // Mercador Chibi 3D ao lado da esteira de escambo
+          const merchX = caravanCenterW.wx - 8;
+          const merchY = caravanCenterW.wy + 14;
+          caravanMerchPos = { wx: merchX, wy: merchY };
+          caravanMerchGz = (typeof getHeightAt === 'function' ? getHeightAt(merchX, merchY) : caravanGz) ?? caravanGz;
+          const merchKey = `custom_merchant_${c.merchantId || 'caravan'}`;
+          let merchAvatar = 'custom_npc_7';
+          if (c.appearance && typeof window.customAvatarModels === 'object') {
+            if (!window.customAvatarModels[merchKey] && caravanBakedThisFrame < 2) {
+              caravanBakedThisFrame++;
+              const mm = buildSpeciesChibiSliceSheet(c.appearance);
+              if (mm) {
+                window.customAvatarModels[merchKey] = mm;
+                if (typeof customAvatarModels !== 'undefined') customAvatarModels[merchKey] = mm;
+              }
+            }
+            if (window.customAvatarModels[merchKey]) merchAvatar = merchKey;
+          }
+          let targetMerchAng = 0;
+          if (Number.isFinite(c.lookAtX) && Number.isFinite(c.lookAtY)) {
+            const lookW = simCellToWorld(c.lookAtX, c.lookAtY);
+            const ldx = lookW.wx - merchX;
+            const ldy = lookW.wy - merchY;
+            if (Math.hypot(ldx, ldy) > 0.5) {
+              targetMerchAng = Math.atan2(ldy, ldx) - Math.PI * 0.5;
+            }
+          }
+          let dMerchAng = targetMerchAng - caravanMerchantAng;
+          while (dMerchAng > Math.PI) dMerchAng -= Math.PI * 2;
+          while (dMerchAng < -Math.PI) dMerchAng += Math.PI * 2;
+          caravanMerchantAng += dMerchAng * 0.2;
+          npcList.push({
+            x: merchX,
+            y: merchY,
+            z: caravanMerchGz,
+            scale: 0.92,
+            avatar: merchAvatar,
+            walkPhase: 0,
+            onGround: true,
+            isWalking: false,
+            selfAngle: caravanMerchantAng
+          });
+        }
+
         window.__DEWFALL_NPCS__ = npcList;
-        if (lastSimWorld.caravan && lastSimWorld.caravan.active) {
-          drawWorldTag(lastSimWorld.caravan.x, lastSimWorld.caravan.y, '🐪 Caravana', 'rgba(120, 53, 15, 0.92)', '#FBBF24');
+
+        if (c && c.active && caravanCenterW) {
+          const canvasW = typeof viewW === 'number' && viewW > 0 ? viewW : (typeof canvas !== 'undefined' && canvas ? (canvas.clientWidth || canvas.width || 800) : 800);
+          const canvasH = typeof viewH === 'number' && viewH > 0 ? viewH : (typeof canvas !== 'undefined' && canvas ? (canvas.clientHeight || canvas.height || 600) : 600);
+          const proj = project(caravanCenterW.wx, caravanCenterW.wy, caravanGz + 12);
+          const sx = proj ? proj.x * pixelScale : -9999;
+          const sy = proj ? proj.y * pixelScale : -9999;
+          const onScreen = Boolean(proj && sx >= 16 && sx <= canvasW - 16 && sy >= 56 && sy <= canvasH - 72);
+          const angleRad = Math.atan2(sy - canvasH * 0.5, sx - canvasW * 0.5);
+          window.__DEWFALL_CARAVAN_SCREEN__ = {
+            active: true,
+            onScreen,
+            sx,
+            sy,
+            angleRad,
+            x: c.x,
+            y: c.y,
+            merchantName: c.merchantName || 'Caravana',
+            icon: c.icon || '🐪',
+            archetype: c.archetype || 'botany',
+            visualStyle: c.visualStyle || 'desert'
+          };
+          if (onScreen && caravanMerchPos) {
+            const mTag = project(caravanMerchPos.wx, caravanMerchPos.wy, caravanMerchGz + 18);
+            if (mTag) {
+              drawOverlayBadge(
+                `${c.icon || '🐪'} ${c.merchantName || 'Caravana'}`,
+                mTag.x * pixelScale,
+                mTag.y * pixelScale,
+                'rgba(120, 53, 15, 0.90)',
+                '#FBBF24',
+                '#FEF3C7'
+              );
+            }
+          }
+        } else {
+          window.__DEWFALL_CARAVAN_SCREEN__ = { active: false };
         }
         // Bandeirinhas de Waypoint (Sugerir Caminho) + fantasminha A*
         if (hoverPreview && Array.isArray(hoverPreview.waypointPath)) {

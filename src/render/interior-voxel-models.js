@@ -294,6 +294,179 @@ function buildBasicFurniture(kind) {
     return buildVoxelSlices(vol, w, h, count);
   }
 
+  if (kind === 'craft_dune_rug' || kind === 'craft_valley_rug' || kind === 'craft_star_rug') {
+    const w = 32, h = 16, count = 2;
+    const vol = makeVol(w, h, count);
+    const { put } = createHelper(vol, w, h, count);
+    for (let y = 1; y <= 14; y++) {
+      for (let x = 2; x <= 29; x++) {
+        const outer = x === 2 || x === 29 || y === 1 || y === 14;
+        const inner = x === 4 || x === 27 || y === 3 || y === 12;
+        const dx = Math.abs(x - 15.5);
+        const dy = Math.abs(y - 7.5);
+        const manh = dx + dy * 1.4;
+        let col = 11;
+        if (kind === 'craft_dune_rug') {
+          const zig = ((x + y) % 4 === 0) || ((x - y + 16) % 4 === 0);
+          col = outer ? 8 : (inner ? 18 : (manh < 3.6 ? (manh < 1.8 ? 15 : 9) : (zig ? 10 : 24)));
+        } else if (kind === 'craft_valley_rug') {
+          const leaf = (dx < 2.2 && dy < 4.5) || (dy < 1.6 && dx < 7.5);
+          col = outer ? 16 : (inner ? 11 : (manh < 3.2 ? 18 : (leaf ? 17 : 12)));
+        } else {
+          const star = (dx < 1.2 && dy < 5.0) || (dy < 1.0 && dx < 6.0) || (Math.abs(dx - dy * 1.3) < 1.1 && dx < 4.2);
+          const cornerStar = (x === 6 || x === 25) && (y === 4 || y === 11);
+          col = outer ? 19 : (inner ? 12 : (star ? (manh < 1.8 ? 15 : 18) : (cornerStar ? 15 : 1)));
+        }
+        put(x, y, 0, col);
+      }
+    }
+    for (let y = 2; y <= 13; y += 2) {
+      put(1, y, 0, kind === 'craft_star_rug' ? 13 : 11);
+      put(30, y, 0, kind === 'craft_star_rug' ? 13 : 11);
+    }
+    return buildVoxelSlices(vol, w, h, count);
+  }
+
+  if (kind === 'craft_glazed_amphora') {
+    const w = 16, h = 16, count = 18;
+    const vol = makeVol(w, h, count);
+    const { disc, box, put, tone3 } = createHelper(vol, w, h, count);
+    disc(7.5, 7.5, 0, 1, 3.2, 0, 2);
+    const profile = [
+      2.0, 2.2, 2.8, 3.6, 4.1, 4.2, 4.1, 3.6, 2.9, 2.1, 1.8, 1.9, 2.5, 2.8, 2.6
+    ];
+    for (let i = 0; i < profile.length; i++) {
+      const z = 2 + i;
+      const r = profile[i];
+      const rIn = z >= 15 ? 1.5 : 0;
+      disc(7.5, 7.5, z, z, r, rIn, (x, y) => {
+        if (z === 8 || z === 14) return 18;
+        if (z === 15 && (x + y) % 2 === 0) return 15;
+        return tone3(12, x, y, z, 7.5, 7.5, 8) >= 13 ? 13 : 12;
+      });
+    }
+    disc(7.5, 7.5, 16, 16, 1.4, 0, 1);
+    // Twin curved gold handles
+    for (const hx of [3, 12]) {
+      box(hx, hx, 7, 8, 9, 13, 18);
+      put(hx === 3 ? 4 : 11, 7, 13, 15);
+      put(hx === 3 ? 4 : 11, 8, 9, 15);
+    }
+    return buildVoxelSlices(vol, w, h, count);
+  }
+
+  if (kind === 'craft_amber_lamp') {
+    const w = 16, h = 16, count = 16;
+    const vol = makeVol(w, h, count);
+    const { disc, box, ellip, put } = createHelper(vol, w, h, count);
+    disc(7.5, 7.5, 0, 1, 3.6, 0, 18);
+    disc(7.5, 7.5, 2, 4, 1.4, 0, 15);
+    disc(7.5, 7.5, 5, 5, 3.2, 0, 1);
+    // Glowing amber lantern core
+    ellip(7.5, 7.5, 8.5, 2.3, 2.3, 2.8, (x, y, z) => {
+      const d = Math.hypot(x - 7.5, y - 7.5, z - 8.5);
+      return d < 1.6 ? 15 : 14;
+    });
+    // Filigree corner posts & rings
+    for (const [px, py] of [[5, 5], [10, 5], [5, 10], [10, 10]]) {
+      box(px, px, py, py, 5, 12, 18);
+    }
+    disc(7.5, 7.5, 12, 13, 3.0, 0, (x, y, z) => (z === 13 ? 18 : 1));
+    disc(7.5, 7.5, 14, 14, 1.6, 0, 18);
+    put(7, 7, 15, 15);
+    put(8, 8, 15, 15);
+    return buildVoxelSlices(vol, w, h, count);
+  }
+
+  if (kind === 'craft_oasis_divan') {
+    const w = 32, h = 16, count = 14;
+    const vol = makeVol(w, h, count);
+    const { box, ellip, put, tone3 } = createHelper(vol, w, h, count);
+    for (const [lx, ly] of [[2, 2], [28, 2], [2, 12], [28, 12]]) {
+      box(lx, lx + 1, ly, ly + 1, 0, 2, 2);
+    }
+    // Carved wood base, backrest & armrests
+    box(2, 29, 2, 13, 3, 4, (x, y, z) => tone3(3, x, y, z, 15.5, 7.5, 3));
+    box(2, 29, 2, 3, 5, 11, (x, y, z) => (z === 11 ? 18 : tone3(3, x, y, z, 15.5, 2.5, 8)));
+    box(2, 4, 3, 13, 5, 9, (x, y, z) => (z === 9 ? 18 : 2));
+    box(27, 29, 3, 13, 5, 9, (x, y, z) => (z === 9 ? 18 : 2));
+    // Lush turquoise cushions with gold/terracotta trim
+    box(5, 26, 4, 12, 5, 7, (x, y, z) => {
+      if (z === 7 && y === 12) return 18;
+      if (z === 7 && (Math.abs(x - 15.5) + Math.abs(y - 8) < 2.6)) return 9;
+      return z === 7 ? 13 : 12;
+    });
+    // Bolster pillows at both ends
+    ellip(6.8, 7.5, 8.2, 2.0, 2.8, 1.4, (x, y, z) => z >= 9 ? 11 : 10);
+    ellip(24.2, 7.5, 8.2, 2.0, 2.8, 1.4, (x, y, z) => z >= 9 ? 11 : 10);
+    put(15, 3, 12, 15);
+    put(16, 3, 12, 15);
+    return buildVoxelSlices(vol, w, h, count);
+  }
+
+  if (
+    kind === 'paint_oasis_dawn' ||
+    kind === 'paint_golden_harvest' ||
+    kind === 'paint_desert_stars' ||
+    kind === 'paint_green_valley'
+  ) {
+    const w = 16, h = 16, count = 18;
+    const vol = makeVol(w, h, count);
+    const { box, put, tone3 } = createHelper(vol, w, h, count);
+    // Easel rear legs & center strut
+    box(3, 4, 5, 6, 0, 5, 2);
+    box(11, 12, 5, 6, 0, 5, 2);
+    box(7, 8, 3, 4, 0, 14, 2);
+    box(7, 8, 4, 7, 12, 13, 3);
+    // Front display ledge
+    box(2, 13, 7, 10, 4, 5, 3);
+    // Carved wooden frame (y=7..9, z=5..16)
+    box(2, 13, 7, 9, 5, 16, (x, y, z) => {
+      const isBorder = x <= 3 || x >= 12 || z <= 6 || z >= 15;
+      if (!isBorder) return y <= 8 ? 2 : 0;
+      const isCorner = (x <= 3 || x >= 12) && (z <= 6 || z >= 15);
+      if (isCorner && y === 9) return 18;
+      return tone3(3, x, y, z, 7.5, 8, 10);
+    });
+    // Miniature painted canvas on front face (x=4..11, y=9, z=7..14)
+    for (let z = 7; z <= 14; z++) {
+      for (let x = 4; x <= 11; x++) {
+        let pxCol = 11;
+        if (kind === 'paint_oasis_dawn') {
+          if (z >= 12) pxCol = (x >= 7 && x <= 8 && z <= 13) ? 15 : 10;
+          else if (z >= 10) pxCol = (x === 7 || x === 8) ? 15 : 14;
+          else if (z >= 8) pxCol = (x >= 5 && x <= 9) ? 12 : 24;
+          else pxCol = (x >= 6 && x <= 8) ? 13 : 23;
+          if (x === 10 && z >= 9 && z <= 12) pxCol = 2;
+          if ((x === 9 || x === 10 || x === 11) && (z === 13 || z === 12)) pxCol = z === 13 ? 17 : 16;
+        } else if (kind === 'paint_golden_harvest') {
+          if (z >= 12) pxCol = (x === 5 && z === 13) ? 11 : 13;
+          else if (z >= 10) pxCol = (x >= 9 && x <= 10) ? 9 : 18;
+          else if (z >= 8) pxCol = (x >= 9 && x <= 10) ? 23 : ((x + z) % 2 === 0 ? 15 : 18);
+          else pxCol = (x <= 5) ? 16 : 24;
+        } else if (kind === 'paint_desert_stars') {
+          if (z >= 10) {
+            pxCol = 1;
+            if ((x === 5 && z === 13) || (x === 6 && z === 14) || (x === 6 && z === 12)) pxCol = 15;
+            if ((x === 9 && z === 13) || (x === 10 && z === 11) || (x === 4 && z === 11)) pxCol = 11;
+          } else if (z >= 8) {
+            pxCol = x >= 7 ? 19 : 22;
+          } else {
+            pxCol = (x >= 6 && x <= 8) ? 12 : 23;
+          }
+        } else {
+          // paint_green_valley
+          if (z >= 12) pxCol = (x === 10 && z === 13) ? 15 : 13;
+          else if (z >= 10) pxCol = (x <= 7) ? 17 : 16;
+          else if (z >= 8) pxCol = (x >= 6 && x <= 8) ? 13 : 16;
+          else pxCol = (x === 5 || x === 9) ? 21 : ((x >= 6 && x <= 7) ? 12 : 17);
+        }
+        put(x, 9, z, pxCol);
+      }
+    }
+    return buildVoxelSlices(vol, w, h, count);
+  }
+
   return null;
 }
 

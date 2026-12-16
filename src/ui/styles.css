@@ -2484,3 +2484,424 @@ button, input, select, textarea {
   }
 }
 
+/* Caravan Edge Arrow & Bazaar Modal + Collection Prestige */
+@keyframes caravanPulse {
+  0%, 100% {
+    box-shadow: 0 6px 18px rgba(10, 6, 4, 0.55), 0 0 0 1px rgba(240, 184, 90, 0.3);
+  }
+  50% {
+    box-shadow: 0 6px 20px rgba(10, 6, 4, 0.58), 0 0 14px rgba(251, 191, 36, 0.45);
+  }
+}
+
+.caravan-pointer {
+  position: fixed;
+  top: 66px;
+  right: 184px;
+  z-index: 28;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--wood-top), var(--wood-bot));
+  border: 1.5px solid var(--gold);
+  color: var(--gold-hi);
+  font-family: var(--font-game);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  animation: caravanPulse 2.4s ease-in-out infinite;
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.caravan-pointer:hover {
+  border-color: var(--gold-hi);
+  transform: translateY(-1px);
+}
+.caravan-pointer:active {
+  transform: scale(0.96);
+}
+.caravan-pointer.hidden {
+  display: none !important;
+}
+.caravan-ptr-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+.caravan-ptr-label {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.caravan-ptr-arrow {
+  display: inline-block;
+  transition: transform 0.15s ease;
+  font-size: 13px;
+  line-height: 1;
+  color: #FCD34D;
+}
+
+.caravan-modal-card {
+  max-width: 560px;
+  max-height: 90dvh;
+  overflow: hidden;
+  gap: 10px;
+}
+.cm-head {
+  align-items: flex-start;
+  gap: 10px;
+}
+.cm-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.cm-merchant-title {
+  font-family: var(--font-game);
+  font-size: 16px;
+  color: var(--gold-hi);
+}
+.cm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cm-style-pill,
+.cm-arch-pill,
+.cm-visit-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 184, 90, 0.3);
+  background: rgba(240, 184, 90, 0.12);
+  color: var(--cream);
+}
+.cm-style-pill {
+  color: var(--gold-hi);
+  border-color: rgba(240, 184, 90, 0.48);
+}
+.cm-visit-pill {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cm-greeting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(18, 13, 9, 0.65);
+  border: 1px solid rgba(240, 184, 90, 0.2);
+}
+.cm-quote {
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+  color: rgba(247, 239, 228, 0.9);
+  line-height: 1.35;
+  flex: 1 1 220px;
+}
+.cm-grumpy-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #FECACA;
+}
+
+.cm-rel-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cm-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cm-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cream);
+}
+.cm-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 10, 7, 0.85);
+  border: 1px solid rgba(240, 184, 90, 0.22);
+  overflow: hidden;
+}
+.cm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.cm-bar-fill.goodwill {
+  background: linear-gradient(90deg, #4ADE80, #FBBF24);
+}
+.cm-bar-fill.malice {
+  background: linear-gradient(90deg, #FB7185, #DC2626);
+}
+
+.cm-offer-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 3px;
+}
+.cm-offer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(240, 184, 90, 0.26);
+}
+.cm-offer-card.is-sold {
+  opacity: 0.65;
+  border-style: dashed;
+}
+.cm-offer-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cm-offer-reward {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.cm-offer-icon {
+  font-size: 22px;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+.cm-offer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cm-offer-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-hi);
+}
+.cm-offer-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.cm-rarity-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.cm-rarity-badge.rarity-uncommon {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #A7F3D0;
+}
+.cm-rarity-badge.rarity-rare {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(96, 165, 250, 0.5);
+  color: #BFDBFE;
+}
+.cm-rarity-badge.rarity-legendary {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #FEF08A;
+}
+
+.cm-offer-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.cm-price-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(240, 184, 90, 0.16);
+  border: 1px solid rgba(240, 184, 90, 0.35);
+  color: var(--gold-hi);
+  white-space: nowrap;
+}
+.cm-price-pill.low {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(248, 113, 113, 0.48);
+  color: #FECACA;
+}
+.cm-have-qty {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.cm-offer-actions {
+  display: flex;
+  gap: 6px;
+}
+.cm-deal-btn {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(240, 184, 90, 0.32);
+  background: rgba(38, 29, 21, 0.92);
+  color: var(--cream);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.cm-deal-btn:hover {
+  background: rgba(240, 184, 90, 0.2);
+  border-color: var(--gold);
+}
+.cm-deal-btn:active {
+  transform: scale(0.97);
+}
+.cm-deal-btn.gift {
+  border-color: rgba(123, 201, 111, 0.45);
+  color: #D1FAE5;
+}
+.cm-deal-btn.gift:hover {
+  background: rgba(123, 201, 111, 0.18);
+  border-color: #6EE7B7;
+}
+.cm-deal-btn.haggle {
+  border-color: rgba(251, 113, 133, 0.4);
+  color: #FECDD3;
+}
+.cm-deal-btn.haggle:hover {
+  background: rgba(225, 29, 72, 0.18);
+  border-color: #FDA4AF;
+}
+
+.cm-sold-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6EE7B7;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  text-align: center;
+}
+
+.cm-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(240, 184, 90, 0.2);
+}
+.cm-footer-actions {
+  display: flex;
+  gap: 8px;
+}
+.cm-footer-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+.cm-footer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cm-recruit-hint {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+.cm-recruit-hint.ready {
+  color: #A7F3D0;
+  font-weight: 600;
+}
+
+.cm-prestige-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(240, 184, 90, 0.12);
+  border: 1px solid rgba(240, 184, 90, 0.35);
+  font-size: 11.5px;
+  color: var(--gold-hi);
+  margin-bottom: 6px;
+}
+.cm-placing-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #A7F3D0;
+}
+.cm-placing-hint .debug-btn {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 2px 8px;
+}
+
+@media (max-width: 767px) {
+  .caravan-pointer {
+    top: 112px;
+    right: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .caravan-pointer {
+    top: 96px;
+    right: 10px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .caravan-modal-card {
+    padding: 12px;
+  }
+  .cm-rel-bars {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .cm-offer-actions {
+    flex-wrap: wrap;
+  }
+  .cm-deal-btn {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 96px;
+  }
+  .cm-footer-actions {
+    flex-direction: column;
+  }
+}
+
+

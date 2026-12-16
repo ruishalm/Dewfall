@@ -32,6 +32,13 @@ import { getVillagerPortraitUrl } from '../render/portrait-renderer.js';
 import { computeHouseComfort } from '../sim/furniture.js';
 import { PLAYER_PROFESSION_LIST, getPlayerProfessionMeta, discountedCost } from '../sim/player-profession.js';
 import { FAUNA_CATALOG, FAUNA_CATEGORIES } from '../sim/fauna-catalog.js';
+import {
+  COLLECTIBLE_CATALOG,
+  COLLECTIBLE_CATEGORIES,
+  collectibleById,
+  computeVillagePrestige,
+  hasCollectible
+} from '../sim/collectibles.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -132,7 +139,6 @@ export function createHud(rootEl, handlers = {}) {
           <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
           <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
           <button class="link-pill" id="btnPlayerProf" title="Escolher especialidade do Guardião (Botânico, Arquiteto, Artesão ou Aguadeiro)">🎭 Profissão</button>
-          <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
         </div>
       </div>
       <div class="hud-island hud-island-right">
@@ -168,10 +174,18 @@ export function createHud(rootEl, handlers = {}) {
           <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
           <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/200)</span></button>
           <button class="build-tab" data-prof-tab="fauna">🦋 Fauna <span id="faunaCountLabel">(0/${FAUNA_CATALOG.length})</span></button>
+          <button class="build-tab" data-prof-tab="collection">🖼️ Coleção <span id="collectionCountLabel">(0/${COLLECTIBLE_CATALOG.length})</span></button>
         </div>
         <div class="prof-list" id="profList"></div>
       </div>
     </div>
+
+    <!-- Discreet Caravan Edge Arrow -->
+    <button class="caravan-pointer hidden" id="caravanPointer" type="button" title="Ir / abrir caravana acampada">
+      <span class="caravan-ptr-icon" id="caravanPtrIcon">🏕️</span>
+      <span class="caravan-ptr-label" id="caravanPtrLabel">Caravana</span>
+      <span class="caravan-ptr-arrow" id="caravanPtrArrow">▸</span>
+    </button>
 
     <!-- Collapsible Debug Drawer -->
     <div class="debug-drawer hidden" id="debugDrawer">
@@ -198,6 +212,7 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
         <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
+        <button class="debug-btn" id="btnDebugCaravan">🐪 +Caravana</button>
         <button class="debug-btn" id="btnDebugUpgradeAll" title="Sobe todas as casas em +1 nível instantaneamente">⬆️ Upar Casas +1</button>
         <button class="debug-btn" id="btnDebugInfiniteRes" title="Ativa/desativa recursos infinitos (9999) para testar construções e móveis">♾️ Recursos: OFF</button>
       </div>
@@ -409,6 +424,7 @@ export function createHud(rootEl, handlers = {}) {
     profTabs: rootEl.querySelector('#profTabs'),
     albumCountLabel: rootEl.querySelector('#albumCountLabel'),
     faunaCountLabel: rootEl.querySelector('#faunaCountLabel'),
+    collectionCountLabel: rootEl.querySelector('#collectionCountLabel'),
     profList: rootEl.querySelector('#profList'),
     btnPlayerProf: rootEl.querySelector('#btnPlayerProf'),
     playerProfModal: rootEl.querySelector('#playerProfModal'),
@@ -416,7 +432,10 @@ export function createHud(rootEl, handlers = {}) {
     playerProfGrid: rootEl.querySelector('#playerProfGrid'),
     btnPlayerProfClose: rootEl.querySelector('#btnPlayerProfClose'),
     btnMirror: rootEl.querySelector('#btnMirror'),
-    btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
+    caravanPointer: rootEl.querySelector('#caravanPointer'),
+    caravanPtrIcon: rootEl.querySelector('#caravanPtrIcon'),
+    caravanPtrLabel: rootEl.querySelector('#caravanPtrLabel'),
+    caravanPtrArrow: rootEl.querySelector('#caravanPtrArrow'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
     btnRotL: rootEl.querySelector('#btnRotL'),
@@ -479,6 +498,7 @@ export function createHud(rootEl, handlers = {}) {
     btnAwakenSpring: rootEl.querySelector('#btnAwakenSpring'),
     btnSimCollapse: rootEl.querySelector('#btnSimCollapse'),
     btnSpawnVillager: rootEl.querySelector('#btnSpawnVillager'),
+    btnDebugCaravan: rootEl.querySelector('#btnDebugCaravan'),
     btnSaveNow: rootEl.querySelector('#btnSaveNow'),
     btnResetNewDebug: rootEl.querySelector('#btnResetNewDebug'),
     debugShapeRow: rootEl.querySelector('#debugShapeRow'),
@@ -692,7 +712,9 @@ export function createHud(rootEl, handlers = {}) {
   let isProfessionsOpen = false;
   let profTab = 'workers';
   let albumRarityFilter = 'all';
+  let collectionCatFilter = 'all';
   let lastWorldForProf = null;
+  let lastUiStateForProf = {};
   function getAlbumSets(world) {
     const currentSet = new Set(Array.isArray(world?.discoveredVillagers) ? world.discoveredVillagers : []);
     for (const v of world?.villagers || []) {
@@ -717,6 +739,75 @@ export function createHud(rootEl, handlers = {}) {
     if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${accountSet.size}/${VILLAGER_CATALOG.length})`;
     const faunaSet = new Set(Array.isArray(world.discoveredFauna) ? world.discoveredFauna : []);
     if (refs.faunaCountLabel) refs.faunaCountLabel.textContent = `(${faunaSet.size}/${FAUNA_CATALOG.length})`;
+    const discoveredCol = Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles : [];
+    const discoveredColSet = new Set(discoveredCol);
+    if (refs.collectionCountLabel) refs.collectionCountLabel.textContent = `(${discoveredColSet.size}/${COLLECTIBLE_CATALOG.length})`;
+
+    if (profTab === 'collection') {
+      const prestige = computeVillagePrestige(world);
+      const artCount = Array.isArray(world.socialArt) ? world.socialArt.length : 0;
+      const placingId = lastUiStateForProf?.placingSculptureId || null;
+      const placingSpec = placingId ? collectibleById(placingId) : null;
+      const prestigeBanner = `
+        <div class="cm-prestige-banner">
+          <span>🏛️ Prestígio da Vila: <strong>${prestige}</strong> · Obras na praça: <strong>${artCount}</strong></span>
+          ${placingSpec ? `
+            <div class="cm-placing-hint">
+              <span>📍 Clique na Praça do Oásis ou Lote Social para instalar <strong>${placingSpec.icon} ${placingSpec.name}</strong></span>
+              <button class="debug-btn" type="button" data-cancel-sculpture="1">Cancelar</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+      const catFilterBar = `
+        <div class="album-filters">
+          <button class="debug-btn${collectionCatFilter === 'all' ? ' active' : ''}" data-collect-cat="all">Todos</button>
+          ${COLLECTIBLE_CATEGORIES.map((cat) => `
+            <button class="debug-btn${collectionCatFilter === cat.id ? ' active' : ''}" data-collect-cat="${cat.id}">${cat.icon} ${cat.label}</button>
+          `).join('')}
+        </div>
+      `;
+      const filteredCol = COLLECTIBLE_CATALOG.filter((item) => collectionCatFilter === 'all' || item.category === collectionCatFilter);
+      const catMap = Object.fromEntries(COLLECTIBLE_CATEGORIES.map((c) => [c.id, c]));
+      refs.profList.innerHTML = prestigeBanner + catFilterBar + `<div class="album-grid">${filteredCol.map((item) => {
+        const unlocked = discoveredColSet.has(item.id);
+        const cat = catMap[item.category] || { label: item.category, icon: '📦' };
+        const rar = RARITY_META[item.rarity] || RARITY_META.uncommon;
+        if (!unlocked) {
+          return `
+            <div class="album-card locked" title="Encontrado com mercadores">
+              <div class="album-species-icon">❔</div>
+              <div class="album-name">???</div>
+              <div class="album-sub">${rar.icon} ${rar.label} · ${cat.icon} ${cat.label}</div>
+              <div class="album-hint">Encontrado com mercadores</div>
+            </div>
+          `;
+        }
+        let actionHtml = '';
+        if (item.category === 'sculpture') {
+          const invCount = world.collectibleInventory?.[item.id] || 0;
+          if (hasCollectible(world, item.id) && invCount > 0) {
+            actionHtml = `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${item.id}">🗿 Colocar na Praça (${invCount})</button>`;
+          } else {
+            actionHtml = '<span class="album-tag current">✓ Exposta na praça</span>';
+          }
+        } else if (item.category === 'craft' || item.category === 'painting') {
+          actionHtml = '<span class="album-tag current">🛋️ Disponível em Mobiliar Casa</span>';
+        } else if (item.category === 'hat') {
+          actionHtml = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${item.hatStyle || ''}" data-equip-hat-name="${item.name}">👒 Usar no Guardião</button>`;
+        }
+        return `
+          <div class="album-card" title="${item.desc || item.name}">
+            <div class="album-species-icon">${item.icon}</div>
+            <div class="album-name">${item.name}</div>
+            <div class="album-sub">${cat.icon} ${cat.label} · ${rar.icon} ${rar.label}</div>
+            <div class="album-hint">${item.desc || ''}</div>
+            ${actionHtml}
+          </div>
+        `;
+      }).join('')}</div>`;
+      return;
+    }
 
     if (profTab === 'fauna') {
       refs.profList.innerHTML = `<div class="album-grid">${FAUNA_CATALOG.map((f) => {
@@ -868,6 +959,31 @@ export function createHud(rootEl, handlers = {}) {
     if (fBtn) {
       albumRarityFilter = fBtn.dataset.rarityFilter || 'all';
       if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
+      return;
+    }
+    const cBtn = e.target.closest('button[data-collect-cat]');
+    if (cBtn) {
+      collectionCatFilter = cBtn.dataset.collectCat || 'all';
+      if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
+      return;
+    }
+    const placeBtn = e.target.closest('button[data-place-sculpture]');
+    if (placeBtn) {
+      const id = placeBtn.dataset.placeSculpture;
+      isProfessionsOpen = false;
+      refs.professionsPopover?.classList.add('hidden');
+      refs.btnProfessions?.classList.remove('active');
+      handlers.onSelectSculpturePlacement?.(id);
+      return;
+    }
+    const cancelSculptBtn = e.target.closest('button[data-cancel-sculpture]');
+    if (cancelSculptBtn) {
+      handlers.onCancelSculpturePlacement?.();
+      return;
+    }
+    const hatBtn = e.target.closest('button[data-equip-hat]');
+    if (hatBtn) {
+      handlers.onEquipCollectibleHat?.(hatBtn.dataset.equipHat || '', hatBtn.dataset.equipHatName || '');
       return;
     }
     const tBtn = e.target.closest('button[data-teach-mid]');
@@ -1293,11 +1409,9 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
-  if (refs.btnCaravanTrade) {
-    refs.btnCaravanTrade.addEventListener('click', () => {
-      if (handlers.onTradeCaravan) handlers.onTradeCaravan();
-    });
-  }
+  refs.caravanPointer?.addEventListener('click', () => {
+    handlers.onClickCaravanPointer?.();
+  });
 
   // 8. Debug Action Buttons
   refs.btnSparkTest.addEventListener('click', () => {
@@ -1314,6 +1428,9 @@ export function createHud(rootEl, handlers = {}) {
       if (handlers.onSpawnVillager) handlers.onSpawnVillager();
     });
   }
+  refs.btnDebugCaravan?.addEventListener('click', () => {
+    handlers.onDebugSummonCaravan?.();
+  });
   refs.btnSaveNow.addEventListener('click', () => {
     if (handlers.onSaveNow) handlers.onSaveNow();
   });
@@ -1499,11 +1616,27 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.resOre) refs.resOre.textContent = `${Math.floor(world.ore ?? 0)}`;
       if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
       if (refs.resPop) refs.resPop.textContent = `${world.villagerCount ?? 0}`;
-      if (refs.btnCaravanTrade) {
+      if (refs.caravanPointer) {
         const activeCar = Boolean(world.caravan && world.caravan.active);
-        refs.btnCaravanTrade.classList.toggle('hidden', !activeCar);
-        if (activeCar && world.caravan.label) {
-          refs.btnCaravanTrade.title = `Caravana: ${world.caravan.label} (clique para trocar)`;
+        refs.caravanPointer.classList.toggle('hidden', !activeCar);
+        if (activeCar) {
+          const scr = world.caravanScreen || (typeof window !== 'undefined' ? window.__DEWFALL_CARAVAN_SCREEN__ : null);
+          if (refs.caravanPtrIcon) {
+            refs.caravanPtrIcon.textContent = world.caravan.visualStyle === 'desert' ? '🏕️' : '🛒';
+          }
+          if (refs.caravanPtrLabel) {
+            refs.caravanPtrLabel.textContent = world.caravan.merchantName || world.caravan.name || 'Caravana';
+          }
+          if (refs.caravanPtrArrow) {
+            if (scr?.active && !scr.onScreen && Number.isFinite(scr.angleRad)) {
+              const deg = Math.round((scr.angleRad * 180) / Math.PI);
+              refs.caravanPtrArrow.textContent = '▸';
+              refs.caravanPtrArrow.style.transform = `rotate(${deg}deg)`;
+            } else {
+              refs.caravanPtrArrow.textContent = '●';
+              refs.caravanPtrArrow.style.transform = 'none';
+            }
+          }
         }
       }
 
@@ -1559,6 +1692,7 @@ export function createHud(rootEl, handlers = {}) {
 
       // 4b. House Inspector, Professions & Player Profession live refresh
       lastWorldForProf = world;
+      lastUiStateForProf = uiState || {};
       if (refs.btnPlayerProf) {
         const meta = getPlayerProfessionMeta(world.playerProfession);
         refs.btnPlayerProf.textContent = meta
