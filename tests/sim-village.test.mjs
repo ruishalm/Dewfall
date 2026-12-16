@@ -1754,16 +1754,24 @@ test('v0.9.6 — Mobile AI guard defaults local AI off on mobile UAs and respect
     });
     assert.equal(getLocalAiEnabled(), false);
 
-    // Verify mobile hint i18n keys exist in all supported locales
+    // Stale v1 override in localStorage must NOT enable local AI on mobile unless v2 is set
+    memStorage.setItem('dewfall_local_ai_v1', 'true');
+    assert.equal(getLocalAiEnabled(), false);
+
+    // Verify mobile hint & confirm i18n keys exist in all supported locales
     for (const loc of ['pt-BR', 'en', 'es']) {
       const hint = t('landing.aiHintMobile', loc);
       assert.notEqual(hint, 'landing.aiHintMobile');
       assert.ok(hint.length > 10);
+      const confirmMsg = t('landing.aiMobileConfirm', loc);
+      assert.notEqual(confirmMsg, 'landing.aiMobileConfirm');
+      assert.ok(confirmMsg.length > 10);
     }
 
-    // 3) Explicit user override turns local AI on even on mobile
+    // 3) Explicit user override turns local AI on even on mobile (writes v2 key)
     assert.equal(setLocalAiEnabled(true), true);
     assert.equal(getLocalAiEnabled(), true);
+    assert.equal(memStorage.getItem('dewfall_local_ai_v2'), 'true');
   } finally {
     if (origNavDesc) {
       Object.defineProperty(globalThis, 'navigator', origNavDesc);

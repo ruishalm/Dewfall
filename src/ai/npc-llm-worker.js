@@ -6,6 +6,14 @@ const MAX_RUNAWAY_CHARS = 768;
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
+const isMobileWorker = typeof navigator !== 'undefined' && (
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+    (Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4)
+);
+if (isMobileWorker && env?.backends?.onnx?.wasm) {
+    env.backends.onnx.wasm.numThreads = 1;
+}
+
 let generator = null;
 let loadingPromise = null;
 let loadingModelId = null;
@@ -47,7 +55,7 @@ function createProgressCallback() {
 }
 
 async function loadPipelineWithFallback(modelId) {
-    if (await canUseWebGPU()) {
+    if (!isMobileWorker && await canUseWebGPU()) {
         try {
             const pipe = await pipeline('text-generation', modelId, {
                 device: 'webgpu',

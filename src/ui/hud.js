@@ -104,6 +104,21 @@ export function createHud(rootEl, handlers = {}) {
   rootEl.innerHTML = `
     <!-- Top Bar: Two Floating Cozy Wood Islands -->
     <div class="hud-top">
+      <div class="hud-mobile-bar" id="hudMobileBar">
+        <div class="hud-mob-stats">
+          <span class="mob-stat mob-clock" id="mobClock">☀️ 06:00</span>
+          <span class="mob-stat mob-water" id="mobWater">💧 0%</span>
+          <span class="mob-stat">🪵<span id="mobWood">0</span></span>
+          <span class="mob-stat">🪨<span id="mobStone">0</span></span>
+          <span class="mob-stat">🫐<span id="mobFood">0</span></span>
+          <span class="mob-stat">👥<span id="mobPop">0</span></span>
+        </div>
+        <div class="hud-mob-btns">
+          <button class="btn-icon mob-btn" id="btnMobInventory" type="button" title="Estoque" aria-label="Estoque">🎒</button>
+          <button class="btn-icon mob-btn" id="btnMobProf" type="button" title="Ofícios & Coleção" aria-label="Ofícios e Coleção">📜</button>
+          <button class="btn-icon mob-btn" id="btnMobExpand" type="button" title="Expandir / recolher barra" aria-expanded="false" aria-label="Expandir menu superior">☰</button>
+        </div>
+      </div>
       <div class="hud-island hud-island-left">
         <div class="hud-pills">
           <span class="pill pill-era" id="pillEra">Era 1 · Dia 1</span>
@@ -395,6 +410,16 @@ export function createHud(rootEl, handlers = {}) {
 
   // Cached DOM references for high-performance updates
   const refs = {
+    hudTop: rootEl.querySelector('.hud-top'),
+    mobClock: rootEl.querySelector('#mobClock'),
+    mobWater: rootEl.querySelector('#mobWater'),
+    mobWood: rootEl.querySelector('#mobWood'),
+    mobStone: rootEl.querySelector('#mobStone'),
+    mobFood: rootEl.querySelector('#mobFood'),
+    mobPop: rootEl.querySelector('#mobPop'),
+    btnMobInventory: rootEl.querySelector('#btnMobInventory'),
+    btnMobProf: rootEl.querySelector('#btnMobProf'),
+    btnMobExpand: rootEl.querySelector('#btnMobExpand'),
     pillEra: rootEl.querySelector('#pillEra'),
     pillClock: rootEl.querySelector('#pillClock'),
     pillWeather: rootEl.querySelector('#pillWeather'),
@@ -511,7 +536,18 @@ export function createHud(rootEl, handlers = {}) {
   let isPanActive = false;
   let isDebugOpen = false;
   let isInventoryOpen = false;
+  let isMobileTopExpanded = false;
   let toastTimer = null;
+
+  function setMobileTopExpanded(next) {
+    isMobileTopExpanded = Boolean(next);
+    refs.hudTop?.classList.toggle('mobile-expanded', isMobileTopExpanded);
+    if (refs.btnMobExpand) {
+      refs.btnMobExpand.textContent = isMobileTopExpanded ? '✕' : '☰';
+      refs.btnMobExpand.setAttribute('aria-expanded', String(isMobileTopExpanded));
+      refs.btnMobExpand.classList.toggle('active', isMobileTopExpanded);
+    }
+  }
   let isDrawerOpen = false;
   let seedEntries = [];
   let seedListKey = '';
@@ -706,8 +742,12 @@ export function createHud(rootEl, handlers = {}) {
       isInventoryOpen = !isInventoryOpen;
       refs.inventoryPopover.classList.toggle('hidden', !isInventoryOpen);
       refs.btnInventory.classList.toggle('active', isInventoryOpen);
+      refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
     });
   }
+  refs.btnMobExpand?.addEventListener('click', () => setMobileTopExpanded(!isMobileTopExpanded));
+  refs.btnMobInventory?.addEventListener('click', () => refs.btnInventory?.click());
+  refs.btnMobProf?.addEventListener('click', () => refs.btnProfessions?.click());
 
   let isProfessionsOpen = false;
   let profTab = 'workers';
@@ -942,12 +982,14 @@ export function createHud(rootEl, handlers = {}) {
     isProfessionsOpen = !isProfessionsOpen;
     refs.professionsPopover?.classList.toggle('hidden', !isProfessionsOpen);
     refs.btnProfessions?.classList.toggle('active', isProfessionsOpen);
+    refs.btnMobProf?.classList.toggle('active', isProfessionsOpen);
     if (isProfessionsOpen && lastWorldForProf) renderProfessionsList(lastWorldForProf);
   });
   refs.btnProfClose?.addEventListener('click', () => {
     isProfessionsOpen = false;
     refs.professionsPopover?.classList.add('hidden');
     refs.btnProfessions?.classList.remove('active');
+    refs.btnMobProf?.classList.remove('active');
   });
   refs.profList?.addEventListener('click', (e) => {
     const rBtn = e.target.closest('button[data-research-vid]');
@@ -1036,6 +1078,7 @@ export function createHud(rootEl, handlers = {}) {
   });
 
   refs.btnMirror?.addEventListener('click', () => {
+    setMobileTopExpanded(false);
     handlers.onOpenCharEditor?.();
   });
   refs.btnHiMirror?.addEventListener('click', () => {
@@ -1196,8 +1239,9 @@ export function createHud(rootEl, handlers = {}) {
   }
 
   function handleHudKeydown(e) {
-    if (e.key === 'Escape' && isDebugOpen) {
-      closeDebugDrawer();
+    if (e.key === 'Escape') {
+      if (isDebugOpen) closeDebugDrawer();
+      if (isMobileTopExpanded) setMobileTopExpanded(false);
     }
   }
   window.addEventListener('keydown', handleHudKeydown);
@@ -1207,11 +1251,13 @@ export function createHud(rootEl, handlers = {}) {
     isDebugOpen = !isDebugOpen;
     refs.debugDrawer.classList.toggle('hidden', !isDebugOpen);
     refs.btnDebug.classList.toggle('active', isDebugOpen);
+    setMobileTopExpanded(false);
   });
   refs.btnDebugClose?.addEventListener('click', closeDebugDrawer);
 
   if (refs.btnHub) {
     refs.btnHub.addEventListener('click', () => {
+      setMobileTopExpanded(false);
       handlers.onOpenHub?.();
     });
   }
@@ -1525,8 +1571,12 @@ export function createHud(rootEl, handlers = {}) {
         refs.pillEra.title = `${era.name} · Crescimento ${era.growthMul}×`;
       }
 
+      const clockText = formatClock(world.timeOfDay ?? 0.25);
       if (refs.pillClock) {
-        refs.pillClock.textContent = formatClock(world.timeOfDay ?? 0.25);
+        refs.pillClock.textContent = clockText;
+      }
+      if (refs.mobClock) {
+        refs.mobClock.textContent = clockText;
       }
 
       if (refs.pillWeather) {
@@ -1609,13 +1659,22 @@ export function createHud(rootEl, handlers = {}) {
       // fogueiras apagadas por falta de lenha: o chip avisa
       if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
-      if (refs.resFood) refs.resFood.textContent = `${Math.floor(res.food ?? 0)}`;
+      const foodVal = Math.floor(res.food ?? 0);
+      const popVal = world.villagerCount ?? 0;
+      if (refs.resFood) refs.resFood.textContent = `${foodVal}`;
       if (refs.resBread) refs.resBread.textContent = `${Math.floor(res.cookedFood ?? 0)}`;
       if (refs.resStraw) refs.resStraw.textContent = `${Math.floor(res.straw ?? 0)}`;
       if (refs.resCharcoal) refs.resCharcoal.textContent = `${Math.floor(res.charcoal ?? 0)}`;
       if (refs.resOre) refs.resOre.textContent = `${Math.floor(world.ore ?? 0)}`;
       if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
-      if (refs.resPop) refs.resPop.textContent = `${world.villagerCount ?? 0}`;
+      if (refs.resPop) refs.resPop.textContent = `${popVal}`;
+      if (refs.mobWater) refs.mobWater.textContent = `💧 ${waterPct}%`;
+      if (refs.mobWood) refs.mobWood.textContent = `${wood}`;
+      if (refs.mobStone) refs.mobStone.textContent = `${stone}`;
+      if (refs.mobFood) refs.mobFood.textContent = `${foodVal}`;
+      if (refs.mobPop) refs.mobPop.textContent = `${popVal}`;
+      refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
+      refs.btnMobProf?.classList.toggle('active', isProfessionsOpen);
       if (refs.caravanPointer) {
         const activeCar = Boolean(world.caravan && world.caravan.active);
         refs.caravanPointer.classList.toggle('hidden', !activeCar);

@@ -43,6 +43,11 @@
     player.scale = 0.96;
   }
 
+  const IS_MOBILE_COARSE = typeof window !== 'undefined' && (
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''))
+  );
+
   const baseMicroH = new Int16Array(mw * mh);
   const baseMicroMat = new Uint8Array(mw * mh);
   const baseMicroCover = new Uint8Array(mw * mh);
@@ -4046,7 +4051,7 @@
     return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
   }
 
-  function buildSpeciesChibiSliceSheet(app) {
+  function buildSpeciesChibiSliceSheet(app, opts = {}) {
     if (typeof buildSliceSheetFromVoxels !== 'function' || !app) return null;
     const w = 16, h = 16, count = 22;
     const sp = app.species || 'human';
@@ -4262,6 +4267,17 @@
 
     const idleSheet = buildPose(0);
     if (!idleSheet) return null;
+    if (opts && opts.lazyWalk) {
+      idleSheet.walkFrames = [idleSheet, idleSheet, idleSheet];
+      setTimeout(() => {
+        const stepLSheet = buildPose(-1);
+        const stepRSheet = buildPose(1);
+        if (stepLSheet && stepRSheet) {
+          idleSheet.walkFrames = [idleSheet, stepLSheet, stepRSheet];
+        }
+      }, 50);
+      return idleSheet;
+    }
     const stepLSheet = buildPose(-1);
     const stepRSheet = buildPose(1);
     idleSheet.walkFrames = [idleSheet, stepLSheet || idleSheet, stepRSheet || idleSheet];
@@ -4282,7 +4298,7 @@
 
   function houseModelKeyForLevel(level, cellIdx = 0) {
     const lv = Math.max(0, Math.min(4, Math.floor(Number(level) || 0)));
-    const countVariants = lv === 0 ? 4 : 12;
+    const countVariants = IS_MOBILE_COARSE ? (lv === 0 ? 1 : 3) : (lv === 0 ? 4 : 12);
     const vIdx = ((Math.abs(cellIdx) * 2654435761) >>> 0) % countVariants;
     const varKey = `hut_lv${lv}_v${vIdx}`;
     if (typeof propModels !== 'undefined') {
@@ -5771,11 +5787,12 @@
   }
 
   window.__STUDIO_OVERLAY__ = function () {
-    if (!hoverPreview.active || typeof ctx === 'undefined' || !ctx) return;
+    if (typeof ctx === 'undefined' || !ctx) return;
 
-    const { gx, gy, tool, valid, windAngle, network } = hoverPreview;
     ctx.save();
     try {
+      if (hoverPreview.active) {
+        const { gx, gy, tool, valid, windAngle, network } = hoverPreview;
       // 0. Alcance do jogador (Plantar): anel em volta do personagem
       if (hoverPreview.reach > 0) {
         const pc = getPlayerSimCell(lastWorldSize);
@@ -6106,6 +6123,7 @@
           '#F8FAFC'
         );
       }
+      }
 
       // 5d. Barrinhas de progresso sobre casas em reforma/upgrade
       if (lastSimWorld && Array.isArray(lastSimWorld.hutUpgrades) && lastSimWorld.hutUpgrades.length > 0 && typeof isoProject === 'function') {
@@ -6272,7 +6290,7 @@
               const catKey = `custom_cat_${v.catalogId}`;
               if (!window.customAvatarModels[catKey] && bakedThisFrame < 1) {
                 bakedThisFrame++;
-                const m = buildSpeciesChibiSliceSheet(v.appearance);
+                const m = buildSpeciesChibiSliceSheet(v.appearance, { lazyWalk: true });
                 if (m) {
                   window.customAvatarModels[catKey] = m;
                   if (typeof customAvatarModels !== 'undefined') customAvatarModels[catKey] = m;
@@ -6298,7 +6316,7 @@
                 drawOverlayBadge(badgeTxt, spTag.x * pixelScale, spTag.y * pixelScale, 'rgba(38, 26, 16, 0.88)', v.archetype === 'refugee' ? '#F87171' : '#38BDF8', '#FEF3C7');
               }
               if (v.hasCampTent && Number.isFinite(v.campX) && Number.isFinite(v.campY)) {
-                const tentKey = houseModelKeyForLevel(0, Number(v.catalogId?.length || 1) + k);
+                const tentKey = houseModelKeyForLevel(0, 0);
                 if (tentKey) {
                   const campW = simCellToWorld(v.campX, v.campY);
                   const campGz = (typeof getHeightAt === 'function' ? getHeightAt(campW.wx, campW.wy) : 7) ?? 7;
@@ -6691,7 +6709,7 @@
           if (c.appearance && typeof window.customAvatarModels === 'object') {
             if (!window.customAvatarModels[merchKey] && caravanBakedThisFrame < 2) {
               caravanBakedThisFrame++;
-              const mm = buildSpeciesChibiSliceSheet(c.appearance);
+              const mm = buildSpeciesChibiSliceSheet(c.appearance, { lazyWalk: true });
               if (mm) {
                 window.customAvatarModels[merchKey] = mm;
                 if (typeof customAvatarModels !== 'undefined') customAvatarModels[merchKey] = mm;
@@ -6765,7 +6783,7 @@
           window.__DEWFALL_CARAVAN_SCREEN__ = { active: false };
         }
         // Bandeirinhas de Waypoint (Sugerir Caminho) + fantasminha A*
-        if (hoverPreview && Array.isArray(hoverPreview.waypointPath)) {
+        if (hoverPreview.active && Array.isArray(hoverPreview.waypointPath)) {
           for (let wi = 0; wi < hoverPreview.waypointPath.length; wi++) {
             const wc = hoverPreview.waypointPath[wi];
             const tile = projectCellDiamond(wc.gx, wc.gy);
@@ -6779,7 +6797,7 @@
             drawWorldTag(wp.x, wp.y, '🚩', isActive ? 'rgba(180, 83, 9, 0.95)' : 'rgba(30, 41, 59, 0.88)', isActive ? '#FBBF24' : '#F59E0B');
           }
         }
-        if (hoverPreview?.waypointAnchor && !(lastSimWorld.waypoints || []).some((w) => w.x === hoverPreview.waypointAnchor.x && w.y === hoverPreview.waypointAnchor.y)) {
+        if (hoverPreview.active && hoverPreview?.waypointAnchor && !(lastSimWorld.waypoints || []).some((w) => w.x === hoverPreview.waypointAnchor.x && w.y === hoverPreview.waypointAnchor.y)) {
           drawWorldTag(hoverPreview.waypointAnchor.x, hoverPreview.waypointAnchor.y, '🚩', 'rgba(180, 83, 9, 0.95)', '#FBBF24');
         }
         // Balãozinho de sede apenas quando a planta estiver crítica (< 35%) para não poluir o cenário

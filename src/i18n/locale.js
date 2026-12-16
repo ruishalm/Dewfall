@@ -4,7 +4,7 @@
  */
 
 const LANG_STORAGE_KEY = 'dewfall_lang_v1';
-const LOCAL_AI_STORAGE_KEY = 'dewfall_local_ai_v1';
+const LOCAL_AI_STORAGE_KEY = 'dewfall_local_ai_v2';
 const DEFAULT_LOCALE = 'pt-BR';
 
 /**
@@ -39,6 +39,7 @@ const DICTIONARIES = {
     'landing.aiLabel': 'IA Local (NPCs)',
     'landing.aiHint': 'Gera falas vivas localmente no navegador; se desligada, usa falas clássicas da vila.',
     'landing.aiHintMobile': 'No celular, a IA local começa desligada para evitar travamentos por falta de memória. O modo clássico responde na hora!',
+    'landing.aiMobileConfirm': 'No celular, a IA local (~350MB) pode fechar o navegador por falta de memória. Deseja ativar mesmo assim?',
     'landing.aiOn': 'Ativada',
     'landing.aiOff': 'Desativada',
 
@@ -77,6 +78,7 @@ const DICTIONARIES = {
     'landing.aiLabel': 'Local AI (NPCs)',
     'landing.aiHint': 'Generates lively dialogue locally in your browser; when off, uses classic village lines.',
     'landing.aiHintMobile': 'On mobile, local AI starts off to avoid out-of-memory crashes. Classic mode replies instantly!',
+    'landing.aiMobileConfirm': 'On mobile, local AI (~350MB) may crash the browser due to memory limits. Enable anyway?',
     'landing.aiOn': 'On',
     'landing.aiOff': 'Off',
 
@@ -115,6 +117,7 @@ const DICTIONARIES = {
     'landing.aiLabel': 'IA Local (Aldeanos)',
     'landing.aiHint': 'Genera diálogos vivos localmente en tu navegador; si está desactivada, usa líneas clásicas de la aldea.',
     'landing.aiHintMobile': 'En móvil, la IA local inicia apagada para evitar cierres por memoria. ¡El modo clásico responde al instante!',
+    'landing.aiMobileConfirm': 'En móvil, la IA local (~350MB) puede cerrar el navegador por falta de memoria. ¿Activar de todos modos?',
     'landing.aiOn': 'Activada',
     'landing.aiOff': 'Desactivada',
 

@@ -64,7 +64,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   gate.innerHTML = `
     <div class="login-card">
       <div class="login-emblem">🌴💧</div>
-      <div class="landing-badge">v0.9.6 · Playtest</div>
+      <div class="landing-badge">v0.9.8 · Playtest</div>
       <h1 class="login-title">DEWFALL</h1>
       <p class="login-sub">Desperte o oásis, cultive o vale e veja sua vila modular ganhar vida.</p>
       <div class="login-status hidden" id="loginGateStatus"></div>
@@ -97,7 +97,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     <div class="landing-shell">
       <header class="landing-header">
         <div class="landing-brand">
-          <div class="landing-badge">v0.9.6 · Playtest</div>
+          <div class="landing-badge">v0.9.8 · Playtest</div>
           <h1 class="landing-title">DEWFALL</h1>
           <p class="landing-sub">Cultive o vale. Desperte o oásis. Construa sua vila modular.</p>
         </div>
@@ -418,7 +418,13 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   });
 
   btnToggleLocalAiEl?.addEventListener('click', () => {
-    setLocalAiEnabled(!getLocalAiEnabled());
+    const next = !getLocalAiEnabled();
+    if (next && isMobileDevice()) {
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t('landing.aiMobileConfirm'))) {
+        return;
+      }
+    }
+    setLocalAiEnabled(next);
     renderPrefs();
   });
 
