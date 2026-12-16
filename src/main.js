@@ -596,6 +596,20 @@ function findSparkTarget(w) {
   return null;
 }
 
+function isNightForSleep(w) {
+  const t = w?.timeOfDay ?? 12;
+  return t >= 19 || t < 5.5;
+}
+
+function findPlayerHutCell(w) {
+  if (!w || !Array.isArray(w.lots)) return null;
+  const lot = w.lots.find((l) => l && l.job === 'player_hut' && l.hutIdx >= 0);
+  if (!lot || w.struct?.[lot.hutIdx] !== STRUCT.HUT) return null;
+  return { idx: lot.hutIdx, x: lot.hutIdx % w.size, y: (lot.hutIdx / w.size) | 0 };
+}
+
+let sleepPromptDismissedNearHut = false;
+
 const handlers = {
   onSelectSpecies(key) {
     if (!speciesByKey(key)) return;
@@ -646,11 +660,26 @@ const handlers = {
   },
 
   onRestDawn() {
+    if (!isNightForSleep(world)) {
+      hud?.showToast('☀️ Só é possível dormir durante a noite (após 19h)!');
+      return;
+    }
     restUntilDawn(world);
+    hud?.hideSleepPrompt?.();
     audio.playSfx('dew');
+    renderer?.syncDirty?.(world);
     syncHud();
-    hud.showToast('Amanhecer no vale · orvalho condensando!');
+    hud.showToast('🛏️ Você descansou até o amanhecer (crescimento 2× na noite!).');
     store.saveCheckpoint(world);
+  },
+
+  onConfirmSleep() {
+    handlers.onRestDawn();
+  },
+
+  onDismissSleepPrompt() {
+    sleepPromptDismissedNearHut = true;
+    hud?.hideSleepPrompt?.();
   },
 
   async onToggleAudio() {
@@ -920,8 +949,11 @@ const interiorView = createInteriorView(document.body, {
     audio.playSfx('dew');
   },
   onSleep: () => {
+    if (!isNightForSleep(world)) {
+      hud?.showToast('☀️ Só é possível dormir durante a noite (após 19h)!');
+      return;
+    }
     handlers.onRestDawn?.();
-    hud.showToast('🛏️ Você descansou até o amanhecer!');
   },
   onMutate: () => {
     syncHud();
@@ -933,11 +965,12 @@ function tryEnterStructure(idx) {
   if (world?.struct?.[idx] === STRUCT.HUT && getHutLevel(world, idx) === 0) {
     const lot = findLotForHut(world, idx);
     if (lot?.job === 'player_hut') {
-      restUntilDawn(world);
-      renderer?.syncDirty?.(world);
-      syncHud();
-      store.saveCheckpoint(world);
-      hud.showToast('🛏️ Você descansou na tenda até o amanhecer (crescimento 2× na noite!).');
+      if (!isNightForSleep(world)) {
+        hud.showToast('☀️ Só é possível dormir na tenda durante a noite (após 19h)!');
+        return false;
+      }
+      sleepPromptDismissedNearHut = false;
+      hud.showSleepPrompt?.();
       return true;
     }
   }
@@ -1155,6 +1188,25 @@ function frame(now) {
             hud.showToast('💧 Balde reabastecido!');
           }
           syncHud();
+        }
+        // Prompt automático "Deseja dormir?" ao encostar na própria cabana/tenda à noite
+        if (!interiorView.isActive()) {
+          const pHut = findPlayerHutCell(world);
+          if (pHut) {
+            const dHut = Math.hypot(pCell.gx - pHut.x, pCell.gy - pHut.y);
+            if (dHut <= 2.2) {
+              if (isNightForSleep(world) && !sleepPromptDismissedNearHut) {
+                hud.showSleepPrompt?.();
+              } else if (!isNightForSleep(world)) {
+                hud.hideSleepPrompt?.();
+              }
+            } else if (dHut > 3.2) {
+              sleepPromptDismissedNearHut = false;
+              hud.hideSleepPrompt?.();
+            }
+          }
+        } else {
+          hud.hideSleepPrompt?.();
         }
       }
     }

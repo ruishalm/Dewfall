@@ -108,7 +108,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     const editable = isEditableInterior();
     furnishBtn.classList.toggle('hidden', !editable);
     furnishBtn.textContent = layout.kind === 'shop' ? '🏪 Mobiliar Loja' : '🛋️ Mobiliar';
+    const isNight = (worldRef?.timeOfDay ?? 12) >= 19 || (worldRef?.timeOfDay ?? 12) < 5.5;
     sleepBtn.classList.toggle('hidden', !(layout.kind === 'house' && layout.isPlayerHouse));
+    sleepBtn.disabled = !isNight;
+    sleepBtn.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Só à noite';
+    sleepBtn.title = isNight ? 'Dormir até o amanhecer (crescimento 2× na noite)' : 'Só é possível dormir durante a noite (após 19h)';
     const catalog = getCatalogForInterior(layout.kind, layout.profKey);
     if (selectedFurnKind !== '__remove' && !catalog.some((c) => c.id === selectedFurnKind)) {
       selectedFurnKind = catalog[0]?.id || '__remove';
@@ -142,7 +146,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
   });
 
   sleepBtn?.addEventListener('click', () => {
-    if (layout?.kind === 'house' && layout?.isPlayerHouse) onSleep?.();
+    if (layout?.kind === 'house' && layout?.isPlayerHouse) {
+      const tod = worldRef?.timeOfDay ?? 12;
+      if (tod >= 19 || tod < 5.5) onSleep?.();
+      else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 19h).';
+    }
   });
 
   furnishBar?.addEventListener('click', (e) => {
@@ -434,7 +442,9 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       if (layout.kind === 'house' && layout.isPlayerHouse) {
         const nearBed = (layout.props || []).some((p) => p.isBed && Math.hypot(player.x - (p.x + p.w * 0.5), player.y - (p.y + p.h * 0.5)) <= 1.6);
         if (nearBed) {
-          onSleep?.();
+          const tod = worldRef?.timeOfDay ?? 12;
+          if (tod >= 19 || tod < 5.5) onSleep?.();
+          else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 19h).';
           return true;
         }
       }
@@ -1307,7 +1317,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       ctx.lineWidth = 1;
       ctx.strokeRect(sx - 24, sy - 11, 48, 16);
       ctx.fillStyle = '#FDE68A';
-      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.font = 'bold 11px "Standard Type Squat", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(sl.text, sx, sy + 1);
     }

@@ -516,7 +516,9 @@
 
     const poolCenters = [0.22, 0.43, 0.64, 0.84];
     const fordCenters = [0.32, 0.54, 0.74];
-    const wPad = 30;
+    const bankScale = Math.min(2.1, 1 + Math.max(0, K - 1) * 0.35);
+    const wPad = Math.ceil(38 * bankScale);
+    const maxBankSearchSq = (wPad + 8) * (wPad + 8);
     const wx0 = Math.max(0, Math.floor((wMinX - wPad) / VOX + HALF_GRID));
     const wx1 = Math.min(mw - 1, Math.ceil((wMaxX + wPad) / VOX + HALF_GRID));
     const wy0 = Math.max(0, Math.floor((wMinY - wPad) / VOX + HALF_GRID));
@@ -545,7 +547,7 @@
             bestCross = ((wx - ax) * vy - (wy - ay) * vx) / Math.sqrt(lenSq);
           }
         }
-        if (minDSq > 25 * 25) continue;
+        if (minDSq > maxBankSearchSq) continue;
         const idx = row + mx;
         const sProgress = (cumLens[bestS] + bestT * segLens[bestS]) / Math.max(1, totalWadiLen);
         let poolBlend = 0;
@@ -561,13 +563,14 @@
           if (w > fordBlend) fordBlend = w;
         }
 
-        const coreHalfW = 8.0 + poolBlend * 4.2 - fordBlend * 2.4;
+        const coreHalfW = (7.2 + poolBlend * 3.6 - fordBlend * 1.8) * Math.min(1.45, 1 + Math.max(0, K - 1) * 0.14);
         const bend = segBend[bestS] || 0;
         const isOuterCurve = Math.abs(bend) > 0.06 && bestCross * bend < 0;
-        const bankMaxW = coreHalfW + (isOuterCurve ? 6.5 : 13.5);
+        const bankMaxW = coreHalfW + (isOuterCurve ? 16 : 26) * bankScale;
+        if (minDSq > (bankMaxW + 8) * (bankMaxW + 8)) continue;
 
         const d = Math.sqrt(minDSq);
-        const wobble = (fbm2dFast(wx * 0.024 + 3.7, wy * 0.024 - 5.1) - 0.5) * 3.2;
+        const wobble = (fbm2dFast(wx * 0.020 + 3.7, wy * 0.020 - 5.1) - 0.5) * 4.8;
         const effD = d + wobble;
         if (effD > bankMaxW) continue;
 
@@ -626,12 +629,49 @@
     }
 
     // Layer 4c: 2 Afluentes secos orgânicos descendo das encostas até o canal principal com margens suaves
-    const joinW = wadiPts[Math.max(1, Math.floor(wadiPts.length * 0.35))] || [0, -25 * K];
-    const joinE = wadiPts[Math.max(1, Math.floor(wadiPts.length * 0.62))] || [0, 35 * K];
-    const tributaries = [
-      sampleSpline([[-188 * K, -54 * K], [-146 * K, -48 * K], [-104 * K, -34 * K], [-62 * K, -30 * K], joinW], 4),
-      sampleSpline([[188 * K, 22 * K], [148 * K, 32 * K], [108 * K, 44 * K], [66 * K, 38 * K], joinE], 4)
-    ];
+    const joinA = wadiPts[Math.max(1, Math.floor(wadiPts.length * 0.36))] || [0, -25 * K];
+    const joinB = wadiPts[Math.max(1, Math.floor(wadiPts.length * 0.64))] || [0, 35 * K];
+    const clampTribX = (x) => Math.max(-205 * K, Math.min(205 * K, x));
+    const clampTribY = (y) => Math.max(-185 * K, Math.min(185 * K, y));
+    const seedAbs = Math.abs(Math.floor(seedNum));
+    const makeMeanderTrib = (joinPt, seedOff) => {
+      const side = joinPt[0] >= 0 ? 1 : -1;
+      const xStart = clampTribX(side * (175 + ((seedAbs + seedOff) % 25)) * K);
+      const yStart = clampTribY(joinPt[1] - (52 + ((seedAbs * 3 + seedOff) % 28)) * K);
+      const dx = joinPt[0] - xStart;
+      const dy = joinPt[1] - yStart;
+      const len = Math.hypot(dx, dy) || 1;
+      const px = -dy / len;
+      const py = dx / len;
+      const ctrlPts = [];
+      for (let i = 0; i < 5; i++) {
+        const t = i / 4;
+        let cx = xStart + dx * t;
+        let cy = yStart + dy * t;
+        if (i > 0 && i < 4) {
+          const swing = (i % 2 === 0 ? 1 : -1) * (24 + ((seedAbs + i * 17 + seedOff) % 18)) * K * Math.sin((i / 4) * Math.PI);
+          cx = clampTribX(cx + px * swing);
+          cy = clampTribY(cy + py * swing);
+        }
+        const wdx = cx - wellW.wx;
+        const wdy = cy - wellW.wy;
+        const wDist = Math.hypot(wdx, wdy);
+        if (wDist < 28 * K) {
+          if (wDist > 0.5) {
+            cx = clampTribX(wellW.wx + (wdx / wDist) * 28 * K);
+            cy = clampTribY(wellW.wy + (wdy / wDist) * 28 * K);
+          } else {
+            cx = clampTribX(wellW.wx + side * 28 * K);
+          }
+        }
+        ctrlPts.push([cx, cy]);
+      }
+      return sampleSpline(ctrlPts, 6);
+    };
+    const tributaries = [makeMeanderTrib(joinA, 11), makeMeanderTrib(joinB, 37)];
+    const coreW = 3.8 * Math.min(1.3, bankScale * 0.75);
+    const bankW = coreW + 15 * bankScale;
+    const tPad = Math.ceil(bankW + 6);
     for (let tb = 0; tb < tributaries.length; tb++) {
       const pts = tributaries[tb];
       let tMinX = Infinity, tMaxX = -Infinity, tMinY = Infinity, tMaxY = -Infinity;
@@ -654,10 +694,10 @@
           });
         }
       }
-      const tx0 = clampInt(Math.floor((tMinX - 16) / VOX + HALF_GRID), 0, mw - 1);
-      const tx1 = clampInt(Math.ceil((tMaxX + 16) / VOX + HALF_GRID), 0, mw - 1);
-      const ty0 = clampInt(Math.floor((tMinY - 16) / VOX + HALF_GRID), 0, mh - 1);
-      const ty1 = clampInt(Math.ceil((tMaxY + 16) / VOX + HALF_GRID), 0, mh - 1);
+      const tx0 = clampInt(Math.floor((tMinX - tPad) / VOX + HALF_GRID), 0, mw - 1);
+      const tx1 = clampInt(Math.ceil((tMaxX + tPad) / VOX + HALF_GRID), 0, mw - 1);
+      const ty0 = clampInt(Math.floor((tMinY - tPad) / VOX + HALF_GRID), 0, mh - 1);
+      const ty1 = clampInt(Math.ceil((tMaxY + tPad) / VOX + HALF_GRID), 0, mh - 1);
       const segCnt = Math.max(1, pts.length - 1);
       for (let my = ty0; my <= ty1; my++) {
         const wy = (my - HALF_GRID + 0.5) * VOX;
@@ -681,15 +721,13 @@
               prog = (s + t) / segCnt;
             }
           }
-          const effD = minD + (fbm2dFast(wx * 0.028, wy * 0.028) - 0.5) * 2.2;
-          const coreW = 4.6;
-          const bankW = 11.5;
+          const effD = minD + (fbm2dFast(wx * 0.022, wy * 0.022) - 0.5) * 4.2;
           if (effD <= bankW) {
             const idx = row + mx;
             const curH = hmap[idx];
             // Suaviza o início na encosta e evita rasgos verticais em dunas altas
             const startTaper = clamp01(prog / 0.18);
-            const carve = (3.0 + prog * 2.2) * startTaper * wellFade;
+            const carve = (2.2 + prog * 1.8) * startTaper * wellFade;
             const bedTarget = clampInt(Math.round(Math.max(4, curH - carve)), 4, curH);
             const joinFloor = prog > 0.72 ? clampInt(Math.round(5 + (1 - prog) * 10), 4, bedTarget) : bedTarget;
             if (effD <= coreW) {
@@ -699,11 +737,12 @@
               if (matMap[idx] === MAT_STONE && hmap[idx] < 16) matMap[idx] = MAT_SAND;
               cliffMask[idx] = 0;
             } else {
-              const s = (effD - coreW) / (bankW - coreW);
+              const s = (effD - coreW) / Math.max(1, bankW - coreW);
               const smoothS = s * s * (3 - 2 * s);
               const th = Math.round(joinFloor * (1 - smoothS) + curH * smoothS);
               wadiMask[idx] = 1;
               if (th < curH) hmap[idx] = th;
+              if (matMap[idx] === MAT_STONE && hmap[idx] < 16) matMap[idx] = MAT_SAND;
               cliffMask[idx] = 0;
             }
           }
@@ -5651,7 +5690,7 @@
 
   function drawOverlayBadge(text, anchorX, anchorY, bgColor, borderColor, textColor) {
     ctx.save();
-    ctx.font = '600 12px "Segoe UI", system-ui, -apple-system, sans-serif';
+    ctx.font = '600 12px "Standard Type Squat", system-ui, -apple-system, sans-serif';
     ctx.textBaseline = 'middle';
     const padX = 9;
     const bh = 24;

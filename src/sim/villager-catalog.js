@@ -74,7 +74,8 @@ export const DEFAULT_PLAYER_APPEARANCE = {
   hairStyle: 'straw_hat',
   outfitColor: '#2F6E7E',
   accent: '#E2BC68',
-  name: 'Guardião'
+  name: 'Guardião',
+  mbti: 'ENFP'
 };
 
 export const DONA_FLOR_PRESET = {
@@ -84,7 +85,8 @@ export const DONA_FLOR_PRESET = {
   hairStyle: 'bun',
   outfitColor: '#991B1B',
   accent: '#E2BC68',
-  name: 'Dona Flor'
+  name: 'Dona Flor',
+  mbti: 'ESFJ'
 };
 
 function countStats(world) {

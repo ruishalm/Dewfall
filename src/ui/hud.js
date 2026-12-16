@@ -239,6 +239,15 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Center Toast -->
     <div class="hud-center-toast" id="hudToast"></div>
 
+    <!-- Night Sleep Confirmation Prompt -->
+    <div class="sleep-prompt hidden" id="sleepPrompt" role="dialog" aria-label="Confirmação para dormir">
+      <span class="sleep-prompt-text">🛏️ Deseja dormir até o amanhecer? <small>(crescimento 2× na noite)</small></span>
+      <div class="sleep-prompt-actions">
+        <button class="btn-primary" id="btnSleepConfirm" type="button">✓ Sim, dormir</button>
+        <button class="btn-secondary" id="btnSleepCancel" type="button">✕ Não</button>
+      </div>
+    </div>
+
     <!-- Mobile Touch D-Pad + Jump Overlay -->
     <div class="touch-pad" id="touchPad">
       <div class="touch-dpad">
@@ -418,6 +427,9 @@ export function createHud(rootEl, handlers = {}) {
     btnHub: rootEl.querySelector('#btnHub'),
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
+    sleepPrompt: rootEl.querySelector('#sleepPrompt'),
+    btnSleepConfirm: rootEl.querySelector('#btnSleepConfirm'),
+    btnSleepCancel: rootEl.querySelector('#btnSleepCancel'),
     toolBar: rootEl.querySelector('#toolBar'),
     plantBadge: rootEl.querySelector('#plantBadge'),
     seedDrawer: rootEl.querySelector('#seedDrawer'),
@@ -913,6 +925,12 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnHiMirror?.addEventListener('click', () => {
     handlers.onOpenCharEditor?.();
   });
+  refs.btnSleepConfirm?.addEventListener('click', () => {
+    handlers.onConfirmSleep?.();
+  });
+  refs.btnSleepCancel?.addEventListener('click', () => {
+    handlers.onDismissSleepPrompt?.();
+  });
 
   // 2. Pan Toggle Button
   refs.btnPan.addEventListener('click', () => {
@@ -1067,8 +1085,11 @@ export function createHud(rootEl, handlers = {}) {
     if (refs.btnHiSleep) {
       const isPlayer = lot?.job === 'player_hut';
       const canTentSleep = isPlayer && level === 0;
+      const tod = world.timeOfDay ?? 12;
+      const isNight = tod >= 19 || tod < 5.5;
       refs.btnHiSleep.classList.toggle('hidden', !canTentSleep);
-      refs.btnHiSleep.textContent = '🛏️ Dormir (2× noite)';
+      refs.btnHiSleep.disabled = !isNight;
+      refs.btnHiSleep.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Dormir (só à noite)';
       if (refs.btnHiEnter) {
         refs.btnHiEnter.classList.toggle('hidden', canTentSleep);
       }
@@ -1525,6 +1546,14 @@ export function createHud(rootEl, handlers = {}) {
       toastTimer = setTimeout(() => {
         refs.hudToast.classList.remove('visible');
       }, 2600);
+    },
+
+    showSleepPrompt() {
+      refs.sleepPrompt?.classList.remove('hidden');
+    },
+
+    hideSleepPrompt() {
+      refs.sleepPrompt?.classList.add('hidden');
     },
 
     destroy() {

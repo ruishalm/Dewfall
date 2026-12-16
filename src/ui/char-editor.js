@@ -9,6 +9,7 @@ import {
   HAIRS,
   OUTFITS,
   HAIR_STYLES,
+  MBTI_TYPES,
   DEFAULT_PLAYER_APPEARANCE,
   DONA_FLOR_PRESET
 } from '../sim/villager-catalog.js';
@@ -26,7 +27,8 @@ const HAIR_STYLE_LABELS = {
 const TABS = [
   { id: 'species', label: 'Espécie' },
   { id: 'hair', label: 'Cabelo & Chapéu' },
-  { id: 'colors', label: 'Roupas & Cores' }
+  { id: 'colors', label: 'Roupas & Cores' },
+  { id: 'personality', label: 'Personalidade' }
 ];
 
 function pickRandom(arr) {
@@ -79,6 +81,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
             <span class="ce-name-label">Nome</span>
             <input id="ceNameInput" class="ce-name-input" type="text" maxlength="24" placeholder="Nome do Guardião" />
           </label>
+          <div class="ce-mbti-preview" id="ceMbtiPreview"></div>
         </div>
         <div class="char-editor-controls">
           <div class="ce-tabs" role="tablist">
@@ -105,6 +108,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   const btnRandom = modal.querySelector('#ceBtnRandom');
   const btnFlor = modal.querySelector('#ceBtnFlor');
   const nameInput = modal.querySelector('#ceNameInput');
+  const mbtiPreview = modal.querySelector('#ceMbtiPreview');
   const tabButtons = Array.from(modal.querySelectorAll('.ce-tab-btn'));
   const tabContent = modal.querySelector('#ceTabContent');
   const btnCancel = modal.querySelector('#ceBtnCancel');
@@ -258,7 +262,46 @@ export function createCharEditorModal({ onConfirm } = {}) {
     );
   }
 
+  function renderPersonalityTab() {
+    const section = document.createElement('div');
+    section.className = 'ce-section';
+
+    const heading = document.createElement('div');
+    heading.className = 'ce-section-title';
+    heading.textContent = 'Personalidade (16 Tipos MBTI)';
+    section.appendChild(heading);
+
+    const grid = document.createElement('div');
+    grid.className = 'ce-mbti-grid';
+
+    for (const m of MBTI_TYPES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ce-mbti-btn';
+      const isSelected = draft.mbti === m.code;
+      if (isSelected) btn.classList.add('active');
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.innerHTML = `<strong>${m.code}</strong><span>${m.label}</span>`;
+      btn.addEventListener('click', () => {
+        draft.mbti = m.code;
+        renderControls();
+      });
+      grid.appendChild(btn);
+    }
+
+    section.appendChild(grid);
+    tabContent.appendChild(section);
+  }
+
   function renderControls() {
+    const mbtiEntry =
+      MBTI_TYPES.find((m) => m.code === draft.mbti) ||
+      MBTI_TYPES.find((m) => m.code === DEFAULT_PLAYER_APPEARANCE.mbti) ||
+      MBTI_TYPES[0];
+    if (mbtiPreview && mbtiEntry) {
+      mbtiPreview.textContent = `✨ ${mbtiEntry.code} · ${mbtiEntry.label}`;
+    }
+
     for (const btn of tabButtons) {
       const isActive = btn.dataset.tab === activeTab;
       btn.classList.toggle('active', isActive);
@@ -270,6 +313,8 @@ export function createCharEditorModal({ onConfirm } = {}) {
       renderSpeciesTab();
     } else if (activeTab === 'hair') {
       renderHairTab();
+    } else if (activeTab === 'personality') {
+      renderPersonalityTab();
     } else {
       renderColorsTab();
     }
@@ -330,6 +375,9 @@ export function createCharEditorModal({ onConfirm } = {}) {
     draft = { ...DEFAULT_PLAYER_APPEARANCE, ...(initialAppearance || {}) };
     if (!SPECIES_META[draft.species]) {
       draft.species = DEFAULT_PLAYER_APPEARANCE.species;
+    }
+    if (!draft.mbti || !MBTI_TYPES.some((m) => m.code === draft.mbti)) {
+      draft.mbti = DEFAULT_PLAYER_APPEARANCE.mbti;
     }
     angleRad = 0.55;
     isWalking = false;
@@ -410,7 +458,8 @@ export function createCharEditorModal({ onConfirm } = {}) {
       accent: pickRandom(ACCENT_BY_SPECIES[species]),
       hairStyle: pickRandom(HAIR_STYLES),
       hairColor: pickRandom(HAIRS),
-      outfitColor: pickRandom(OUTFITS)
+      outfitColor: pickRandom(OUTFITS),
+      mbti: pickRandom(MBTI_TYPES).code
     };
     renderControls();
     drawPreview();
