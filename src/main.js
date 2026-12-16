@@ -53,7 +53,7 @@ import {
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
-import { spawnVillagerForTest } from './sim/village.js';
+import { spawnVillagerForTest, collectEggsNear } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
@@ -68,12 +68,14 @@ import {
   ensureNpcDialogueState,
   adjustNpcAffinity,
   recordNpcMemory,
-  buildGreetingChips
+  buildInitialChipsForNpc
 } from './sim/npc-dialogue.js';
 import {
   acceptVisitorAsResident,
   declineVisitorMoveIn,
-  applyVisitorChatProgress
+  applyVisitorChatProgress,
+  getVisitorBadgeInfo,
+  shelterRefugee
 } from './sim/visitors.js';
 import { createDialogueProvider } from './ai/dialogue-provider.js';
 import { createNpcChat } from './ui/npc-chat.js';
@@ -239,6 +241,7 @@ function buildHudSnapshot(w) {
       firesLit: w.firesLit !== false,
       stone: w.stone,
       food: w.food ?? 0,
+      eggs: w.eggs ?? 0,
       cookedFood: w.cookedFood ?? 0,
       straw: w.straw ?? 0,
       charcoal: w.charcoal ?? 0,
@@ -1166,7 +1169,10 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       }
       return;
     }
-    if (world.caravan?.active && Number.isFinite(world.caravan.x) && Math.hypot(gx - world.caravan.x, gy - world.caravan.y) <= 3.5) {
+    if (world.caravan?.active && Number.isFinite(world.caravan.x) && (
+      Math.hypot(gx - world.caravan.x, gy - world.caravan.y) <= 3.8 ||
+      Math.hypot(gx - world.caravan.x, gy - (world.caravan.y + 1.5)) <= 2.6
+    )) {
       if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
       const pCell = renderer?.getPlayerSimCell?.();
       const dist = pCell ? Math.hypot(pCell.gx - world.caravan.x, pCell.gy - world.caravan.y) : 0;
@@ -1179,6 +1185,14 @@ renderer = createEngine3dAdapter(canvas, () => world, {
         hud.showToast(`Indo até a caravana de ${world.caravan.merchantName || 'mercador'}...`);
       }
       return;
+    }
+    const pickedEggs = collectEggsNear(world, gx, gy, 1.8);
+    if (pickedEggs.count > 0) {
+      audio.playSfx('dew');
+      renderer?.syncStep(world, 0);
+      syncHud();
+      scheduleSaveCheckpoint(world);
+      hud.showToast(`🥚 Coletou ${pickedEggs.count} ovo(s) da galinha (+${pickedEggs.count} comida)!`);
     }
     const pickupR = uiState.activeTool === 'harvest' ? 28 : 18;
     const picked = renderer?.collectLogsNearCell?.(gx, gy, pickupR);
@@ -1371,6 +1385,13 @@ function frame(now) {
       if (pCell) {
         world._playerCell = pCell;
         updateNearbyNpcChat(pCell);
+        const steppedEggs = collectEggsNear(world, pCell.gx, pCell.gy, 1.1);
+        if (steppedEggs.count > 0) {
+          audio.playSfx('dew');
+          syncHud();
+          scheduleSaveCheckpoint(world);
+          hud.showToast(`🥚 Coletou ${steppedEggs.count} ovo(s) da galinha (+${steppedEggs.count} comida)!`);
+        }
         if (Array.isArray(world.fauna)) {
           for (let fi = 0; fi < world.fauna.length; fi++) {
             const critter = world.fauna[fi];
@@ -1465,9 +1486,28 @@ window.addEventListener('keydown', (e) => {
     if (pCell) updateNearbyNpcChat(pCell);
     return;
   }
-  if (e.code === 'KeyE') {
+  if (e.code === 'KeyF') {
     const pCell = renderer?.getPlayerSimCell?.();
     if (pCell) {
+      if (
+        world.caravan?.active &&
+        (!world.caravan.phase || world.caravan.phase === 'camped') &&
+        Number.isFinite(world.caravan.x) &&
+        Math.hypot(pCell.gx - world.caravan.x, pCell.gy - world.caravan.y) <= 4.2
+      ) {
+        if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
+        caravanModal.open(world);
+        return;
+      }
+      const pickedEggs = collectEggsNear(world, pCell.gx, pCell.gy, 2.8);
+      if (pickedEggs.count > 0) {
+        audio.playSfx('dew');
+        renderer?.syncStep?.(world, 0);
+        syncHud();
+        scheduleSaveCheckpoint(world);
+        hud.showToast(`🥚 Coletou ${pickedEggs.count} ovo(s) da galinha (+${pickedEggs.count} comida)!`);
+        return;
+      }
       const nearIdx = findEnterableNearCell(world, pCell.gx, pCell.gy, 2);
       if (nearIdx >= 0) {
         tryEnterStructure(nearIdx);
@@ -1578,6 +1618,37 @@ function freezeNpcForChat(npc, pCell, seconds = 12) {
   }
 }
 
+function welcomeVisitorOrRefugee(npc, pCell) {
+  if (!npc || !npc.isVisitor) return false;
+  const resAcc = acceptVisitorAsResident(world, npc.id);
+  if (resAcc.ok) {
+    audio.playSfx('dew');
+    renderer?.syncStep?.(world, 0);
+    syncHud();
+    hud?.showToast(`🏠 ${npc.name} se mudou para uma cabana da vila!`);
+    pushNpcSpeechBubble(resAcc.villager.id, resAcc.villager.x, resAcc.villager.y, 'Obrigado! Vou adorar morar aqui!', { durationMs: 4500 });
+    if (pCell) updateNearbyNpcChat(pCell);
+    scheduleSaveCheckpoint(world);
+    return true;
+  }
+  if (resAcc.reason === 'no_empty_hut' && npc.archetype === 'refugee' && !npc.sheltered) {
+    const shRes = shelterRefugee(world, npc.id);
+    if (shRes.ok) {
+      audio.playSfx('dew');
+      renderer?.syncStep?.(world, 0);
+      syncHud();
+      hud?.showToast(world.lastVisitorToast || `🔥 ${npc.name} foi acolhido junto à fogueira!`);
+      world.lastVisitorToast = null;
+      pushNpcSpeechBubble(npc.id, npc.x, npc.y, 'Obrigado pelo abrigo junto ao fogo!', { durationMs: 4500 });
+      if (pCell) updateNearbyNpcChat(pCell);
+      scheduleSaveCheckpoint(world);
+      return true;
+    }
+  }
+  hud?.showToast('Sem cabana vazia livre no momento — construa uma Tenda/Cabana!');
+  return false;
+}
+
 async function handleChatSend({ npcId, text }) {
   const npcs = allTalkableNpcs();
   const npc = npcs.find((v) => v && String(v.id) === String(npcId));
@@ -1609,7 +1680,7 @@ async function handleChatSend({ npcId, text }) {
   });
 
   if (npc.isVisitor) {
-    const prog = applyVisitorChatProgress(npc, world, { playerText: cleanText, intentKind: res.topic });
+    const prog = applyVisitorChatProgress(npc, world, { playerText: cleanText, intentKind: res.intentKind || res.topic });
     if (prog?.advanced) {
       hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! (${prog.stage}/${npc.targetStages})`);
     }
@@ -1634,6 +1705,14 @@ async function handleChatSend({ npcId, text }) {
   npcChat?.setChips(npc.id, res.chips || []);
   chatChipsSeeded.add(npc.id);
   pushNpcSpeechBubble(npc.id, npc.x, npc.y, res.text, { isPlayer: false, durationMs: 5200 });
+
+  if (res.action === 'open_trade' && npc.isMerchant && world.caravan?.active) {
+    if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
+    caravanModal.open(world);
+  } else if (res.action === 'accept_visitor' && npc.isVisitor) {
+    welcomeVisitorOrRefugee(npc, pCell);
+  }
+
   if (pCell) updateNearbyNpcChat(pCell);
   scheduleSaveCheckpoint(world);
 }
@@ -1646,19 +1725,12 @@ async function handleChipAction({ npcId, chip }) {
   const pCell = renderer?.getPlayerSimCell?.();
   freezeNpcForChat(npc, pCell, 12);
 
+  if (chip.action === 'open_trade' && npc.isMerchant) {
+    await handleChatSend({ npcId, text: chip.text || chip.label || 'Vamos negociar!' });
+    return;
+  }
   if (chip.action === 'accept_visitor' && npc.isVisitor) {
-    const resAcc = acceptVisitorAsResident(world, npc.id);
-    if (resAcc.ok) {
-      audio.playSfx('dew');
-      renderer?.syncStep?.(world, 0);
-      syncHud();
-      hud?.showToast(`🏠 ${npc.name} se mudou para uma cabana da vila!`);
-      pushNpcSpeechBubble(resAcc.villager.id, resAcc.villager.x, resAcc.villager.y, 'Obrigado! Vou adorar morar aqui!', { durationMs: 4500 });
-      if (pCell) updateNearbyNpcChat(pCell);
-      scheduleSaveCheckpoint(world);
-    } else {
-      hud?.showToast('Sem cabana vazia livre no momento — construa uma Tenda/Cabana!');
-    }
+    welcomeVisitorOrRefugee(npc, pCell);
     return;
   }
   if (chip.action === 'decline_visitor' && npc.isVisitor) {
@@ -1769,15 +1841,18 @@ function updateNearbyNpcChat(pCell) {
   near.sort((a, b) => a.dist - b.dist);
   const nearNpcs = near.map(({ v }) => {
     if (!chatGreetedNpcs.has(v.id) && !chatChipsSeeded.has(v.id)) {
-      npcChat.setChips(v.id, buildGreetingChips(getLocale()));
+      npcChat.setChips(v.id, buildInitialChipsForNpc(v, getLocale()));
       chatChipsSeeded.add(v.id);
     }
+    const roleJob = v.isMerchant
+      ? (v.title || 'Mercador')
+      : (v.isVisitor ? getVisitorBadgeInfo(v).shortJob : (v.job || ''));
     return {
       id: v.id,
       name: v.name || v.job || `NPC #${v.id}`,
       title: v.title || '',
       species: v.species || 'human',
-      job: v.isVisitor ? `Visitante ${v.stage || 1}/${v.targetStages || 1}` : (v.job || ''),
+      job: roleJob,
       affinity: v.affinity ?? 10
     };
   });

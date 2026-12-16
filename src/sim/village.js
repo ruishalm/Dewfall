@@ -1164,7 +1164,15 @@ export function stepFauna(world, ecoDt) {
   const grass = world.stats?.grassCount ?? 0;
   const hasFire = (world.stats?.activeFires ?? 0) > 0;
   const hutCount = world.stats?.hutCount ?? 0;
-  const hasCrops = Boolean(struct && struct.indexOf(STRUCT.CROP) !== -1);
+  const villagerCount = Array.isArray(world.villagers) ? world.villagers.length : 0;
+  let cropCount = 0;
+  const cellCount = (size || 0) * (size || 0);
+  for (let i = 0; i < cellCount; i++) {
+    if ((world.crops && world.crops[i] > 0.05) || (struct && struct[i] === STRUCT.CROP)) {
+      cropCount++;
+    }
+  }
+  const hasCrops = cropCount > 0;
 
   // Despawn ambient critters (except up to 3 songbirds) whose activeTime mismatches isNight
   let keptBirds = 0;
@@ -1219,8 +1227,8 @@ export function stepFauna(world, ecoDt) {
 
   // Ambient biodiversity targets by Era, habitat, and day/night + cozy village pets
   const desired = {
-    cat: hutCount >= 1 ? Math.min(4, 1 + Math.floor(hutCount / 2)) : 1,
-    chicken: !isNight ? (hutCount >= 1 || hasCrops ? Math.min(4, 1 + Math.floor(hutCount / 2) + (hasCrops ? 1 : 0)) : 1) : 0,
+    cat: villagerCount >= 10 ? Math.min(4, 1 + Math.floor((villagerCount - 10) / 4)) : 0,
+    chicken: !isNight ? (hasCrops ? Math.min(5, 1 + Math.max(1, Math.floor(cropCount / 3))) : 1) : 0,
     lizard: !isNight ? (era >= 2 ? 2 : 1) : 0,
     beetle: !isNight ? (era >= 2 ? 2 : 1) : 0,
     firefly: (isNight && (bushes + trees > 0 || waterCells > 0.002)) ? Math.min(4, 2 + Math.floor((bushes + trees) / 6)) : 0,
@@ -1373,6 +1381,31 @@ export function stepFauna(world, ecoDt) {
       critter.y = ny;
     }
 
+    if (critter.kind === 'chicken' && !isNight) {
+      critter.eggTimer = (Number.isFinite(critter.eggTimer) ? critter.eggTimer : 24) - ecoDt;
+      if (critter.eggTimer <= 0) {
+        critter.eggTimer = 55;
+        if (!Array.isArray(world.eggDrops)) world.eggDrops = [];
+        if (world.eggDrops.length < 6) {
+          const ex = Math.max(0, Math.min(size - 1, Math.round(critter.x)));
+          const ey = Math.max(0, Math.min(size - 1, Math.round(critter.y)));
+          const eIdx = ey * size + ex;
+          const isPassableEggTile = (!mat || mat[eIdx] !== MAT.ROCK)
+            && (!mat || mat[eIdx] !== MAT.WATER)
+            && (!water || water[eIdx] < 0.25);
+          if (isPassableEggTile) {
+            world._eggSeq = (world._eggSeq || 0) + 1;
+            world.eggDrops.push({
+              id: world._eggSeq,
+              x: ex,
+              y: ey,
+              day: world.day || 1
+            });
+          }
+        }
+      }
+    }
+
     if (critter.kind === 'bee') {
       const bx = Math.max(0, Math.min(size - 1, Math.round(critter.x)));
       const by = Math.max(0, Math.min(size - 1, Math.round(critter.y)));
@@ -1398,6 +1431,38 @@ export function stepFauna(world, ecoDt) {
       }
     }
   }
+}
+
+/**
+ * Collects all dropped chicken eggs within `radius` tiles of (gx, gy), adding them to world.eggs and world.food.
+ * @param {object} world
+ * @param {number} gx
+ * @param {number} gy
+ * @param {number} [radius=2.6]
+ * @returns {{ count: number, eggs: number }}
+ */
+export function collectEggsNear(world, gx, gy, radius = 2.6) {
+  if (!world || !Array.isArray(world.eggDrops) || world.eggDrops.length === 0) {
+    return { count: 0, eggs: world?.eggs || 0 };
+  }
+  const r = Number.isFinite(radius) ? radius : 2.6;
+  const remaining = [];
+  let count = 0;
+  for (let i = 0; i < world.eggDrops.length; i++) {
+    const egg = world.eggDrops[i];
+    if (!egg) continue;
+    if (Math.hypot((egg.x ?? 0) - gx, (egg.y ?? 0) - gy) <= r) {
+      count += 1;
+    } else {
+      remaining.push(egg);
+    }
+  }
+  if (count > 0) {
+    world.eggDrops = remaining;
+    world.eggs = (world.eggs || 0) + count;
+    world.food = (world.food || 0) + count;
+  }
+  return { count, eggs: world.eggs || 0 };
 }
 
 /**

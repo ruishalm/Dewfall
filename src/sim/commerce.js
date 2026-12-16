@@ -8,6 +8,7 @@ import { getBiosphereEra } from './flora.js';
 import { CLOCK_SECONDS_PER_DAY } from './firewood.js';
 import { hash2i } from './rng.js';
 import { ensureNpcDialogueState, recordNpcMemory, adjustNpcAffinity } from './npc-dialogue.js';
+import { canDirectorAllowArrival, recordDirectorArrival } from './npc-director.js';
 import {
   COLLECTIBLE_CATALOG,
   collectibleById,
@@ -598,6 +599,7 @@ export function summonCaravanNow(world, preferredMerchantId = null, opts = {}) {
   world.lastEvent = immediate
     ? `${merchant.icon} Caravana de ${merchant.name} (${merchant.title}) acampou perto da vila!`
     : `${merchant.icon} Caravana de ${merchant.name} foi avistada no horizonte chegando pelo deserto!`;
+  recordDirectorArrival(world, 'caravan', merchant.name);
   return world.caravan;
 }
 
@@ -683,7 +685,7 @@ export function stepCaravanSystem(world, dt) {
   if (!world.caravan) {
     world.caravan = {
       active: false,
-      cooldown: 0,
+      cooldown: 22,
       stayTimer: 0,
       x: world.wellX,
       y: world.wellY,
@@ -737,7 +739,7 @@ export function stepCaravanSystem(world, dt) {
     }
   } else {
     c.cooldown = Math.max(0, (c.cooldown || 0) - dt);
-    if (c.cooldown <= 0 && (huts >= 1 || (world.day || 1) >= 2)) {
+    if (c.cooldown <= 0 && canDirectorAllowArrival(world, 'caravan')) {
       summonCaravanNow(world);
     }
   }

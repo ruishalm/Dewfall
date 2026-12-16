@@ -622,31 +622,68 @@ export function placeWarehouseAt(world, gx, gy) {
 }
 
 /**
- * Registra a casa do jogador como lote 2x1 (2 módulos 9x9) e marca o anel de rua sugerida.
+ * Registra a casa do jogador como lote 2x1 (2 módulos 7x7) rotacionado conforme `rot` (0..3)
+ * e marca o caminho sugerido na frente da porta.
  */
-export function registerPlayerHutLot(world, gx, gy) {
+export function registerPlayerHutLot(world, gx, gy, rot = 0) {
   const centerOff = (MOD_SIZE / 2) | 0;
-  const originX = Math.max(2, gx - centerOff);
-  const originY = Math.max(2, gy - centerOff);
-  const shape = LOT_SHAPES.player_hut;
+  const r = ((rot | 0) % 4 + 4) % 4;
+  const offsetsByRot = [
+    [[0, 0], [1, 0]],
+    [[0, 0], [0, 1]],
+    [[0, 0], [-1, 0]],
+    [[0, 0], [0, -1]]
+  ];
+  const shape = offsetsByRot[r];
   const bounds = shapeBounds(shape);
-  // Marca só a rua da frente do lote do jogador (sem cercar os 4 lados)
+  const baseX = gx - centerOff;
+  const baseY = gy - centerOff;
+  const originX = Math.max(2, Math.min(world.size - 2 - bounds.wTiles, baseX + bounds.minX * MOD_SIZE));
+  const originY = Math.max(2, Math.min(world.size - 2 - bounds.hTiles, baseY + bounds.minY * MOD_SIZE));
+
   if (!world.suggestedPath) world.suggestedPath = new Uint8Array(world.size * world.size);
-  const frontY = Math.min(world.size - 3, originY + bounds.hTiles + 1);
-  for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
-    const ti = frontY * world.size + x;
+  const markPathTile = (tx, ty) => {
+    if (tx < 2 || ty < 2 || tx >= world.size - 2 || ty >= world.size - 2) return;
+    const ti = ty * world.size + tx;
     if (!(world.mat[ti] === MAT.ROCK && world.hmap[ti] > 2.2) && (!world.water || world.water[ti] <= 0.25)) {
       world.suggestedPath[ti] = 1;
     }
+  };
+
+  if (r === 0) {
+    const frontY = Math.min(world.size - 3, originY + MOD_SIZE);
+    for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
+      markPathTile(x, frontY);
+    }
+  } else if (r === 1) {
+    const frontX = Math.min(world.size - 3, originX + MOD_SIZE);
+    for (let y = Math.max(2, originY - 1); y <= Math.min(world.size - 3, originY + bounds.hTiles); y++) {
+      markPathTile(frontX, y);
+    }
+  } else if (r === 2) {
+    const frontY = Math.max(2, originY - 1);
+    for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
+      markPathTile(x, frontY);
+    }
+  } else {
+    const frontX = Math.max(2, originX - 1);
+    for (let y = Math.max(2, originY - 1); y <= Math.min(world.size - 3, originY + bounds.hTiles); y++) {
+      markPathTile(frontX, y);
+    }
   }
+
   if (!Array.isArray(world.lots)) world.lots = [];
-  const modules = shape.map(([sx, sy]) => ({
-    x: originX + sx * MOD_SIZE,
-    y: originY + sy * MOD_SIZE,
-    sx,
-    sy
-  }));
-  const lot = { id: world.lots.length + 1, job: 'player_hut', originX, originY, hutIdx: gy * world.size + gx, modules };
+  const modules = shape.map(([sx, sy]) => {
+    const lx = sx - bounds.minX;
+    const ly = sy - bounds.minY;
+    return {
+      x: originX + lx * MOD_SIZE,
+      y: originY + ly * MOD_SIZE,
+      sx: lx,
+      sy: ly
+    };
+  });
+  const lot = { id: world.lots.length + 1, job: 'player_hut', rot: r, originX, originY, hutIdx: gy * world.size + gx, modules };
   world.lots.push(lot);
   return lot;
 }

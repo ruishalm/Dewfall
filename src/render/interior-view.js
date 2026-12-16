@@ -41,7 +41,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     <div class="interior-furnish-bar hidden" id="intFurnishBar"></div>
     <canvas class="interior-canvas" id="interiorCanvas"></canvas>
     <div class="int-wh-card hidden" id="intWarehouseCard"></div>
-    <div class="interior-hint" id="intHint">WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair</div>
+    <div class="interior-hint" id="intHint">WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte F para sair</div>
   `;
   containerEl.appendChild(wrap);
 
@@ -436,7 +436,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     if (!active) return false;
     if (pressed) keys.add(code);
     else keys.delete(code);
-    if (pressed && code === 'KeyE') {
+    if (pressed && code === 'KeyF') {
       const distDoor = Math.hypot(player.x - (layout.door.x + 0.5), player.y - (layout.door.y + 0.5));
       if (distDoor <= 1.6) {
         exit();

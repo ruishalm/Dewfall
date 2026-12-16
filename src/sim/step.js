@@ -19,6 +19,7 @@ import {
 import { clearHutStateAt } from './house-upgrades.js';
 import { discountedCost } from './player-profession.js';
 import { stepOasisEvolution } from './oasis-evolution.js';
+import { stepNpcDirector } from './npc-director.js';
 import {
   SPECIES_LIST,
   TOOL_SPECIES,
@@ -91,6 +92,7 @@ export {
   stepCrops,
   stepVillagers,
   stepFauna,
+  collectEggsNear,
   stepCaravan,
   tradeWithCaravan,
   stepVillageSystems
@@ -1099,7 +1101,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (world.structRot) world.structRot[idx] = rot;
       const { firePos } = placeHutAmenities(world, x, y, rot);
       if ((world.lots || []).filter((l) => l.job === 'player_hut').length === 0) {
-        registerPlayerHutLot(world, x, y);
+        registerPlayerHutLot(world, x, y, rot);
       }
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
@@ -3217,6 +3219,7 @@ export function stepWorld(world, dt) {
   const clampedDt = Math.min(0.25, Math.max(0, dt));
   if (clampedDt === 0) return;
   stepCore(world, clampedDt, false);
+  stepNpcDirector(world, clampedDt);
 }
 
 /**

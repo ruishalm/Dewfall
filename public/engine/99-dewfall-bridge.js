@@ -5913,6 +5913,10 @@
           }
         }
         if (tool === 'hut') {
+          const r = ((hoverPreview.rot || 0) % 4 + 4) % 4;
+          const mod2Offsets = [[9, 0], [0, 9], [-9, 0], [0, -9]];
+          const doorDirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+          const doorDir = doorDirs[r];
           const drawLotBox = (cx, cy, strokeCol) => {
             const c0 = projectCellDiamond(cx - 4, cy - 4).corners[0];
             const c1 = projectCellDiamond(cx + 4, cy - 4).corners[1];
@@ -5934,7 +5938,33 @@
           drawLotBox(gx, gy, valid ? 'rgba(251, 191, 36, 0.85)' : 'rgba(248, 113, 113, 0.75)');
           const hasPlayerLot = lastSimWorld && Array.isArray(lastSimWorld.lots) && lastSimWorld.lots.some((l) => l.job === 'player_hut');
           if (!hasPlayerLot) {
-            drawLotBox(gx + 9, gy, valid ? 'rgba(94, 234, 212, 0.75)' : 'rgba(248, 113, 113, 0.60)');
+            drawLotBox(gx + mod2Offsets[r][0], gy + mod2Offsets[r][1], valid ? 'rgba(94, 234, 212, 0.75)' : 'rgba(248, 113, 113, 0.60)');
+          }
+          if (typeof simCellToWorld === 'function' && typeof project === 'function') {
+            const sideX = -doorDir[1];
+            const sideY = doorDir[0];
+            const baseW = simCellToWorld(gx + doorDir[0] * 0.56, gy + doorDir[1] * 0.56);
+            const tipW = simCellToWorld(gx + doorDir[0] * 1.12, gy + doorDir[1] * 1.12);
+            const leftW = simCellToWorld(gx + doorDir[0] * 0.56 + sideX * 0.28, gy + doorDir[1] * 0.56 + sideY * 0.28);
+            const rightW = simCellToWorld(gx + doorDir[0] * 0.56 - sideX * 0.28, gy + doorDir[1] * 0.56 - sideY * 0.28);
+            const doorGz = ((typeof getHeightAt === 'function' ? getHeightAt(baseW.wx, baseW.wy) : 6) ?? 6) + 0.55;
+            const tipP = project(tipW.wx, tipW.wy, doorGz);
+            const leftP = project(leftW.wx, leftW.wy, doorGz);
+            const rightP = project(rightW.wx, rightW.wy, doorGz);
+            if (tipP && leftP && rightP) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.moveTo(tipP.x * pixelScale, tipP.y * pixelScale);
+              ctx.lineTo(leftP.x * pixelScale, leftP.y * pixelScale);
+              ctx.lineTo(rightP.x * pixelScale, rightP.y * pixelScale);
+              ctx.closePath();
+              ctx.fillStyle = valid ? '#FACC15' : '#F87171';
+              ctx.strokeStyle = '#451A03';
+              ctx.lineWidth = 1.6;
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
           }
           if (lastSimWorld && lastSimWorld.struct) {
             const S = lastSimWorld.size || 64;
@@ -6323,10 +6353,21 @@
               selfAngle: vis.ang
             });
             if (v.isVisitor) {
-              const badgeTxt = v.archetype === 'refugee' ? '⛈️ Refugiado' : `🧭 Visitante (${v.stage || 1}/${v.targetStages || 1})`;
+              let badgeTxt = '🧭 Visitante';
+              let badgeBorder = '#38BDF8';
+              if (v.archetype === 'refugee' && !v.sheltered) {
+                badgeTxt = '⛈️ Refugiado';
+                badgeBorder = '#F87171';
+              } else if (v.askingForHouse || ((v.stage || 1) >= (v.targetStages || 1))) {
+                badgeTxt = '🏠 Quer morar';
+                badgeBorder = '#4ADE80';
+              } else if ((v.stage || 1) >= 2 || (v.affinity || 10) >= 25) {
+                badgeTxt = '🧭 Gostando';
+                badgeBorder = '#38BDF8';
+              }
               const spTag = project(vis.x, vis.y, gz + 18);
               if (spTag) {
-                drawNonOverlappingBadge(badgeTxt, spTag.x * pixelScale, spTag.y * pixelScale, 'rgba(38, 26, 16, 0.88)', v.archetype === 'refugee' ? '#F87171' : '#38BDF8', '#FEF3C7');
+                drawNonOverlappingBadge(badgeTxt, spTag.x * pixelScale, spTag.y * pixelScale, 'rgba(38, 26, 16, 0.88)', badgeBorder, '#FEF3C7');
               }
               if (v.hasCampTent && v.campBuilt !== false && Number.isFinite(v.campX) && Number.isFinite(v.campY)) {
                 const tentKey = houseModelKeyForLevel(0, 0);
@@ -6680,6 +6721,19 @@
           };
 
           if (isCamped) {
+            if (hoverPreview.active && Math.hypot(hoverPreview.gx - c.x, hoverPreview.gy - c.y) <= 3.8) {
+              const rx = Math.round(c.x);
+              const ry0 = Math.round(c.y);
+              const ry1 = Math.round(c.y + 1);
+              if (rx >= 0 && rx < lastWorldSize) {
+                if (ry0 >= 0 && ry0 < lastWorldSize) {
+                  strokeFillDiamond(projectCellDiamond(rx, ry0).corners, 'rgba(250, 204, 21, 0.16)', '#FACC15', 1.8);
+                }
+                if (ry1 >= 0 && ry1 < lastWorldSize) {
+                  strokeFillDiamond(projectCellDiamond(rx, ry1).corners, 'rgba(250, 204, 21, 0.16)', '#FACC15', 1.8);
+                }
+              }
+            }
             const tentKey = ensureCaravanCached('tent');
             if (tentKey) {
               const tentGz = (typeof getHeightAt === 'function' ? getHeightAt(caravanSmoothPos.x, caravanSmoothPos.y) : caravanGz) ?? caravanGz;
@@ -6687,7 +6741,7 @@
                 x: caravanSmoothPos.x,
                 y: caravanSmoothPos.y,
                 z: tentGz,
-                scale: 0.95,
+                scale: 0.98,
                 avatar: tentKey,
                 walkPhase: 0,
                 onGround: true,
@@ -6707,7 +6761,7 @@
                 x: cx,
                 y: cy,
                 z: cGz,
-                scale: 0.9,
+                scale: 1.02,
                 avatar: camelKey,
                 walkPhase: (!isCamped && caravanMoving) ? caravanSmoothPos.walkPhase : 0,
                 onGround: true,
@@ -6804,6 +6858,79 @@
 
         window.__DEWFALL_NPCS__ = npcList;
 
+        const rawPlayerCell = lastSimWorld._playerCell || (typeof getPlayerSimCell === 'function' ? getPlayerSimCell(lastWorldSize) : null);
+        const playerCellX = rawPlayerCell ? (Number.isFinite(rawPlayerCell.gx) ? rawPlayerCell.gx : rawPlayerCell.x) : NaN;
+        const playerCellY = rawPlayerCell ? (Number.isFinite(rawPlayerCell.gy) ? rawPlayerCell.gy : rawPlayerCell.y) : NaN;
+
+        // Ovos de galinha no chão (eggDrops)
+        if (Array.isArray(lastSimWorld.eggDrops) && lastSimWorld.eggDrops.length > 0) {
+          const ps = Math.max(1, pixelScale);
+          let nearestEgg = null;
+          let nearestEggDist = Infinity;
+          ctx.save();
+          for (let ei = 0; ei < lastSimWorld.eggDrops.length; ei++) {
+            const egg = lastSimWorld.eggDrops[ei];
+            if (!egg) continue;
+            const ex = Number.isFinite(egg.x) ? egg.x : egg.gx;
+            const ey = Number.isFinite(egg.y) ? egg.y : egg.gy;
+            if (!Number.isFinite(ex) || !Number.isFinite(ey)) continue;
+            const ew = simCellToWorld(ex, ey);
+            const eggGz = (typeof getHeightAt === 'function' ? getHeightAt(ew.wx, ew.wy) : 7) ?? 7;
+            const spEgg = project(ew.wx, ew.wy, eggGz + 0.6);
+            if (!spEgg) continue;
+            const cx = spEgg.x * pixelScale;
+            const cy = spEgg.y * pixelScale;
+            const eyPx = cy - 2.4 * ps;
+
+            ctx.fillStyle = 'rgba(59, 34, 25, 0.30)';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + 0.5 * ps, 3.0 * ps, 1.4 * ps, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#3B2219';
+            ctx.beginPath();
+            ctx.ellipse(cx, eyPx, 2.7 * ps, 3.3 * ps, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FEF3C7';
+            ctx.beginPath();
+            ctx.ellipse(cx, eyPx, 2.0 * ps, 2.6 * ps, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFBEB';
+            ctx.beginPath();
+            ctx.ellipse(cx - 0.35 * ps, eyPx - 0.45 * ps, 1.45 * ps, 1.85 * ps, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(
+              Math.round(cx - 0.9 * ps),
+              Math.round(eyPx - 1.5 * ps),
+              Math.max(1, Math.round(0.9 * ps)),
+              Math.max(1, Math.round(0.9 * ps))
+            );
+
+            if (Number.isFinite(playerCellX) && Number.isFinite(playerCellY)) {
+              const d = Math.hypot(ex - playerCellX, ey - playerCellY);
+              if (d <= 2.8 && d < nearestEggDist) {
+                nearestEggDist = d;
+                nearestEgg = { px: cx, py: eyPx - 3.6 * ps };
+              }
+            }
+          }
+          ctx.restore();
+          if (nearestEgg) {
+            drawNonOverlappingBadge(
+              '🥚 [F] Pegar',
+              nearestEgg.px,
+              nearestEgg.py - 4,
+              'rgba(38, 26, 16, 0.90)',
+              '#FACC15',
+              '#FFFBEB'
+            );
+          }
+        }
+
         if (c && c.active && caravanCenterW) {
           const canvasW = typeof viewW === 'number' && viewW > 0 ? viewW : (typeof canvas !== 'undefined' && canvas ? (canvas.clientWidth || canvas.width || 800) : 800);
           const canvasH = typeof viewH === 'number' && viewH > 0 ? viewH : (typeof canvas !== 'undefined' && canvas ? (canvas.clientHeight || canvas.height || 600) : 600);
@@ -6843,6 +6970,24 @@
                 '#FBBF24',
                 '#FEF3C7'
               );
+            }
+          }
+          if ((!c.phase || c.phase === 'camped') && Number.isFinite(playerCellX) && Number.isFinite(playerCellY)) {
+            if (Math.hypot(playerCellX - c.x, playerCellY - c.y) <= 4.2) {
+              const rugWx = caravanCenterW.wx;
+              const rugWy = caravanCenterW.wy + 12;
+              const rugGz = (typeof getHeightAt === 'function' ? getHeightAt(rugWx, rugWy) : caravanGz) ?? caravanGz;
+              const rugTag = project(rugWx, rugWy, rugGz + 10);
+              if (rugTag) {
+                drawNonOverlappingBadge(
+                  '🐪 [F] Abrir Banca',
+                  rugTag.x * pixelScale,
+                  rugTag.y * pixelScale,
+                  'rgba(120, 53, 15, 0.94)',
+                  '#FACC15',
+                  '#FEF3C7'
+                );
+              }
             }
           }
         } else {

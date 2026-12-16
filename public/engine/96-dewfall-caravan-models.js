@@ -89,7 +89,6 @@
     }
   };
 
-  var OUTLINE_RGB = [59, 34, 25]; // #3B2219
   var modelCache = Object.create(null);
 
   var IS_LE = (function () {
@@ -107,8 +106,6 @@
     }
     return (((r & 255) << 24) | ((g & 255) << 16) | ((b & 255) << 8) | (alpha & 255)) >>> 0;
   }
-
-  var OUTLINE_U32 = packRGBA(OUTLINE_RGB[0], OUTLINE_RGB[1], OUTLINE_RGB[2], 255);
 
   var rgbCache = Object.create(null);
   function toRgb(hexOrRgb) {
@@ -233,41 +230,14 @@
       var buf = new Uint32Array(img.data.buffer);
       var stride = sheet.width;
       var wh = w * h;
-      var occPerSlice = new Array(count);
-      for (var zi = 0; zi < count; zi++) {
-        occPerSlice[zi] = new Uint8Array(wh);
-      }
 
       voxels.forEach(function (rgb, idx) {
         var z = Math.floor(idx / wh);
         var rem = idx - z * wh;
         var y = Math.floor(rem / w);
         var x = rem - y * w;
-        occPerSlice[z][rem] = 1;
         buf[y * stride + z * w + x] = packRGBA(rgb[0], rgb[1], rgb[2], 255);
       });
-
-      // 4-cardinal #3B2219 outline dilation per Z-slice
-      for (var z = 0; z < count; z++) {
-        var occ = occPerSlice[z];
-        var xOff = z * w;
-        for (var y = 0; y < h; y++) {
-          var rowOff = y * w;
-          var dstOff = y * stride + xOff;
-          for (var x = 0; x < w; x++) {
-            var cell = rowOff + x;
-            if (occ[cell]) continue;
-            if (
-              (x > 0 && occ[cell - 1]) ||
-              (x + 1 < w && occ[cell + 1]) ||
-              (y > 0 && occ[cell - w]) ||
-              (y + 1 < h && occ[cell + w])
-            ) {
-              buf[dstOff + x] = OUTLINE_U32;
-            }
-          }
-        }
-      }
 
       ctx.putImageData(img, 0, 0);
       return { sheet: sheet, w: w, h: h, count: count };
@@ -341,14 +311,14 @@
   // 1. Pack Camel (~18x22x18, 3-frame walk cycle)
   // =========================================================================
   function buildCamelModel(arch) {
-    var fur = '#DFB17B';
-    var furHi = '#ECC590';
-    var furSh = '#C48F57';
-    var cream = '#F6E3BC';
-    var pad = '#78563A';
-    var leather = '#7C4A2D';
-    var leatherDk = '#5A321C';
-    var brass = '#F0B85A';
+    var fur = '#E8B872';
+    var furHi = '#F7D79E';
+    var furSh = '#C88D4B';
+    var cream = '#FFF2D6';
+    var pad = '#8C6239';
+    var leather = '#8A5232';
+    var leatherDk = '#653A20';
+    var brass = '#FACC15';
     var rope = '#B45309';
     var eye = '#181210';
     var tuft = '#6B3E23';
@@ -366,7 +336,7 @@
         bag.box(l.sx, l.sx, l.sy, l.sy + 1, l.lift, l.lift, pad);
         bag.box(l.sx, l.sx, l.sy, l.sy, 1 + l.lift, 2 + l.lift, furSh);
         bag.put(l.sx, l.sy, 3, fur);
-        bag.box(l.sx, l.sx, l.sy, l.sy, 4, 5, fur);
+        bag.box(l.sx, l.sx, l.sy, l.sy, 4, 5, furHi);
       }
 
       // Sculpted torso (z=4..9)
@@ -378,7 +348,7 @@
       // Prominent camel hump (z=10..13)
       bag.box(-2, 2, -3, 1, 10, 11, furHi);
       bag.box(-1, 1, -2, 0, 12, 12, furHi);
-      bag.put(0, -1, 13, furHi);
+      bag.put(0, -1, 13, cream);
 
       // Patterned archetype saddle blanket
       for (var y = -3; y <= 1; y++) {
@@ -408,18 +378,19 @@
 
       // S-neck & head (z=6..17)
       bag.box(-1, 1, 4, 5, 6, 8, fur);
-      bag.box(-1, 1, 6, 7, 7, 10, furSh);
-      bag.box(-1, 1, 6, 7, 11, 13 + bob, fur);
+      bag.box(-1, 1, 6, 6, 7, 10, furSh);
+      bag.box(-1, 1, 7, 7, 7, 10, fur);
+      bag.box(-1, 1, 6, 7, 11, 13 + bob, furHi);
       bag.put(0, 7, 8, cream);
 
       // Head + muzzle + rope halter + eyes
       var hz = 14 + (bob > 0 ? 0 : 0);
       bag.box(-2, 2, 6, 8, hz, hz + 2, furHi);
-      bag.box(-1, 1, 7, 8, hz + 2, hz + 2, furHi);
-      bag.put(-2, 6, hz + 3, furSh);
-      bag.put(2, 6, hz + 3, furSh);
+      bag.box(-1, 1, 7, 8, hz + 2, hz + 2, cream);
+      bag.put(-2, 6, hz + 3, fur);
+      bag.put(2, 6, hz + 3, fur);
       bag.box(-1, 1, 9, 10, hz, hz + 1, cream);
-      bag.put(0, 11, hz, furSh);
+      bag.put(0, 11, hz, fur);
       bag.put(0, 11, hz + 1, eye);
       bag.put(-3, 7, hz + 1, eye);
       bag.put(3, 7, hz + 1, eye);
@@ -530,8 +501,8 @@
     var lanternGlow = '#FDE047';
     var lanternWarm = '#FB923C';
     var rope = '#B45309';
-    var rugBase = '#8C2D19';
-    var rugCream = '#FEF3C7';
+    var rugGold = '#FACC15';
+    var rugCream = '#FFFBEB';
 
     var bag = createCenteredBag(26, 28, 22, 13, 12);
 
@@ -617,13 +588,14 @@
     // Unrolled Barter Rug at z=0 (y=4..13)
     for (var by = 4; by <= 13; by++) {
       for (var bx = -7; bx <= 7; bx++) {
-        var rcol = rugBase;
+        var dCenter = Math.abs(bx) + Math.abs(by - 8.5);
+        var rcol = rugCream;
         if (bx === -7 || bx === 7 || by === 4 || by === 13) {
-          rcol = arch.primary;
+          rcol = (Math.abs(bx) === 7 && (by === 4 || by === 13)) ? rugGold : arch.primary;
         } else if (bx === -6 || bx === 6 || by === 5 || by === 12) {
-          rcol = arch.accent;
-        } else if (Math.abs(bx) + Math.abs(by - 8.5) <= 3) {
-          rcol = Math.abs(bx) + Math.abs(by - 8.5) >= 2.5 ? rugCream : arch.secondary;
+          rcol = rugGold;
+        } else if (dCenter <= 3.2) {
+          rcol = dCenter >= 2.0 ? rugGold : (dCenter <= 1.0 ? arch.primaryHi : rugCream);
         }
         bag.put(bx, by, 0, rcol);
       }

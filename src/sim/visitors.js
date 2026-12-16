@@ -6,6 +6,7 @@
 import { STRUCT, MAT, SPECIES, addSeeds, speciesByKey } from './world.js';
 import { pickOrGenerateTraveler } from './villager-catalog.js';
 import { ensureNpcDialogueState, recordNpcMemory, adjustNpcAffinity } from './npc-dialogue.js';
+import { canDirectorAllowArrival, recordDirectorArrival } from './npc-director.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
 
@@ -57,7 +58,7 @@ export const VISITOR_STAGE_NAMES = [
   'Pronto p/ Morar'
 ];
 
-const ARCHETYPE_CYCLE = ['passerby', 'vacationer', 'seasonal', 'artisan_picky', 'refugee'];
+const ARCHETYPE_CYCLE = ['passerby', 'vacationer', 'seasonal', 'artisan_picky'];
 
 const TOPIC_KEYWORDS = {
   asylum: ['abrigo', 'asilo', 'refugio', 'tempestade', 'teto', 'morar', 'ficar', 'asylum', 'shelter', 'storm', 'refuge', 'stay'],
@@ -261,7 +262,7 @@ export function ensureVisitorArrays(world) {
   if (!Array.isArray(world.visitors)) world.visitors = [];
   if (!Array.isArray(world.returningVisitors)) world.returningVisitors = [];
   if (!Array.isArray(world.alumniVisitors)) world.alumniVisitors = [];
-  if (!Number.isFinite(world.visitorSpawnCooldown)) world.visitorSpawnCooldown = 45;
+  if (!Number.isFinite(world.visitorSpawnCooldown)) world.visitorSpawnCooldown = 120;
   return world;
 }
 
@@ -735,16 +736,21 @@ export function stepVisitors(world, dt) {
   }
 
   // 2) Storm refugee arrival
-  const isStorm = world.weather === 'sandstorm' || world.weather === 'storm';
-  if (isStorm && !world.visitors.some((v) => v && v.archetype === 'refugee') && world.visitors.length < 3) {
-    spawnVisitor(world, { archetype: 'refugee' });
+  if (canDirectorAllowArrival(world, 'refugee')) {
+    const spawned = spawnVisitor(world, { archetype: 'refugee' });
+    if (spawned) {
+      recordDirectorArrival(world, 'refugee', spawned.name);
+    }
   }
 
   // 3) Regular arrival cooldown
-  world.visitorSpawnCooldown -= stepDt;
-  if (world.visitorSpawnCooldown <= 0 && world.visitors.length < 2) {
-    spawnVisitor(world);
-    world.visitorSpawnCooldown = 140;
+  world.visitorSpawnCooldown = Math.max(0, world.visitorSpawnCooldown - stepDt);
+  if (world.visitorSpawnCooldown <= 0 && canDirectorAllowArrival(world, 'visitor')) {
+    const spawned = spawnVisitor(world);
+    if (spawned) {
+      recordDirectorArrival(world, 'visitor', spawned.name);
+    }
+    world.visitorSpawnCooldown = 220;
   }
 
   // 4) Update active visitors
@@ -889,4 +895,50 @@ export function stepVisitors(world, dt) {
       }
     }
   }
+}
+
+/**
+ * Computes UI badge label, color, and short job text for a visitor.
+ * @param {object} visitor
+ * @returns {{ text: string, color: string, shortJob: string }}
+ */
+export function getVisitorBadgeInfo(visitor) {
+  if (visitor?.archetype === 'refugee' && !visitor?.sheltered) {
+    return { text: '⛈️ Refugiado', color: '#F87171', shortJob: 'Refugiado' };
+  }
+  if (visitor?.askingForHouse || ((visitor?.stage || 1) >= (visitor?.targetStages || 1))) {
+    return { text: '🏠 Quer morar', color: '#4ADE80', shortJob: 'Quer morar aqui' };
+  }
+  if ((visitor?.stage || 1) >= 2 || (visitor?.affinity || 10) >= 25) {
+    return { text: '🧭 Gostando', color: '#38BDF8', shortJob: 'Visitante · Gostando' };
+  }
+  return { text: '🧭 Visitante', color: '#38BDF8', shortJob: 'Visitante' };
+}
+
+/**
+ * Shelters a storm refugee at the village campfire, converting them to a friendly guest waiting for a hut.
+ * @param {object} world
+ * @param {string|number} visitorId
+ * @returns {{ ok: boolean, reason?: string, visitor?: object }}
+ */
+export function shelterRefugee(world, visitorId) {
+  if (!world || typeof world !== 'object') return { ok: false, reason: 'invalid_world' };
+  ensureVisitorArrays(world);
+  const v = world.visitors.find((item) => item && String(item.id) === String(visitorId));
+  if (!v) return { ok: false, reason: 'not_found' };
+
+  v.sheltered = true;
+  v.archetype = 'passerby';
+  v.stage = 1;
+  v.targetStages = 1;
+  v.affinity = Math.min(100, (v.affinity || 10) + 20);
+  v.pendingProactivePrompt = false;
+
+  recordNpcMemory(v, 'Fui acolhido na fogueira durante a tempestade!', {
+    kind: 'asylum',
+    day: world.day || 1,
+    weight: 2
+  });
+  world.lastVisitorToast = `🔥 ${v.name} foi acolhido junto à fogueira! Construa uma cabana para ele morar.`;
+  return { ok: true, visitor: v };
 }

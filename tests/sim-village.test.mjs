@@ -1560,6 +1560,12 @@ test('v0.9.3 — Village Pets (Cats in 6 coats & Chickens) + Fauna Catalog & sav
 
   const w = createWorld({ size: 64, seed: 303, startMode: 'oasis' });
   w.stats.hutCount = 4;
+  for (let vi = 0; vi < 14; vi++) {
+    w.villagers.push({ id: vi + 1, homeIdx: 0, x: 30, y: 30 });
+  }
+  for (let ci = 0; ci < 4; ci++) {
+    w.crops[(w.wellY + 3) * w.size + (w.wellX - 3 + ci)] = 0.6;
+  }
   w.timeOfDay = 11;
   stepFauna(w, 1.0);
 
@@ -1655,7 +1661,10 @@ test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning 
 
   // 2) Storm refugee arrives during sandstorm + temporary camp tent when no empty hut
   w.weather = 'sandstorm';
-  stepVisitors(w, 1.0);
+  for (let t = 0; t < 20 && !w.visitors.some((v) => v.archetype === 'refugee'); t++) {
+    w.simTime = t * 45;
+    stepVisitors(w, 1.0);
+  }
   const refugee = w.visitors.find((v) => v.archetype === 'refugee');
   assert.ok(refugee, 'Refugee should arrive during a sandstorm');
   assert.equal(refugee.hasCampTent, true);
@@ -2090,4 +2099,120 @@ test('v0.9.9 — Horizon arrival, visitor camp march & tent pitch, separated cam
     stepCaravanSystem(w, 0.5);
   }
   assert.equal(w.caravan.active, false);
+});
+
+test('v0.9.10 — NPC Orchestrator, Director pacing, starter chicken + eggs, cat 10+ gating & rotated hut lot', async () => {
+  const {
+    generateInstantReply,
+    buildInitialChipsForNpc,
+    buildContextualChips,
+    pickProactiveTopic
+  } = await import('../src/sim/npc-dialogue.js');
+  const { isCoherentReply } = await import('../src/ai/dialogue-provider.js');
+  const {
+    spawnVisitor,
+    stepVisitors,
+    getVisitorBadgeInfo,
+    shelterRefugee,
+    acceptVisitorAsResident
+  } = await import('../src/sim/visitors.js');
+  const { summonCaravanNow } = await import('../src/sim/commerce.js');
+  const { canDirectorAllowArrival, recordDirectorArrival } = await import('../src/sim/npc-director.js');
+  const { stepFauna, collectEggsNear } = await import('../src/sim/village.js');
+  const { registerPlayerHutLot } = await import('../src/sim/city-grid.js');
+
+  const w = createWorld({ size: 64, seed: 910, startMode: 'oasis' });
+  w.firewood = 2; // Deliberately low firewood so non-villagers must NOT complain like villagers
+
+  // 1) Merchant dialogue orchestration & chips
+  const merchant = summonCaravanNow(w, 'm_darius');
+  assert.ok(merchant);
+  const mInitChips = buildInitialChipsForNpc(merchant, 'pt-BR');
+  assert.equal(mInitChips[0].action, 'open_trade');
+  assert.equal(pickProactiveTopic(merchant, w).topic, 'merchant_trade');
+
+  const tradeReply1 = generateInstantReply({ npc: merchant, world: w, playerText: 'trocar', locale: 'pt-BR' });
+  assert.equal(tradeReply1.action, 'open_trade');
+  assert.equal(tradeReply1.chips[0].action, 'open_trade');
+  assert.equal(tradeReply1.chips.some((c) => c.action === 'give_firewood'), false);
+
+  const tradeReply2 = generateInstantReply({ npc: merchant, world: w, playerText: 'vamos negociar?', locale: 'pt-BR' });
+  assert.equal(tradeReply2.action, 'open_trade');
+
+  // 2) Visitor outsider persona & human-friendly overhead badges (no 1/2 jargon)
+  const vis = spawnVisitor(w, { archetype: 'passerby' });
+  assert.equal(pickProactiveTopic(vis, w).topic, 'visitor_explore');
+  const visOpen = generateInstantReply({ npc: vis, world: w, playerText: 'oi', locale: 'pt-BR' });
+  assert.equal(visOpen.topic, 'visitor_explore');
+  assert.equal(visOpen.replyText.includes('sem lenha'), false);
+  assert.equal(getVisitorBadgeInfo(vis).text, '🧭 Visitante');
+  vis.stage = 2;
+  vis.targetStages = 3;
+  assert.equal(getVisitorBadgeInfo(vis).text, '🧭 Gostando');
+  vis.stage = 3;
+  assert.equal(getVisitorBadgeInfo(vis).text, '🏠 Quer morar');
+  const visChips = buildContextualChips({ npc: vis, world: w, locale: 'pt-BR' });
+  assert.equal(visChips.some((c) => c.action === 'give_firewood'), false);
+
+  // 3) Refugee welcome via chat, shelterRefugee clears REFUGIADO badge, and acceptVisitorAsResident
+  const ref = spawnVisitor(w, { archetype: 'refugee' });
+  assert.equal(getVisitorBadgeInfo(ref).text, '⛈️ Refugiado');
+  const refWelcome = generateInstantReply({ npc: ref, world: w, playerText: 'sim, bem vindo', locale: 'pt-BR' });
+  assert.equal(refWelcome.action, 'accept_visitor');
+  const sh = shelterRefugee(w, ref.id);
+  assert.equal(sh.ok, true);
+  assert.notEqual(getVisitorBadgeInfo(ref).text, '⛈️ Refugiado');
+
+  const hutX = w.wellX + 6;
+  const hutY = w.wellY;
+  w.struct[hutY * w.size + hutX] = 4; // STRUCT.HUT
+  const resProm = acceptVisitorAsResident(w, ref.id);
+  assert.equal(resProm.ok, true);
+  assert.equal(resProm.villager.isVisitor, false);
+
+  // 4) Qwen chatbot leak guard
+  assert.equal(isCoherentReply('Vou te fornecer um guia detalhado e útil para garantir o certo em seus esforços.'), false);
+  assert.equal(isCoherentReply('Ótimo! E você, Sidney, um prazer em ajudá-lo hoje.'), false);
+  assert.equal(isCoherentReply('Você gostaria de conversar sobre alguma coisa específica?'), false);
+
+  // 5) Director pacing: Day 1 simTime=0 caps visitors; storm refugee respects cooldown
+  const wPace = createWorld({ size: 64, seed: 777, startMode: 'oasis' });
+  wPace.day = 1;
+  wPace.simTime = 10;
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), false);
+  wPace.simTime = 100;
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), true);
+  recordDirectorArrival(wPace, 'refugee', 'Sidney');
+  wPace.weather = 'sandstorm';
+  wPace.day = 2;
+  assert.equal(canDirectorAllowArrival(wPace, 'refugee'), false, 'Storm refugee must respect >=2 day cooldown');
+
+  // 6) Starter chicken + eggs & 10+ villagers cat gating
+  const wFauna = createWorld({ size: 64, seed: 911, startMode: 'oasis' });
+  wFauna.timeOfDay = 11;
+  stepFauna(wFauna, 0.5);
+  assert.equal(wFauna.fauna.filter((f) => f.kind === 'cat').length, 0, '0 cats before 10 villagers');
+  assert.equal(wFauna.fauna.filter((f) => f.kind === 'chicken').length, 1, '1 starter companion chicken on Day 1');
+  stepFauna(wFauna, 26); // Lay first egg
+  assert.ok((wFauna.eggDrops?.length || 0) >= 1, 'Starter chicken lays eggs on the ground');
+  const firstEgg = wFauna.eggDrops[0];
+  const foodBeforeEgg = wFauna.food || 0;
+  const collected = collectEggsNear(wFauna, firstEgg.x, firstEgg.y, 2.5);
+  assert.ok(collected.count >= 1);
+  assert.equal(wFauna.eggs, collected.count);
+  assert.equal(wFauna.food, foodBeforeEgg + collected.count);
+  for (let i = 0; i < 10; i++) {
+    wFauna.villagers.push({ id: i + 1, homeIdx: 0, x: 30, y: 30 });
+  }
+  stepFauna(wFauna, 0.5);
+  assert.ok(wFauna.fauna.filter((f) => f.kind === 'cat').length >= 1, 'Cats appear once 10+ villagers live in village');
+
+  // 7) Player hut lot rotation moves 2nd module across rot = 0..3
+  const wRot = createWorld({ size: 64, seed: 912, startMode: 'oasis' });
+  const gx = 32;
+  const gy = 32;
+  const lotsByRot = [0, 1, 2, 3].map((r) => registerPlayerHutLot(wRot, gx, gy, r));
+  const secondMods = lotsByRot.map((l) => `${l.modules[1].x},${l.modules[1].y}`);
+  assert.equal(new Set(secondMods).size, 4, 'Each hut rotation 0..3 places lot module 2 in a distinct direction');
+  assert.equal(lotsByRot[1].rot, 1);
 });

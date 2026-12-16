@@ -94,7 +94,7 @@ function cleanAiReply(rawText, maxChars = MAX_REPLY_CHARS) {
 export function isCoherentReply(text) {
   const clean = typeof text === 'string' ? text.trim() : '';
   if (clean.length < 3) return false;
-  if (/como posso (te )?(ajudar|auxiliar)|estou aqui para ajudar|em que posso ajudar|posso te auxiliar|how can i (help|assist) you|i am here to help|as an ai/i.test(clean)) return false;
+  if (/como posso (te )?(ajudar|auxiliar)|estou aqui para ajudar|em que posso ajudar|posso te auxiliar|prazer em ajud[aá]-?lo|prazer em ajudar|gostaria de conversar sobre alguma coisa|alguma coisa espec[ií]fica|guia detalhado|em seus esfor[cç]os|como assistente|how can i (help|assist) you|i am here to help|pleasure to help|detailed guide|anything specific|as an ai/i.test(clean)) return false;
   if (/<\/?[a-z]/i.test(clean) || /[<>]{2,}/.test(clean)) return false;
   if (/[(){}\[\]<>\\/|]{3,}/.test(clean)) return false;
   if (/[a-zA-Z]{22,}/.test(clean)) return false;
@@ -469,8 +469,14 @@ export function createDialogueProvider({ onStatusChange } = {}) {
       topic: instant.topic,
       source: 'instant',
       usedFacts: instant.usedFacts,
-      tone: instant.tone
+      tone: instant.tone,
+      action: instant.action || null,
+      intentKind: instant.intentKind || null
     };
+
+    if (instant.action === 'open_trade' || instant.action === 'accept_visitor') {
+      return instantResponse;
+    }
 
     if (disposed || !getLocalAiEnabled() || status !== 'ready' || !worker) {
       return instantResponse;
@@ -495,7 +501,9 @@ export function createDialogueProvider({ onStatusChange } = {}) {
           topic: instant.topic,
           source: 'local_ai',
           usedFacts: instant.usedFacts,
-          tone: instant.tone
+          tone: instant.tone,
+          action: instant.action || null,
+          intentKind: instant.intentKind || null
         };
       }
     } catch {
