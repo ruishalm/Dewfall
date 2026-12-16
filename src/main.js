@@ -63,6 +63,16 @@ import { createSaveStore, loadGuardianAppearancePreset, saveGuardianAppearancePr
 import { saveProfileSlot } from './services/cloud-saves.js';
 import { isProfessionUnlocked, setPlayerProfession } from './sim/player-profession.js';
 import { discoverFauna, faunaById } from './sim/fauna-catalog.js';
+import { getLocale, getLocalAiEnabled, onLocaleChange, t } from './i18n/locale.js';
+import {
+  ensureNpcDialogueState,
+  adjustNpcAffinity,
+  recordNpcMemory,
+  pickProactiveTopic,
+  buildContextualChips
+} from './sim/npc-dialogue.js';
+import { createDialogueProvider } from './ai/dialogue-provider.js';
+import { createNpcChat } from './ui/npc-chat.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -855,9 +865,9 @@ const handlers = {
       }
     }
     world.hutUpgrades = [];
-    renderer?.syncFull?.(world);
+    renderer?.syncStep?.(world, 0);
     syncHud();
-    store.saveCheckpoint(world);
+    scheduleSaveCheckpoint(world);
     hud.showToast(upgraded > 0 ? `⬆️ ${upgraded} casa(s) evoluída(s) em +1 nível!` : 'Todas as casas já estão no Nv. 4.');
   },
   onDebugToggleInfiniteResources() {
@@ -867,15 +877,15 @@ const handlers = {
       refillInfiniteResources(world);
     }
     syncHud();
-    store.saveCheckpoint(world);
+    scheduleSaveCheckpoint(world);
     hud.showToast(world.debugInfiniteResources ? '♾️ Recursos infinitos ATIVADOS (9999)!' : '♾️ Recursos infinitos desativados.');
     return world.debugInfiniteResources;
   },
   onDebugSpawnJob(job) {
     const v = spawnVillagerForTest(world, job);
-    renderer?.syncFull?.(world);
+    renderer?.syncStep?.(world, 0);
     syncHud();
-    store.saveCheckpoint(world);
+    scheduleSaveCheckpoint(world);
     hud.showToast(`🏠 ${v.name || job} (${job}) adicionado ao vale!`);
   },
   onAttemptResearch(villagerId, techId) {
@@ -957,7 +967,7 @@ const interiorView = createInteriorView(document.body, {
   },
   onMutate: () => {
     syncHud();
-    store.saveCheckpoint(world);
+    scheduleSaveCheckpoint(world);
   }
 });
 
@@ -1060,7 +1070,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       syncHud();
       if (res.message) hud.showToast(res.message);
       renderer?.syncStep(world, 0);
-      store.saveCheckpoint(world);
+      scheduleSaveCheckpoint(world);
     }
   }
 });
@@ -1071,7 +1081,7 @@ renderer.setOnPickupLog?.(({ amount = 1 } = {}) => {
   audio.playSfx('build');
   hud.showToast(gain === 1 ? '+1 🪵 Tronco coletado!' : `+${gain} 🪵 Troncos coletados!`);
   syncHud();
-  store.saveCheckpoint(world);
+  scheduleSaveCheckpoint(world);
 });
 
 renderer.syncFull(world);
@@ -1135,29 +1145,29 @@ function frame(now) {
       hud.showToast(world.lastUpgradeToast);
       world.lastUpgradeToast = null;
       audio.playSfx('build');
-      store.saveCheckpoint(world);
+      scheduleSaveCheckpoint(world);
     }
 
     if (world.lastOasisToast) {
       hud.showToast(world.lastOasisToast);
       world.lastOasisToast = null;
       audio.playSfx('dew');
-      renderer?.syncFull?.(world);
-      store.saveCheckpoint(world);
+      renderer?.syncStep?.(world, 0);
+      scheduleSaveCheckpoint(world);
     }
 
     if (world.lastVillageToast) {
       hud.showToast(world.lastVillageToast);
       world.lastVillageToast = null;
       audio.playSfx('dew');
-      store.saveCheckpoint(world);
+      scheduleSaveCheckpoint(world);
     }
 
     if (world.lastEvent === 'spring_awakened') {
       world.lastEvent = null;
       audio.playSfx('dew');
       hud.showToast("🌊 A nascente despertou! O lençol freático encheu os poços e conectou o rio de ponta a ponta!");
-      store.saveCheckpoint(world);
+      scheduleSaveCheckpoint(world);
     }
 
     refillCheckAccum += realDt;
@@ -1165,6 +1175,7 @@ function frame(now) {
       refillCheckAccum = 0;
       const pCell = renderer?.getPlayerSimCell?.();
       if (pCell) {
+        updateNearbyNpcChat(pCell);
         if (Array.isArray(world.fauna)) {
           for (let fi = 0; fi < world.fauna.length; fi++) {
             const critter = world.fauna[fi];
@@ -1245,6 +1256,11 @@ window.addEventListener('keydown', (e) => {
     interiorView.setKey(e.code, true);
     return;
   }
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    e.preventDefault();
+    npcChat?.focusInput?.();
+    return;
+  }
   if (e.code === 'KeyE') {
     const pCell = renderer?.getPlayerSimCell?.();
     if (pCell) {
@@ -1290,6 +1306,189 @@ document.addEventListener('visibilitychange', () => {
 let activeSlotId = 'slot1';
 let activeSlotName = 'Vale #1';
 let landingHub = null;
+let saveCheckpointTimer = null;
+
+function scheduleSaveCheckpoint(w = world, delayMs = 1500) {
+  if (!w) return;
+  if (saveCheckpointTimer !== null) clearTimeout(saveCheckpointTimer);
+  saveCheckpointTimer = setTimeout(() => {
+    saveCheckpointTimer = null;
+    try {
+      store.saveCheckpoint(w);
+    } catch {}
+  }, delayMs);
+}
+
+const chatHistoryByNpc = new Map();
+const chatChipsSeeded = new Set();
+
+function pushNpcSpeechBubble(npcId, x, y, text, { isPlayer = false, durationMs = 4500 } = {}) {
+  if (!world || !text) return;
+  const nowMs = performance.now();
+  const list = Array.isArray(world.npcSpeeches) ? world.npcSpeeches : [];
+  const filtered = list.filter((s) => s && (!s.untilMs || s.untilMs > nowMs) && s.npcId !== npcId);
+  filtered.push({
+    npcId,
+    x,
+    y,
+    text: String(text).slice(0, 140),
+    isPlayer,
+    untilMs: nowMs + durationMs
+  });
+  world.npcSpeeches = filtered.slice(-6);
+}
+
+let npcChat = null;
+const dialogueProvider = createDialogueProvider({
+  onStatusChange: (state) => npcChat?.setAiState?.(state)
+});
+
+async function handleChatSend({ npcId, text }) {
+  if (!world || !Array.isArray(world.villagers)) return;
+  const npc = world.villagers.find((v) => v && String(v.id) === String(npcId));
+  if (!npc) return;
+  ensureNpcDialogueState(npc);
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+
+  const pCell = renderer?.getPlayerSimCell?.();
+  npcChat?.appendMessage({
+    npcId: npc.id,
+    senderName: world.playerAppearance?.name || t('chat.you'),
+    isPlayer: true,
+    text: cleanText
+  });
+  if (pCell) {
+    pushNpcSpeechBubble('player', pCell.gx, pCell.gy, cleanText, { isPlayer: true, durationMs: 3200 });
+  }
+
+  const history = chatHistoryByNpc.get(npc.id) || [];
+  const res = await dialogueProvider.askNpc({
+    npc,
+    world,
+    playerText: cleanText,
+    locale: getLocale(),
+    history,
+    playerProfile: world.playerAppearance
+  });
+
+  history.push({ role: 'user', content: cleanText });
+  history.push({ role: 'assistant', content: res.text });
+  chatHistoryByNpc.set(npc.id, history.slice(-6));
+
+  npcChat?.appendMessage({
+    npcId: npc.id,
+    senderName: npc.name || npc.job || 'NPC',
+    isPlayer: false,
+    text: res.text,
+    source: res.source
+  });
+  npcChat?.setChips(npc.id, res.chips || []);
+  chatChipsSeeded.add(npc.id);
+  pushNpcSpeechBubble(npc.id, npc.x, npc.y, res.text, { isPlayer: false, durationMs: 5200 });
+  if (pCell) updateNearbyNpcChat(pCell);
+  scheduleSaveCheckpoint(world);
+}
+
+async function handleChipAction({ npcId, chip }) {
+  if (!world || !Array.isArray(world.villagers) || !chip) return;
+  const npc = world.villagers.find((v) => v && String(v.id) === String(npcId));
+  if (!npc) return;
+  ensureNpcDialogueState(npc);
+
+  if (chip.action === 'give_firewood') {
+    if ((world.firewood || 0) > 0) {
+      world.firewood -= 1;
+      adjustNpcAffinity(npc, 4);
+      recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe lenha.`, {
+        kind: 'gift',
+        day: world.day || 0,
+        weight: 2
+      });
+      audio.playSfx('build');
+      syncHud();
+      hud?.showToast(t('chat.feedback.gaveFirewood', { name: npc.name || 'NPC' }));
+    } else {
+      hud?.showToast(t('chat.feedback.noFirewood'));
+      return;
+    }
+  } else if (chip.action === 'give_food') {
+    if ((world.cookedFood || 0) > 0) {
+      world.cookedFood -= 1;
+      adjustNpcAffinity(npc, 4);
+      recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe comida.`, {
+        kind: 'gift',
+        day: world.day || 0,
+        weight: 2
+      });
+      audio.playSfx('dew');
+      syncHud();
+      hud?.showToast(t('chat.feedback.gaveFood', { name: npc.name || 'NPC' }));
+    } else if ((world.food || 0) > 0) {
+      world.food -= 1;
+      adjustNpcAffinity(npc, 4);
+      recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe alimento.`, {
+        kind: 'gift',
+        day: world.day || 0,
+        weight: 2
+      });
+      audio.playSfx('dew');
+      syncHud();
+      hud?.showToast(t('chat.feedback.gaveFood', { name: npc.name || 'NPC' }));
+    } else {
+      hud?.showToast(t('chat.feedback.noFood'));
+      return;
+    }
+  }
+
+  await handleChatSend({ npcId, text: chip.text || chip.label || '' });
+}
+
+function updateNearbyNpcChat(pCell) {
+  if (!npcChat || !world || !Array.isArray(world.villagers) || !pCell) return;
+  const near = [];
+  for (let i = 0; i < world.villagers.length; i++) {
+    const v = world.villagers[i];
+    if (!v) continue;
+    const dist = Math.hypot((v.x ?? 0) - pCell.gx, (v.y ?? 0) - pCell.gy);
+    if (dist <= 5.5) {
+      ensureNpcDialogueState(v);
+      near.push({ v, dist });
+    }
+  }
+  near.sort((a, b) => a.dist - b.dist);
+  const nearNpcs = near.map(({ v }) => {
+    if (!chatChipsSeeded.has(v.id)) {
+      const topicInfo = pickProactiveTopic(v, world);
+      const chips = buildContextualChips({ npc: v, world, topic: topicInfo.topic, locale: getLocale() });
+      npcChat.setChips(v.id, chips);
+      chatChipsSeeded.add(v.id);
+    }
+    return {
+      id: v.id,
+      name: v.name || v.job || `NPC #${v.id}`,
+      title: v.title || '',
+      species: v.species || 'human',
+      job: v.job || '',
+      affinity: v.affinity ?? 10
+    };
+  });
+  npcChat.setNearbyNpcs(nearNpcs);
+}
+
+npcChat = createNpcChat({
+  onSendMessage: handleChatSend,
+  onChipAction: handleChipAction
+});
+npcChat.setAiState(dialogueProvider.getState());
+if (getLocalAiEnabled()) {
+  dialogueProvider.preload();
+}
+onLocaleChange(() => {
+  chatChipsSeeded.clear();
+  const pCell = renderer?.getPlayerSimCell?.();
+  if (pCell) updateNearbyNpcChat(pCell);
+});
 
 function persistActiveSlot() {
   store.saveCheckpoint(world);
@@ -1323,11 +1522,16 @@ landingHub = createLandingHub({
     world = loadedWorld;
     activeSlotId = slotId || 'slot1';
     activeSlotName = slotName || 'Vale #1';
+    chatHistoryByNpc.clear();
+    chatChipsSeeded.clear();
     recomputeCoverFields(world);
     recomputeStats(world);
     renderer?.syncFull(world);
     renderer?.setPlayerAppearance?.(world.playerAppearance);
     syncHud();
+    if (getLocalAiEnabled()) {
+      dialogueProvider.preload();
+    }
     hud?.showToast(`Entrou em ${activeSlotName}!`);
   }
 });

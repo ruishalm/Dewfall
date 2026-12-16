@@ -1478,3 +1478,66 @@ test('Bloco F & A — Rich Biodiversity across Eras/day/night, Fauna Album disco
   assert.equal(loaded.playerAppearance.name, 'Dona Flor');
   assert.deepEqual(loaded.discoveredFauna, ['firefly', 'fennec']);
 });
+
+test('v0.9.2 — NPC Micro-RAG, proactive topics, contextual chips, i18n & save roundtrip', async () => {
+  const {
+    MAX_NPC_MEMORIES,
+    recordNpcMemory,
+    adjustNpcAffinity,
+    generateInstantReply
+  } = await import('../src/sim/npc-dialogue.js');
+  const { SUPPORTED_LOCALES, t } = await import('../src/i18n/locale.js');
+
+  assert.deepEqual(SUPPORTED_LOCALES, ['pt-BR', 'en', 'es']);
+  assert.ok(t('chat.chip.giveFirewood', {}, 'en').length > 0);
+  assert.ok(t('chat.chip.giveFirewood', {}, 'es').length > 0);
+
+  const w = createWorld({ size: 48, seed: 2026 });
+  w.firewood = 2; // critica (< 8)
+  w.food = 25;
+  w.cookedFood = 10;
+  const npc = {
+    id: 'npc_test_1',
+    name: 'Tia Benta',
+    species: 'human',
+    job: 'keeper',
+    mbti: 'ENFJ',
+    trait: 'acolhedor',
+    x: 24,
+    y: 24
+  };
+  w.villagers.push(npc);
+
+  // 1) Greeting opens proactively with low firewood topic & contextual give_firewood chip
+  const greetPt = generateInstantReply({ npc, world: w, playerText: 'oi', locale: 'pt-BR' });
+  assert.equal(greetPt.topic, 'low_firewood');
+  assert.match(greetPt.replyText.toLowerCase(), /lenha|fogo|fogueira/);
+  assert.ok(greetPt.chips.length >= 2 && greetPt.chips.length <= 3);
+  assert.equal(greetPt.chips.some((c) => c.action === 'give_firewood'), true);
+
+  // 2) Localized instant replies (EN / ES)
+  const greetEn = generateInstantReply({ npc, world: w, playerText: 'hi', locale: 'en' });
+  assert.equal(greetEn.topic, 'low_firewood');
+  assert.match(greetEn.replyText.toLowerCase(), /firewood|wood|fire/);
+  const greetEs = generateInstantReply({ npc, world: w, playerText: 'hola', locale: 'es' });
+  assert.equal(greetEs.topic, 'low_firewood');
+  assert.match(greetEs.replyText.toLowerCase(), /leña|fuego/);
+
+  // 3) Micro-RAG ring buffer cap (<= 10) + affinity clamp [0..100]
+  for (let i = 0; i < 14; i++) {
+    recordNpcMemory(npc, `Evento curto #${i}`, { kind: 'chat', day: i, weight: 1 });
+  }
+  assert.equal(npc.memories.length, MAX_NPC_MEMORIES);
+  assert.equal(adjustNpcAffinity(npc, 500), 100);
+  assert.equal(adjustNpcAffinity(npc, -500), 0);
+  assert.equal(adjustNpcAffinity(npc, 42), 42);
+
+  // 4) Persistence roundtrip via save-store preserves memories & affinity
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  const savedNpc = loaded.villagers.find((v) => v && v.id === 'npc_test_1');
+  assert.ok(savedNpc);
+  assert.equal(savedNpc.affinity, 42);
+  assert.equal(savedNpc.memories.length, MAX_NPC_MEMORIES);
+});

@@ -6207,6 +6207,7 @@
           const dtNpc = lastNpcSmoothMs ? Math.min(0.05, Math.max(0.001, (nowMs - lastNpcSmoothMs) * 0.001)) : 0.016;
           lastNpcSmoothMs = nowMs;
           const seenKeys = new Set();
+          let bakedThisFrame = 0;
           for (let k = 0; k < lastSimWorld.villagers.length; k++) {
             const v = lastSimWorld.villagers[k];
             const key = v.id !== undefined ? String(v.id) : (v.catalogId || ('idx_' + k));
@@ -6247,7 +6248,8 @@
             let avatarKey = `custom_npc_${varIdx}`;
             if (v.catalogId && v.appearance && typeof window.customAvatarModels === 'object') {
               const catKey = `custom_cat_${v.catalogId}`;
-              if (!window.customAvatarModels[catKey]) {
+              if (!window.customAvatarModels[catKey] && bakedThisFrame < 1) {
+                bakedThisFrame++;
                 const m = buildSpeciesChibiSliceSheet(v.appearance);
                 if (m) {
                   window.customAvatarModels[catKey] = m;
@@ -6458,6 +6460,73 @@
               thirstShown++;
             }
           }
+        }
+        // Balões de fala 3D estilo quadrinhos/Tibia acima dos aldeões
+        if (Array.isArray(lastSimWorld.npcSpeeches) && lastSimWorld.npcSpeeches.length > 0) {
+          const nowSpeechMs = performance.now();
+          ctx.save();
+          ctx.font = 'bold 10px "StandardType", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (let si = 0; si < lastSimWorld.npcSpeeches.length; si++) {
+            const spItem = lastSimWorld.npcSpeeches[si];
+            if (!spItem || !spItem.text || (spItem.untilMs && nowSpeechMs > spItem.untilMs)) continue;
+            const smooth = spItem.npcId !== undefined ? npcSmoothState.get(String(spItem.npcId)) : null;
+            const wp = smooth ? { wx: smooth.x, wy: smooth.y } : simCellToWorld(spItem.x || 0, spItem.y || 0);
+            const gz = (typeof groundHeightAt === 'function' ? groundHeightAt(wp.wx, wp.wy) : getHeightAt(wp.wx, wp.wy)) ?? 6;
+            const scr = project(wp.wx, wp.wy, gz + 18);
+            if (!scr) continue;
+            const cx = Math.round(scr.x * pixelScale);
+            const cy = Math.round(scr.y * pixelScale);
+            const words = String(spItem.text).trim().split(/\s+/);
+            const lines = [];
+            let cur = '';
+            for (let wi = 0; wi < words.length && lines.length < 2; wi++) {
+              const cand = cur ? `${cur} ${words[wi]}` : words[wi];
+              if (cand.length > 34 && cur) {
+                lines.push(cur);
+                cur = words[wi];
+              } else {
+                cur = cand;
+              }
+            }
+            if (cur && lines.length < 2) lines.push(cur);
+            if (lines.length === 0) continue;
+            if (lines.length === 2 && words.join(' ').length > lines[0].length + lines[1].length + 2) {
+              lines[1] = `${lines[1].slice(0, 31)}...`;
+            }
+            let maxW = 0;
+            for (let li = 0; li < lines.length; li++) {
+              maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+            }
+            const padX = 8;
+            const padY = 5;
+            const lineH = 12;
+            const bw = Math.min(220, Math.round(maxW + padX * 2));
+            const bh = lines.length * lineH + padY * 2;
+            const bx = Math.round(cx - bw * 0.5);
+            const by = Math.round(cy - bh - 6);
+            ctx.fillStyle = spItem.isPlayer ? '#FEF3C7' : '#FFFDF5';
+            ctx.strokeStyle = spItem.isPlayer ? '#B45309' : '#451A03';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(cx - 4, by + bh);
+            ctx.lineTo(cx, by + bh + 5);
+            ctx.lineTo(cx + 4, by + bh);
+            ctx.closePath();
+            ctx.fillStyle = spItem.isPlayer ? '#FEF3C7' : '#FFFDF5';
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#1E1B18';
+            for (let li = 0; li < lines.length; li++) {
+              ctx.fillText(lines[li], cx, by + padY + lineH * (li + 0.5));
+            }
+          }
+          ctx.restore();
         }
       }
     } finally {

@@ -23,6 +23,16 @@ import {
   listPostReplies,
   createPostReply
 } from '../services/community-service.js';
+import {
+  SUPPORTED_LOCALES,
+  LOCALE_LABELS,
+  getLocale,
+  setLocale,
+  getLocalAiEnabled,
+  setLocalAiEnabled,
+  t,
+  onLocaleChange
+} from '../i18n/locale.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -90,6 +100,16 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <h1 class="landing-title">DEWFALL</h1>
           <p class="landing-sub">Cultive o vale. Desperte o oásis. Construa sua vila modular.</p>
         </div>
+        <div class="landing-prefs" id="landingPrefs">
+          <div class="landing-lang-row">
+            <span class="landing-prefs-label" id="landingLangLabel"></span>
+            <div class="landing-lang-group" id="landingLangGroup"></div>
+          </div>
+          <div class="landing-ai-toggle">
+            <button type="button" class="ai-toggle-btn" id="btnToggleLocalAi" aria-pressed="true"></button>
+            <span class="landing-hint landing-ai-hint" id="landingAiHint"></span>
+          </div>
+        </div>
         <div class="landing-auth" id="landingAuthBar"></div>
       </header>
 
@@ -134,6 +154,10 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
 
   const gateStatusEl = gate.querySelector('#loginGateStatus');
   const authBarEl = root.querySelector('#landingAuthBar');
+  const langLabelEl = root.querySelector('#landingLangLabel');
+  const langGroupEl = root.querySelector('#landingLangGroup');
+  const btnToggleLocalAiEl = root.querySelector('#btnToggleLocalAi');
+  const aiHintEl = root.querySelector('#landingAiHint');
   const statusEl = root.querySelector('#landingStatus');
   const slotsEl = root.querySelector('#landingSlots');
   const syncHintEl = root.querySelector('#savesSyncHint');
@@ -141,6 +165,33 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   const forumPostsEl = root.querySelector('#forumPosts');
   const forumAuthNoteEl = root.querySelector('#forumAuthNote');
   const composerEl = root.querySelector('#forumComposer');
+
+  function renderPrefs() {
+    const activeLocale = getLocale();
+    const aiEnabled = getLocalAiEnabled();
+
+    if (langLabelEl) {
+      langLabelEl.textContent = t('landing.langLabel');
+    }
+
+    if (langGroupEl) {
+      langGroupEl.innerHTML = SUPPORTED_LOCALES.map((loc) => {
+        const isActive = loc === activeLocale;
+        return `<button type="button" class="lang-pill ${isActive ? 'active' : ''}" data-locale="${esc(loc)}" aria-pressed="${isActive ? 'true' : 'false'}">${esc(LOCALE_LABELS[loc] || loc)}</button>`;
+      }).join('');
+    }
+
+    if (btnToggleLocalAiEl) {
+      btnToggleLocalAiEl.classList.toggle('active', aiEnabled);
+      btnToggleLocalAiEl.classList.toggle('is-on', aiEnabled);
+      btnToggleLocalAiEl.setAttribute('aria-pressed', aiEnabled ? 'true' : 'false');
+      btnToggleLocalAiEl.textContent = `${t('landing.aiLabel')}: ${t(aiEnabled ? 'landing.aiOn' : 'landing.aiOff')}`;
+    }
+
+    if (aiHintEl) {
+      aiHintEl.textContent = t('landing.aiHint');
+    }
+  }
 
   function setStatus(msg, isErr = false) {
     statusMsg = msg || '';
@@ -356,6 +407,24 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     }
   });
 
+  // Language & Local AI preference events
+  langGroupEl?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-locale]');
+    if (!btn) return;
+    const nextLocale = btn.dataset.locale;
+    if (!nextLocale) return;
+    setLocale(nextLocale);
+  });
+
+  btnToggleLocalAiEl?.addEventListener('click', () => {
+    setLocalAiEnabled(!getLocalAiEnabled());
+    renderPrefs();
+  });
+
+  onLocaleChange(() => {
+    renderPrefs();
+  });
+
   // Forum events
   root.querySelector('#btnCustGuardian')?.addEventListener('click', () => {
     onOpenCharEditor?.();
@@ -465,12 +534,14 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     await refreshSaves();
   });
 
+  renderPrefs();
   renderAuthBar();
   renderSlots();
   renderForumCats();
   refreshForum();
 
   function show() {
+    renderPrefs();
     if (!currentUser) {
       gate.classList.remove('hidden');
       root.classList.add('hidden');
