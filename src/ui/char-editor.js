@@ -4,14 +4,19 @@
  */
 import {
   SPECIES_META,
+  SPECIES_HAS_HAIR,
   SKIN_BY_SPECIES,
   ACCENT_BY_SPECIES,
   HAIRS,
   OUTFITS,
-  HAIR_STYLES,
-  MBTI_TYPES,
+  PANTS_COLORS,
+  HAT_STYLES,
+  HAT_COLORS,
+  PLAYER_HAIR_STYLES,
   DEFAULT_PLAYER_APPEARANCE,
-  DONA_FLOR_PRESET
+  DONA_FLOR_PRESET,
+  MBTI_TYPES,
+  normalizeAppearance
 } from '../sim/villager-catalog.js';
 import { renderChibiTurntableToCanvas } from '../render/portrait-renderer.js';
 
@@ -20,13 +25,22 @@ const HAIR_STYLE_LABELS = {
   ponytail: 'Rabo de Cavalo',
   bun: 'Coque',
   curly: 'Cacheado',
+  long: 'Longo',
+  bald: 'Careca'
+};
+
+const HAT_STYLE_LABELS = {
+  none: 'Sem Chapéu',
+  straw_hat: 'Chapéu de Palha',
   turban: 'Turbante',
-  straw_hat: 'Chapéu de Palha'
+  bandana: 'Bandana',
+  cap: 'Boina / Boné',
+  flower_crown: 'Coroa de Flores'
 };
 
 const TABS = [
   { id: 'species', label: 'Espécie' },
-  { id: 'hair', label: 'Cabelo & Chapéu' },
+  { id: 'hair', label: 'Cabeça & Chapéu' },
   { id: 'colors', label: 'Roupas & Cores' },
   { id: 'personality', label: 'Personalidade' }
 ];
@@ -204,41 +218,67 @@ export function createCharEditorModal({ onConfirm } = {}) {
     tabContent.appendChild(section);
   }
 
-  function renderHairTab() {
-    const styleSection = document.createElement('div');
-    styleSection.className = 'ce-section';
+  function renderOptionGrid(title, options, labels, selectedId, onSelect) {
+    const section = document.createElement('div');
+    section.className = 'ce-section';
 
     const heading = document.createElement('div');
     heading.className = 'ce-section-title';
-    heading.textContent = 'Estilo de Cabelo & Chapéu';
-    styleSection.appendChild(heading);
+    heading.textContent = title;
+    section.appendChild(heading);
 
     const grid = document.createElement('div');
     grid.className = 'ce-hair-grid';
 
-    for (const styleId of HAIR_STYLES) {
+    for (const id of options) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ce-hair-btn';
-      const isSelected = draft.hairStyle === styleId;
+      const isSelected = selectedId === id;
       if (isSelected) btn.classList.add('active');
       btn.setAttribute('aria-pressed', String(isSelected));
-      btn.textContent = HAIR_STYLE_LABELS[styleId] || styleId;
+      btn.textContent = labels[id] || id;
       btn.addEventListener('click', () => {
-        draft.hairStyle = styleId;
+        onSelect(id);
         renderControls();
       });
       grid.appendChild(btn);
     }
 
-    styleSection.appendChild(grid);
-    tabContent.appendChild(styleSection);
+    section.appendChild(grid);
+    return section;
+  }
 
+  function renderHairTab() {
     tabContent.appendChild(
-      renderSwatches('Cor do Cabelo', HAIRS, draft.hairColor, (hex) => {
-        draft.hairColor = hex;
+      renderOptionGrid('Chapéu / Acessório', HAT_STYLES, HAT_STYLE_LABELS, draft.hat, (hatId) => {
+        draft.hat = hatId;
       })
     );
+
+    if (draft.hat !== 'none') {
+      tabContent.appendChild(
+        renderSwatches('Cor do Chapéu', HAT_COLORS, draft.hatColor, (hex) => {
+          draft.hatColor = hex;
+        })
+      );
+    }
+
+    if (SPECIES_HAS_HAIR[draft.species]) {
+      tabContent.appendChild(
+        renderOptionGrid('Estilo de Cabelo', PLAYER_HAIR_STYLES, HAIR_STYLE_LABELS, draft.hairStyle, (styleId) => {
+          draft.hairStyle = styleId;
+        })
+      );
+
+      if (draft.hairStyle !== 'bald') {
+        tabContent.appendChild(
+          renderSwatches('Cor do Cabelo', HAIRS, draft.hairColor, (hex) => {
+            draft.hairColor = hex;
+          })
+        );
+      }
+    }
   }
 
   function renderColorsTab() {
@@ -246,8 +286,13 @@ export function createCharEditorModal({ onConfirm } = {}) {
     const speciesAccents = ACCENT_BY_SPECIES[draft.species] || ACCENT_BY_SPECIES.human;
 
     tabContent.appendChild(
-      renderSwatches('Roupa / Túnica', OUTFITS, draft.outfitColor, (hex) => {
+      renderSwatches('Blusa / Túnica', OUTFITS, draft.outfitColor, (hex) => {
         draft.outfitColor = hex;
+      })
+    );
+    tabContent.appendChild(
+      renderSwatches('Calça / Saia', PANTS_COLORS, draft.pantsColor, (hex) => {
+        draft.pantsColor = hex;
       })
     );
     tabContent.appendChild(
@@ -372,7 +417,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   }
 
   function open(initialAppearance) {
-    draft = { ...DEFAULT_PLAYER_APPEARANCE, ...(initialAppearance || {}) };
+    draft = normalizeAppearance(initialAppearance);
     if (!SPECIES_META[draft.species]) {
       draft.species = DEFAULT_PLAYER_APPEARANCE.species;
     }
@@ -456,9 +501,12 @@ export function createCharEditorModal({ onConfirm } = {}) {
       species,
       skin: pickRandom(SKIN_BY_SPECIES[species]),
       accent: pickRandom(ACCENT_BY_SPECIES[species]),
-      hairStyle: pickRandom(HAIR_STYLES),
+      hat: pickRandom(HAT_STYLES),
+      hatColor: pickRandom(HAT_COLORS),
+      hairStyle: pickRandom(PLAYER_HAIR_STYLES),
       hairColor: pickRandom(HAIRS),
       outfitColor: pickRandom(OUTFITS),
+      pantsColor: pickRandom(PANTS_COLORS),
       mbti: pickRandom(MBTI_TYPES).code
     };
     renderControls();

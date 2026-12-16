@@ -65,14 +65,22 @@ export const ACCENT_BY_SPECIES = {
 };
 export const HAIRS = ['#2C1D14', '#5A3825', '#8C5230', '#C68642', '#D4C5B2', '#1C1917', '#7F1D1D', '#E2E8F0'];
 export const OUTFITS = ['#0F766E', '#B45309', '#991B1B', '#3F6212', '#1E40AF', '#7C2D12', '#57534E', '#6D28D9', '#0369A1', '#BE123C', '#4D7C0F', '#854D0E'];
+export const PANTS_COLORS = ['#3B2A1E', '#475569', '#1E3A5F', '#5C4033', '#3F4F3A', '#78350F', '#292524', '#854D0E', '#6B2135', '#A89F91'];
+export const HAT_STYLES = ['none', 'straw_hat', 'turban', 'bandana', 'cap', 'flower_crown'];
+export const HAT_COLORS = ['#E2BC68', '#E2E8F0', '#991B1B', '#0F766E', '#1E40AF', '#7C2D12', '#57534E', '#6D28D9', '#3F6212', '#F472B6'];
+export const PLAYER_HAIR_STYLES = ['short', 'ponytail', 'bun', 'curly', 'long', 'bald'];
+export const SPECIES_HAS_HAIR = { human: true, horned: true, wolf: false, pigkin: false, lizard: false };
 export const HAIR_STYLES = ['short', 'ponytail', 'bun', 'curly', 'turban', 'straw_hat'];
 
 export const DEFAULT_PLAYER_APPEARANCE = {
   species: 'human',
   skin: '#F2C9A0',
   hairColor: '#5B3A22',
-  hairStyle: 'straw_hat',
+  hairStyle: 'short',
+  hat: 'straw_hat',
+  hatColor: '#E2BC68',
   outfitColor: '#2F6E7E',
+  pantsColor: '#3B2A1E',
   accent: '#E2BC68',
   name: 'Guardião',
   mbti: 'ENFP'
@@ -83,11 +91,27 @@ export const DONA_FLOR_PRESET = {
   skin: '#F6D0B1',
   hairColor: '#5A3825',
   hairStyle: 'bun',
+  hat: 'none',
+  hatColor: '#E2BC68',
   outfitColor: '#991B1B',
+  pantsColor: '#5C4033',
   accent: '#E2BC68',
   name: 'Dona Flor',
   mbti: 'ESFJ'
 };
+
+export function normalizeAppearance(app) {
+  const raw = app && typeof app === 'object' ? app : {};
+  const merged = { ...DEFAULT_PLAYER_APPEARANCE, ...raw };
+  if (raw.hat === undefined && (raw.hairStyle === 'straw_hat' || raw.hairStyle === 'turban')) {
+    merged.hat = raw.hairStyle;
+    merged.hairStyle = 'short';
+    merged.hatColor = raw.hatColor || (raw.hairStyle === 'turban' ? '#E2E8F0' : '#E2BC68');
+  }
+  if (!HAT_STYLES.includes(merged.hat)) merged.hat = 'none';
+  if (!PLAYER_HAIR_STYLES.includes(merged.hairStyle)) merged.hairStyle = 'short';
+  return merged;
+}
 
 function countStats(world) {
   if (!world) return { trees: 0, bushes: 0, bridges: 0, paved: 0, social: 0, h2: 0, h3: 0, h4: 0 };

@@ -27,19 +27,34 @@ export function buildChibiVoxels(appearance) {
   const skin = hexToRgb(app.skin || '#E5B28A');
   const hair = hexToRgb(app.hairColor || '#5A3825');
   const outfit = hexToRgb(app.outfitColor || '#0F766E');
+  const pants = hexToRgb(app.pantsColor || '#3B2A1E');
   const accent = hexToRgb(app.accent || '#E2BC68');
-  const hairStyle = app.hairStyle || 'short';
+  let hairStyle = app.hairStyle || 'short';
+  let hat = app.hat;
+  if (hat === undefined) {
+    if (hairStyle === 'straw_hat' || hairStyle === 'turban') {
+      hat = hairStyle;
+      hairStyle = 'short';
+    } else {
+      hat = 'none';
+    }
+  }
+  const hatCol = hexToRgb(app.hatColor || (hat === 'turban' ? '#E2E8F0' : '#E2BC68'));
+  const hatDark = hatCol.map((v) => Math.max(0, Math.round(v * 0.78)));
+  const hasHair = species === 'human' || species === 'horned';
   const vox = new Map();
   const put = (x, y, z, col) => vox.set(`${x},${y},${z}`, { x, y, z, col });
 
-  // Botas (z=0..1) e pernas/túnica (z=2..10)
+  // Botas (z=0..1), calça (z=2..5), cinto (z=6) e blusa/túnica (z=7..10)
   fillBox(vox, 6, 7, 7, 10, 0, 1, [70, 42, 26]);
   fillBox(vox, 10, 11, 7, 10, 0, 1, [70, 42, 26]);
-  fillBox(vox, 6, 11, 7, 10, 2, 10, outfit);
-  fillBox(vox, 5, 12, 7, 10, 6, 10, outfit);
+  fillBox(vox, 6, 11, 7, 10, 2, 5, pants);
   fillBox(vox, 5, 12, 7, 10, 6, 6, [92, 56, 32]); // cinto
-  fillBox(vox, 4, 4, 8, 9, 6, 9, skin);
-  fillBox(vox, 13, 13, 8, 9, 6, 9, skin);
+  fillBox(vox, 5, 12, 7, 10, 7, 10, outfit);
+  fillBox(vox, 4, 4, 8, 9, 8, 9, outfit);
+  fillBox(vox, 13, 13, 8, 9, 8, 9, outfit);
+  fillBox(vox, 4, 4, 8, 9, 6, 7, skin);
+  fillBox(vox, 13, 13, 8, 9, 6, 7, skin);
 
   // Cabeça Chibi (z=11..17)
   fillBox(vox, 5, 12, 6, 11, 11, 17, skin);
@@ -49,54 +64,77 @@ export function buildChibiVoxels(appearance) {
   put(10, 11, 14, [24, 18, 16]);
   put(10, 11, 15, [24, 18, 16]);
 
-  if (species === 'human') {
+  // Cabelo para espécies com cabelo (Humano e Chifrudo)
+  if (hasHair && hairStyle !== 'bald') {
     fillBox(vox, 5, 12, 5, 11, 17, 18, hair);
-    if (hairStyle === 'straw_hat') {
-      fillBox(vox, 3, 14, 4, 13, 18, 18, [226, 188, 104]);
-      fillBox(vox, 5, 12, 6, 11, 19, 21, [202, 152, 62]);
-      fillBox(vox, 5, 12, 6, 11, 19, 19, [180, 65, 45]);
-    } else if (hairStyle === 'turban') {
-      fillBox(vox, 4, 13, 5, 12, 17, 20, [226, 232, 240]);
-      fillBox(vox, 6, 11, 6, 11, 21, 21, accent);
-    } else if (hairStyle === 'bun') {
+    if (hairStyle === 'bun') {
       fillBox(vox, 7, 10, 5, 8, 19, 21, hair);
     } else if (hairStyle === 'ponytail') {
       fillBox(vox, 7, 10, 3, 5, 12, 17, hair);
     } else if (hairStyle === 'curly') {
       fillBox(vox, 4, 13, 5, 12, 16, 19, hair);
+    } else if (hairStyle === 'long') {
+      fillBox(vox, 5, 12, 4, 6, 10, 17, hair);
+      fillBox(vox, 4, 4, 6, 10, 11, 16, hair);
+      fillBox(vox, 13, 13, 6, 10, 11, 16, hair);
     }
-  } else if (species === 'wolf') {
-    // Orelhas pontudas + focinho + rabinho fofo
-    fillBox(vox, 5, 6, 7, 9, 18, 21, skin);
-    put(5, 8, 22, skin); put(6, 8, 20, accent);
-    fillBox(vox, 11, 12, 7, 9, 18, 21, skin);
-    put(12, 8, 22, skin); put(11, 8, 20, accent);
+  }
+
+  // Focinhos & caudas das espécies
+  if (species === 'wolf') {
     fillBox(vox, 7, 10, 12, 13, 11, 13, accent);
     put(8, 13, 13, [35, 25, 22]); put(9, 13, 13, [35, 25, 22]);
     fillBox(vox, 8, 9, 3, 6, 4, 7, skin);
     fillBox(vox, 8, 9, 2, 3, 6, 8, accent);
   } else if (species === 'pigkin') {
-    // Focinho rosado + orelhinhas + rabinho enrolado
     fillBox(vox, 7, 10, 12, 13, 12, 14, accent);
     put(7, 13, 13, [140, 60, 75]); put(10, 13, 13, [140, 60, 75]);
-    fillBox(vox, 4, 5, 8, 10, 17, 19, skin);
-    fillBox(vox, 12, 13, 8, 10, 17, 19, skin);
+    fillBox(vox, 4, 5, 8, 10, 16, 18, skin);
+    fillBox(vox, 12, 13, 8, 10, 16, 18, skin);
     put(8, 6, 5, accent); put(9, 5, 6, accent); put(8, 4, 7, accent);
   } else if (species === 'lizard') {
-    // Focinho reptiliano + crista dorsal + rabão
     fillBox(vox, 6, 11, 12, 14, 11, 14, skin);
     put(7, 14, 14, [250, 204, 21]); put(10, 14, 14, [250, 204, 21]);
-    for (let z = 15; z <= 20; z++) {
-      put(8, z < 18 ? 7 : 8, z, accent);
-      put(9, z < 18 ? 7 : 8, z, accent);
+    for (let z = 15; z <= 18; z++) {
+      put(8, z < 17 ? 6 : 7, z, accent);
+      put(9, z < 17 ? 6 : 7, z, accent);
     }
     fillBox(vox, 7, 10, 3, 6, 2, 5, skin);
     fillBox(vox, 8, 9, 0, 3, 1, 3, accent);
   } else if (species === 'horned') {
-    fillBox(vox, 5, 12, 5, 11, 17, 18, hair);
+    put(8, 6, 4, accent); put(8, 4, 3, accent); put(9, 3, 4, accent);
+  }
+
+  // Chapéus universais para TODAS as 5 espécies!
+  if (hat === 'straw_hat') {
+    fillBox(vox, 3, 14, 4, 13, 18, 18, hatCol);
+    fillBox(vox, 5, 12, 6, 11, 19, 21, hatDark);
+    fillBox(vox, 5, 12, 6, 11, 19, 19, [180, 65, 45]);
+  } else if (hat === 'turban') {
+    fillBox(vox, 4, 13, 5, 12, 17, 20, hatCol);
+    fillBox(vox, 7, 10, 12, 12, 19, 20, accent);
+  } else if (hat === 'bandana') {
+    fillBox(vox, 5, 12, 5, 11, 17, 18, hatCol);
+    fillBox(vox, 7, 10, 3, 4, 15, 17, hatDark);
+  } else if (hat === 'cap') {
+    fillBox(vox, 5, 12, 5, 11, 18, 20, hatCol);
+    fillBox(vox, 6, 11, 11, 13, 17, 18, hatDark);
+  } else if (hat === 'flower_crown') {
+    fillBox(vox, 4, 13, 5, 12, 17, 18, [46, 125, 50]);
+    put(6, 12, 18, hatCol); put(11, 12, 18, hatCol);
+    put(5, 8, 18, [244, 114, 182]); put(12, 8, 18, [250, 204, 21]);
+    put(8, 5, 18, hatCol); put(9, 5, 18, [244, 114, 182]);
+  }
+
+  // Orelhas pontudas (wolf) e chifres (horned) sempre aparecem por cima/através do chapéu
+  if (species === 'wolf') {
+    fillBox(vox, 5, 6, 7, 9, 18, 21, skin);
+    put(5, 8, 22, skin); put(6, 8, 20, accent);
+    fillBox(vox, 11, 12, 7, 9, 18, 21, skin);
+    put(12, 8, 22, skin); put(11, 8, 20, accent);
+  } else if (species === 'horned') {
     put(5, 8, 19, accent); put(4, 8, 20, accent); put(3, 8, 21, accent); put(4, 7, 22, accent);
     put(12, 8, 19, accent); put(13, 8, 20, accent); put(14, 8, 21, accent); put(13, 7, 22, accent);
-    put(8, 6, 4, accent); put(8, 4, 3, accent); put(9, 3, 4, accent);
   }
 
   return vox;

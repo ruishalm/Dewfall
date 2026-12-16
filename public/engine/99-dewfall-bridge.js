@@ -11,8 +11,11 @@
     species: 'human',
     skin: '#F2C9A0',
     hairColor: '#5B3A22',
-    hairStyle: 'straw_hat',
+    hairStyle: 'short',
+    hat: 'straw_hat',
+    hatColor: '#E2BC68',
     outfitColor: '#2F6E7E',
+    pantsColor: '#3B2A1E',
     accent: '#E2BC68'
   };
 
@@ -4044,11 +4047,22 @@
     if (typeof buildSliceSheetFromVoxels !== 'function' || !app) return null;
     const w = 16, h = 16, count = 22;
     const sp = app.species || 'human';
-    const hs = app.hairStyle || 'short';
+    let hs = app.hairStyle || 'short';
+    let hat = app.hat;
+    if (hat === undefined) {
+      if (hs === 'straw_hat' || hs === 'turban') {
+        hat = hs;
+        hs = 'short';
+      } else {
+        hat = 'none';
+      }
+    }
     const skinM = app.skin || '#E5B28A';
     const hairM = app.hairColor || '#5A3825';
     const outM = app.outfitColor || '#0F766E';
     const accM = app.accent || '#E2BC68';
+    const pantsM = app.pantsColor || '#3B2A1E';
+    const hatM = app.hatColor || (hat === 'turban' ? '#E2E8F0' : '#E2BC68');
     const pal = [
       'rgba(0,0,0,0)',
       '#181210',             // 1: olhos
@@ -4066,11 +4080,18 @@
       shadeHex(accM, 0.78),  // 13: detalhe/chifre/cauda sombra
       accM,                  // 14: detalhe/chifre/cauda base
       shadeHex(accM, 1.15),  // 15: detalhe/chifre/cauda luz
-      '#E2BC68',             // 16: palha chapéu / fivela
+      '#E2BC68',             // 16: fivela
       '#B4412D',             // 17: fita chapéu / nariz porquinho
-      '#E2E8F0',             // 18: turbante
+      '#E2E8F0',             // 18: branco neutro
       '#FACC15',             // 19: olho lagarto / ouro
-      '#F48FB1'              // 20: bochechinha / orelha interna
+      '#F48FB1',             // 20: bochechinha / orelha interna
+      shadeHex(pantsM, 0.78), // 21: calça sombra
+      pantsM,                 // 22: calça base
+      shadeHex(pantsM, 1.15), // 23: calça luz
+      shadeHex(hatM, 0.76),   // 24: chapéu sombra
+      hatM,                   // 25: chapéu base
+      shadeHex(hatM, 1.15),   // 26: chapéu luz
+      '#2E7D32'               // 27: folhas coroa de flores
     ];
     const cx = 7.5, cy = 7.5;
     const tone = (baseIdx, x, y, z, zMid = 8) => {
@@ -4111,13 +4132,14 @@
       // Botinhas e perninhas alternadas no passo
       fill(5, 6, 6 + lFootDy, 9 + lFootDy, lFootDz, 2 + lFootDz, (_x, y, z) => (z === 2 + lFootDz && y === 9 + lFootDy) ? 3 : 2);
       fill(9, 10, 6 + rFootDy, 9 + rFootDy, rFootDz, 2 + rFootDz, (_x, y, z) => (z === 2 + rFootDz && y === 9 + rFootDy) ? 3 : 2);
-      fill(5, 6, 6 + lLegShift, 8 + lLegShift, 3, 4, (x, y, z) => tone(11, x, y, z, 4) - 1);
-      fill(9, 10, 6 + rLegShift, 8 + rLegShift, 3, 4, (x, y, z) => tone(11, x, y, z, 4));
+      fill(5, 6, 6 + lLegShift, 8 + lLegShift, 3, 4, (x, y, z) => tone(22, x, y, z, 4));
+      fill(9, 10, 6 + rLegShift, 8 + rLegShift, 3, 4, (x, y, z) => tone(22, x, y, z, 4));
 
       // Túnica arredondada (z = 5..10) + cinto com fivela na frente (+y)
       fill(4, 11, 5, 10, 5, 10, (x, y, z) => {
         const dx = x - cx, dy = y - cy;
         if (Math.abs(dx) >= 3.2 && Math.abs(dy) >= 2.2) return 0;
+        if (z === 5) return tone(22, x, y, z, 6);
         if (z === 6) return (y >= 9 && Math.abs(dx) <= 1.0) ? 16 : 2;
         if (z === 10 && y >= 9 && Math.abs(dx) <= 1.0) return tone(5, x, y, z, 10);
         return tone(11, x, y, z, 8);
@@ -4155,7 +4177,8 @@
         put(9, 12, 13, 1); put(9, 12, 14, eyeTop);
       }
 
-      if (sp === 'human') {
+      // Cabelo para human e horned (exceto bald)
+      if ((sp === 'human' || sp === 'horned') && hs !== 'bald') {
         for (let z = 13; z <= 18; z++) {
           const dz = (z - 14.4) / 3.8;
           for (let y = 3; y <= 11; y++) {
@@ -4169,23 +4192,21 @@
             }
           }
         }
-        if (hs === 'straw_hat') {
-          fill(2, 13, 2, 13, 17, 17, (x, y) => Math.hypot(x - cx, y - cy) <= 5.8 ? 16 : 0);
-          fill(4, 11, 4, 11, 18, 20, (x, y, z) => Math.hypot(x - cx, y - cy) <= (z === 20 ? 2.8 : 3.9) ? (z === 18 ? 17 : 16) : 0);
-        } else if (hs === 'turban') {
-          fill(3, 12, 3, 12, 16, 19, (x, y) => Math.hypot(x - cx, y - cy) <= 4.6 ? 18 : 0);
-          put(7, 11, 18, 14); put(8, 11, 18, 14); put(7, 11, 19, 15);
-        } else if (hs === 'bun') {
+        if (hs === 'bun') {
           fill(6, 9, 3, 5, 17, 20, (x, y, z) => tone(8, x, y, z, 18));
         } else if (hs === 'ponytail') {
           fill(6, 9, 2, 4, 11, 16, (x, y, z) => tone(8, x, y, z, 14));
         } else if (hs === 'curly') {
           fill(3, 12, 3, 11, 15, 19, (x, y, z) => Math.hypot(x - cx, y - cy) <= 4.8 && (z >= 17 || y <= 7 || x <= 4 || x >= 11) ? tone(8, x, y, z, 17) : 0);
+        } else if (hs === 'long') {
+          fill(4, 11, 3, 5, 10, 17, (x, y, z) => tone(8, x, y, z, 14));
+          fill(3, 4, 6, 8, 11, 15, (x, y, z) => tone(8, x, y, z, 13));
+          fill(11, 12, 6, 8, 11, 15, (x, y, z) => tone(8, x, y, z, 13));
         }
-      } else if (sp === 'wolf') {
-        fill(4, 5, 6, 8, 17, 20, (x, y, z) => z === 20 ? 6 : 5);
-        fill(10, 11, 6, 8, 17, 20, (x, y, z) => z === 20 ? 6 : 5);
-        put(5, 8, 19, 20); put(10, 8, 19, 20);
+      }
+
+      // Traços corporais e faciais de cada espécie (sem orelhas/chifres que atravessam chapéus)
+      if (sp === 'wolf') {
         fill(7, 8, 11, 12, 11, 12, 14);
         put(7, 13, 12, 1); put(8, 13, 12, 1);
         fill(7, 8, 2, 4, 4, 7, (x, y, z) => z >= 6 ? 15 : 5);
@@ -4197,14 +4218,41 @@
         put(7, 4, 5, 14); put(8, 3, 6, 15);
       } else if (sp === 'lizard') {
         fill(6, 9, 11, 13, 11, 12, (x, y, z) => tone(5, x, y, z, 12));
-        for (let z = 15; z <= 19; z++) { put(7, z < 17 ? 6 : 7, z, 14); put(8, z < 17 ? 6 : 7, z, 15); }
+        for (let z = 15; z <= 17; z++) { put(7, z < 17 ? 6 : 7, z, 14); put(8, z < 17 ? 6 : 7, z, 15); }
         fill(7, 8, 2, 5, 2, 4, (x, y, z) => tone(5, x, y, z, 3));
         fill(7, 8, 0, 2, 1, 2, 14);
       } else if (sp === 'horned') {
-        fill(4, 11, 4, 9, 16, 18, (x, y, z) => tone(8, x, y, z, 17));
+        put(7, 4, 4, 14); put(8, 3, 3, 13);
+      }
+
+      // Chapéus universais para TODAS as 5 espécies
+      if (hat && hat !== 'none') {
+        if (hat === 'straw_hat') {
+          fill(2, 13, 2, 13, 17, 17, (x, y) => Math.hypot(x - cx, y - cy) <= 5.8 ? 25 : 0);
+          fill(4, 11, 4, 11, 18, 20, (x, y, z) => Math.hypot(x - cx, y - cy) <= (z === 20 ? 2.8 : 3.9) ? (z === 18 ? 17 : tone(25, x, y, z, 19)) : 0);
+        } else if (hat === 'turban') {
+          fill(3, 12, 3, 12, 16, 19, (x, y, z) => Math.hypot(x - cx, y - cy) <= 4.6 ? tone(25, x, y, z, 18) : 0);
+          put(7, 11, 18, 14); put(8, 11, 18, 14); put(7, 11, 19, 15);
+        } else if (hat === 'bandana') {
+          fill(3, 12, 3, 11, 15, 18, (x, y, z) => Math.hypot(x - cx, y - cy) <= 4.4 && z >= 16 ? tone(25, x, y, z, 17) : 0);
+          fill(6, 9, 2, 4, 13, 16, () => 24);
+        } else if (hat === 'cap') {
+          fill(3, 12, 3, 11, 16, 19, (x, y, z) => Math.hypot(x - cx, y - cy) <= 4.5 && z >= 17 ? tone(25, x, y, z, 18) : 0);
+          fill(5, 10, 10, 13, 16, 17, 24);
+        } else if (hat === 'flower_crown') {
+          fill(3, 12, 3, 12, 16, 17, (x, y) => { const r = Math.hypot(x - cx, y - cy); return (r >= 3.3 && r <= 4.8) ? 27 : 0; });
+          put(5, 11, 17, 25); put(10, 11, 17, 25); put(4, 7, 17, 20); put(11, 7, 17, 19); put(7, 4, 17, 25); put(8, 4, 17, 20);
+        }
+      }
+
+      // Orelhas de lobo e chifres estampados DEPOIS dos chapéus para atravessá-los
+      if (sp === 'wolf') {
+        fill(4, 5, 6, 8, 17, 20, (x, y, z) => z === 20 ? 6 : 5);
+        fill(10, 11, 6, 8, 17, 20, (x, y, z) => z === 20 ? 6 : 5);
+        put(5, 8, 19, 20); put(10, 8, 19, 20);
+      } else if (sp === 'horned') {
         put(4, 7, 17, 14); put(3, 7, 18, 14); put(2, 7, 19, 15); put(3, 6, 20, 15);
         put(11, 7, 17, 14); put(12, 7, 18, 14); put(13, 7, 19, 15); put(12, 6, 20, 15);
-        put(7, 4, 4, 14); put(8, 3, 3, 13);
       }
       return buildSliceSheetFromVoxels(vol, w, h, count, pal);
     };
