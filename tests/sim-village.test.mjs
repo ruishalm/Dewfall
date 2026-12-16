@@ -1623,3 +1623,97 @@ test('v0.9.4 — Oasis palm tree save/recovery, casual greeting chips & anti-gib
   const recovered = store.loadCheckpoint();
   assert.equal(recovered.oasisTreeIdx, w.oasisTreeIdx);
 });
+
+test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning visitors in Micro-RAG, procedural traveler & chat freeze', async () => {
+  const {
+    generateProceduralTraveler,
+    pickOrGenerateTraveler,
+    VILLAGER_CATALOG
+  } = await import('../src/sim/villager-catalog.js');
+  const {
+    spawnVisitor,
+    applyVisitorChatProgress,
+    acceptVisitorAsResident,
+    stepVisitors
+  } = await import('../src/sim/visitors.js');
+  const { generateInstantReply } = await import('../src/sim/npc-dialogue.js');
+
+  const w = createWorld({ size: 64, seed: 905, startMode: 'oasis' });
+  w.alumniVisitors = [{ name: 'Bento' }];
+
+  // 1) Procedural traveler ties family & works when catalog saturated
+  const proc = generateProceduralTraveler(w, 7);
+  assert.ok(proc.id.startsWith('proc_'));
+  assert.ok(proc.title.includes('Bento'));
+  for (let i = 0; i < 165; i++) {
+    w.villagers.push({ id: i + 1, catalogId: VILLAGER_CATALOG[i].id, homeIdx: 0, x: 10, y: 10 });
+  }
+  const nextTraveler = pickOrGenerateTraveler(w);
+  assert.ok(nextTraveler.id.startsWith('proc_'));
+  w.villagers = [];
+
+  // 2) Storm refugee arrives during sandstorm + temporary camp tent when no empty hut
+  w.weather = 'sandstorm';
+  stepVisitors(w, 1.0);
+  const refugee = w.visitors.find((v) => v.archetype === 'refugee');
+  assert.ok(refugee, 'Refugee should arrive during a sandstorm');
+  assert.equal(refugee.hasCampTent, true);
+  assert.equal(refugee.targetStages, 1);
+
+  // Opening greeting as refugee reflects storm asylum topic
+  const asylumOpen = generateInstantReply({ npc: refugee, world: w, playerText: 'oi', locale: 'pt-BR' });
+  assert.equal(asylumOpen.topic, 'visitor_asylum');
+
+  // 3) Multi-stage visitor: stage-skip on matching topic + anti-oi-spam
+  w.weather = 'dry';
+  const picky = spawnVisitor(w, { archetype: 'artisan_picky' });
+  assert.equal(picky.stage, 1);
+  assert.equal(picky.targetStages, 6);
+  const spam = applyVisitorChatProgress(picky, w, { playerText: 'oi', intentKind: 'greeting' });
+  assert.equal(spam.advanced, false);
+  const hit = applyVisitorChatProgress(picky, w, { playerText: 'como vai o trabalho?', intentKind: 'work' });
+  assert.equal(hit.advanced, true);
+  assert.equal(picky.stage, 2);
+  // Repeating same topic does not advance again
+  const repeat = applyVisitorChatProgress(picky, w, { playerText: 'como vai o trabalho?', intentKind: 'work' });
+  assert.equal(repeat.advanced, false);
+  assert.equal(picky.stage, 2);
+
+  // 4) Departure -> returningVisitors save/load -> returns on returnDay keeping Micro-RAG memory
+  picky.affinity = 25;
+  picky.stayTimer = 0.5;
+  stepVisitors(w, 1.0);
+  assert.equal(w.visitors.some((v) => v.id === picky.id), false);
+  assert.equal(w.returningVisitors.some((r) => r.catalogId === picky.catalogId), true);
+
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  store.saveCheckpoint(w);
+  const reloaded = store.loadCheckpoint();
+  const retRecord = reloaded.returningVisitors.find((r) => r.catalogId === picky.catalogId);
+  assert.ok(retRecord);
+  reloaded.day = retRecord.returnDay;
+  stepVisitors(reloaded, 0.5);
+  const returned = reloaded.visitors.find((v) => v.catalogId === picky.catalogId);
+  assert.ok(returned, 'Returning visitor should come back on returnDay');
+  assert.equal(returned.returnedFromPromise, true);
+  assert.ok(returned.memories.some((m) => /promet|voltei/i.test(m.text || m)));
+
+  // 5) Empty hut detection + promotion via acceptVisitorAsResident
+  const hutIdx = 20 * reloaded.size + 20;
+  reloaded.struct[hutIdx] = STRUCT.HUT;
+  reloaded.hutLevel[hutIdx] = 1;
+  const accepted = acceptVisitorAsResident(reloaded, returned.id);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.hutIdx, hutIdx);
+  assert.equal(reloaded.villagers.some((v) => v.catalogId === returned.catalogId && v.memories.length >= 1), true);
+
+  // 6) Chat freeze pauses villager stepping while chatFreezeUntil > simTime
+  const resident = reloaded.villagers[reloaded.villagers.length - 1];
+  resident.stepTimer = 0.8;
+  resident.path = [{ gx: resident.x + 1, gy: resident.y }];
+  resident.chatFreezeUntil = (reloaded.simTime || 0) + 10;
+  const startX = resident.x;
+  stepVillagers(reloaded, 0.1);
+  assert.equal(resident.x, startX);
+});

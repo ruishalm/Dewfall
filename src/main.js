@@ -70,6 +70,11 @@ import {
   recordNpcMemory,
   buildGreetingChips
 } from './sim/npc-dialogue.js';
+import {
+  acceptVisitorAsResident,
+  declineVisitorMoveIn,
+  applyVisitorChatProgress
+} from './sim/visitors.js';
 import { createDialogueProvider } from './ai/dialogue-provider.js';
 import { createNpcChat } from './ui/npc-chat.js';
 
@@ -1162,6 +1167,13 @@ function frame(now) {
       scheduleSaveCheckpoint(world);
     }
 
+    if (world.lastVisitorToast) {
+      hud.showToast(world.lastVisitorToast);
+      world.lastVisitorToast = null;
+      audio.playSfx('dew');
+      scheduleSaveCheckpoint(world);
+    }
+
     if (world.lastEvent === 'spring_awakened') {
       world.lastEvent = null;
       audio.playSfx('dew');
@@ -1174,6 +1186,7 @@ function frame(now) {
       refillCheckAccum = 0;
       const pCell = renderer?.getPlayerSimCell?.();
       if (pCell) {
+        world._playerCell = pCell;
         updateNearbyNpcChat(pCell);
         if (Array.isArray(world.fauna)) {
           for (let fi = 0; fi < world.fauna.length; fi++) {
@@ -1258,6 +1271,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Enter' || e.code === 'NumpadEnter') {
     e.preventDefault();
     npcChat?.focusInput?.();
+    const pCell = renderer?.getPlayerSimCell?.();
+    if (pCell) updateNearbyNpcChat(pCell);
     return;
   }
   if (e.code === 'KeyE') {
@@ -1343,15 +1358,32 @@ const dialogueProvider = createDialogueProvider({
   onStatusChange: (state) => npcChat?.setAiState?.(state)
 });
 
+function allTalkableNpcs() {
+  if (!world) return [];
+  const vills = Array.isArray(world.villagers) ? world.villagers : [];
+  const vis = Array.isArray(world.visitors) ? world.visitors : [];
+  return [...vills, ...vis];
+}
+
+function freezeNpcForChat(npc, pCell, seconds = 12) {
+  if (!npc || !world) return;
+  npc.chatFreezeUntil = (world.simTime || 0) + seconds;
+  if (pCell && Number.isFinite(pCell.gx) && Number.isFinite(pCell.gy)) {
+    npc.lookAtX = pCell.gx;
+    npc.lookAtY = pCell.gy;
+  }
+}
+
 async function handleChatSend({ npcId, text }) {
-  if (!world || !Array.isArray(world.villagers)) return;
-  const npc = world.villagers.find((v) => v && String(v.id) === String(npcId));
+  const npcs = allTalkableNpcs();
+  const npc = npcs.find((v) => v && String(v.id) === String(npcId));
   if (!npc) return;
   ensureNpcDialogueState(npc);
   const cleanText = String(text || '').trim();
   if (!cleanText) return;
 
   const pCell = renderer?.getPlayerSimCell?.();
+  freezeNpcForChat(npc, pCell, 12);
   npcChat?.appendMessage({
     npcId: npc.id,
     senderName: world.playerAppearance?.name || t('chat.you'),
@@ -1371,6 +1403,13 @@ async function handleChatSend({ npcId, text }) {
     history,
     playerProfile: world.playerAppearance
   });
+
+  if (npc.isVisitor) {
+    const prog = applyVisitorChatProgress(npc, world, { playerText: cleanText, intentKind: res.topic });
+    if (prog?.advanced) {
+      hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! (${prog.stage}/${npc.targetStages})`);
+    }
+  }
 
   history.push({ role: 'user', content: cleanText });
   history.push({ role: 'assistant', content: res.text });
@@ -1392,14 +1431,39 @@ async function handleChatSend({ npcId, text }) {
 }
 
 async function handleChipAction({ npcId, chip }) {
-  if (!world || !Array.isArray(world.villagers) || !chip) return;
-  const npc = world.villagers.find((v) => v && String(v.id) === String(npcId));
-  if (!npc) return;
+  const npcs = allTalkableNpcs();
+  const npc = npcs.find((v) => v && String(v.id) === String(npcId));
+  if (!npc || !chip) return;
   ensureNpcDialogueState(npc);
+  const pCell = renderer?.getPlayerSimCell?.();
+  freezeNpcForChat(npc, pCell, 12);
 
+  if (chip.action === 'accept_visitor' && npc.isVisitor) {
+    const resAcc = acceptVisitorAsResident(world, npc.id);
+    if (resAcc.ok) {
+      audio.playSfx('dew');
+      renderer?.syncStep?.(world, 0);
+      syncHud();
+      hud?.showToast(`🏠 ${npc.name} se mudou para uma cabana da vila!`);
+      pushNpcSpeechBubble(resAcc.villager.id, resAcc.villager.x, resAcc.villager.y, 'Obrigado! Vou adorar morar aqui!', { durationMs: 4500 });
+      if (pCell) updateNearbyNpcChat(pCell);
+      scheduleSaveCheckpoint(world);
+    } else {
+      hud?.showToast('Sem cabana vazia livre no momento — construa uma Tenda/Cabana!');
+    }
+    return;
+  }
+  if (chip.action === 'decline_visitor' && npc.isVisitor) {
+    declineVisitorMoveIn(world, npc.id);
+    await handleChatSend({ npcId, text: chip.text || chip.label || '' });
+    return;
+  }
+
+  let gaveGift = false;
   if (chip.action === 'give_firewood') {
     if ((world.firewood || 0) > 0) {
       world.firewood -= 1;
+      gaveGift = true;
       adjustNpcAffinity(npc, 4);
       recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe lenha.`, {
         kind: 'gift',
@@ -1416,6 +1480,7 @@ async function handleChipAction({ npcId, chip }) {
   } else if (chip.action === 'give_food') {
     if ((world.cookedFood || 0) > 0) {
       world.cookedFood -= 1;
+      gaveGift = true;
       adjustNpcAffinity(npc, 4);
       recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe comida.`, {
         kind: 'gift',
@@ -1427,6 +1492,7 @@ async function handleChipAction({ npcId, chip }) {
       hud?.showToast(t('chat.feedback.gaveFood', { name: npc.name || 'NPC' }));
     } else if ((world.food || 0) > 0) {
       world.food -= 1;
+      gaveGift = true;
       adjustNpcAffinity(npc, 4);
       recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe alimento.`, {
         kind: 'gift',
@@ -1442,19 +1508,54 @@ async function handleChipAction({ npcId, chip }) {
     }
   }
 
+  if (gaveGift && npc.isVisitor) {
+    applyVisitorChatProgress(npc, world, { intentKind: chip.action, gaveGift: true });
+  }
+
   await handleChatSend({ npcId, text: chip.text || chip.label || '' });
 }
 
 function updateNearbyNpcChat(pCell) {
-  if (!npcChat || !world || !Array.isArray(world.villagers) || !pCell) return;
+  if (!npcChat || !world || !pCell) return;
+  const all = allTalkableNpcs();
   const near = [];
-  for (let i = 0; i < world.villagers.length; i++) {
-    const v = world.villagers[i];
+  for (let i = 0; i < all.length; i++) {
+    const v = all[i];
     if (!v) continue;
     const dist = Math.hypot((v.x ?? 0) - pCell.gx, (v.y ?? 0) - pCell.gy);
     if (dist <= 5.5) {
       ensureNpcDialogueState(v);
       near.push({ v, dist });
+      if (npcChat.isInputFocused?.() || (v.chatFreezeUntil && (world.simTime || 0) < v.chatFreezeUntil)) {
+        v.lookAtX = pCell.gx;
+        v.lookAtY = pCell.gy;
+      }
+      if (v.isVisitor && v.pendingProactivePrompt) {
+        v.pendingProactivePrompt = false;
+        freezeNpcForChat(v, pCell, 14);
+        chatGreetedNpcs.add(v.id);
+        dialogueProvider.askNpc({
+          npc: v,
+          world,
+          playerText: '',
+          locale: getLocale(),
+          playerProfile: world.playerAppearance
+        }).then((opRes) => {
+          npcChat?.appendMessage({
+            npcId: v.id,
+            senderName: v.name || 'Visitante',
+            isPlayer: false,
+            text: opRes.text,
+            source: opRes.source
+          });
+          npcChat?.setChips(v.id, opRes.chips || []);
+          chatChipsSeeded.add(v.id);
+          pushNpcSpeechBubble(v.id, v.x, v.y, opRes.text, { isPlayer: false, durationMs: 5600 });
+          npcChat?.setCollapsed?.(false);
+        }).catch(() => {});
+      }
+    } else if (v.chatFreezeUntil && dist > 6.2) {
+      v.chatFreezeUntil = 0;
     }
   }
   near.sort((a, b) => a.dist - b.dist);
@@ -1468,11 +1569,16 @@ function updateNearbyNpcChat(pCell) {
       name: v.name || v.job || `NPC #${v.id}`,
       title: v.title || '',
       species: v.species || 'human',
-      job: v.job || '',
+      job: v.isVisitor ? `Visitante ${v.stage || 1}/${v.targetStages || 1}` : (v.job || ''),
       affinity: v.affinity ?? 10
     };
   });
   npcChat.setNearbyNpcs(nearNpcs);
+  if (npcChat.isInputFocused?.() && near.length > 0) {
+    const activeId = npcChat.getActiveNpcId?.();
+    const activeObj = near.find(({ v }) => String(v.id) === String(activeId))?.v || near[0].v;
+    freezeNpcForChat(activeObj, pCell, 10);
+  }
 }
 
 npcChat = createNpcChat({

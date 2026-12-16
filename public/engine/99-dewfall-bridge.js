@@ -6204,14 +6204,18 @@
         };
         const npcList = [];
         const JOB_ICON = { generalist: '🧑‍🌾', forager: '🌾', farmer: '🌱', resident: '🏠', caretaker: '📦', social: '🪑', stroll: '🚶', kiln: '⚫', oven: '🍞', smith: '⚒️', miner: '⛏️', water: '💧', mason: '🧱', carpenter: '🪚', lumberjack: '🪓', planter: '🌿', keeper: '🕯️', builder: '🏗️' };
-        if (Array.isArray(lastSimWorld.villagers)) {
+        const allHumans = [
+          ...(Array.isArray(lastSimWorld.villagers) ? lastSimWorld.villagers : []),
+          ...(Array.isArray(lastSimWorld.visitors) ? lastSimWorld.visitors : [])
+        ];
+        if (allHumans.length > 0) {
           const nowMs = performance.now();
           const dtNpc = lastNpcSmoothMs ? Math.min(0.05, Math.max(0.001, (nowMs - lastNpcSmoothMs) * 0.001)) : 0.016;
           lastNpcSmoothMs = nowMs;
           const seenKeys = new Set();
           let bakedThisFrame = 0;
-          for (let k = 0; k < lastSimWorld.villagers.length; k++) {
-            const v = lastSimWorld.villagers[k];
+          for (let k = 0; k < allHumans.length; k++) {
+            const v = allHumans[k];
             const key = v.id !== undefined ? String(v.id) : (v.catalogId || ('idx_' + k));
             seenKeys.add(key);
             const targetW = simCellToWorld(v.x, v.y);
@@ -6243,7 +6247,20 @@
               vis.walkHold = Math.max(0, (vis.walkHold || 0) - dtNpc);
               if (vis.walkHold <= 0) vis.walkPhase = 0;
             }
-            const moving = dist > 0.2 || (vis.walkHold > 0 && Array.isArray(v.path) && v.path.length > 0);
+            const isChatFrozen = Boolean(v.chatFreezeUntil && (lastSimWorld.simTime || 0) < v.chatFreezeUntil);
+            if (isChatFrozen && Number.isFinite(v.lookAtX) && Number.isFinite(v.lookAtY)) {
+              const lookW = simCellToWorld(v.lookAtX, v.lookAtY);
+              const ldx = lookW.wx - vis.x;
+              const ldy = lookW.wy - vis.y;
+              if (Math.hypot(ldx, ldy) > 0.5) {
+                const targetAng = Math.atan2(ldy, ldx) - Math.PI * 0.5;
+                let dAng = targetAng - vis.ang;
+                while (dAng > Math.PI) dAng -= Math.PI * 2;
+                while (dAng < -Math.PI) dAng += Math.PI * 2;
+                vis.ang += dAng * Math.min(1, dtNpc * 14);
+              }
+            }
+            const moving = !isChatFrozen && (dist > 0.2 || (vis.walkHold > 0 && Array.isArray(v.path) && v.path.length > 0));
             const gz = typeof groundHeightAt === 'function' ? groundHeightAt(vis.x, vis.y) : 7;
             const JOB_AVATAR = { generalist: 0, forager: 0, farmer: 0, resident: 7, caretaker: 2, lumberjack: 0, mason: 5, carpenter: 5, builder: 2, miner: 4, smith: 3, keeper: 6, planter: 6, water: 2, oven: 7, kiln: 1 };
             const varIdx = (v.job && JOB_AVATAR[v.job] !== undefined) ? JOB_AVATAR[v.job] : (k % 8);
@@ -6271,6 +6288,31 @@
               isWalking: moving,
               selfAngle: vis.ang
             });
+            if (v.isVisitor) {
+              const badgeTxt = v.archetype === 'refugee' ? '⛈️ Refugiado' : `🧭 Visitante (${v.stage || 1}/${v.targetStages || 1})`;
+              const spTag = project(vis.x, vis.y, gz + 18);
+              if (spTag) {
+                drawOverlayBadge(badgeTxt, spTag.x * pixelScale, spTag.y * pixelScale, 'rgba(38, 26, 16, 0.88)', v.archetype === 'refugee' ? '#F87171' : '#38BDF8', '#FEF3C7');
+              }
+              if (v.hasCampTent && Number.isFinite(v.campX) && Number.isFinite(v.campY)) {
+                const tentKey = houseModelKeyForLevel(0, Number(v.catalogId?.length || 1) + k);
+                if (tentKey) {
+                  const campW = simCellToWorld(v.campX, v.campY);
+                  const campGz = typeof groundHeightAt === 'function' ? groundHeightAt(campW.wx, campW.wy) : 7;
+                  npcList.push({
+                    x: campW.wx,
+                    y: campW.wy,
+                    z: campGz,
+                    scale: 0.52,
+                    avatar: tentKey,
+                    walkPhase: 0,
+                    onGround: true,
+                    isWalking: false,
+                    selfAngle: 0
+                  });
+                }
+              }
+            }
             // Nome/cargo dos aldeões fica apenas na caixa de inspeção/diálogo para não tampar o rosto
           }
           for (const oldKey of npcSmoothState.keys()) {

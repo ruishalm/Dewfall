@@ -292,6 +292,16 @@ export function isGreetingText(text) {
 export function pickProactiveTopic(npc, world) {
   const snap = readWorldSnapshot(world);
 
+  if (npc?.isVisitor && npc?.askingForHouse) {
+    return { topic: 'visitor_ask_house', urgent: true };
+  }
+  if (npc?.isVisitor && npc?.archetype === 'refugee') {
+    return { topic: 'visitor_asylum', urgent: true };
+  }
+  if (npc?.isVisitor && npc?.returnedFromPromise) {
+    return { topic: 'visitor_return', urgent: false };
+  }
+
   if (snap.wood < 8) {
     return { topic: 'low_firewood', urgent: true };
   }
@@ -411,7 +421,9 @@ const CHIP_COPY = {
     ask_work: { id: 'ask_work', label: 'Como vai o trabalho?', text: 'Como está o seu trabalho hoje?' },
     ask_village: { id: 'ask_village', label: 'Como está a vila?', text: 'Como estão as coisas pela vila?' },
     ask_news: { id: 'ask_news', label: 'Alguma novidade?', text: 'Alguma novidade por aqui hoje?' },
-    praise: { id: 'praise', label: 'Bom trabalho!', text: 'Você está fazendo um ótimo trabalho!' }
+    praise: { id: 'praise', label: 'Bom trabalho!', text: 'Você está fazendo um ótimo trabalho!' },
+    accept_visitor: { id: 'accept_visitor', label: '🏠 Pode ficar!', text: 'Claro, pode se mudar para a cabana!', action: 'accept_visitor' },
+    decline_visitor: { id: 'decline_visitor', label: '⛺ Só de visita', text: 'Fique de visita por enquanto!', action: 'decline_visitor' }
   },
   en: {
     give_firewood: { id: 'give_firewood', label: 'Give firewood', text: 'Here is some firewood for the hearth!', action: 'give_firewood' },
@@ -421,7 +433,9 @@ const CHIP_COPY = {
     ask_work: { id: 'ask_work', label: 'How is work?', text: 'How is your work going today?' },
     ask_village: { id: 'ask_village', label: 'How is the village?', text: 'How is everyone in the village doing?' },
     ask_news: { id: 'ask_news', label: 'Any news?', text: 'Any news around the valley today?' },
-    praise: { id: 'praise', label: 'Great job!', text: 'You are doing a wonderful job!' }
+    praise: { id: 'praise', label: 'Great job!', text: 'You are doing a wonderful job!' },
+    accept_visitor: { id: 'accept_visitor', label: '🏠 Move in!', text: 'Yes, you can move into the empty cabin!', action: 'accept_visitor' },
+    decline_visitor: { id: 'decline_visitor', label: '⛺ Just visit', text: 'Feel free to stay as a visitor for now!', action: 'decline_visitor' }
   },
   es: {
     give_firewood: { id: 'give_firewood', label: 'Dar leña', text: '¡Toma un poco de leña para el fuego!', action: 'give_firewood' },
@@ -431,7 +445,9 @@ const CHIP_COPY = {
     ask_work: { id: 'ask_work', label: '¿Cómo va el trabajo?', text: '¿Cómo va tu trabajo hoy?' },
     ask_village: { id: 'ask_village', label: '¿Cómo está la aldea?', text: '¿Cómo van las cosas por la aldea?' },
     ask_news: { id: 'ask_news', label: '¿Alguna novedad?', text: '¿Hay alguna novedad por aquí hoy?' },
-    praise: { id: 'praise', label: '¡Buen trabajo!', text: '¡Estás haciendo un trabajo estupendo!' }
+    praise: { id: 'praise', label: '¡Buen trabajo!', text: '¡Estás haciendo un trabajo estupendo!' },
+    accept_visitor: { id: 'accept_visitor', label: '🏠 ¡Quédate!', text: '¡Claro, puedes mudarte a la cabaña!', action: 'accept_visitor' },
+    decline_visitor: { id: 'decline_visitor', label: '⛺ De visita', text: '¡Quédate de visita por ahora!', action: 'decline_visitor' }
   }
 };
 
@@ -442,7 +458,13 @@ export function buildContextualChips({ npc, world, topic, locale } = {}) {
   const activeTopic = topic || pickProactiveTopic(npc, world).topic;
 
   let keys;
-  if (activeTopic === 'low_firewood') {
+  if (activeTopic === 'visitor_ask_house') {
+    keys = ['accept_visitor', 'decline_visitor', 'ask_village'];
+  } else if (activeTopic === 'visitor_asylum') {
+    keys = npc?.hasCampTent === false ? ['accept_visitor', 'give_firewood', 'give_food'] : ['give_firewood', 'give_food', 'ask_village'];
+  } else if (activeTopic === 'visitor_return') {
+    keys = ['praise', 'ask_news', 'ask_village'];
+  } else if (activeTopic === 'low_firewood') {
     keys = ['give_firewood', 'ask_wood_source', 'ask_village'];
   } else if (activeTopic === 'low_food') {
     keys = ['give_food', 'ask_village', 'praise'];
@@ -573,6 +595,23 @@ function buildGreetingReply({ npc, snap, topic, locale, flavor }) {
   const pop = snap.villagerCount;
   const tail = flavor ? ` ${flavor}` : '';
 
+  if (topic === 'visitor_ask_house') {
+    if (loc === 'en') return `Hi! I saw an empty cabin nearby and loved the oasis. Mind if I move in for good?${tail}`;
+    if (loc === 'es') return `¡Hola! Vi una cabaña libre cerca y me encantó este oasis. ¿Puedo quedarme a vivir?${tail}`;
+    return `Oi! Vi uma cabana vazia por aí e adorei o clima do vale. Será que posso ficar de vez?${tail}`;
+  }
+  if (topic === 'visitor_asylum') {
+    if (loc === 'en') return `The sandstorm nearly caught me! Mind if I warm up by your fire and take shelter here?${tail}`;
+    if (loc === 'es') return `¡Casi me atrapa la tormenta de arena! ¿Puedo calentarme junto al fuego y refugiarme aquí?${tail}`;
+    return `A tempestade de areia quase me pegou! Posso encostar perto do fogo pra me abrigar por aqui?${tail}`;
+  }
+  if (topic === 'visitor_return') {
+    const promiseNote = npc?.promiseText ? ` ${npc.promiseText}` : '';
+    if (loc === 'en') return `I'm back just like I promised! Still remember our chat from last time.${promiseNote}`;
+    if (loc === 'es') return `¡Volví tal como lo prometí! Todavía recuerdo nuestra charla anterior.${promiseNote}`;
+    return `Voltei como prometi! Ainda lembro bem da nossa conversa da última visita.${promiseNote}`;
+  }
+
   if (topic === 'low_firewood') {
     if (loc === 'en') return `Hey! Heads up, we're running out of firewood for the hearth (${Math.round(snap.wood)} left).${tail}`;
     if (loc === 'es') return `¡Hola! Oye, casi no nos queda leña para el fuego aquí en la aldea (quedan ${Math.round(snap.wood)}).${tail}`;
@@ -662,7 +701,24 @@ function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, pla
   }
   if (intentKind === 'village') {
     const pop = snap.villagerCount;
-    if (topic === 'low_firewood') {
+    if (topic === 'visitor_ask_house') {
+    if (loc === 'en') return `Hi! I saw an empty cabin nearby and loved the oasis. Mind if I move in for good?${tail}`;
+    if (loc === 'es') return `¡Hola! Vi una cabaña libre cerca y me encantó este oasis. ¿Puedo quedarme a vivir?${tail}`;
+    return `Oi! Vi uma cabana vazia por aí e adorei o clima do vale. Será que posso ficar de vez?${tail}`;
+  }
+  if (topic === 'visitor_asylum') {
+    if (loc === 'en') return `The sandstorm nearly caught me! Mind if I warm up by your fire and take shelter here?${tail}`;
+    if (loc === 'es') return `¡Casi me atrapa la tormenta de arena! ¿Puedo calentarme junto al fuego y refugiarme aquí?${tail}`;
+    return `A tempestade de areia quase me pegou! Posso encostar perto do fogo pra me abrigar por aqui?${tail}`;
+  }
+  if (topic === 'visitor_return') {
+    const promiseNote = npc?.promiseText ? ` ${npc.promiseText}` : '';
+    if (loc === 'en') return `I'm back just like I promised! Still remember our chat from last time.${promiseNote}`;
+    if (loc === 'es') return `¡Volví tal como lo prometí! Todavía recuerdo nuestra charla anterior.${promiseNote}`;
+    return `Voltei como prometi! Ainda lembro bem da nossa conversa da última visita.${promiseNote}`;
+  }
+
+  if (topic === 'low_firewood') {
       if (loc === 'en') return `We have ${pop || 'a few'} folks here, and firewood is our biggest worry right now.`;
       if (loc === 'es') return `Somos ${pop || 'unos pocos'} por aquí, y la leña es lo que más nos urge ahora.`;
       return `Somos ${pop || 'uns poucos'} por aqui, e a maior urgência agora é lenha pro fogo.`;

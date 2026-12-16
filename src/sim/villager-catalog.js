@@ -402,3 +402,92 @@ export function pickUniqueCatalogEntry(world, { allowCoupleJoin = true } = {}) {
   const seedOffset = Math.abs(Math.floor((world?.seed || 1) + (world?.villagers?.length || 0) * 17));
   return candidates[seedOffset % candidates.length];
 }
+
+const PROC_NAMES_F = [
+  'Alba', 'Brisa', 'Carmem', 'Dália', 'Estela', 'Fernanda', 'Gema', 'Heloísa',
+  'Iara', 'Joana', 'Katia', 'Leila', 'Malu', 'Naomi', 'Olga', 'Perla'
+];
+const PROC_NAMES_M = [
+  'Ariel', 'Baltazar', 'César', 'Dário', 'Estêvão', 'Félix', 'Gaspar', 'Ícaro',
+  'Joaquim', 'Lauro', 'Mário', 'Nestor', 'Otávio', 'Plauto', 'Quirino', 'Sávio'
+];
+const PROC_SURNAMES = [
+  'do Sol', 'da Bruma', 'das Águas', 'da Rocha', 'das Flores', 'do Caminho',
+  'da Tarde', 'das Dunas', 'da Fonte', 'do Orvalho', 'da Serrinha', 'do Vento'
+];
+const PROC_JOBS = ['forager', 'farmer', 'builder', 'water', 'mason', 'carpenter', 'miner', 'smith', 'resident'];
+const PROC_TRAITS = [null, 'green_thumb', 'fast_builder', 'research_bonus', 'swift_walker'];
+
+/**
+ * Gera um viajante procedural combinando as 5 espécies, 16 MBTIs e laços familiares com ex-moradores.
+ */
+export function generateProceduralTraveler(world, seedNum = 0) {
+  const alumni = Array.isArray(world?.alumniVisitors) ? world.alumniVisitors : [];
+  const villagers = Array.isArray(world?.villagers) ? world.villagers : [];
+  const seq = (world?.seed || 1337) + villagers.length * 37 + alumni.length * 53 + Math.floor(seedNum) * 97 + (world?.visitors?.length || 0) * 19;
+  const idx = Math.abs(seq);
+  const gender = (idx & 1) === 0 ? 'F' : 'M';
+  const species = SPECIES_LIST[(idx + 2) % SPECIES_LIST.length];
+  const firstName = gender === 'F'
+    ? PROC_NAMES_F[idx % PROC_NAMES_F.length]
+    : PROC_NAMES_M[idx % PROC_NAMES_M.length];
+
+  const kinSource = alumni.length > 0
+    ? alumni[idx % alumni.length]
+    : (villagers.length > 0 && idx % 3 === 0 ? villagers[idx % villagers.length] : null);
+  const title = kinSource?.name
+    ? `parente de ${kinSource.name}`
+    : PROC_SURNAMES[(idx * 5) % PROC_SURNAMES.length];
+
+  const person = makePerson(idx, {
+    id: `proc_${idx}_${villagers.length + alumni.length}`,
+    name: firstName,
+    title,
+    gender,
+    species,
+    rarity: 'uncommon',
+    reqKey: 'none',
+    trait: PROC_TRAITS[idx % PROC_TRAITS.length],
+    preferredJob: PROC_JOBS[(idx * 3) % PROC_JOBS.length],
+    quote: kinSource?.name
+      ? `Ouvi ${kinSource.name} falar muito bem deste oásis.`
+      : 'Estou cruzando o deserto procurando um bom lugar para descansar.'
+  });
+
+  const hasHair = Boolean(SPECIES_HAS_HAIR[species]);
+  const hat = HAT_STYLES[(idx * 2) % HAT_STYLES.length];
+  person.appearance = {
+    ...person.appearance,
+    species,
+    hairStyle: hasHair ? PLAYER_HAIR_STYLES[(idx * 3) % PLAYER_HAIR_STYLES.length] : 'short',
+    hat,
+    hatColor: HAT_COLORS[(idx * 5) % HAT_COLORS.length],
+    pantsColor: PANTS_COLORS[(idx * 7) % PANTS_COLORS.length]
+  };
+  return person;
+}
+
+/**
+ * Escolhe um perfil único do catálogo (excluindo moradores, visitantes ativos e quem promete voltar);
+ * quando a maioria do catálogo já foi usada, aciona o gerador procedural.
+ */
+export function pickOrGenerateTraveler(world) {
+  const used = new Set();
+  for (const list of [world?.villagers, world?.visitors, world?.returningVisitors]) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (item?.catalogId) used.add(item.catalogId);
+    }
+  }
+  const pool = VILLAGER_CATALOG.filter(
+    (c) => !used.has(c.id) && c.coupleRole !== 'spouse' && c.preferredJob !== 'homemaker'
+  );
+  if (used.size >= 160 || pool.length === 0) {
+    return generateProceduralTraveler(world, (world?.day || 1) + used.size);
+  }
+  const seedIdx = Math.abs(Math.floor((world?.seed || 1) + (world?.day || 1) * 29 + used.size * 13));
+  const stats = countStats(world);
+  const eligible = pool.filter((c) => checkSpawnRequirement(world, c, stats));
+  const candidates = eligible.length > 0 ? eligible : pool;
+  return candidates[seedIdx % candidates.length];
+}

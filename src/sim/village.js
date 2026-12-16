@@ -15,6 +15,7 @@ import { villagerHasTech } from './tech-tree.js';
 import { pickUniqueCatalogEntry, getCatalogEntry, checkSpawnRequirement } from './villager-catalog.js';
 import { getAvailableStock } from './interiors.js';
 import { faunaById, CAT_VARIANTS, CHICKEN_VARIANTS } from './fauna-catalog.js';
+import { stepVisitors } from './visitors.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -657,6 +658,11 @@ export function stepVillagers(world, dt) {
         const ripe = cropBeds.find((c) => world.crops[c.idx] >= 1.0);
         if (ripe) harvestCrop(world, ripe.x, ripe.y);
       }
+    }
+
+    // Congela movimento se estiver conversando com o jogador
+    if (v.chatFreezeUntil && (world.simTime || 0) < v.chatFreezeUntil) {
+      continue;
     }
 
     // A* walking along village routes -> creates organic desire paths via tramplePass
@@ -1459,4 +1465,5 @@ export function stepVillageSystems(world, dt, ecoDt) {
   stepVillagers(world, dt);
   stepFauna(world, ecoDt);
   stepCaravan(world, dt);
+  stepVisitors(world, dt);
 }
