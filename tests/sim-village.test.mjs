@@ -1541,3 +1541,48 @@ test('v0.9.2 — NPC Micro-RAG, proactive topics, contextual chips, i18n & save 
   assert.equal(savedNpc.affinity, 42);
   assert.equal(savedNpc.memories.length, MAX_NPC_MEMORIES);
 });
+
+test('v0.9.3 — Village Pets (Cats in 6 coats & Chickens) + Fauna Catalog & save roundtrip', async () => {
+  const { stepFauna } = await import('../src/sim/village.js');
+  const {
+    FAUNA_CATEGORIES,
+    FAUNA_CATALOG,
+    CAT_VARIANTS,
+    CHICKEN_VARIANTS,
+    discoverFauna
+  } = await import('../src/sim/fauna-catalog.js');
+
+  assert.equal(Boolean(FAUNA_CATEGORIES.village_pet), true);
+  assert.equal(CAT_VARIANTS.length, 6);
+  assert.equal(CHICKEN_VARIANTS.length, 3);
+  assert.equal(FAUNA_CATALOG.some((f) => f.id === 'cat' && f.category === 'village_pet'), true);
+  assert.equal(FAUNA_CATALOG.some((f) => f.id === 'chicken' && f.category === 'village_pet'), true);
+
+  const w = createWorld({ size: 64, seed: 303, startMode: 'oasis' });
+  w.stats.hutCount = 4;
+  w.timeOfDay = 11;
+  stepFauna(w, 1.0);
+
+  const catsDay = w.fauna.filter((f) => f.kind === 'cat');
+  const chickensDay = w.fauna.filter((f) => f.kind === 'chicken');
+  assert.ok(catsDay.length >= 2);
+  assert.ok(chickensDay.length >= 2);
+  assert.equal(catsDay.every((c) => CAT_VARIANTS.includes(c.variant)), true);
+  assert.equal(chickensDay.every((c) => CHICKEN_VARIANTS.includes(c.variant)), true);
+
+  // Nighttime keeps village cats roaming while daytime chickens go to roost
+  w.timeOfDay = 22;
+  stepFauna(w, 1.0);
+  assert.ok(w.fauna.filter((f) => f.kind === 'cat').length >= 2);
+  assert.equal(w.fauna.filter((f) => f.kind === 'chicken').length, 0);
+
+  assert.equal(discoverFauna(w, 'cat'), true);
+  assert.equal(discoverFauna(w, 'chicken'), true);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.discoveredFauna.includes('cat'), true);
+  assert.equal(loaded.discoveredFauna.includes('chicken'), true);
+  assert.ok(loaded.fauna.some((f) => f.kind === 'cat' && CAT_VARIANTS.includes(f.variant)));
+});

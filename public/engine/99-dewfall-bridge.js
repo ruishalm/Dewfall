@@ -70,6 +70,8 @@
   let lastSyncedWindY = NaN;
   const npcSmoothState = new Map();
   let lastNpcSmoothMs = 0;
+  const faunaSmoothState = new Map();
+  let lastFaunaSmoothMs = 0;
   let onHarvestPropCallback = null;
   let onPickupLogCallback = null;
   const hoverPreview = {
@@ -6289,12 +6291,89 @@
             }
           }
         }
-        window.__DEWFALL_NPCS__ = npcList;
         if (Array.isArray(lastSimWorld.fauna)) {
-          const nowT = performance.now() * 0.006;
+          const nowFaunaMs = performance.now();
+          const dtFauna = lastFaunaSmoothMs ? Math.min(0.05, Math.max(0.001, (nowFaunaMs - lastFaunaSmoothMs) * 0.001)) : 0.016;
+          lastFaunaSmoothMs = nowFaunaMs;
+          const nowT = nowFaunaMs * 0.006;
+          const fm = typeof window !== 'undefined' ? window.__DEWFALL_FAUNA_MODELS__ : null;
+          const FAUNA_3D_SCALE = {
+            cat: 0.56,
+            chicken: 0.52,
+            fennec: 0.68,
+            hare: 0.58,
+            heron: 0.72,
+            turtle: 0.58,
+            armadillo: 0.58,
+            owl: 0.60,
+            frog: 0.48,
+            songbird: 0.52,
+            lizard: 0.54
+          };
+          const seenFaunaKeys = new Set();
+          let faunaBakedThisFrame = 0;
           for (let k = 0; k < lastSimWorld.fauna.length; k++) {
             const b = lastSimWorld.fauna[k];
+            if (!b) continue;
             const kind = b.kind || 'songbird';
+            if (fm && fm.has3dModel(kind)) {
+              const fKey = b.id !== undefined ? String(b.id) : (`f_${kind}_${k}`);
+              seenFaunaKeys.add(fKey);
+              const targetW = simCellToWorld(b.x, b.y);
+              let fVis = faunaSmoothState.get(fKey);
+              if (!fVis) {
+                fVis = { x: targetW.wx, y: targetW.wy, ang: (k * 1.3) % (Math.PI * 2), walkPhase: k * 1.4, walkHold: 0 };
+                faunaSmoothState.set(fKey, fVis);
+              }
+              const fdx = targetW.wx - fVis.x;
+              const fdy = targetW.wy - fVis.y;
+              let fDist = Math.hypot(fdx, fdy);
+              if (fDist > 42) {
+                fVis.x = targetW.wx;
+                fVis.y = targetW.wy;
+                fDist = 0;
+              } else if (fDist > 0.06) {
+                const fSpeed = fDist > 10 ? fDist * 1.7 : 9.6;
+                const fStep = Math.min(fDist, fSpeed * dtFauna);
+                fVis.x += (fdx / fDist) * fStep;
+                fVis.y += (fdy / fDist) * fStep;
+                fVis.walkPhase += fStep * 1.1;
+                fVis.walkHold = 0.16;
+                const tAng = Math.atan2(fdy, fdx) - Math.PI * 0.5;
+                let dAng = tAng - fVis.ang;
+                while (dAng > Math.PI) dAng -= Math.PI * 2;
+                while (dAng < -Math.PI) dAng += Math.PI * 2;
+                fVis.ang += dAng * Math.min(1, dtFauna * 10);
+              } else {
+                fVis.walkHold = Math.max(0, (fVis.walkHold || 0) - dtFauna);
+                if (fVis.walkHold <= 0) fVis.walkPhase = 0;
+              }
+              const mKey = fm.getModelKey(kind, b.variant);
+              const existing = typeof window.customAvatarModels === 'object' ? window.customAvatarModels[mKey] : null;
+              if (!existing && faunaBakedThisFrame < 1) {
+                faunaBakedThisFrame++;
+                fm.ensureModel(kind, b.variant);
+              }
+              const readyModel = typeof window.customAvatarModels === 'object' ? window.customAvatarModels[mKey] : null;
+              if (readyModel) {
+                const fGz = typeof groundHeightAt === 'function' ? groundHeightAt(fVis.x, fVis.y) : (getHeightAt(fVis.x, fVis.y) ?? 6);
+                const flightZ = (kind === 'songbird' || kind === 'owl') ? (10.5 + Math.sin(nowT * 0.45 + k) * 2.0) : 0;
+                const hop3d = (kind === 'frog' || kind === 'hare') ? Math.max(0, Math.sin(nowT * 1.3 + k * 1.7)) * 2.2 : 0;
+                const fMoving = fDist > 0.14 || fVis.walkHold > 0;
+                npcList.push({
+                  x: fVis.x,
+                  y: fVis.y,
+                  z: fGz + flightZ + hop3d,
+                  scale: FAUNA_3D_SCALE[kind] || 0.55,
+                  avatar: mKey,
+                  walkPhase: fMoving ? fVis.walkPhase : 0,
+                  onGround: flightZ === 0,
+                  isWalking: fMoving,
+                  selfAngle: fVis.ang
+                });
+                continue;
+              }
+            }
             const wp = simCellToWorld(b.x, b.y);
             const gz = getHeightAt(wp.wx, wp.wy) ?? 6;
             const flap = Math.sin(nowT + k * 2.1);
@@ -6422,7 +6501,11 @@
               ctx.fillRect(bx + 1, by, 2, 1);
             }
           }
+          for (const oldFKey of faunaSmoothState.keys()) {
+            if (!seenFaunaKeys.has(oldFKey)) faunaSmoothState.delete(oldFKey);
+          }
         }
+        window.__DEWFALL_NPCS__ = npcList;
         if (lastSimWorld.caravan && lastSimWorld.caravan.active) {
           drawWorldTag(lastSimWorld.caravan.x, lastSimWorld.caravan.y, '🐪 Caravana', 'rgba(120, 53, 15, 0.92)', '#FBBF24');
         }

@@ -1,11 +1,17 @@
 export const FAUNA_CATEGORIES = {
+  village_pet: { id: 'village_pet', name: 'Bichos da Vila', icon: '🐱' },
   insect: { id: 'insect', name: 'Insetos', icon: '🦋' },
   aquatic: { id: 'aquatic', name: 'Aquáticos', icon: '🐟' },
   desert: { id: 'desert', name: 'Deserto & Tocas', icon: '🦎' },
   bird_mammal: { id: 'bird_mammal', name: 'Aves & Mamíferos', icon: '🦊' }
 };
 
+export const CAT_VARIANTS = ['calico', 'orange', 'tuxedo', 'black', 'siamese', 'gray'];
+export const CHICKEN_VARIANTS = ['white', 'brown', 'red'];
+
 export const FAUNA_CATALOG = [
+  { id: 'cat', name: 'Gatinho da Vila', icon: '🐱', category: 'village_pet', minEra: 1, activeTime: 'any', habitat: 'Cabanas & fogueiras', role: 'Passeia pela vila e faz companhia' },
+  { id: 'chicken', name: 'Galinha Caipira', icon: '🐔', category: 'village_pet', minEra: 1, activeTime: 'day', habitat: 'Terreiros & roças', role: 'Cisca perto das cabanas de dia' },
   { id: 'beetle', name: 'Escaravelho das Dunas', icon: '🪲', category: 'insect', minEra: 1, activeTime: 'day', habitat: 'Areia & dunas', role: 'Revira o solo seco' },
   { id: 'firefly', name: 'Vaga-lume', icon: '✨', category: 'insect', minEra: 1, activeTime: 'night', habitat: 'Arbustos & oásis', role: 'Ilumina as noites úmidas' },
   { id: 'moth', name: 'Mariposa de Tocha', icon: '🦋', category: 'insect', minEra: 1, activeTime: 'night', habitat: 'Fogueiras & tochas', role: 'Visitante noturna do fogo' },

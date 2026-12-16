@@ -176,6 +176,7 @@ function serializeWorld(world) {
     villagers: Array.isArray(world.villagers) ? world.villagers : [],
     discoveredVillagers: Array.isArray(world.discoveredVillagers) ? world.discoveredVillagers : [],
     discoveredFauna: Array.isArray(world.discoveredFauna) ? world.discoveredFauna : [],
+    fauna: Array.isArray(world.fauna) ? world.fauna.slice(0, 40) : [],
     lots: Array.isArray(world.lots) ? world.lots : [],
     hutUpgrades: Array.isArray(world.hutUpgrades) ? world.hutUpgrades : [],
     houseFurniture: world.houseFurniture && typeof world.houseFurniture === 'object' ? world.houseFurniture : {},
@@ -312,7 +313,7 @@ function rehydrateWorld(data) {
     warehousePallets: Array.isArray(data.warehousePallets) && data.warehousePallets.length === 2
       ? [...data.warehousePallets]
       : ['wood', 'stone'],
-    fauna: [],
+    fauna: Array.isArray(data.fauna) ? data.fauna : [],
     caravan: data.caravan || null,
     crops: data.crops ? new Float32Array(data.crops) : new Float32Array(n),
     cropMulch: data.cropMulch ? new Uint8Array(data.cropMulch) : new Uint8Array(n),

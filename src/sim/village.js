@@ -14,7 +14,7 @@ import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 import { villagerHasTech } from './tech-tree.js';
 import { pickUniqueCatalogEntry, getCatalogEntry, checkSpawnRequirement } from './villager-catalog.js';
 import { getAvailableStock } from './interiors.js';
-import { faunaById } from './fauna-catalog.js';
+import { faunaById, CAT_VARIANTS, CHICKEN_VARIANTS } from './fauna-catalog.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -1080,6 +1080,8 @@ function collectFaunaHabitatBuckets(world) {
 function pickFaunaSpawnPos(world, kind, buckets, idSeed) {
   const { size } = world;
   const orderMap = {
+    cat: ['fireHut', 'grassBush', 'sandRock'],
+    chicken: ['fireHut', 'grassBush', 'sandRock'],
     fish: ['water'],
     frog: ['shore', 'water'],
     turtle: ['shore', 'water'],
@@ -1153,7 +1155,7 @@ export function stepFauna(world, ecoDt) {
   const era = getBiosphereEra(world).era;
   const tod = world.timeOfDay ?? 12;
   const isNight = tod >= 19 || tod < 6;
-  const softCap = Math.min(28, 6 + era * 4);
+  const softCap = Math.min(34, 10 + era * 4);
 
   const trees = world.stats?.treeCount ?? 0;
   const bushes = world.stats?.bushCount ?? 0;
@@ -1215,8 +1217,10 @@ export function stepFauna(world, ecoDt) {
     birdCount++;
   }
 
-  // Ambient biodiversity targets by Era, habitat, and day/night
+  // Ambient biodiversity targets by Era, habitat, and day/night + cozy village pets
   const desired = {
+    cat: hutCount >= 1 ? Math.min(4, 1 + Math.floor(hutCount / 2)) : 1,
+    chicken: !isNight ? (hutCount >= 1 || hasCrops ? Math.min(4, 1 + Math.floor(hutCount / 2) + (hasCrops ? 1 : 0)) : 1) : 0,
     lizard: !isNight ? (era >= 2 ? 2 : 1) : 0,
     beetle: !isNight ? (era >= 2 ? 2 : 1) : 0,
     firefly: (isNight && (bushes + trees > 0 || waterCells > 0.002)) ? Math.min(4, 2 + Math.floor((bushes + trees) / 6)) : 0,
@@ -1254,9 +1258,13 @@ export function stepFauna(world, ecoDt) {
       const pos = pickFaunaSpawnPos(world, kind, buckets, maxId);
       if (!pos) break;
       const seedBase = (world.seed || 1) + 1361;
+      const petVariant = kind === 'cat'
+        ? CAT_VARIANTS[maxId % CAT_VARIANTS.length]
+        : (kind === 'chicken' ? CHICKEN_VARIANTS[maxId % CHICKEN_VARIANTS.length] : undefined);
       world.fauna.push({
         id: maxId,
         kind,
+        ...(petVariant ? { variant: petVariant } : {}),
         x: pos.x,
         y: pos.y,
         vx: (hash2i(maxId, 1, seedBase) - 0.5) * 0.8,
@@ -1319,6 +1327,23 @@ export function stepFauna(world, ecoDt) {
 
     const curX = critter.x ?? (world.wellX ?? Math.floor(size / 2));
     const curY = critter.y ?? (world.wellY ?? Math.floor(size / 2));
+    if (critter.kind === 'cat' || critter.kind === 'chicken') {
+      const strolling = Math.sin((world.simTime || 0) * 0.4 + cid * 1.9) > -0.25;
+      if (!strolling) {
+        critter.vx *= 0.25;
+        critter.vy *= 0.25;
+      } else {
+        const anchorX = world.wellX ?? Math.floor(size / 2);
+        const anchorY = world.wellY ?? Math.floor(size / 2);
+        const adx = anchorX - curX;
+        const ady = anchorY - curY;
+        const distAnchor = Math.hypot(adx, ady);
+        if (distAnchor > 14) {
+          critter.vx = (critter.vx || 0) * 0.5 + (adx / distAnchor) * 0.55;
+          critter.vy = (critter.vy || 0) * 0.5 + (ady / distAnchor) * 0.55;
+        }
+      }
+    }
     const nx = Math.max(2, Math.min(size - 3, curX + critter.vx * stepDt));
     const ny = Math.max(2, Math.min(size - 3, curY + critter.vy * stepDt));
     const nIdx = Math.round(ny) * size + Math.round(nx);
