@@ -418,23 +418,7 @@ function fmtDate(iso) {
   }
 }
 
-function findMostRecentSlot(slots) {
-  const nonEmpty = (slots || []).filter((s) => s && !s.empty);
-  if (!nonEmpty.length) return null;
-  let best = nonEmpty[0];
-  let bestTs = Date.parse(best.updatedAt || '') || 0;
-  for (let i = 1; i < nonEmpty.length; i++) {
-    const cur = nonEmpty[i];
-    const curTs = Date.parse(cur.updatedAt || '') || 0;
-    if (curTs > bestTs) {
-      best = cur;
-      bestTs = curTs;
-    }
-  }
-  return best;
-}
-
-export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpenCharEditor }) {
+export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpenCharEditor, onCustomizeForNewGame }) {
   // 1. Shared Animated Pixel-Art Oasis Diorama Backdrop
   const backdrop = document.createElement('div');
   backdrop.id = 'titleBackdrop';
@@ -497,7 +481,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   gate.className = 'login-gate';
   gate.innerHTML = `
     <div class="login-card title-plaque">
-      <div class="landing-badge">v0.9.11 · Playtest</div>
+      <div class="landing-badge">v0.9.12 · Playtest</div>
       <div class="login-emblem" aria-hidden="true">🌴💧</div>
       <h1 class="login-title">DEWFALL</h1>
       <p class="login-sub">Desperte o oásis. Cultive o vale. Veja sua vila ganhar vida.</p>
@@ -534,7 +518,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     <div class="title-screen-shell">
       <header class="title-topbar">
         <div class="title-topbar-left">
-          <span class="landing-badge">v0.9.11 · Playtest</span>
+          <span class="landing-badge">v0.9.12 · Playtest</span>
           <div class="landing-status hidden" id="landingStatus" role="status"></div>
         </div>
         <div class="landing-auth" id="landingAuthBar"></div>
@@ -545,16 +529,13 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <div class="title-emblem" aria-hidden="true">🌴 💧 🐪</div>
           <h1 class="landing-title title-display">DEWFALL</h1>
           <div class="title-subtitle-row">
-            <span class="title-provisional">(título provisório)</span>
-            <span class="title-dot" aria-hidden="true">·</span>
             <p class="landing-sub title-tagline">Um vale vivo em voxel 3D</p>
           </div>
         </div>
 
         <nav class="title-menu" aria-label="Menu principal">
-          <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button"></button>
-          <button class="title-menu-btn" id="btnOpenSavesModal" type="button">🗺️ MEUS VALES (0/3)</button>
-          <button class="title-menu-btn" id="btnCustGuardian" type="button">🎨 PERSONALIZAR GUARDIÃO</button>
+          <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button">▶ CONTINUAR (0/3)</button>
+          <button class="title-menu-btn" id="btnTitleNewGame" type="button">🌱 NOVO JOGO</button>
           <button class="title-menu-btn" id="btnOpenForumModal" type="button">💬 COMUNIDADE &amp; FÓRUM</button>
           <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">⚙️ OPÇÕES (Idioma &amp; IA Local)</button>
         </nav>
@@ -582,6 +563,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <button class="title-modal-close" type="button" data-close-modal="titleModalSaves" aria-label="Fechar">✕</button>
         </div>
         <div class="title-modal-body">
+          <div class="landing-status is-err hidden" id="savesModalNotice" role="alert"></div>
           <div class="landing-slots" id="landingSlots"></div>
         </div>
       </div>
@@ -646,12 +628,12 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   const authBarEl = root.querySelector('#landingAuthBar');
   const statusEl = root.querySelector('#landingStatus');
   const btnContinueEl = root.querySelector('#btnTitleContinue');
-  const btnOpenSavesEl = root.querySelector('#btnOpenSavesModal');
-  const btnCustGuardianEl = root.querySelector('#btnCustGuardian');
+  const btnNewGameEl = root.querySelector('#btnTitleNewGame');
   const btnOpenForumEl = root.querySelector('#btnOpenForumModal');
   const btnOpenOptionsEl = root.querySelector('#btnOpenOptionsModal');
 
   const savesModalEl = root.querySelector('#titleModalSaves');
+  const savesNoticeEl = root.querySelector('#savesModalNotice');
   const forumModalEl = root.querySelector('#titleModalForum');
   const optionsModalEl = root.querySelector('#titleModalOptions');
   const allModals = [savesModalEl, forumModalEl, optionsModalEl];
@@ -678,19 +660,22 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     modalEl?.classList.remove('hidden');
   }
 
+  function setSavesNotice(msg, isErr = true) {
+    if (!savesNoticeEl) return;
+    savesNoticeEl.textContent = msg || '';
+    savesNoticeEl.classList.toggle('hidden', !msg);
+    savesNoticeEl.classList.toggle('is-err', Boolean(isErr));
+  }
+
   function renderMenuActions() {
     const usedCount = (slots || []).filter((s) => s && !s.empty).length;
-    const recent = findMostRecentSlot(slots);
     if (btnContinueEl) {
-      if (recent) {
-        const displayName = recent.name || `Vale #${String(recent.slot || '1').replace('slot', '')}`;
-        btnContinueEl.textContent = `▶ CONTINUAR · ${displayName}`;
-      } else {
-        btnContinueEl.textContent = '🌱 COMEÇAR NOVO VALE';
-      }
+      btnContinueEl.textContent = `▶ CONTINUAR (${usedCount}/3)`;
+      btnContinueEl.disabled = usedCount === 0;
+      btnContinueEl.classList.toggle('is-primary', usedCount > 0);
     }
-    if (btnOpenSavesEl) {
-      btnOpenSavesEl.textContent = `🗺️ MEUS VALES (${usedCount}/3)`;
+    if (btnNewGameEl) {
+      btnNewGameEl.classList.toggle('is-primary', usedCount === 0);
     }
   }
 
@@ -877,46 +862,72 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     }
   });
 
-  // Main Title Menu events
-  btnContinueEl?.addEventListener('click', async () => {
+  function buildInitialGuardianAppearance() {
+    const base = profile?.playerAppearance && typeof profile.playerAppearance === 'object'
+      ? { ...profile.playerAppearance }
+      : null;
+    const profileName = String(profile?.displayName || currentUser?.displayName || '').trim();
+    if (base) {
+      if (!base.name && profileName) base.name = profileName.slice(0, 24);
+      return base;
+    }
+    return null;
+  }
+
+  async function finishCreateAndEnter(slotId, slotName, appearance) {
     if (launchingSlot) return;
     launchingSlot = true;
     setStatus('');
     try {
-      const recent = findMostRecentSlot(slots);
-      if (recent) {
-        const slotId = recent.slot;
-        const slotName = recent.name || `Vale #${String(slotId).replace('slot', '')}`;
-        const loaded = await loadProfileSlot(currentUser, store, slotId);
-        if (!loaded) {
-          setStatus('Save vazio ou corrompido.', true);
-          return;
+      const freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo', appearance);
+      if (freshWorld) {
+        if (appearance && typeof appearance === 'object') {
+          profile = { ...(profile || {}), playerAppearance: appearance };
         }
+        await saveProfileSlot(currentUser, store, slotId, freshWorld, slotName);
+        await refreshSaves();
         hide();
-        onEnterWorld?.(loaded, slotId, slotName);
-      } else {
-        const freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo');
-        if (freshWorld) {
-          await saveProfileSlot(currentUser, store, 'slot1', freshWorld, 'Vale #1');
-          await refreshSaves();
-          hide();
-          onEnterWorld?.(freshWorld, 'slot1', 'Vale #1');
-        }
+        onEnterWorld?.(freshWorld, slotId, slotName);
       }
     } catch (err) {
-      setStatus(err?.message || 'Não foi possível iniciar o vale.', true);
+      setStatus(err?.message || 'Não foi possível criar o novo vale.', true);
     } finally {
       launchingSlot = false;
     }
-  });
+  }
 
-  btnOpenSavesEl?.addEventListener('click', () => {
+  function startNewGameFlow(slotId, slotName) {
+    if (launchingSlot) return;
+    closeAllModals();
+    setSavesNotice('');
+    const initialAppearance = buildInitialGuardianAppearance();
+    if (typeof onCustomizeForNewGame === 'function') {
+      onCustomizeForNewGame(initialAppearance, (confirmedAppearance) => {
+        finishCreateAndEnter(slotId, slotName, confirmedAppearance);
+      });
+      return;
+    }
+    finishCreateAndEnter(slotId, slotName, initialAppearance);
+  }
+
+  // Main Title Menu events
+  btnContinueEl?.addEventListener('click', () => {
+    setSavesNotice('');
     renderSlots();
     openModal(savesModalEl);
   });
 
-  btnCustGuardianEl?.addEventListener('click', () => {
-    onOpenCharEditor?.();
+  btnNewGameEl?.addEventListener('click', () => {
+    setSavesNotice('');
+    const emptySlot = (slots || []).find((s) => s && s.empty);
+    if (emptySlot) {
+      const slotNum = String(emptySlot.slot || 'slot1').replace('slot', '');
+      startNewGameFlow(emptySlot.slot, `Vale #${slotNum}`);
+    } else {
+      renderSlots();
+      openModal(savesModalEl);
+      setSavesNotice('Todos os 3 slots estão ocupados. Exclua um vale ou clique em "Novo" para liberar espaço.', true);
+    }
   });
 
   btnOpenForumEl?.addEventListener('click', () => {
@@ -995,18 +1006,25 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       }
       hide();
       onEnterWorld?.(loaded, slotId, slotName);
-    } else if (action === 'new' || action === 'overwrite') {
-      const freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo');
-      if (freshWorld) {
-        await saveProfileSlot(currentUser, store, slotId, freshWorld, slotName);
-        await refreshSaves();
-        hide();
-        onEnterWorld?.(freshWorld, slotId, slotName);
+    } else if (action === 'new') {
+      startNewGameFlow(slotId, slotName);
+    } else if (action === 'overwrite') {
+      const existingName = slots.find((s) => s.slot === slotId)?.name || slotName;
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        const ok = window.confirm(`Substituir "${existingName}" por um novo vale? O progresso atual desse slot será perdido.`);
+        if (!ok) return;
       }
+      startNewGameFlow(slotId, slotName);
     } else if (action === 'delete') {
+      const existingName = slots.find((s) => s.slot === slotId)?.name || slotName;
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        const ok = window.confirm(`Tem certeza que deseja excluir permanentemente "${existingName}"? Essa ação não pode ser desfeita.`);
+        if (!ok) return;
+      }
       await deleteProfileSlot(currentUser, store, slotId);
+      setSavesNotice('');
       await refreshSaves();
-      setStatus(`Slot ${slotId.replace('slot', '#')} removido.`);
+      setStatus(`Vale "${existingName}" excluído.`);
     }
   });
 

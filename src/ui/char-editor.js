@@ -67,6 +67,10 @@ export function createCharEditorModal({ onConfirm } = {}) {
   let dragStartX = 0;
   let dragStartAngle = 0;
   let activePointerId = null;
+  let pendingOnComplete = null;
+
+  const DEFAULT_TITLE = '🎨 Personalizar Guardião';
+  const DEFAULT_CONFIRM_LABEL = '✓ Confirmar Guardião';
 
   const modal = document.createElement('div');
   modal.id = 'charEditorModal';
@@ -120,6 +124,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   document.body.appendChild(modal);
 
   const canvas = modal.querySelector('#cePreviewCanvas');
+  const modalTitleEl = modal.querySelector('#ceModalTitle');
   const btnClose = modal.querySelector('#ceBtnClose');
   const btnWalk = modal.querySelector('#ceBtnWalk');
   const btnRandom = modal.querySelector('#ceBtnRandom');
@@ -444,7 +449,13 @@ export function createCharEditorModal({ onConfirm } = {}) {
     }
   }
 
-  function open(initialAppearance) {
+  function open(initialAppearance, options = {}) {
+    pendingOnComplete = typeof options?.onComplete === 'function' ? options.onComplete : null;
+    if (modalTitleEl) {
+      modalTitleEl.textContent = options?.title || DEFAULT_TITLE;
+    }
+    btnConfirm.textContent = options?.confirmLabel || DEFAULT_CONFIRM_LABEL;
+
     draft = normalizeAppearance(initialAppearance);
     if (!SPECIES_META[draft.species]) {
       draft.species = DEFAULT_PLAYER_APPEARANCE.species;
@@ -469,6 +480,11 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
   function close() {
     stopLoop();
+    pendingOnComplete = null;
+    if (modalTitleEl) {
+      modalTitleEl.textContent = DEFAULT_TITLE;
+    }
+    btnConfirm.textContent = DEFAULT_CONFIRM_LABEL;
     isDragging = false;
     activePointerId = null;
     window.removeEventListener('keydown', handleKeyDown);
@@ -571,7 +587,13 @@ export function createCharEditorModal({ onConfirm } = {}) {
       ...draft,
       name: trimmedName || DEFAULT_PLAYER_APPEARANCE.name
     };
-    onConfirm?.(confirmed);
+    const cb = pendingOnComplete;
+    pendingOnComplete = null;
+    if (cb) {
+      cb(confirmed);
+    } else {
+      onConfirm?.(confirmed);
+    }
     close();
   });
 

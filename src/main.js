@@ -926,6 +926,8 @@ const handlers = {
 
   onOpenHub() {
     persistActiveSlot();
+    activeSlotId = null;
+    activeSlotName = null;
     landingHub.show();
   },
 
@@ -1030,10 +1032,16 @@ const handlers = {
 const charEditorModal = createCharEditorModal({
   onConfirm(appearance) {
     const saved = saveGuardianAppearancePreset(appearance);
+    const user = landingHub?.getUser?.() || null;
+    if (user) {
+      saveGuardianProfile(user, { playerAppearance: saved }).catch(() => {});
+    }
     if (world) {
       world.playerAppearance = saved;
       renderer?.setPlayerAppearance?.(saved);
-      store.saveCheckpoint(world);
+      if (activeSlotId) {
+        store.saveCheckpoint(world);
+      }
       syncHud();
       hud?.showToast(`🎨 Visual atualizado (${saved.name || 'Guardião'})!`);
     }
@@ -1551,19 +1559,19 @@ window.addEventListener('resize', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    store.saveCheckpoint(world);
+    if (activeSlotId) store.saveCheckpoint(world);
   } else {
     lastTime = performance.now();
   }
 });
 
-let activeSlotId = 'slot1';
-let activeSlotName = 'Vale #1';
+let activeSlotId = null;
+let activeSlotName = null;
 let landingHub = null;
 let saveCheckpointTimer = null;
 
 function scheduleSaveCheckpoint(w = world, delayMs = 1500) {
-  if (!w) return;
+  if (!w || !activeSlotId) return;
   if (saveCheckpointTimer !== null) clearTimeout(saveCheckpointTimer);
   saveCheckpointTimer = setTimeout(() => {
     saveCheckpointTimer = null;
@@ -1879,11 +1887,10 @@ onLocaleChange(() => {
 });
 
 function persistActiveSlot() {
+  if (!activeSlotId) return;
   store.saveCheckpoint(world);
   const user = landingHub?.getUser?.() || null;
-  if (activeSlotId) {
-    saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
-  }
+  saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
   if (user && Array.isArray(world?.discoveredVillagers) && world.discoveredVillagers.length > 0) {
     const merged = new Set(world.discoveredVillagers);
     if (Array.isArray(window.__DEWFALL_ACCOUNT_ALBUM__)) {
@@ -1898,13 +1905,28 @@ function persistActiveSlot() {
 landingHub = createLandingHub({
   store,
   onOpenCharEditor: () => charEditorModal.open(world?.playerAppearance || loadGuardianAppearancePreset()),
-  onCreateNewWorld: (pace) => createWorld({
+  onCustomizeForNewGame: (initialAppearance, onConfirmed) => {
+    const baseAppearance = initialAppearance || loadGuardianAppearancePreset();
+    charEditorModal.open(baseAppearance, {
+      title: '🎨 Crie seu Guardião',
+      confirmLabel: '🌱 Começar no Vale',
+      onComplete: (confirmed) => {
+        const saved = saveGuardianAppearancePreset(confirmed);
+        const user = landingHub?.getUser?.() || null;
+        if (user) {
+          saveGuardianProfile(user, { playerAppearance: saved }).catch(() => {});
+        }
+        onConfirmed?.(saved);
+      }
+    });
+  },
+  onCreateNewWorld: (pace, appearance) => createWorld({
     size: WORLD_SIZE,
     seed: Date.now() % 100000,
     pace: pace || DEFAULT_PACE,
     shape: uiState.valleyShape || 'basin',
     startMode: 'oasis',
-    playerAppearance: loadGuardianAppearancePreset()
+    playerAppearance: appearance || loadGuardianAppearancePreset()
   }),
   onEnterWorld: (loadedWorld, slotId, slotName) => {
     world = loadedWorld;
