@@ -1,4 +1,4 @@
-# GDD — Dewfall
+# GDD — DewKeeper
 
 **Data:** 2026-12-05 · **Versão:** v2.21 (Dia de 20 h em 10 min, Lab 40×; pisoteio picada → trilha → caminho → estradinha, abandono por estágio; aura das árvores) · **Autoria:** Rafael
 
@@ -8,9 +8,9 @@
 
 ## 1. Visão e Pilares
 
-**Nome oficial:** **Dewfall** (**Decidido**)
+**Nome oficial:** **DewKeeper** (**Decidido**)
 
-**Dewfall** é um jogo lento e contemplativo de ecologia emergente e reconstrução em voxel 3D: o jogador começa sozinho em uma bacia seca e pedregosa de `1080×1080` unidades com um **Poço de Pedra** e um leito natural conectado ao lençol freático dinâmico (**Lençol Freático `waterTableH`**). Sem ferramentas de escavação manual (*cavar* ou *aterrar*), o leito natural em relevo 3Dish possui profundidades variadas (poços profundos e corredeiras) onde a água sobe e desce organicamente. Ao gerenciar sombra, quebra-ventos, flora, compostagem de cinzas e o ciclo hídrico, o vale muda seu próprio microclima — até despertar a **Nascente Norte**, cair o primeiro **orvalho ao amanhecer**, brotar vida silvestre e, aos poucos, surgirem caravanas e um vilarejo orgânico com moradores que executam rega e tarefas autônomas sem microgerenciamento.
+**DewKeeper** é um jogo lento e contemplativo de ecologia emergente e reconstrução em voxel 3D: o jogador começa sozinho em uma bacia seca e pedregosa de `1080×1080` unidades com um **Poço de Pedra** e um leito natural conectado ao lençol freático dinâmico (**Lençol Freático `waterTableH`**). Sem ferramentas de escavação manual (*cavar* ou *aterrar*), o leito natural em relevo 3Dish possui profundidades variadas (poços profundos e corredeiras) onde a água sobe e desce organicamente. Ao gerenciar sombra, quebra-ventos, flora, compostagem de cinzas e o ciclo hídrico, o vale muda seu próprio microclima — até despertar a **Nascente Norte**, cair o primeiro **orvalho ao amanhecer**, brotar vida silvestre e, aos poucos, surgirem caravanas e um vilarejo orgânico com moradores que executam rega e tarefas autônomas sem microgerenciamento.
 
 ### Pilares
 - **Transformação física visível (Decidido):** cada passo ecológico (água, umidade, adubo, cinzas, capim seco, fogo, sombra, flora, fauna) modifica o mapa voxel real; nada é apenas contador abstrato.
@@ -39,7 +39,7 @@
 
 ### Relógio Contínuo Sem Punição (**Decidido**)
 - Ciclo dia/noite contínuo sem desmaio forçado às 2h da manhã nem limite de dias.
-- **Manhã / Alvorecer:** pico de condensação do **orvalho (*dewfall*)** em áreas úmidas protegidas por sombra e quebra-vento.
+- **Manhã / Alvorecer:** pico de condensação do **orvalho (*dewkeeper*)** em áreas úmidas protegidas por sombra e quebra-vento.
 - **Dia / Meio-dia:** maior radiação solar e evaporação em solos expostos; risco elevado de secagem de capim e ignição ao vento forte.
 - **Noite:** temperatura cai, evaporação desacelera, surgem vagalumes junto a lagos/árvores e fogueiras iluminam e aquecem abrigos.
 - **Descanso opcional:** sentar junto à fogueira ou deitar na cabana avança o relógio suavemente até o próximo amanhecer.
@@ -362,7 +362,7 @@ Para as próximas fases de expansão pós-Vertical Slice, o roadmap do ecossiste
 - [ ] **Fauna como praga:** a fauna só traz bônus, ou alguma atrapalha (ex.: preás comendo mudas e roças)?
 - [ ] **Chegada de espécies novas:** o jogador começa só com a pioneira e recebe as outras por pássaros e caravanas, ou tem todas desde o início? *(No laboratório, por enquanto: 3 sementes de cada desde o início.)*
 - [ ] **Calibragem numérica inicial:** taxa exata de evaporação por unidade de vento, tempo até capim virar combustível seco e raio de umidade de cada célula de canal.
-- [x] **Vínculo com a engine 3Dish (`PixelArtSkill`):** cópia versionada em `public/engine/`, mantida por `npm run engine:check` / `npm run engine:sync` (`scripts/sync-engine.mjs`). Patches de engine vão primeiro para o PixelArt; só `99-dewfall-bridge.js` é local. Comportamento específico do jogo entra por `ENGINE_TUNING` (ex.: `builtinActions = false`) ou flags no prop (ex.: `canopy`).
+- [x] **Vínculo com a engine 3Dish (`PixelArtSkill`):** cópia versionada em `public/engine/`, mantida por `npm run engine:check` / `npm run engine:sync` (`scripts/sync-engine.mjs`). Patches de engine vão primeiro para o PixelArt; só `99-dewkeeper-bridge.js` é local. Comportamento específico do jogo entra por `ENGINE_TUNING` (ex.: `builtinActions = false`) ou flags no prop (ex.: `canopy`).
 - [ ] **Esquema de serialização dos Vestígios:** definir quais camadas vão no snapshot de ruínas entre gerações (delta de altura `hmap`, materiais `cabana_queimada`/`cinza`/`tocos` e quanto de areia assoreada volta por cima na nova era).
 - [ ] **Calibragem visual da Esteira, Balança & Micro-sinais de Malícia:** ajustar legibilidade dos micro-sinais de expressão no retrato voxel (olho brilhando, esfregar mãos, sobrancelha franzida), feedback tátil dos 3 gestos físicos (`✋`, `👁️`, `🤝`) e fluidez dos ícones de Estadia/Compra de Terra sobre a esteira sem poluir a tela.
 - [ ] **Regras do Firestore & Quota da IA:** definir `firestore.rules` mínimas (`users/{uid}`, `remains` públicos só-leitura/criação validada) e limite diário de turnos por jogador no proxy Cloud Run.

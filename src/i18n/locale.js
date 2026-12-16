@@ -1,5 +1,5 @@
 /**
- * Dewfall Internationalization (i18n) & Local AI Preference Store.
+ * DewKeeper Internationalization (i18n) & Local AI Preference Store.
  * Zero-dependency ES module safe for both browser and Node.js test environments.
  */
 

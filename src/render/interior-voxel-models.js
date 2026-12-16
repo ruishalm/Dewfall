@@ -1,5 +1,5 @@
 /**
- * Modelos voxel sprite-stacking para o Diorama de Interiores do Dewfall.
+ * Modelos voxel sprite-stacking para o Diorama de Interiores do DewKeeper.
  * Formato compatível com stampModelSlice / slice-sheet da engine: { sheet, w, h, count }.
  */
 

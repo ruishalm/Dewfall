@@ -1,5 +1,5 @@
 /**
- * Dewfall Caravan Bazaar Modal — Named Merchant Offers, Dual Relationship Bars & Recruitment.
+ * DewKeeper Caravan Bazaar Modal — Named Merchant Offers, Dual Relationship Bars & Recruitment.
  */
 
 import {

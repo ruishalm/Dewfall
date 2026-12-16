@@ -17,7 +17,7 @@
       const mmStepY = mh / MM_RES;
       const mmDx = Math.max(1, Math.round(mmStepX));
       const mmDy = Math.max(1, Math.round(mmStepY));
-      const mmMeta = (typeof window !== 'undefined' && window.__DEWFALL_MINIMAP_META__) ? window.__DEWFALL_MINIMAP_META__ : null;
+      const mmMeta = (typeof window !== 'undefined' && window.__DEWKEEPER_MINIMAP_META__) ? window.__DEWKEEPER_MINIMAP_META__ : null;
       const wadiBed = mmMeta && mmMeta.wadiBedMask ? mmMeta.wadiBedMask : null;
 
       for (let gy = 0; gy < MM_RES; gy++) {
@@ -83,7 +83,7 @@
       mmCtx.drawImage(mmBase, 0, 0, mmSize, mmSize);
 
       const toMm = (w) => (w / VOX + HALF_GRID) * (mmSize / mw);
-      const mmMeta = (typeof window !== 'undefined' && window.__DEWFALL_MINIMAP_META__) ? window.__DEWFALL_MINIMAP_META__ : null;
+      const mmMeta = (typeof window !== 'undefined' && window.__DEWKEEPER_MINIMAP_META__) ? window.__DEWKEEPER_MINIMAP_META__ : null;
 
       if (mmMeta && Number.isFinite(mmMeta.wellWx) && Number.isFinite(mmMeta.wellWy)) {
         const wx = toMm(mmMeta.wellWx);

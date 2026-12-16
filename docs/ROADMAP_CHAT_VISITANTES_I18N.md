@@ -1,6 +1,6 @@
-# Dewfall — Arquitetura e Roadmap (a partir da v0.9.2)
+# DewKeeper — Arquitetura e Roadmap (a partir da v0.9.2)
 
-Documento de referência técnica e planejamento de marcos do **Dewfall** a partir da versão **v0.9.2**, cobrindo o sistema de diálogo por NPC com IA local híbrida, o ciclo de visitantes em 4 estágios, a cobertura completa de internacionalização (i18n), a expansão da fauna 3D com assets do projeto `PixelArt` e as otimizações de runtime e legado (*Remains v2*).
+Documento de referência técnica e planejamento de marcos do **DewKeeper** a partir da versão **v0.9.2**, cobrindo o sistema de diálogo por NPC com IA local híbrida, o ciclo de visitantes em 4 estágios, a cobertura completa de internacionalização (i18n), a expansão da fauna 3D com assets do projeto `PixelArt` e as otimizações de runtime e legado (*Remains v2*).
 
 ---
 
@@ -73,7 +73,7 @@ Evolução do fluxo de entrada de novos habitantes na vila, substituindo o surgi
 - [ ] **`src/ui/warehouse-modal.js`:** cabeçalhos, categorias de itens, contadores e ações do Armazém Geral.
 - [ ] **`src/ui/modals`:** modais auxiliares (configurações, confirmações, álbum/detalhes e fórum).
 - [ ] **`villager-catalog.js`:** nomes localizáveis (quando aplicável), títulos, descrições de profissões e traços de personalidade.
-- [ ] **`99-dewfall-bridge.js`:** mensagens de feedback emitidas pelo motor 3D, avisos de colisão/construção e logs exibidos na UI.
+- [ ] **`99-dewkeeper-bridge.js`:** mensagens de feedback emitidas pelo motor 3D, avisos de colisão/construção e logs exibidos na UI.
 
 ---
 

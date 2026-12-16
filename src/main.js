@@ -1,5 +1,5 @@
 /**
- * Dewfall Entry Point — wires simulation, Canvas 2D renderer, adaptive Web Audio,
+ * DewKeeper Entry Point — wires simulation, Canvas 2D renderer, adaptive Web Audio,
  * mobile-first HUD, and local checkpoint/remains persistence.
  */
 
@@ -55,7 +55,7 @@ import {
 } from './sim/step.js';
 import { spawnVillagerForTest, collectEggsNear } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
-import { createDewfallAudio } from './audio/dewfall-audio.js';
+import { createDewKeeperAudio } from './audio/dewkeeper-audio.js';
 import { createHud } from './ui/hud.js';
 import { createLandingHub } from './ui/landing.js';
 import { createCharEditorModal } from './ui/char-editor.js';
@@ -185,7 +185,7 @@ const uiState = {
 const canvas = document.getElementById('viewport');
 const hudRoot = document.getElementById('hudRoot');
 
-const audio = createDewfallAudio();
+const audio = createDewKeeperAudio();
 
 function syncAudioButton() {
   const btnAudio = hudRoot?.querySelector('#btnAudio');
@@ -204,7 +204,7 @@ function buildHudSnapshot(w) {
     weather: w.weather,
     windAngle: w.windAngle,
     windStrength: w.windStrength,
-    cameraTurn: window.__DEWFALL_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
+    cameraTurn: window.__DEWKEEPER_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
     greenRatio: w.stats?.greenRatio ?? 0,
     sandRisk: w.stats?.sandRisk ?? 1,
     avgHumidity: w.stats?.avgMoisture ?? 0,
@@ -231,7 +231,7 @@ function buildHudSnapshot(w) {
     playerProfession: w.playerProfession || null,
     professionUnlocked: isProfessionUnlocked(w),
     caravan: w.caravan ? { ...w.caravan } : null,
-    caravanScreen: (typeof window !== 'undefined' && window.__DEWFALL_CARAVAN_SCREEN__) ? window.__DEWFALL_CARAVAN_SCREEN__ : null,
+    caravanScreen: (typeof window !== 'undefined' && window.__DEWKEEPER_CARAVAN_SCREEN__) ? window.__DEWKEEPER_CARAVAN_SCREEN__ : null,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -1893,11 +1893,11 @@ function persistActiveSlot() {
   saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
   if (user && Array.isArray(world?.discoveredVillagers) && world.discoveredVillagers.length > 0) {
     const merged = new Set(world.discoveredVillagers);
-    if (Array.isArray(window.__DEWFALL_ACCOUNT_ALBUM__)) {
-      window.__DEWFALL_ACCOUNT_ALBUM__.forEach((id) => merged.add(id));
+    if (Array.isArray(window.__DEWKEEPER_ACCOUNT_ALBUM__)) {
+      window.__DEWKEEPER_ACCOUNT_ALBUM__.forEach((id) => merged.add(id));
     }
     const list = [...merged];
-    window.__DEWFALL_ACCOUNT_ALBUM__ = list;
+    window.__DEWKEEPER_ACCOUNT_ALBUM__ = list;
     saveGuardianProfile(user, { unlockedVillagers: list }).catch(() => {});
   }
 }
@@ -1958,7 +1958,7 @@ setInterval(() => {
   persistActiveSlot();
 }, 60000);
 
-window.__DEWFALL__ = {
+window.__DEWKEEPER__ = {
   getWorld: () => world,
   getStats: () => ({
     ...world.stats,
@@ -2013,7 +2013,7 @@ window.__DEWFALL__ = {
   renderer
 };
 
-window.__DEWFALL_APP__ = {
+window.__DEWKEEPER_APP__ = {
   getWorld: () => world,
   renderer,
   handlers

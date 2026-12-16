@@ -1,7 +1,7 @@
 /**
- * Dewfall 3D Voxel Fauna Models (v0.9.3)
+ * DewKeeper 3D Voxel Fauna Models (v0.9.3)
  * Classic browser script exposing:
- *   window.__DEWFALL_FAUNA_MODELS__ = { has3dModel(kind), getModelKey(kind, variant), ensureModel(kind, variant) }
+ *   window.__DEWKEEPER_FAUNA_MODELS__ = { has3dModel(kind), getModelKey(kind, variant), ensureModel(kind, variant) }
  */
 (function (global) {
   'use strict';
@@ -110,7 +110,7 @@
 
   function buildCatModel(variant) {
     if (typeof document === 'undefined') return null;
-    var petData = global.__DEWFALL_PET_DATA__;
+    var petData = global.__DEWKEEPER_PET_DATA__;
     if (!petData || !petData.CAT_BODY_SLICES || !petData.CAT_SKINS) return null;
 
     var pal = petData.CAT_SKINS[variant] || petData.CAT_SKINS.calico;
@@ -193,7 +193,7 @@
 
   function buildChickenModel(variant) {
     if (typeof document === 'undefined') return null;
-    var petData = global.__DEWFALL_PET_DATA__;
+    var petData = global.__DEWKEEPER_PET_DATA__;
     if (!petData || !petData.CHICKEN_SLICES || !petData.CHICKEN_SKINS) return null;
 
     var pal = petData.CHICKEN_SKINS[variant] || petData.CHICKEN_SKINS.white;
@@ -806,7 +806,7 @@
     return storeModel(key, built);
   }
 
-  global.__DEWFALL_FAUNA_MODELS__ = {
+  global.__DEWKEEPER_FAUNA_MODELS__ = {
     has3dModel: has3dModel,
     getModelKey: getModelKey,
     ensureModel: ensureModel

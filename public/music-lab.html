@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dewfall · Laboratório Musical Matemático Modular</title>
+  <title>DewKeeper · Laboratório Musical Matemático Modular</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317120e'/%3E%3Cpath d='M32 10C22 24 16 33 16 42a16 16 0 0 0 32 0c0-9-6-18-16-32z' fill='%235cc8b4'/%3E%3Ccircle cx='32' cy='41' r='6' fill='%23e8a849'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -943,7 +943,7 @@
     <header class="header">
       <div class="brand">
         <span class="brand-eyebrow">Síntese Polifônica Modular · Web Audio API</span>
-        <h1>Dewfall · Laboratório Musical Matemático</h1>
+        <h1>DewKeeper · Laboratório Musical Matemático</h1>
       </div>
       <div class="header-status">
         <div class="pill-badge chord" id="chordBadge">
@@ -1620,7 +1620,7 @@
       // 3. ZERO-CLICK WEB AUDIO SYNTHESIS ENGINE
       // =========================================================================
 
-      class DewfallAudioEngine {
+      class DewKeeperAudioEngine {
         constructor() {
           this.ctx = null;
           this.masterLPF = null;
@@ -2109,7 +2109,7 @@
       // 4. MODULAR ORCHESTRATION STATE & HARMONIC MAESTRO
       // =========================================================================
 
-      const audio = new DewfallAudioEngine();
+      const audio = new DewKeeperAudioEngine();
 
       const state = {
         playing: false,
@@ -3020,7 +3020,7 @@
 
       function exportPresetsJSON() {
         return JSON.stringify({
-          format: 'dewfall-music-lab-v1',
+          format: 'dewkeeper-music-lab-v1',
           exportedAt: new Date().toISOString(),
           current: serializeCurrentArrangement(),
           savedPresets: listCustomPresets()
@@ -3231,12 +3231,12 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = 'dewfall-presets.json';
+          a.download = 'dewkeeper-presets.json';
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
           URL.revokeObjectURL(url);
-          setPresetStatus('Exportado: dewfall-presets.json');
+          setPresetStatus('Exportado: dewkeeper-presets.json');
         });
       }
 

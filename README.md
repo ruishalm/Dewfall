@@ -1,4 +1,4 @@
-# DEWFALL *(título provisório em desenvolvimento)*
+# DEWKEEPER *(título provisório em desenvolvimento)*
 
 > Simulador contemplativo de ecossistema vivo, vila modular e comércio em **voxel 3D** sobre a engine própria **3Dish** (HTML5 Canvas 2D *sprite stacking*, sem WebGL) — projetado como **Mobile-First PWA**.
 
@@ -65,7 +65,7 @@
 ## Estrutura do Projeto
 
 ```text
-Dewfall/
+DewKeeper/
 ├── src/
 │   ├── sim/            # Simulação pura em ES Modules (mundo, clima, flora, vila, comércio, diretor, Micro-RAG)
 │   ├── ai/             # Provedor de diálogo e Web Worker do LLM local (@huggingface/transformers)
@@ -73,14 +73,14 @@ Dewfall/
 │   ├── ui/             # Hub inicial, HUD responsivo/mobile, modal de caravana, chat NPC e editor de visual
 │   ├── services/       # Firebase client, Auth, Cloud Saves (3 slots) + localStorage e fórum da comunidade
 │   ├── i18n/           # Localização PT-BR / EN / ES e preferências de idioma/IA local
-│   ├── audio/          # Trilha e efeitos sonoros procedurais (dewfall-audio.js)
+│   ├── audio/          # Trilha e efeitos sonoros procedurais (dewkeeper-audio.js)
 │   └── main.js         # Loop principal, bindings de entrada e orquestração HUD ↔ simulação ↔ render
 ├── public/
-│   ├── engine/         # Engine 3Dish (Canvas 2D sprite stacking) + módulos específicos de ponte Dewfall
+│   ├── engine/         # Engine 3Dish (Canvas 2D sprite stacking) + módulos específicos de ponte DewKeeper
 │   ├── assets/         # Pacotes de voxels pré-processados (fauna, pets, props e estúdio)
 │   └── worker/         # Web Worker de baking de fatias voxel
 ├── tests/              # Suíte de testes automatizados (água, flora, clima e vila)
-├── docs/               # GDD, notas de design e roadmaps (inclui docs/gdd/dewfall.md)
+├── docs/               # GDD, notas de design e roadmaps (inclui docs/gdd/dewkeeper.md)
 ├── prototypes/         # Protótipos auxiliares (ex.: Laboratório Musical)
 └── scripts/            # Scripts de sincronização da engine e baking de assets
 ```
@@ -110,5 +110,5 @@ npx firebase deploy --only hosting
 
 ## Documentação
 
-- [GDD Completo — docs/gdd/dewfall.md](docs/gdd/dewfall.md)
+- [GDD Completo — docs/gdd/dewkeeper.md](docs/gdd/dewkeeper.md)
 - [Laboratório Musical — prototypes/music-lab.html](prototypes/music-lab.html)

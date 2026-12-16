@@ -1,5 +1,5 @@
 /**
- * Dewfall NPC Dialogue Provider
+ * DewKeeper NPC Dialogue Provider
  * Bridges the instant deterministic Micro-RAG engine (`src/sim/npc-dialogue.js`)
  * with the optional local browser Web Worker (`src/ai/npc-llm-worker.js`).
  *

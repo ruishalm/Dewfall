@@ -1,5 +1,5 @@
 /**
- * Catálogo Colecionável de 200 Aldeões Únicos de Dewfall.
+ * Catálogo Colecionável de 200 Aldeões Únicos de DewKeeper.
  * - 5 Espécies (human, wolf, pigkin, lizard, horned)
  * - 16 Personalidades MBTI (sigla + apelido amigável)
  * - 4 Raridades (common, uncommon, rare, legendary) ligadas a requisitos do vale

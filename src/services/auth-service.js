@@ -1,5 +1,5 @@
 /**
- * Dewfall Auth & Guardian Profile service (Google + Anonymous Guest).
+ * DewKeeper Auth & Guardian Profile service (Google + Anonymous Guest).
  */
 import {
   GoogleAuthProvider,

@@ -1,5 +1,5 @@
 /**
- * Adaptive modular Web Audio synthesizer & procedural SFX for Dewfall.
+ * Adaptive modular Web Audio synthesizer & procedural SFX for DewKeeper.
  * Pure ES Module — safe to import in Node.js (creates AudioContext lazily in unlock()).
  */
 
@@ -59,8 +59,8 @@ function buildScaleMidi(intervals) {
   return out;
 }
 
-/** Create the adaptive Dewfall audio controller (starts muted until unlock + unmute). */
-export function createDewfallAudio() {
+/** Create the adaptive DewKeeper audio controller (starts muted until unlock + unmute). */
+export function createDewKeeperAudio() {
   let ctx = null, masterLPF = null, masterGain = null, delaySend = null, noiseBuf = null;
   let muted = true, disposed = false;
 

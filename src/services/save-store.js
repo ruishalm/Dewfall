@@ -1,5 +1,5 @@
 /**
- * Persistence store for Dewfall world checkpoints and collapsed-era remains.
+ * Persistence store for DewKeeper world checkpoints and collapsed-era remains.
  * Structured around a clean storage-agnostic contract so Firebase Firestore
  * can plug into the same interface later.
  */

@@ -1,5 +1,5 @@
 /**
- * Firebase Web client initialization for Dewfall (play-dewfall).
+ * Firebase Web client initialization for DewKeeper (play-dewfall).
  */
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth } from 'firebase/auth';

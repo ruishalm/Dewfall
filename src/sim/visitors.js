@@ -1,5 +1,5 @@
 /**
- * Dewfall 1–6 Stage Visitor & Recruitment System.
+ * DewKeeper 1–6 Stage Visitor & Recruitment System.
  * Pure ES Module — zero DOM, Canvas, or Node-only dependencies.
  */
 

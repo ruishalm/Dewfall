@@ -7,7 +7,7 @@
       propModels[key] = buildSliceSheet(entry.slices, entry.palette);
     }
 
-(function buildDewfallProceduralProps() {
+(function buildDewKeeperProceduralProps() {
   if (typeof buildSliceSheet !== 'function') return;
 
   function makeVol(w, h, zc) {

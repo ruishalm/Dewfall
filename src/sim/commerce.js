@@ -1,5 +1,5 @@
 /**
- * Dewfall Caravan Commerce, Named Recurring Merchants, Bargaining, and Recruitment.
+ * DewKeeper Caravan Commerce, Named Recurring Merchants, Bargaining, and Recruitment.
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 

@@ -1,4 +1,4 @@
-/* Dewfall Cozy Desert-Oasis UI Stylesheet
+/* DewKeeper Cozy Desert-Oasis UI Stylesheet
  * Warm Wood, Antique Gold & Touch-Optimized Floating HUD
  */
 @font-face {
@@ -1389,9 +1389,11 @@ button, input, select, textarea {
   filter: drop-shadow(0 3px 0 rgba(24, 14, 8, 0.85));
 }
 .title-display {
-  font-size: clamp(44px, 7.2vw, 72px);
+  font-size: clamp(30px, 6vw, 64px);
   line-height: 1;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
+  max-width: 100%;
+  overflow-wrap: normal;
   background: linear-gradient(180deg, #FFFBEB 0%, #FDE68A 48%, #F59E0B 100%);
   -webkit-background-clip: text;
   background-clip: text;

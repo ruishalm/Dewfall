@@ -712,14 +712,14 @@
         if (s < -0.30) return { m: model.walkFrames[2], stepBob: 0.65, frameIdx: 2 };
         return { m: model.walkFrames[0], stepBob: 0, frameIdx: 0 };
       };
-      if (Array.isArray(window.__DEWFALL_NPCS__)) {
+      if (Array.isArray(window.__DEWKEEPER_NPCS__)) {
         const pushNpcDrawable = (d) => {
           activeDrawables.push(d);
           if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
         };
         const fallbackRegAvatar = avatarRenderers[player.avatar];
-        for (let ni = 0; ni < window.__DEWFALL_NPCS__.length; ni++) {
-          const npc = window.__DEWFALL_NPCS__[ni];
+        for (let ni = 0; ni < window.__DEWKEEPER_NPCS__.length; ni++) {
+          const npc = window.__DEWKEEPER_NPCS__[ni];
           if (!npc || npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy) continue;
           const npcBaseModel = (npc.avatar ? resolveRenderModel(npc.avatar) : null) || resolveRenderModel('custom_char_chibi');
           const S = npc.scale || 0.92;
@@ -1357,10 +1357,10 @@
             const hN = npc.model.count * (npc.scale || 1);
             actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN, src: true });
           }
-          if (Array.isArray(window.__DEWFALL_NPCS__)) {
+          if (Array.isArray(window.__DEWKEEPER_NPCS__)) {
             const maxNpcCutout = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 10 : 44;
-            for (let ni = 0; ni < window.__DEWFALL_NPCS__.length && actors.length < maxNpcCutout; ni++) {
-              const npc = window.__DEWFALL_NPCS__[ni];
+            for (let ni = 0; ni < window.__DEWKEEPER_NPCS__.length && actors.length < maxNpcCutout; ni++) {
+              const npc = window.__DEWKEEPER_NPCS__[ni];
               if (!npc || npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy) continue;
               const hN = 20 * (npc.scale || 0.92);
               actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN, src: true });

@@ -1,6 +1,6 @@
 /**
- * Thin ES Module adapter connecting Dewfall's Vite/ESM simulation loop
- * to the classic-script 3Dish micro-voxel engine via window.__DEWFALL_3D__.
+ * Thin ES Module adapter connecting DewKeeper's Vite/ESM simulation loop
+ * to the classic-script 3Dish micro-voxel engine via window.__DEWKEEPER_3D__.
  */
 import { BIOMES } from '../sim/biomes.js';
 
@@ -18,7 +18,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
 
   function getBridge() {
     if (typeof window === 'undefined') return null;
-    const bridge = window.__DEWFALL_3D__;
+    const bridge = window.__DEWKEEPER_3D__;
     return bridge && bridge.ready ? bridge : null;
   }
 
@@ -134,7 +134,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       lastSyncedStep = step;
     }
     bridge.syncEnvironment(world);
-    bridge.stepDewfallFx(world, dt);
+    bridge.stepDewKeeperFx(world, dt);
   }
 
   function triggerToolFx(gx, gy, tool) {

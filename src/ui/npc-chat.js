@@ -1,5 +1,5 @@
 /**
- * Dewfall Tibia-Style Bottom-Left Proximity NPC Chat UI
+ * DewKeeper Tibia-Style Bottom-Left Proximity NPC Chat UI
  * Path: src/ui/npc-chat.js
  */
 import { t, getLocale, onLocaleChange, getLocalAiEnabled } from '../i18n/locale.js';

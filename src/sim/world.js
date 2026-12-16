@@ -140,7 +140,7 @@ export const MAP_SHAPE_LABELS = {
 };
 
 /**
- * Create a new Dewfall valley world with deterministic terrain, spring pool, and optional era remains.
+ * Create a new DewKeeper valley world with deterministic terrain, spring pool, and optional era remains.
  * @param {{ size?: number, seed?: number, remains?: object|null, pace?: string, shape?: string, startMode?: string, branchRiver?: boolean|null, dryLake?: boolean|null }} [options]
  * @returns {object}
  */

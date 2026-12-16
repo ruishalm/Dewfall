@@ -1,4 +1,4 @@
-# Dewfall — Design das Profissões & Cadeia da Vila
+# DewKeeper — Design das Profissões & Cadeia da Vila
 
 Documento vivo de planejamento das profissões de moradores, suas rotas naturais pelo vale (pisoteio, pontes e estradas) e conexões com ecologia, clima e estoque.
 
@@ -88,7 +88,7 @@ Documento vivo de planejamento das profissões de moradores, suas rotas naturais
 
 | Profissão | Função | Por que considerar |
 |---|---|---|
-| **Aguadeiro (`water_carrier`)** | Enche baldes/cântaros no **Oásis/Poço/Nascente** e reabastece reservatórios, suculentas e pontos secos distantes (onde o Lenhador/Fazendeiro não dão conta). | No Dewfall a água é o recurso mais crítico; tirar o peso de levar água longe só nas costas do jogador cria rotas lindas do poço pro deserto. |
+| **Aguadeiro (`water_carrier`)** | Enche baldes/cântaros no **Oásis/Poço/Nascente** e reabastece reservatórios, suculentas e pontos secos distantes (onde o Lenhador/Fazendeiro não dão conta). | No DewKeeper a água é o recurso mais crítico; tirar o peso de levar água longe só nas costas do jogador cria rotas lindas do poço pro deserto. |
 | **Viveirista / Botânico (`planter`)** | Recolhe sementes caídas/dispersas, planta mudas nas zonas de bioma ou áreas marcadas e protege brotos novos. | Ajuda a regenerar o vale organicamente quando a vila já está madura, sem tirar o protagonismo do jogador no início. |
 | **Carpinteiro (`carpenter`)** | Transforma toras em tábuas/estruturas leves (cabanas, cercas quebra-vento, **pontes de madeira** iniciais antes do Pedreiro pavimentar) e móveis pros interiores. | Cria um degrau intermediário entre madeira bruta e pedra, dividindo bem obra de madeira (Carpinteiro) e obra de pedra (Pedreiro). |
 | **Construtor (`builder`)** | Atua nos upgrades das casas (**Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra**). | Garante que a evolução urbana dependa de mão de obra ativa na vila. |

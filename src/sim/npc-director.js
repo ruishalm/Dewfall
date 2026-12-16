@@ -1,5 +1,5 @@
 /**
- * Dewfall NPC Arrival Director & World-Awareness Gossip Engine.
+ * DewKeeper NPC Arrival Director & World-Awareness Gossip Engine.
  * Paces visitors, storm refugees, and caravans, and seeds contextual memories.
  * Pure ES Module — zero DOM, Canvas, or Node-only dependencies.
  */

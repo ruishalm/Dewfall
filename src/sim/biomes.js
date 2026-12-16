@@ -1,13 +1,13 @@
 /**
  * Biomas de destino (GDD §7.12): os pincéis do Studio (Floresta, Campina, Matagal, Pedregal,
- * Praia) mais a Mata ciliar do Dewfall. Cada tile do vale tem o bioma que ele *seria* se
+ * Praia) mais a Mata ciliar do DewKeeper. Cada tile do vale tem o bioma que ele *seria* se
  * estivesse vivo. Seco, é deserto; ao se recuperar, ganha a cobertura e as plantas do bioma.
  * O bioma decide quem nasce sozinho ali; o jogador planta qualquer espécie em qualquer lugar.
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { fbm2d } from './rng.js';
 
-// ids iguais aos do "Gerar por zonas" do Studio (1..5); 6 é do Dewfall
+// ids iguais aos do "Gerar por zonas" do Studio (1..5); 6 é do DewKeeper
 export const BIOME = {
   NONE: 0,
   FLORESTA: 1,

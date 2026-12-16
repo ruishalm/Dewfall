@@ -1,5 +1,5 @@
 /**
- * Dewfall Title Screen & Landing Hub:
+ * DewKeeper Title Screen & Landing Hub:
  * Animated Pixel-Art Oasis Backdrop + Login Gate + Game Title Menu + Modals (Saves, Forum, Options).
  */
 import {
@@ -483,7 +483,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     <div class="login-card title-plaque">
       <div class="landing-badge">v0.9.12 · Playtest</div>
       <div class="login-emblem" aria-hidden="true">🌴💧</div>
-      <h1 class="login-title">DEWFALL</h1>
+      <h1 class="login-title">DEWKEEPER</h1>
       <p class="login-sub">Desperte o oásis. Cultive o vale. Veja sua vila ganhar vida.</p>
       <div class="login-status hidden" id="loginGateStatus"></div>
       <div class="login-actions">
@@ -527,7 +527,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       <main class="title-hero">
         <div class="title-crest-box">
           <div class="title-emblem" aria-hidden="true">🌴 💧 🐪</div>
-          <h1 class="landing-title title-display">DEWFALL</h1>
+          <h1 class="landing-title title-display">DEWKEEPER</h1>
           <div class="title-subtitle-row">
             <p class="landing-sub title-tagline">Um vale vivo em voxel 3D</p>
           </div>
@@ -1157,7 +1157,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         if (Array.isArray(local)) local.forEach((id) => merged.add(id));
         localStorage.setItem('dewfall_album_v1', JSON.stringify([...merged]));
       } catch {}
-      window.__DEWFALL_ACCOUNT_ALBUM__ = [...merged];
+      window.__DEWKEEPER_ACCOUNT_ALBUM__ = [...merged];
     }
     renderAuthBar();
     await refreshSaves();

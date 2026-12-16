@@ -9,7 +9,7 @@
 ### 1. Fonte Única de Paletas & Schema
 - **Arquivo:** `src/sim/villager-catalog.js`
   - Exportar `SKIN_BY_SPECIES`, `ACCENT_BY_SPECIES`, `HAIRS`, `OUTFITS` e `HAIR_STYLES` (`short`, `ponytail`, `bun`, `curly`, `turban`, `straw_hat`).
-- **Schema em `world.playerAppearance` (compatível com `setPlayerAppearance` em `public/engine/99-dewfall-bridge.js`):**
+- **Schema em `world.playerAppearance` (compatível com `setPlayerAppearance` em `public/engine/99-dewkeeper-bridge.js`):**
   ```js
   {
     species: 'human' | 'wolf' | 'pigkin' | 'lizard' | 'horned',
@@ -75,11 +75,11 @@ Transformar as 5 estantes atuais em **8 estações físicas navegáveis** sincro
 ---
 
 ## Bloco C — 4 Fixes Imediatos de Gameplay (identificados no playtest `v0.8.44`)
-1. **Árvores adultas maiores (`public/engine/99-dewfall-bridge.js`):**
+1. **Árvores adultas maiores (`public/engine/99-dewkeeper-bridge.js`):**
    - Subir `SPECIES_TREE_SCALE` de `0.82–1.0` para **`1.40–1.55`** (brotos `0.48`, jovens `0.92`) para que a copa fique bem acima do player Chibi.
-2. **Coleta real de decorações do deserto (`99-dewfall-bridge.js` + `src/sim/step.js`):**
+2. **Coleta real de decorações do deserto (`99-dewkeeper-bridge.js` + `src/sim/step.js`):**
    - Registrar pedras, cactos e moitas gerados por `scatterDesertDecor()` como recursos coletáveis no `simWorld`: pedra (`+2 🪨`), cacto (`+1 💧` + `+1 🫐`), moita seca (`+1 lenha/semente`), removendo o prop 3D ao coletar.
-3. **Remover estacas laranjas da casa do jogador (`99-dewfall-bridge.js`):**
+3. **Remover estacas laranjas da casa do jogador (`99-dewkeeper-bridge.js`):**
    - Em `syncLotsOverlay` / marcador de lote (`lot.job === 'player_hut'`), não desenhar os cantos de estaca laranja na casa do jogador.
 4. **Dormir direto na Tenda do Jogador Nv. 0 (`src/ui/hud.js` + `src/main.js`):**
    - Permitir acionar **🛏️ Dormir** (`restUntilDawn`) direto na Tenda (Nv. 0) sem precisar entrar no interior (interior continua desbloqueado a partir do Nv. 1).

@@ -1,7 +1,7 @@
 /**
- * Dewfall 3D Voxel Caravan & Sculpture Models (v0.9.7)
+ * DewKeeper 3D Voxel Caravan & Sculpture Models (v0.9.7)
  * Classic browser script exposing:
- *   window.DewfallCaravanModels = {
+ *   window.DewKeeperCaravanModels = {
  *     getCaravanKey(kind, archetype),
  *     ensureCaravanModel(kind, archetype),
  *     getSculptureKey(sculptureId),
@@ -1019,7 +1019,7 @@
     return storeModel(key, built);
   }
 
-  global.DewfallCaravanModels = {
+  global.DewKeeperCaravanModels = {
     getCaravanKey: getCaravanKey,
     ensureCaravanModel: ensureCaravanModel,
     getSculptureKey: getSculptureKey,

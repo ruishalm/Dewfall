@@ -1,6 +1,6 @@
 // =========================================================================
-// DEWFALL 3D ENGINE BRIDGE (shares top-level scope with 00..09 engine scripts)
-// Maps 64x64 Dewfall simulation state into the 256x256 micro-voxel engine.
+// DEWKEEPER 3D ENGINE BRIDGE (shares top-level scope with 00..09 engine scripts)
+// Maps 64x64 DewKeeper simulation state into the 256x256 micro-voxel engine.
 // =========================================================================
 (function () {
   const CELL_SUB = 4;
@@ -35,7 +35,7 @@
     return true;
   }
 
-  // O Dewfall trata clique/R/F com as próprias ferramentas (main.js → applyTool):
+  // O DewKeeper trata clique/R/F com as próprias ferramentas (main.js → applyTool):
   // desliga a ação embutida da engine (cortar/quebrar/arremessar).
   if (typeof ENGINE_TUNING !== 'undefined') ENGINE_TUNING.builtinActions = false;
   if (typeof player !== 'undefined') {
@@ -292,7 +292,7 @@
     activeWadiFlowSegments = [];
     activeOasisCenter = { wx: wellW.wx, wy: wellW.wy };
     if (typeof window !== 'undefined') {
-      window.__DEWFALL_MINIMAP_META__ = {
+      window.__DEWKEEPER_MINIMAP_META__ = {
         wadiMask,
         wadiBedMask,
         wellWx: wellW.wx,
@@ -1810,7 +1810,7 @@
           const dropKey = drops > 0 ? (spec.dropKey !== undefined ? spec.dropKey : dMeta.dropKey) : undefined;
           item.destr = { ...dMeta, maxHp: hp, hp, drops, dropKey, hitFlash: 0, chopped: false };
           if (!dropKey) delete item.destr.dropKey;
-          item._dewfallHarvest = { kind: spec.harvestKind, gx, gy, key };
+          item._dewkeeperHarvest = { kind: spec.harvestKind, gx, gy, key };
           if (spec.shatterOnCrumble) {
             item.shatterOnCrumble = true;
           }
@@ -3784,7 +3784,7 @@
       }
     }
 
-    const studio = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.DEWFALL_STUDIO;
+    const studio = window.__VOXEL_PACKS__ && window.__VOXEL_PACKS__.DEWKEEPER_STUDIO;
     const playerModel = buildSpeciesChibiSliceSheet(DEFAULT_PLAYER_APPEARANCE);
     if (playerModel) {
       window.customAvatarModels = window.customAvatarModels || {};
@@ -3915,8 +3915,8 @@
     }
 
     // Wave 3b: Cozy Nature & Village Micro-Props (substitui legados studio/props-data)
-    const cozyProps = (typeof DewfallNatureProps !== 'undefined' && typeof buildSliceSheetFromVoxels === 'function')
-      ? DewfallNatureProps.buildAll(buildSliceSheetFromVoxels)
+    const cozyProps = (typeof DewKeeperNatureProps !== 'undefined' && typeof buildSliceSheetFromVoxels === 'function')
+      ? DewKeeperNatureProps.buildAll(buildSliceSheetFromVoxels)
       : null;
     if (cozyProps) {
       for (const [key, entry] of Object.entries(cozyProps)) {
@@ -5251,7 +5251,7 @@
     }
   }
 
-  function stepDewfallFx(simWorld, dt) {
+  function stepDewKeeperFx(simWorld, dt) {
     if (!simWorld) return;
     const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0.016;
 
@@ -5273,10 +5273,10 @@
 
     for (let i = 0; i < props.length; i++) {
       const item = props[i];
-      if (item._dewfallHarvest && !item._harvestReported && item.destr && item.destr.chopped) {
+      if (item._dewkeeperHarvest && !item._harvestReported && item.destr && item.destr.chopped) {
         item._harvestReported = true;
         if (onHarvestPropCallback) {
-          onHarvestPropCallback(item._dewfallHarvest);
+          onHarvestPropCallback(item._dewkeeperHarvest);
         }
       }
     }
@@ -6413,7 +6413,7 @@
           const dtFauna = lastFaunaSmoothMs ? Math.min(0.05, Math.max(0.001, (nowFaunaMs - lastFaunaSmoothMs) * 0.001)) : 0.016;
           lastFaunaSmoothMs = nowFaunaMs;
           const nowT = nowFaunaMs * 0.006;
-          const fm = typeof window !== 'undefined' ? window.__DEWFALL_FAUNA_MODELS__ : null;
+          const fm = typeof window !== 'undefined' ? window.__DEWKEEPER_FAUNA_MODELS__ : null;
           const FAUNA_3D_SCALE = {
             cat: 0.56,
             chicken: 0.52,
@@ -6623,7 +6623,7 @@
           }
         }
         // Esculturas de Arte Social colocadas no mundo (socialArt)
-        const cm = typeof window !== 'undefined' ? window.DewfallCaravanModels : null;
+        const cm = typeof window !== 'undefined' ? window.DewKeeperCaravanModels : null;
         if (cm && Array.isArray(lastSimWorld.socialArt) && lastSimWorld.socialArt.length > 0) {
           let artBakedThisFrame = 0;
           for (let ai = 0; ai < lastSimWorld.socialArt.length; ai++) {
@@ -6856,7 +6856,7 @@
           });
         }
 
-        window.__DEWFALL_NPCS__ = npcList;
+        window.__DEWKEEPER_NPCS__ = npcList;
 
         const rawPlayerCell = lastSimWorld._playerCell || (typeof getPlayerSimCell === 'function' ? getPlayerSimCell(lastWorldSize) : null);
         const playerCellX = rawPlayerCell ? (Number.isFinite(rawPlayerCell.gx) ? rawPlayerCell.gx : rawPlayerCell.x) : NaN;
@@ -6939,7 +6939,7 @@
           const sy = proj ? proj.y * pixelScale : -9999;
           const onScreen = Boolean(proj && sx >= 16 && sx <= canvasW - 16 && sy >= 56 && sy <= canvasH - 72);
           const angleRad = Math.atan2(sy - canvasH * 0.5, sx - canvasW * 0.5);
-          window.__DEWFALL_CARAVAN_SCREEN__ = {
+          window.__DEWKEEPER_CARAVAN_SCREEN__ = {
             active: true,
             onScreen,
             sx,
@@ -6991,7 +6991,7 @@
             }
           }
         } else {
-          window.__DEWFALL_CARAVAN_SCREEN__ = { active: false };
+          window.__DEWKEEPER_CARAVAN_SCREEN__ = { active: false };
         }
         // Bandeirinhas de Waypoint (Sugerir Caminho) + fantasminha A*
         if (hoverPreview.active && Array.isArray(hoverPreview.waypointPath)) {
@@ -7102,13 +7102,13 @@
     }
   };
 
-  window.__DEWFALL_3D__ = {
+  window.__DEWKEEPER_3D__ = {
     ready: true,
     setBiomeTable,
     syncFullWorld,
     syncDirty,
     syncEnvironment,
-    stepDewfallFx,
+    stepDewKeeperFx,
     pickSimCellAtScreen,
     rotateCamera,
     resetCamera,
@@ -7125,12 +7125,12 @@
       let bestDist = maxDist;
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
-        if (!p || !p._dewfallHarvest) continue;
-        const k = p._dewfallHarvest.kind;
+        if (!p || !p._dewkeeperHarvest) continue;
+        const k = p._dewkeeperHarvest.kind;
         if (k !== 'boulder' && k !== 'stump' && k !== 'dry_tree' && k !== 'dry_bush' && k !== 'ruin') continue;
         const dWorld = Math.hypot(p.x - center.wx, p.y - center.wy);
-        const dGrid = (p._dewfallHarvest.gx !== undefined && p._dewfallHarvest.gy !== undefined)
-          ? Math.hypot(p._dewfallHarvest.gx - gx, p._dewfallHarvest.gy - gy) * CELL_SUB * VOX
+        const dGrid = (p._dewkeeperHarvest.gx !== undefined && p._dewkeeperHarvest.gy !== undefined)
+          ? Math.hypot(p._dewkeeperHarvest.gx - gx, p._dewkeeperHarvest.gy - gy) * CELL_SUB * VOX
           : dWorld;
         const d = Math.min(dWorld, dGrid);
         if (d <= bestDist) {
@@ -7140,7 +7140,7 @@
       }
       if (bestIdx < 0) return false;
       const item = props[bestIdx];
-      const info = { ...item._dewfallHarvest };
+      const info = { ...item._dewkeeperHarvest };
       props.splice(bestIdx, 1);
       if (info.key !== undefined && managedProps.has(info.key)) {
         managedProps.delete(info.key);

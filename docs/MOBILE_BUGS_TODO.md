@@ -2,7 +2,7 @@
 
 Itens observados nos prints reais do S23 Ultra (`play-dewfall.web.app`, v0.9.6) e corrigidos em **v0.9.8**:
 
-- [x] 1. **Mojibake UTF-8 na tela de carregamento (`ðŸŒ´ Carregando Dewfall...`)** *(v0.9.8)*
+- [x] 1. **Mojibake UTF-8 na tela de carregamento (`ðŸŒ´ Carregando DewKeeper...`)** *(v0.9.8)*
    - Causa raiz: texto UTF-8 duplamente codificado (Latin-1/Win-1252) em `index.html` (`#bootCover`) e scripts de boot; encoding restaurado para UTF-8 válido.
 
 - [x] 2. **Letra `V` cortada nos inputs `VALE #2` / `VALE #3` na Landing** *(v0.9.8)*

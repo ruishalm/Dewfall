@@ -1,7 +1,7 @@
 /**
- * Dewfall Cozy Nature & Village Micro-Props (v0.8.40)
+ * DewKeeper Cozy Nature & Village Micro-Props (v0.8.40)
  * Self-contained sprite-stacked voxel builders matching the cozy Chibi & House palette.
- * Exposes window.DewfallNatureProps = { buildAll(buildSliceSheetFromVoxels) }.
+ * Exposes window.DewKeeperNatureProps = { buildAll(buildSliceSheetFromVoxels) }.
  */
 (function (global) {
   'use strict';
@@ -829,7 +829,7 @@
 
   function buildAll(buildSliceSheetFromVoxels) {
     if (typeof buildSliceSheetFromVoxels !== 'function') {
-      throw new Error('DewfallNatureProps.buildAll requires buildSliceSheetFromVoxels function');
+      throw new Error('DewKeeperNatureProps.buildAll requires buildSliceSheetFromVoxels function');
     }
     var specs = {
       tree_algaroba: buildAlgaroba(false),
@@ -876,7 +876,7 @@
     return out;
   }
 
-  global.DewfallNatureProps = {
+  global.DewKeeperNatureProps = {
     buildAll: buildAll
   };
 })(typeof window !== 'undefined' ? window : globalThis);

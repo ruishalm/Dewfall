@@ -4,7 +4,7 @@
 //   npm run engine:sync    → copia a engine do PixelArt por cima da cópia local
 //
 // O PixelArt é procurado em PIXELART_DIR ou, por padrão, em ../PixelArt.
-// Arquivos só do Dewfall (LOCAL_FILES) nunca são tocados. Qualquer patch na engine
+// Arquivos só do DewKeeper (LOCAL_FILES) nunca são tocados. Qualquer patch na engine
 // deve ir primeiro para o PixelArt; aqui ele seria apagado pelo próximo sync.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PIXELART = path.resolve(process.env.PIXELART_DIR || path.join(ROOT, '..', 'PixelArt'));
-const LOCAL_FILES = new Set(['99-dewfall-bridge.js']);
+const LOCAL_FILES = new Set(['99-dewkeeper-bridge.js']);
 const STAMP = path.join(ROOT, 'public', 'engine', '.upstream');
 
 const PAIRS = [
@@ -78,7 +78,7 @@ const list = (title, items) => items.length && console.log(`${title}\n${items.ma
 console.log(`PixelArt: ${PIXELART} @ ${revLabel}`);
 list(write ? 'Atualizados:' : 'Diferentes do upstream:', changed);
 list(write ? 'Adicionados:' : 'Faltando aqui:', added);
-list('Só no Dewfall (mantidos):', local);
+list('Só no DewKeeper (mantidos):', local);
 list('Não existem mais no upstream (remova à mão se for o caso):', stale);
 
 if (write) {

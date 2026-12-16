@@ -1,12 +1,12 @@
-# Dewfall — Plano de Ação (Pós-v0.7.6 → v0.8+)
+# DewKeeper — Plano de Ação (Pós-v0.7.6 → v0.8+)
 
 Documento vivo das próximas entregas e decisões alinhadas após a publicação da **v0.7.6** (`play-dewfall.web.app`).  
-Referência base do ecossistema e histórico: [`docs/gdd/dewfall.md`](./dewfall.md).
+Referência base do ecossistema e histórico: [`docs/gdd/dewkeeper.md`](./dewkeeper.md).
 
 ---
 
 ## Bloco A — Higiene, Documentação & Suítes de Teste por Domínio
-- [x] **A1 — Documentar regras vivas fora do código:** Consolidar constantes e regras atuais de Pisoteio/Calçada (§7.14), menu Construir em 5 abas + Desfazer (§7.15), Aura das árvores, Cruz dos arbustos em rede e Aura de 10 tiles do Poço (§7.16) em `docs/gdd/dewfall.md`.
+- [x] **A1 — Documentar regras vivas fora do código:** Consolidar constantes e regras atuais de Pisoteio/Calçada (§7.14), menu Construir em 5 abas + Desfazer (§7.15), Aura das árvores, Cruz dos arbustos em rede e Aura de 10 tiles do Poço (§7.16) em `docs/gdd/dewkeeper.md`.
 - [x] **A2 — Documentar este Plano de Ação:** Checklist estruturado por blocos com critérios claros de conclusão (`docs/gdd/plano-acao-v08.md`).
 - [x] **A3 — Fragmentar `tests/sim.test.mjs`:** Separar os 30 testes em `tests/helpers.mjs` + 4 arquivos por domínio (`sim-water.test.mjs`, `sim-flora.test.mjs`, `sim-climate.test.mjs`, `sim-village.test.mjs`), mantendo `npm test` (`node --test tests/sim-*.test.mjs`) 30/30 verde.
 
@@ -42,7 +42,7 @@ Referência base do ecossistema e histórico: [`docs/gdd/dewfall.md`](./dewfall.
   - Distribuir pedreiras/afloramentos, manchas férteis e ruínas pelo mapa `270×270` para recompensar exploração.
 - [x] **C5 — Ferramenta de Coleta/Quebra (`⛏️`) + Picking por Entidade:**
   - Separar coleta de troncos/gravetos e quebra de pedras/afloramentos do Machado em ferramenta explícita (`⛏️ Coleta/Quebra`).
-  - Melhorar raycast/picking na bridge (`99-dewfall-bridge.js`) para o jogador poder **clicar diretamente na silhueta/modelo visual da árvore, arbusto, pedra ou prop** em vez de precisar acertar o tile exato da base.
+  - Melhorar raycast/picking na bridge (`99-dewkeeper-bridge.js`) para o jogador poder **clicar diretamente na silhueta/modelo visual da árvore, arbusto, pedra ou prop** em vez de precisar acertar o tile exato da base.
 
 ---
 

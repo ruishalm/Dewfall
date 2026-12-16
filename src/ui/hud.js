@@ -1,5 +1,5 @@
 /**
- * Dewfall Mobile-First HUD & Collapse Modal Controller
+ * DewKeeper Mobile-First HUD & Collapse Modal Controller
  * Path: C:\github\Dewfall\src\ui\hud.js
  */
 import {
@@ -761,8 +761,8 @@ export function createHud(rootEl, handlers = {}) {
       if (v?.catalogId) currentSet.add(v.catalogId);
     }
     const accountSet = new Set(currentSet);
-    if (Array.isArray(window.__DEWFALL_ACCOUNT_ALBUM__)) {
-      window.__DEWFALL_ACCOUNT_ALBUM__.forEach((id) => accountSet.add(id));
+    if (Array.isArray(window.__DEWKEEPER_ACCOUNT_ALBUM__)) {
+      window.__DEWKEEPER_ACCOUNT_ALBUM__.forEach((id) => accountSet.add(id));
     }
     try {
       const saved = JSON.parse(localStorage.getItem('dewfall_album_v1') || '[]');
@@ -1679,7 +1679,7 @@ export function createHud(rootEl, handlers = {}) {
         const activeCar = Boolean(world.caravan && world.caravan.active);
         refs.caravanPointer.classList.toggle('hidden', !activeCar);
         if (activeCar) {
-          const scr = world.caravanScreen || (typeof window !== 'undefined' ? window.__DEWFALL_CARAVAN_SCREEN__ : null);
+          const scr = world.caravanScreen || (typeof window !== 'undefined' ? window.__DEWKEEPER_CARAVAN_SCREEN__ : null);
           if (refs.caravanPtrIcon) {
             refs.caravanPtrIcon.textContent = world.caravan.visualStyle === 'desert' ? '🏕️' : '🛒';
           }

@@ -1,5 +1,5 @@
 /**
- * Hybrid 3-slot Cloud + Local Save service for Dewfall (users/{uid}/saves/slot1..slot3).
+ * Hybrid 3-slot Cloud + Local Save service for DewKeeper (users/{uid}/saves/slot1..slot3).
  */
 import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { getFirebaseServices } from './firebase-client.js';

@@ -1,5 +1,5 @@
 /**
- * Dewfall NPC Dialogue Engine
+ * DewKeeper NPC Dialogue Engine
  * - Per-NPC Micro-RAG memory ring buffer (max 10 concise entries)
  * - Proactive topic selection from live world state
  * - Strictly contextual quick-reply chips (2-3 per turn)
@@ -1026,12 +1026,12 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
 
   const roleDesc =
     role === 'merchant'
-      ? 'traveling caravan merchant visiting the oasis village Dewfall'
+      ? 'traveling caravan merchant visiting the oasis village DewKeeper'
       : role === 'refugee'
-        ? 'storm refugee seeking shelter in the oasis village Dewfall'
+        ? 'storm refugee seeking shelter in the oasis village DewKeeper'
         : role === 'visitor'
-          ? 'traveling visitor checking out the valley in Dewfall'
-          : `${job} village resident living in the oasis village Dewfall`;
+          ? 'traveling visitor checking out the valley in DewKeeper'
+          : `${job} village resident living in the oasis village DewKeeper`;
 
   const personaStyle =
     role === 'merchant'

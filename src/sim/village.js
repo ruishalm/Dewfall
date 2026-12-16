@@ -1,5 +1,5 @@
 /**
- * Dewfall Village, Crops, Workshops, Fauna & Caravans (Bloco D — GDD §7.1, §7.3, §7.10, §7.11, §8).
+ * DewKeeper Village, Crops, Workshops, Fauna & Caravans (Bloco D — GDD §7.1, §7.3, §7.10, §7.11, §8).
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { FLORA, MAT, STRUCT, SPECIES, addSeeds, speciesByKey } from './world.js';
