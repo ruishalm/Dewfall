@@ -1586,3 +1586,40 @@ test('v0.9.3 — Village Pets (Cats in 6 coats & Chickens) + Fauna Catalog & sav
   assert.equal(loaded.discoveredFauna.includes('chicken'), true);
   assert.ok(loaded.fauna.some((f) => f.kind === 'cat' && CAT_VARIANTS.includes(f.variant)));
 });
+
+test('v0.9.4 — Oasis palm tree save/recovery, casual greeting chips & anti-gibberish filter', async () => {
+  const { buildGreetingChips, isGreetingText } = await import('../src/sim/npc-dialogue.js');
+  const { isCoherentReply } = await import('../src/ai/dialogue-provider.js');
+
+  // 1) Greeting chips must be casual openings (never give_firewood/give_food)
+  assert.equal(isGreetingText('Aooobaaa!'), true);
+  for (const loc of ['pt-BR', 'en', 'es']) {
+    const chips = buildGreetingChips(loc);
+    assert.equal(chips.length, 3);
+    assert.equal(chips.some((c) => c.action === 'give_firewood' || c.action === 'give_food'), false);
+  }
+
+  // 2) Anti-gibberish coherence filter rejects WebGPU fp16 garbage & keeps clean sentences
+  assert.equal(isCoherentReply('OCEANS</BR></EN> FIM</BR></EM> O E FEREU</TFERRES</T>...'), false);
+  assert.equal(isCoherentReply('OIA FE REVERE(OJTEFTREQUE(TBRAS)))))'), false);
+  assert.equal(isCoherentReply('ABRACADABRASUPERLONGATOKENWITHOUTSPACES'), false);
+  assert.equal(isCoherentReply('Oi Guardião! Precisamos de um pouco mais de lenha para manter a fogueira acesa.'), true);
+  assert.equal(isCoherentReply('Hello Guardian! The oasis breeze feels nice today.'), true);
+
+  // 3) Oasis palm tree index persists and self-recovers on older oasis checkpoints
+  const w = createWorld({ size: 64, seed: 404, startMode: 'oasis' });
+  assert.ok(Number.isInteger(w.oasisTreeIdx) && w.oasisTreeIdx >= 0);
+
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.oasisTreeIdx, w.oasisTreeIdx);
+
+  // Simulate legacy checkpoint missing oasisTreeIdx
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.oasisTreeIdx;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const recovered = store.loadCheckpoint();
+  assert.equal(recovered.oasisTreeIdx, w.oasisTreeIdx);
+});

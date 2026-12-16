@@ -51,7 +51,7 @@ async function loadPipelineWithFallback(modelId) {
         try {
             const pipe = await pipeline('text-generation', modelId, {
                 device: 'webgpu',
-                dtype: 'q4f16',
+                dtype: 'q4',
                 progress_callback: createProgressCallback(),
             });
             return { pipe, device: 'webgpu' };
@@ -200,14 +200,15 @@ self.onmessage = async (event) => {
                 if (!pipe) {
                     throw new Error('Pipeline unloaded before generation');
                 }
+                const cappedTokens = Math.min(Math.max(16, Number(maxNewTokens) || 64), 64);
                 const out = await pipe(messages, {
-                    max_new_tokens: maxNewTokens,
-                    temperature: 0.72,
-                    top_p: 0.9,
+                    max_new_tokens: cappedTokens,
+                    temperature: 0.42,
+                    top_p: 0.85,
                     do_sample: true,
-                    repetition_penalty: 1.15,
+                    repetition_penalty: 1.12,
                 });
-                const text = extractAssistantReply(out?.[0]?.generated_text, maxNewTokens);
+                const text = extractAssistantReply(out?.[0]?.generated_text, cappedTokens);
                 self.postMessage({ type: 'result', requestId, text });
             } catch (err) {
                 self.postMessage({

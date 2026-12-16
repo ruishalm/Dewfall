@@ -18,7 +18,7 @@
 }
 
 :root {
-  --font-ui: 'Standard Type Classic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-ui: 'Standard Type Thin', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-game: 'Standard Type Squat', 'Standard Type Classic', system-ui, sans-serif;
   --wood-top: rgba(56, 41, 30, 0.93);
   --wood-bot: rgba(31, 22, 16, 0.95);
@@ -2143,11 +2143,12 @@ button, input, select, textarea {
 .npc-chat-msg {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 3px 6px;
+  gap: 2px;
+  padding: 4px 7px;
   border-radius: 6px;
-  font-size: 11.5px;
-  line-height: 1.32;
+  font-size: 13px;
+  line-height: 1.42;
+  letter-spacing: 0.02em;
 }
 .npc-chat-msg.is-player {
   background: rgba(94, 199, 216, 0.1);
@@ -2198,13 +2199,14 @@ button, input, select, textarea {
   gap: 4px;
 }
 .npc-chat-chip {
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid rgba(240, 184, 90, 0.32);
   background: rgba(45, 34, 25, 0.88);
   color: var(--gold-hi);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
   transition: border-color 0.14s, background 0.14s;
 }
@@ -2226,7 +2228,8 @@ button, input, select, textarea {
   border: 1px solid rgba(240, 184, 90, 0.28);
   background: rgba(15, 11, 8, 0.85);
   color: var(--cream);
-  font-size: 11.5px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
   outline: none;
 }
 .npc-chat-input:focus {

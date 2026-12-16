@@ -194,6 +194,7 @@ function serializeWorld(world) {
     startMode: world.startMode || 'legacy',
     oasisPhase: world.oasisPhase || 1,
     oasisCells: Array.isArray(world.oasisCells) ? world.oasisCells : [],
+    oasisTreeIdx: Number.isInteger(world.oasisTreeIdx) ? world.oasisTreeIdx : -1,
     wellBoosted: Boolean(world.wellBoosted),
     lakeX: world.lakeX ?? -1,
     lakeY: world.lakeY ?? -1,
@@ -324,6 +325,7 @@ function rehydrateWorld(data) {
     startMode: typeof data.startMode === 'string' ? data.startMode : 'legacy',
     oasisPhase: Number.isFinite(data.oasisPhase) ? data.oasisPhase : 1,
     oasisCells: Array.isArray(data.oasisCells) ? data.oasisCells : [],
+    oasisTreeIdx: Number.isInteger(data.oasisTreeIdx) ? data.oasisTreeIdx : -1,
     wellBoosted: Boolean(data.wellBoosted),
     lakeX: Number.isFinite(data.lakeX) ? data.lakeX : -1,
     lakeY: Number.isFinite(data.lakeY) ? data.lakeY : -1,
@@ -386,6 +388,36 @@ function rehydrateWorld(data) {
       else if (v >= 0.15) flora[i] = FLORA.GRASS;
     }
     world.flora = flora;
+  }
+
+  // Recover oasis coconut palm index for pre-fix oasis saves so it never turns into a pine tree on reload
+  if ((!Number.isInteger(world.oasisTreeIdx) || world.oasisTreeIdx < 0) && world.startMode === 'oasis' && world.flora) {
+    const candX = world.wellX + 4;
+    const candY = world.wellY - 1;
+    const candIdx = (candX >= 0 && candX < size && candY >= 0 && candY < size) ? (candY * size + candX) : -1;
+    if (candIdx >= 0 && world.flora[candIdx] === FLORA.TREE) {
+      world.oasisTreeIdx = candIdx;
+    } else {
+      let bestIdx = -1;
+      let bestDist2 = Infinity;
+      for (let oy = -6; oy <= 6; oy++) {
+        const yy = world.wellY + oy;
+        if (yy < 0 || yy >= size) continue;
+        for (let ox = -6; ox <= 6; ox++) {
+          const xx = world.wellX + ox;
+          if (xx < 0 || xx >= size) continue;
+          const ti = yy * size + xx;
+          if (world.flora[ti] === FLORA.TREE) {
+            const d2 = ox * ox + oy * oy;
+            if (d2 < bestDist2) {
+              bestDist2 = d2;
+              bestIdx = ti;
+            }
+          }
+        }
+      }
+      world.oasisTreeIdx = bestIdx;
+    }
   }
 
   // Graceful migration fallback for v0.5 plant ecology arrays

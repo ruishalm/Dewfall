@@ -69,7 +69,10 @@ export function createNpcChat({
   let activeNpcId = null;
   let clearedAfterWalkAway = false;
   let destroyed = false;
-  let isCollapsed = typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT_PX;
+  let isCollapsed = true;
+  let isHovered = false;
+  let idleTimer = null;
+  const IDLE_CLOSE_MS = 16000;
 
   /** @type {Map<string, Array<{ senderName: string | null, isPlayer: boolean, text: string, source: string | null, timestamp: number }>>} */
   const logsByNpc = new Map();
@@ -389,6 +392,7 @@ export function createNpcChat({
         } else if (!chip.action && chip.text) {
           onSendMessage?.({ npcId: targetId, text: String(chip.text) });
         }
+        resetIdleTimer();
       });
 
       chipsEl.appendChild(btn);
@@ -421,10 +425,37 @@ export function createNpcChat({
     renderInputState();
   }
 
+  function clearIdleTimer() {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  }
+
+  function resetIdleTimer() {
+    clearIdleTimer();
+    if (destroyed || isCollapsed) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      if (destroyed || isCollapsed) return;
+      if (isInputFocused() || isHovered) {
+        resetIdleTimer();
+        return;
+      }
+      setCollapsed(true);
+    }, IDLE_CLOSE_MS);
+    idleTimer.unref?.();
+  }
+
   function setCollapsed(nextCollapsed) {
     isCollapsed = Boolean(nextCollapsed);
     if (!isCollapsed && activeNpcId !== null && activeNpcId !== undefined) {
       unreadByNpc.delete(activeNpcId);
+    }
+    if (isCollapsed) {
+      clearIdleTimer();
+    } else {
+      resetIdleTimer();
     }
     renderCollapsedState();
     renderTargets();
@@ -437,6 +468,10 @@ export function createNpcChat({
     const targetId = activeNpcId;
     inputEl.value = '';
     onSendMessage?.({ npcId: targetId, text });
+    if (typeof document !== 'undefined' && document.activeElement === inputEl) {
+      inputEl.blur();
+    }
+    resetIdleTimer();
     return true;
   }
 
@@ -471,7 +506,26 @@ export function createNpcChat({
     if (e.key === 'Escape') {
       e.preventDefault();
       inputEl.blur();
+      setCollapsed(true);
     }
+  }
+
+  function handlePanelMouseEnter() {
+    isHovered = true;
+    clearIdleTimer();
+  }
+
+  function handlePanelMouseLeave() {
+    isHovered = false;
+    resetIdleTimer();
+  }
+
+  function handleInputBlur() {
+    resetIdleTimer();
+  }
+
+  function handleInputFocus() {
+    clearIdleTimer();
   }
 
   function handleInputKeyUpOrPress(e) {
@@ -492,10 +546,14 @@ export function createNpcChat({
   inputEl.addEventListener('keydown', handleInputKeyDown);
   inputEl.addEventListener('keyup', handleInputKeyUpOrPress);
   inputEl.addEventListener('keypress', handleInputKeyUpOrPress);
+  inputEl.addEventListener('blur', handleInputBlur);
+  inputEl.addEventListener('focus', handleInputFocus);
 
   panelEl.addEventListener('pointerdown', stopCanvasPointerLeak);
   panelEl.addEventListener('mousedown', stopCanvasPointerLeak);
   panelEl.addEventListener('wheel', stopCanvasPointerLeak, { passive: true });
+  panelEl.addEventListener('mouseenter', handlePanelMouseEnter);
+  panelEl.addEventListener('mouseleave', handlePanelMouseLeave);
 
   const unsubscribeLocale = onLocaleChange(() => {
     updateTexts();
@@ -588,6 +646,9 @@ export function createNpcChat({
     if (npcId === activeNpcId) {
       renderLog();
     }
+    if (!isCollapsed) {
+      resetIdleTimer();
+    }
   }
 
   /**
@@ -636,6 +697,8 @@ export function createNpcChat({
     }
     if (!inputEl.disabled) {
       inputEl.focus();
+    } else {
+      resetIdleTimer();
     }
   }
 
@@ -661,6 +724,7 @@ export function createNpcChat({
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    clearIdleTimer();
     unsubscribeLocale();
     collapsedBtnEl.removeEventListener('click', handleCollapsedClick);
     collapsedBtnEl.removeEventListener('pointerdown', stopCanvasPointerLeak);
@@ -670,9 +734,13 @@ export function createNpcChat({
     inputEl.removeEventListener('keydown', handleInputKeyDown);
     inputEl.removeEventListener('keyup', handleInputKeyUpOrPress);
     inputEl.removeEventListener('keypress', handleInputKeyUpOrPress);
+    inputEl.removeEventListener('blur', handleInputBlur);
+    inputEl.removeEventListener('focus', handleInputFocus);
     panelEl.removeEventListener('pointerdown', stopCanvasPointerLeak);
     panelEl.removeEventListener('mousedown', stopCanvasPointerLeak);
     panelEl.removeEventListener('wheel', stopCanvasPointerLeak);
+    panelEl.removeEventListener('mouseenter', handlePanelMouseEnter);
+    panelEl.removeEventListener('mouseleave', handlePanelMouseLeave);
     panelEl.remove();
     collapsedBtnEl.remove();
     logsByNpc.clear();

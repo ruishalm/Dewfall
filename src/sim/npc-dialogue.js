@@ -36,11 +36,34 @@ const TOPIC_SYNONYMS = {
 };
 
 const GREETING_PATTERNS = [
-  /^(oi+|ola+|olá+|eai+|e\s+ai+|e\s+aí+|opa+|salve+|fala+|tudo\s+bem|td\s+bem)\b/i,
+  /^(o+i+|o+l[aá]+|e\s*a[ií]+|eai+|opa+|salve+|fala+|a+o+b+a+|tudo\s+bem|td\s+bem)\b/i,
   /^(bom\s+dia|boa\s+tarde|boa\s+noite)\b/i,
   /^(hi+|hello+|hey+|howdy+|greetings|good\s+(morning|afternoon|evening))\b/i,
-  /^(hola+|buenos\s+dias|buenos\s+días|buenas\s+tardes|buenas\s+noches|que\s+tal|qué\s+tal|como\s+estas|cómo\s+estás)\b/i
+  /^(hola+|buenas+|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|qu[eé]\s+tal|c[oó]mo\s+est[aá]s)\b/i
 ];
+
+export function buildGreetingChips(locale) {
+  const loc = resolveSafeLocale(locale);
+  if (loc === 'en') {
+    return [
+      { id: 'greet_hi', label: 'Hi!', text: 'Hi!' },
+      { id: 'greet_hello', label: 'Hello!', text: 'Hello!' },
+      { id: 'greet_howdy', label: 'Howdy!', text: 'Howdy!' }
+    ];
+  }
+  if (loc === 'es') {
+    return [
+      { id: 'greet_hola', label: '¡Hola!', text: '¡Hola!' },
+      { id: 'greet_buenas', label: '¡Buenas!', text: '¡Buenas!' },
+      { id: 'greet_quetal', label: '¿Qué tal?', text: '¿Qué tal?' }
+    ];
+  }
+  return [
+    { id: 'greet_oi', label: 'Oi!', text: 'Oi!' },
+    { id: 'greet_ola', label: 'Olá!', text: 'Olá!' },
+    { id: 'greet_aoba', label: 'Aooobaaa!', text: 'Aooobaaa!' }
+  ];
+}
 
 const SPECIES_LABELS = {
   'pt-BR': { human: 'humano', wolf: 'lobinho', pigkin: 'porquinho', lizard: 'lagarto', horned: 'chifrudo' },
@@ -737,23 +760,20 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
   const name = safeNpc?.name || 'Aldeão';
   const species = getSpeciesLabel(safeNpc, loc);
   const job = getJobLabel(safeNpc, loc);
-  const trait = safeNpc?.trait ? `trait=${safeNpc.trait}` : '';
-  const mbti = safeNpc?.mbti ? `MBTI=${safeNpc.mbti}` : (safeNpc?.personality || '');
-  const personaParts = [mbti, trait].filter(Boolean).join(', ') || 'friendly';
-  const affinity = safeNpc?.affinity ?? DEFAULT_AFFINITY;
-  const playerPart = playerProfile?.name ? ` Player=${playerProfile.name}.` : '';
+  const traitPart = safeNpc?.trait ? ` You are ${safeNpc.trait}.` : '';
+  const playerPart = playerProfile?.name ? ` Talking to ${playerProfile.name}.` : '';
 
-  const proactiveHint = greeting
-    ? ` Proactive topic to mention naturally: ${proactive.topic}${proactive.urgent ? ' (urgent)' : ''}.`
-    : '';
+  const proactiveHint = greeting && proactive.topic === 'low_firewood'
+    ? ' Mention briefly that firewood is running low.'
+    : (greeting && proactive.topic === 'low_food'
+      ? ' Mention briefly that food is running low.'
+      : (greeting && proactive.topic === 'drought' ? ' Mention that the oasis needs water.' : ''));
 
-  const factsText = facts.length > 0 ? ` Facts: ${facts.join(' | ')}` : '';
+  const cleanFact = facts[0] ? ` Context: ${facts[0]}` : '';
 
   const systemContent =
-    `You are ${name}, a ${species} ${job} (${personaParts}, affinity ${affinity}/100) in the oasis village Dewfall.${playerPart}` +
-    ` Reply ONLY in ${langName}.` +
-    ` Max 2 short sentences, warm village game tone, no markdown, no emojis spam.` +
-    `${proactiveHint}${factsText}`;
+    `You are ${name}, a friendly ${species} ${job} living in the oasis village Dewfall.${traitPart}${playerPart}` +
+    ` Reply strictly in ${langName} using 1 or 2 natural, simple sentences. Do not use HTML tags, brackets, or gibberish.${proactiveHint}${cleanFact}`;
 
   const cleanHistory = Array.isArray(history)
     ? history

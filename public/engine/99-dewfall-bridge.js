@@ -4131,17 +4131,16 @@
       const lLegShift = Math.sign(lFootDy);
       const rLegShift = Math.sign(rFootDy);
 
-      // Botinhas e perninhas alternadas no passo
-      fill(5, 6, 6 + lFootDy, 9 + lFootDy, lFootDz, 2 + lFootDz, (_x, y, z) => (z === 2 + lFootDz && y === 9 + lFootDy) ? 3 : 2);
-      fill(9, 10, 6 + rFootDy, 9 + rFootDy, rFootDz, 2 + rFootDz, (_x, y, z) => (z === 2 + rFootDz && y === 9 + rFootDy) ? 3 : 2);
-      fill(5, 6, 6 + lLegShift, 8 + lLegShift, 3, 4, (x, y, z) => tone(22, x, y, z, 4));
-      fill(9, 10, 6 + rLegShift, 8 + rLegShift, 3, 4, (x, y, z) => tone(22, x, y, z, 4));
+      // Botinhas (2 slices z=0..1) e perninhas (z=2..5) proporcionais ao Editor
+      fill(5, 6, 6 + lFootDy, 9 + lFootDy, lFootDz, 1 + lFootDz, (_x, y, z) => (z === 1 + lFootDz && y === 9 + lFootDy) ? 3 : 2);
+      fill(9, 10, 6 + rFootDy, 9 + rFootDy, rFootDz, 1 + rFootDz, (_x, y, z) => (z === 1 + rFootDz && y === 9 + rFootDy) ? 3 : 2);
+      fill(5, 6, 6 + lLegShift, 8 + lLegShift, 2, 5, (x, y, z) => tone(22, x, y, z, 4));
+      fill(9, 10, 6 + rLegShift, 8 + rLegShift, 2, 5, (x, y, z) => tone(22, x, y, z, 4));
 
-      // Túnica arredondada (z = 5..10) + cinto com fivela na frente (+y)
-      fill(4, 11, 5, 10, 5, 10, (x, y, z) => {
+      // Túnica arredondada (z = 6..10) + cinto em z = 6 + fivela na frente (+y)
+      fill(4, 11, 5, 10, 6, 10, (x, y, z) => {
         const dx = x - cx, dy = y - cy;
-        if (Math.abs(dx) >= 3.2 && Math.abs(dy) >= 2.2) return 0;
-        if (z === 5) return tone(22, x, y, z, 6);
+        if (Math.abs(dx) >= 3.3 && Math.abs(dy) >= 2.3) return 0;
         if (z === 6) return (y >= 9 && Math.abs(dx) <= 1.0) ? 16 : 2;
         if (z === 10 && y >= 9 && Math.abs(dx) <= 1.0) return tone(5, x, y, z, 10);
         return tone(11, x, y, z, 8);
@@ -4153,17 +4152,17 @@
       fill(3, 4, 7 + lArmDy, 8 + lArmDy, 6, 9, (x, y, z) => (z >= 8 ? tone(11, x, y, z, 8) : tone(5, x, y, z, 7)));
       fill(11, 12, 7 + rArmDy, 8 + rArmDy, 6, 9, (x, y, z) => (z >= 8 ? tone(11, x, y, z, 8) : tone(5, x, y, z, 7)));
 
-      // Cabeça elipsoide fofa (z = 11..17) com olhos e bochechas embutidos na superfície frontal (+y)
+      // Cabeça elipsoide fofa (z = 11..17) mais cheinha para casar com o Editor
       for (let z = 11; z <= 17; z++) {
-        const dz = (z - 14.0) / 3.4;
+        const dz = (z - 14.0) / 3.7;
         for (let y = 3; y <= 12; y++) {
-          const dy = (y - cy) / 3.9;
+          const dy = (y - cy) / 4.2;
           for (let x = 3; x <= 12; x++) {
-            const dx = (x - cx) / 4.2;
-            if (dx * dx + dy * dy + dz * dz <= 1.02) {
+            const dx = (x - cx) / 4.4;
+            if (dx * dx + dy * dy + dz * dz <= 1.08) {
               let c = tone(5, x, y, z, 14);
               if (y === 11 && (x === 6 || x === 9) && (z === 13 || z === 14)) {
-                c = (sp === 'lizard' && z === 14) ? 19 : 1;
+                c = 1;
               } else if ((sp === 'human' || sp === 'pigkin') && y === 10 && z === 13 && (x === 5 || x === 10)) {
                 c = 20;
               }
@@ -4172,11 +4171,10 @@
           }
         }
       }
-      // Volume +1px nos olhos em y = 12 para eliminar flicker de rotação
+      // Volume +1px nos olhos pretos em y = 12 para eliminar flicker sem ficar amarelo no lagarto
       {
-        const eyeTop = sp === 'lizard' ? 19 : 1;
-        put(6, 12, 13, 1); put(6, 12, 14, eyeTop);
-        put(9, 12, 13, 1); put(9, 12, 14, eyeTop);
+        put(6, 12, 13, 1); put(6, 12, 14, 1);
+        put(9, 12, 13, 1); put(9, 12, 14, 1);
       }
 
       // Cabelo para human e horned (exceto bald)
@@ -4219,10 +4217,12 @@
         fill(3, 4, 7, 9, 16, 18, 4); fill(11, 12, 7, 9, 16, 18, 6);
         put(7, 4, 5, 14); put(8, 3, 6, 15);
       } else if (sp === 'lizard') {
-        fill(6, 9, 11, 13, 11, 12, (x, y, z) => tone(5, x, y, z, 12));
-        for (let z = 15; z <= 17; z++) { put(7, z < 17 ? 6 : 7, z, 14); put(8, z < 17 ? 6 : 7, z, 15); }
-        fill(7, 8, 2, 5, 2, 4, (x, y, z) => tone(5, x, y, z, 3));
-        fill(7, 8, 0, 2, 1, 2, 14);
+        // Focinho largo com 2 narinas amarelas e cauda robusta coerente com o Editor
+        fill(5, 10, 11, 13, 11, 13, (x, y, z) => tone(5, x, y, z, 12));
+        put(6, 13, 13, 19); put(9, 13, 13, 19);
+        for (let z = 15; z <= 17; z++) { put(7, z < 17 ? 5 : 6, z, 14); put(8, z < 17 ? 5 : 6, z, 15); }
+        fill(6, 9, 2, 5, 2, 5, (x, y, z) => tone(5, x, y, z, 3));
+        fill(7, 8, 0, 2, 1, 3, 14);
       } else if (sp === 'horned') {
         put(7, 4, 4, 14); put(8, 3, 3, 13);
       }

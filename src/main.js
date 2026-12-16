@@ -68,8 +68,7 @@ import {
   ensureNpcDialogueState,
   adjustNpcAffinity,
   recordNpcMemory,
-  pickProactiveTopic,
-  buildContextualChips
+  buildGreetingChips
 } from './sim/npc-dialogue.js';
 import { createDialogueProvider } from './ai/dialogue-provider.js';
 import { createNpcChat } from './ui/npc-chat.js';
@@ -1321,6 +1320,7 @@ function scheduleSaveCheckpoint(w = world, delayMs = 1500) {
 
 const chatHistoryByNpc = new Map();
 const chatChipsSeeded = new Set();
+const chatGreetedNpcs = new Set();
 
 function pushNpcSpeechBubble(npcId, x, y, text, { isPlayer = false, durationMs = 4500 } = {}) {
   if (!world || !text) return;
@@ -1375,6 +1375,7 @@ async function handleChatSend({ npcId, text }) {
   history.push({ role: 'user', content: cleanText });
   history.push({ role: 'assistant', content: res.text });
   chatHistoryByNpc.set(npc.id, history.slice(-6));
+  chatGreetedNpcs.add(npc.id);
 
   npcChat?.appendMessage({
     npcId: npc.id,
@@ -1458,10 +1459,8 @@ function updateNearbyNpcChat(pCell) {
   }
   near.sort((a, b) => a.dist - b.dist);
   const nearNpcs = near.map(({ v }) => {
-    if (!chatChipsSeeded.has(v.id)) {
-      const topicInfo = pickProactiveTopic(v, world);
-      const chips = buildContextualChips({ npc: v, world, topic: topicInfo.topic, locale: getLocale() });
-      npcChat.setChips(v.id, chips);
+    if (!chatGreetedNpcs.has(v.id) && !chatChipsSeeded.has(v.id)) {
+      npcChat.setChips(v.id, buildGreetingChips(getLocale()));
       chatChipsSeeded.add(v.id);
     }
     return {
@@ -1524,6 +1523,7 @@ landingHub = createLandingHub({
     activeSlotName = slotName || 'Vale #1';
     chatHistoryByNpc.clear();
     chatChipsSeeded.clear();
+    chatGreetedNpcs.clear();
     recomputeCoverFields(world);
     recomputeStats(world);
     renderer?.syncFull(world);

@@ -85,6 +85,27 @@ function cleanAiReply(rawText, maxChars = MAX_REPLY_CHARS) {
 }
 
 /**
+ * Reject malformed HTML tags, bracket/symbol soup, and runaway uppercase/gibberish tokens
+ * produced by small quantized models so we cleanly fall back to the instant engine.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function isCoherentReply(text) {
+  const clean = typeof text === 'string' ? text.trim() : '';
+  if (clean.length < 3) return false;
+  if (/<\/?[a-z]/i.test(clean) || /[<>]{2,}/.test(clean)) return false;
+  if (/[(){}\[\]<>\\/|]{3,}/.test(clean)) return false;
+  if (/[a-zA-Z]{22,}/.test(clean)) return false;
+  if (clean.length > 20 && clean === clean.toUpperCase() && !/[a-zà-öø-ÿ]/.test(clean)) return false;
+
+  const weirdChars = clean.replace(/[A-Za-zÀ-ÖØ-öø-ÿ0-9\s.,!?;:'"…\-–—%]/g, '');
+  if (weirdChars.length / clean.length > 0.22) return false;
+
+  return true;
+}
+
+/**
  * Create a dialogue provider managing instant deterministic replies and optional local AI.
  *
  * @param {{ onStatusChange?: (state: { status: string, progress: number, device: 'webgpu' | 'wasm' | null, enabled: boolean }) => void }} [options]
@@ -466,7 +487,7 @@ export function createDialogueProvider({ onStatusChange } = {}) {
     try {
       const rawAiText = await requestWorkerGeneration(messages, timeoutMs);
       const aiText = cleanAiReply(rawAiText, MAX_REPLY_CHARS);
-      if (aiText) {
+      if (aiText && isCoherentReply(aiText)) {
         return {
           text: aiText,
           chips: instant.chips,
