@@ -1,4 +1,12 @@
-import { buildInteriorLayout, buildWarehouseShelves } from '../sim/interiors.js';
+import {
+  buildInteriorLayout,
+  buildWarehouseShelves,
+  PALLET_CATEGORIES,
+  PALLET_CATEGORY_META,
+  setResourceReserve,
+  setResourcePriority,
+  setWarehousePalletCategory
+} from '../sim/interiors.js';
 import {
   getCatalogForInterior,
   formatFurnitureCost,
@@ -32,6 +40,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     </div>
     <div class="interior-furnish-bar hidden" id="intFurnishBar"></div>
     <canvas class="interior-canvas" id="interiorCanvas"></canvas>
+    <div class="int-wh-card hidden" id="intWarehouseCard"></div>
     <div class="interior-hint" id="intHint">WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair</div>
   `;
   containerEl.appendChild(wrap);
@@ -45,6 +54,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
   const furnishBtn = wrap.querySelector('#btnInteriorFurnish');
   const sleepBtn = wrap.querySelector('#btnInteriorSleep');
   const furnishBar = wrap.querySelector('#intFurnishBar');
+  const warehouseCard = wrap.querySelector('#intWarehouseCard');
 
   let active = false;
   let layout = null;
@@ -53,6 +63,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
   let furnishMode = false;
   let selectedFurnKind = 'wood_bed';
   let hoverTile = null;
+  let selectedStationId = null;
+  let selectedLastDist = Infinity;
+  let dismissedStationId = null;
+  let activeStationId = null;
+  let lastWhCardSig = '';
   let player = { x: 3, y: 4, facingAng: 0, walkPhase: 0, isWalking: false };
   let cam = { x: 3.5, y: 3.5 };
   let walkTarget = null;
@@ -137,6 +152,204 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     renderFurnishBar();
   });
 
+  function getWarehouseStations() {
+    if (!layout || layout.kind !== 'warehouse') return [];
+    const stations = [];
+    for (const s of layout.shelves || []) {
+      stations.push({ kind: 'shelf', stationId: s.stationId || s.id, data: s });
+    }
+    for (const p of layout.props || []) {
+      if (p.palletSlot !== undefined) {
+        stations.push({ kind: 'pallet', stationId: p.stationId || `pallet_${p.palletSlot}`, data: p });
+      } else if (p.stationId === 'ledger') {
+        stations.push({ kind: 'ledger', stationId: 'ledger', data: p });
+      }
+    }
+    return stations;
+  }
+
+  function findWarehouseStationAt(gx, gy) {
+    const pad = 0.2;
+    for (const st of getWarehouseStations()) {
+      const b = st.data;
+      if (gx >= b.x - pad && gx <= b.x + b.w + pad && gy >= b.y - pad && gy <= b.y + b.h + pad) {
+        return st;
+      }
+    }
+    return null;
+  }
+
+  function getStationCenterDist(px, py, b) {
+    return Math.hypot(px - (b.x + b.w * 0.5), py - (b.y + b.h * 0.5));
+  }
+
+  function getStationBoxDist(px, py, b) {
+    const cx = Math.max(b.x, Math.min(b.x + b.w, px));
+    const cy = Math.max(b.y, Math.min(b.y + b.h, py));
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  function findNearbyWarehouseStation() {
+    let best = null;
+    let bestDist = Infinity;
+    for (const st of getWarehouseStations()) {
+      const b = st.data;
+      const centerDist = getStationCenterDist(player.x, player.y, b);
+      const boxDist = getStationBoxDist(player.x, player.y, b);
+      if (centerDist <= 1.65 || (b.w >= 3 && boxDist <= 0.85)) {
+        const rank = Math.min(centerDist, boxDist + 0.5);
+        if (rank < bestDist) {
+          bestDist = rank;
+          best = st;
+        }
+      }
+    }
+    return best;
+  }
+
+  function renderWarehouseCard(station, force = false) {
+    if (!warehouseCard) return;
+    if (!station || layout?.kind !== 'warehouse' || !worldRef) {
+      activeStationId = null;
+      lastWhCardSig = '';
+      warehouseCard.classList.add('hidden');
+      return;
+    }
+
+    activeStationId = station.stationId;
+    warehouseCard.classList.remove('hidden');
+
+    if (station.kind === 'shelf') {
+      const s = station.data;
+      const sig = `shelf:${s.stationId}:${s.items.map((it) => `${it.key}=${it.qty}/${it.reserve}/${it.priority ? 1 : 0}`).join(',')}`;
+      if (!force && sig === lastWhCardSig) return;
+      lastWhCardSig = sig;
+      warehouseCard.innerHTML = `
+        <div class="int-wh-head">
+          <span class="int-wh-title">${s.icon} ${s.label}</span>
+          <button class="int-wh-close" type="button" data-wh-close aria-label="Fechar">✕</button>
+        </div>
+        <div class="int-wh-items">
+          ${s.items.map((it) => `
+            <div class="int-wh-item">
+              <div class="int-wh-item-row">
+                <span class="int-wh-item-name">${it.name}: <strong>${it.qty}</strong>/${s.cap}</span>
+                <span class="int-wh-res-label">🔒 Reserva: ${it.reserve}</span>
+              </div>
+              <div class="int-wh-controls">
+                <button class="int-wh-btn" type="button" data-wh-res-delta="-5" data-wh-key="${it.key}"${it.reserve <= 0 ? ' disabled' : ''}>-5</button>
+                <button class="int-wh-btn" type="button" data-wh-res-delta="5" data-wh-key="${it.key}">+5</button>
+                <button class="int-wh-prio${it.priority ? ' active' : ''}" type="button" data-wh-prio="${it.key}">${it.priority ? '⭐ Prioritário' : '🏷️ Priorizar'}</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (station.kind === 'pallet') {
+      const p = station.data;
+      const sig = `pallet:${p.stationId}:${p.palletCategory}:${p.tier}:${p.qty}`;
+      if (!force && sig === lastWhCardSig) return;
+      lastWhCardSig = sig;
+      warehouseCard.innerHTML = `
+        <div class="int-wh-head">
+          <span class="int-wh-title">${p.label} (Carga Nv. ${p.tier}/3 · ${p.qty} un.)</span>
+          <button class="int-wh-close" type="button" data-wh-close aria-label="Fechar">✕</button>
+        </div>
+        <div class="int-wh-pallets">
+          ${PALLET_CATEGORIES.map((cat) => {
+            const meta = PALLET_CATEGORY_META[cat];
+            const isActive = cat === p.palletCategory;
+            return `<button class="furn-chip int-wh-chip${isActive ? ' active' : ''}" type="button" data-wh-pallet-slot="${p.palletSlot}" data-wh-pallet-cat="${cat}">${meta.icon} ${meta.label}</button>`;
+          }).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    const shelves = buildWarehouseShelves(worldRef);
+    const itemNames = {};
+    let totalQty = 0;
+    for (const s of shelves) {
+      totalQty += s.total;
+      for (const it of s.items) itemNames[it.key] = it.name;
+    }
+    const reserves = Object.entries(worldRef.resourceReserves || {}).filter(([, v]) => v > 0);
+    const prioKey = worldRef.resourcePriority || null;
+    const prioLabel = prioKey ? (itemNames[prioKey] || prioKey) : 'Nenhuma';
+    const sig = `ledger:${shelves.map((s) => s.total).join(',')}:${reserves.map(([k, v]) => `${k}=${v}`).join(',')}:${prioKey || ''}`;
+    if (!force && sig === lastWhCardSig) return;
+    lastWhCardSig = sig;
+    warehouseCard.innerHTML = `
+      <div class="int-wh-head">
+        <span class="int-wh-title">📖 Mesa do Zelador — Resumo do Estoque</span>
+        <button class="int-wh-close" type="button" data-wh-close aria-label="Fechar">✕</button>
+      </div>
+      <div class="int-wh-ledger">
+        <div class="int-wh-summary-row">
+          <span>📦 Total em Estantes: <strong>${totalQty}</strong> un.</span>
+          <span>⭐ Prioridade: <strong>${prioLabel}</strong></span>
+        </div>
+        <div class="int-wh-shelf-pills">
+          ${shelves.map((s) => `<span class="int-wh-pill">${s.icon} ${s.total}/${s.cap}</span>`).join('')}
+        </div>
+        <div class="int-wh-reserves-row">
+          🔒 Reservas ativas: ${reserves.length ? reserves.map(([k, v]) => `<span class="int-wh-pill">${itemNames[k] || k}: ${v}</span>`).join(' ') : '<span>Nenhuma</span>'}
+        </div>
+      </div>
+    `;
+  }
+
+  warehouseCard?.addEventListener('click', (e) => {
+    const closeBtn = e.target.closest('[data-wh-close]');
+    if (closeBtn) {
+      dismissedStationId = activeStationId;
+      selectedStationId = null;
+      selectedLastDist = Infinity;
+      renderWarehouseCard(null);
+      return;
+    }
+    if (!worldRef || layout?.kind !== 'warehouse') return;
+
+    const targetId = selectedStationId || activeStationId;
+    const resBtn = e.target.closest('[data-wh-res-delta]');
+    if (resBtn) {
+      const key = resBtn.dataset.whKey;
+      const delta = Number(resBtn.dataset.whResDelta) || 0;
+      const cur = Math.floor(worldRef.resourceReserves?.[key] || 0);
+      setResourceReserve(worldRef, key, Math.max(0, cur + delta));
+      refreshLayout();
+      const st = getWarehouseStations().find((x) => x.stationId === targetId);
+      renderWarehouseCard(st, true);
+      onMutate?.();
+      return;
+    }
+
+    const prioBtn = e.target.closest('[data-wh-prio]');
+    if (prioBtn) {
+      const key = prioBtn.dataset.whPrio;
+      setResourcePriority(worldRef, key);
+      refreshLayout();
+      const st = getWarehouseStations().find((x) => x.stationId === targetId);
+      renderWarehouseCard(st, true);
+      onMutate?.();
+      return;
+    }
+
+    const palletBtn = e.target.closest('[data-wh-pallet-cat]');
+    if (palletBtn) {
+      const slot = Number(palletBtn.dataset.whPalletSlot);
+      const cat = palletBtn.dataset.whPalletCat;
+      setWarehousePalletCategory(worldRef, slot, cat);
+      refreshLayout();
+      const st = getWarehouseStations().find((x) => x.stationId === targetId);
+      renderWarehouseCard(st, true);
+      onMutate?.();
+    }
+  });
+
   function isBlocked(nx, ny) {
     if (!layout) return true;
     const r = 0.28;
@@ -161,6 +374,13 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     layout = nextLayout;
     furnishMode = false;
     hoverTile = null;
+    selectedStationId = null;
+    selectedLastDist = Infinity;
+    dismissedStationId = null;
+    activeStationId = null;
+    lastWhCardSig = '';
+    warehouseCard?.classList.add('hidden');
+    if (warehouseCard) warehouseCard.innerHTML = '';
     furnishBtn?.classList.remove('active');
     furnishBar?.classList.add('hidden');
     player = { x: layout.spawn.x, y: layout.spawn.y, facingAng: Math.PI, walkPhase: 0, isWalking: false };
@@ -181,6 +401,13 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     layout = null;
     walkTarget = null;
     hoverTile = null;
+    selectedStationId = null;
+    selectedLastDist = Infinity;
+    dismissedStationId = null;
+    activeStationId = null;
+    lastWhCardSig = '';
+    warehouseCard?.classList.add('hidden');
+    if (warehouseCard) warehouseCard.innerHTML = '';
     keys.clear();
     wrap.classList.add('hidden');
     onExit?.();
@@ -317,6 +544,16 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         onMutate?.();
       }
       return;
+    }
+    if (!furnishMode && layout.kind === 'warehouse') {
+      const hit = findWarehouseStationAt(gx, gy);
+      if (hit) {
+        selectedStationId = hit.stationId;
+        selectedLastDist = getStationCenterDist(player.x, player.y, hit.data);
+        dismissedStationId = null;
+        renderWarehouseCard(hit, true);
+        return;
+      }
     }
     if (gx >= 0 && gx <= layout.width && gy >= 0.85 && gy <= layout.height) {
       walkTarget = { x: gx, y: gy };
@@ -654,7 +891,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         layout.shelves[i].fillRatio = fresh[i].fillRatio;
       }
       for (const p of layout.props || []) {
-        if (p.stockKey) {
+        if (p.palletSlot !== undefined) {
+          p.qty = Math.floor(worldRef[p.stockKey] || 0);
+          p.tier = p.qty >= 30 ? 3 : (p.qty >= 15 ? 2 : (p.qty > 0 ? 1 : 0));
+          p.fillRatio = Math.max(0, Math.min(1, p.qty / 35));
+        } else if (p.stockKey) {
           const cap = p.stockKey === 'tools' ? 15 : (p.stockKey === 'seeds' ? 25 : 30);
           p.fillRatio = Math.max(0, Math.min(1, (worldRef[p.stockKey] || 0) / cap));
         }
@@ -712,6 +953,34 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     if (leftDoorOnce && distDoor <= 0.45) {
       exit();
       return;
+    }
+
+    let activeStation = null;
+    if (layout.kind === 'warehouse') {
+      const stations = getWarehouseStations();
+      if (selectedStationId) {
+        const sel = stations.find((st) => st.stationId === selectedStationId) || null;
+        if (!sel) {
+          selectedStationId = null;
+        } else {
+          const d = getStationCenterDist(player.x, player.y, sel.data);
+          if (d < selectedLastDist) selectedLastDist = d;
+          else if (moving && d > 3.5 && d > selectedLastDist + 0.5) selectedStationId = null;
+          if (selectedStationId) activeStation = sel;
+        }
+      }
+      if (!activeStation) {
+        const nearby = findNearbyWarehouseStation();
+        if (dismissedStationId && (!nearby || nearby.stationId !== dismissedStationId)) {
+          dismissedStationId = null;
+        }
+        if (nearby && nearby.stationId !== dismissedStationId) {
+          activeStation = nearby;
+        }
+      }
+      renderWarehouseCard(activeStation, false);
+    } else {
+      renderWarehouseCard(null);
     }
 
     let nearLabel = '';
@@ -915,6 +1184,20 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         worldToLow(x1, y1, 0.04, m), worldToLow(x0, y1, 0.04, m),
         chk.ok ? 'rgba(34, 197, 94, 0.38)' : 'rgba(239, 68, 68, 0.42)',
         chk.ok ? '#4ADE80' : '#F87171'
+      );
+    }
+
+    // Destaque dourado na estação selecionada/próxima do Celeiro
+    if (layout.kind === 'warehouse' && activeStation) {
+      const b = activeStation.data;
+      const pad = 0.08;
+      drawLowQuad(
+        worldToLow(b.x - pad, b.y - pad, 0.03, m),
+        worldToLow(b.x + b.w + pad, b.y - pad, 0.03, m),
+        worldToLow(b.x + b.w + pad, b.y + b.h + pad, 0.03, m),
+        worldToLow(b.x - pad, b.y + b.h + pad, 0.03, m),
+        'rgba(250, 204, 21, 0.22)',
+        '#FBBF24'
       );
     }
 

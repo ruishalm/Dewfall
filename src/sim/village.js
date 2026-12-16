@@ -3,7 +3,7 @@
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { FLORA, MAT, STRUCT, SPECIES, addSeeds, speciesByKey } from './world.js';
-import { CLOCK_SECONDS_PER_DAY } from './flora.js';
+import { CLOCK_SECONDS_PER_DAY, getBiosphereEra } from './flora.js';
 import { pruneAt, FIREWOOD_CONFIG } from './firewood.js';
 import { tramplePass, wakeTileRegion, wearStage, WEAR_STAGE, BRIDGE_CONFIG } from './trample.js';
 import { findPath } from './pathfind.js';
@@ -13,6 +13,8 @@ import { placeHutAmenities } from './step.js';
 import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 import { villagerHasTech } from './tech-tree.js';
 import { pickUniqueCatalogEntry, getCatalogEntry, checkSpawnRequirement } from './villager-catalog.js';
+import { getAvailableStock } from './interiors.js';
+import { faunaById } from './fauna-catalog.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -268,7 +270,7 @@ function findLumberjackTarget(world) {
 }
 
 function findMasonTarget(world) {
-  if ((world.stone || 0) < 1) return null;
+  if (getAvailableStock(world, 'stone') < 1) return null;
   const { size, paved, bridgeWear, bridgePaved } = world;
   for (let i = 0; i < size * size; i++) {
     if (bridgeWear && bridgeWear[i] >= 60 && (!bridgePaved || bridgePaved[i] === 0)) {
@@ -291,7 +293,7 @@ function findFarmerTarget(world, cropBeds) {
     const c = cropBeds[i];
     if (world.moisture && world.moisture[c.idx] < 0.35) return { ...c, action: 'water' };
   }
-  if ((world.straw || 0) >= 1 && world.cropMulch) {
+  if (getAvailableStock(world, 'straw') >= 1 && world.cropMulch) {
     for (let i = 0; i < cropBeds.length; i++) {
       const c = cropBeds[i];
       if (world.cropMulch[c.idx] === 0) return { ...c, action: 'mulch' };
@@ -312,7 +314,7 @@ function findWaterCarrierTarget(world) {
 }
 
 function findCarpenterTarget(world) {
-  if ((world.wood || 0) < 1) return null;
+  if (getAvailableStock(world, 'wood') < 1) return null;
   const { size, water, bridgeWear, bridgePaved, mat } = world;
   for (let i = 0; i < size * size; i++) {
     if (water[i] >= 0.12 && mat[i] !== MAT.ROCK && (!bridgePaved || bridgePaved[i] === 0)) {
@@ -350,7 +352,7 @@ function findPlanterTarget(world) {
 }
 
 function findKeeperTorchTarget(world) {
-  if ((world.firewood || 0) < 2) return null;
+  if (getAvailableStock(world, 'firewood') < 2) return null;
   const { size, struct, mat, paved, wear, torches } = world;
   for (let y = 3; y < size - 3; y++) {
     for (let x = 3; x < size - 3; x++) {
@@ -624,22 +626,22 @@ export function stepVillagers(world, dt) {
         const deepBonus = villagerHasTech(v, 'galeria_profunda') ? 2 : 0;
         world.stone = (world.stone || 0) + 4 + deepBonus;
         world.ore = (world.ore || 0) + 2 + deepBonus;
-      } else if (kilns.length > 0 && (world.firewood || 0) >= 4) {
+      } else if (kilns.length > 0 && getAvailableStock(world, 'firewood') >= 4) {
         world.firewood -= 4;
         world.charcoal = (world.charcoal || 0) + 1;
-      } else if (ovens.length > 0 && (world.food || 0) >= 2 && (world.firewood || 0) >= 1) {
+      } else if (ovens.length > 0 && getAvailableStock(world, 'food') >= 2 && getAvailableStock(world, 'firewood') >= 1) {
         world.food -= 2;
         world.firewood -= 1;
         world.cookedFood = (world.cookedFood || 0) + (villagerHasTech(v, 'forno_barro') ? 6 : 4);
-      } else if (smiths.length > 0 && villagerHasTech(v, 'fundicao') && (world.ore || 0) >= 1 && (world.firewood || 0) >= 1) {
+      } else if (smiths.length > 0 && villagerHasTech(v, 'fundicao') && getAvailableStock(world, 'ore') >= 1 && getAvailableStock(world, 'firewood') >= 1) {
         world.ore -= 1;
         world.firewood -= 1;
         world.tools = (world.tools || 0) + (villagerHasTech(v, 'tempera') ? 3 : 2);
-      } else if (smiths.length > 0 && (world.firewood || 0) >= 1 && (world.stone || 0) >= 1) {
+      } else if (smiths.length > 0 && getAvailableStock(world, 'firewood') >= 1 && getAvailableStock(world, 'stone') >= 1) {
         world.firewood -= 1;
         world.stone -= 1;
         world.tools = (world.tools || 0) + 1;
-      } else if (smiths.length > 0 && (world.charcoal || 0) >= 1 && (world.stone || 0) >= 1) {
+      } else if (smiths.length > 0 && getAvailableStock(world, 'charcoal') >= 1 && getAvailableStock(world, 'stone') >= 1) {
         world.charcoal -= 1;
         world.stone -= 1;
         world.tools = (world.tools || 0) + 1;
@@ -668,7 +670,7 @@ export function stepVillagers(world, dt) {
         const destPool = [...kilns, ...ovens, ...smiths, ...cropBeds];
         let workDest = null;
         if (v.job === 'generalist') {
-          // Aldeão Lato Sensu: ajuda na obra Nv.1 se houver pedido, senão 1º água, 2º comida
+          // Aldeão Lato Sensu: ajuda na obra Nv.1 se houver pedido, senão 1º água, 2º prioridade/comida
           const bt = findActiveUpgradeTarget(world, v);
           if (bt && bt.upg?.targetLevel === 1) {
             workDest = bt;
@@ -676,23 +678,62 @@ export function stepVillagers(world, dt) {
           } else {
             const wt = findWaterCarrierTarget(world);
             if (wt) {
-            if (Math.hypot(v.x - wt.x, v.y - wt.y) <= 1.5) {
-              if (wt.action === 'refill_pot') {
-                if (!world.potWater) world.potWater = new Float32Array(world.size * world.size);
-                world.potWater[wt.idx] = 1.0;
-                if (world.moisture) world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.30);
-              } else if (world.moisture) {
-                world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.28);
+              if (Math.hypot(v.x - wt.x, v.y - wt.y) <= 1.5) {
+                if (wt.action === 'refill_pot') {
+                  if (!world.potWater) world.potWater = new Float32Array(world.size * world.size);
+                  world.potWater[wt.idx] = 1.0;
+                  if (world.moisture) world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.30);
+                } else if (world.moisture) {
+                  world.moisture[wt.idx] = Math.min(1, world.moisture[wt.idx] + 0.28);
+                }
               }
-            }
-            workDest = wt;
-            v.activeTask = 'water';
-          } else {
-            const ft = findFarmerTarget(world, cropBeds);
-              if (ft && ft.action === 'harvest') {
-                if (Math.hypot(v.x - ft.x, v.y - ft.y) <= 1.5) harvestCrop(world, ft.x, ft.y);
-                workDest = ft;
-                v.activeTask = 'forager';
+              workDest = wt;
+              v.activeTask = 'water';
+            } else {
+              const prio = world.resourcePriority;
+              if (prio === 'wood' && world.flora) {
+                let dryIdx = -1;
+                for (let di = 0; di < world.flora.length; di++) {
+                  if (world.flora[di] === FLORA.DRY_TREE || world.flora[di] === FLORA.DRY_BUSH) {
+                    dryIdx = di;
+                    break;
+                  }
+                }
+                if (dryIdx >= 0) {
+                  const dx = dryIdx % world.size;
+                  const dy = (dryIdx / world.size) | 0;
+                  if (Math.hypot(v.x - dx, v.y - dy) <= 1.5) {
+                    const isTree = world.flora[dryIdx] === FLORA.DRY_TREE;
+                    world.flora[dryIdx] = FLORA.NONE;
+                    world.veg[dryIdx] = 0;
+                    if (world.dryFuel) world.dryFuel[dryIdx] = 0;
+                    if (world.plantHp) world.plantHp[dryIdx] = 0;
+                    if (world.plantStage) world.plantStage[dryIdx] = 0;
+                    if (world.plantFlags) world.plantFlags[dryIdx] = 0;
+                    world.firewood = (world.firewood || 0) + (isTree ? FIREWOOD_CONFIG.DRY_TREE : FIREWOOD_CONFIG.DRY_BUSH);
+                    if (isTree) world.wood = (world.wood || 0) + 1;
+                  }
+                  workDest = { x: dx, y: dy, idx: dryIdx };
+                  v.activeTask = 'lumberjack';
+                }
+              }
+              if (!workDest && (prio === 'food' || prio === 'straw') && cropBeds.length > 0 && world.crops) {
+                const ripe = cropBeds.find((c) => world.crops[c.idx] >= 1.0);
+                if (ripe) {
+                  if (Math.hypot(v.x - ripe.x, v.y - ripe.y) <= 1.5) {
+                    harvestCrop(world, ripe.x, ripe.y, { asStraw: prio === 'straw' });
+                  }
+                  workDest = ripe;
+                  v.activeTask = 'forager';
+                }
+              }
+              if (!workDest) {
+                const ft = findFarmerTarget(world, cropBeds);
+                if (ft && ft.action === 'harvest') {
+                  if (Math.hypot(v.x - ft.x, v.y - ft.y) <= 1.5) harvestCrop(world, ft.x, ft.y);
+                  workDest = ft;
+                  v.activeTask = 'forager';
+                }
               }
             }
           }
@@ -731,7 +772,7 @@ export function stepVillagers(world, dt) {
         } else if (v.job === 'mason') {
           const mt = findMasonTarget(world);
           if (mt) {
-            if (Math.hypot(v.x - mt.x, v.y - mt.y) <= 1.5 && (world.stone || 0) >= 1) {
+            if (Math.hypot(v.x - mt.x, v.y - mt.y) <= 1.5 && getAvailableStock(world, 'stone') >= 1) {
               world.stone -= 1;
               if (mt.kind === 'bridge' && world.bridgePaved) world.bridgePaved[mt.idx] = 1;
               else if (world.paved) world.paved[mt.idx] = 1;
@@ -754,7 +795,7 @@ export function stepVillagers(world, dt) {
                 harvestCrop(world, ft.x, ft.y);
                 if (villagerHasTech(v, 'semente_selecionada')) world.food = (world.food || 0) + 1;
               } else if (ft.action === 'water' && world.moisture) world.moisture[ft.idx] = Math.min(1, world.moisture[ft.idx] + 0.35);
-              else if (ft.action === 'mulch' && (world.straw || 0) >= 1 && world.cropMulch) {
+              else if (ft.action === 'mulch' && getAvailableStock(world, 'straw') >= 1 && world.cropMulch) {
                 world.straw -= 1;
                 world.cropMulch[ft.idx] = 1;
                 if (villagerHasTech(v, 'cobertura_morta')) {
@@ -804,7 +845,7 @@ export function stepVillagers(world, dt) {
         } else if (v.job === 'carpenter') {
           const ct = findCarpenterTarget(world);
           if (ct) {
-            if (Math.hypot(v.x - ct.x, v.y - ct.y) <= 1.5 && (world.wood || 0) >= 1) {
+            if (Math.hypot(v.x - ct.x, v.y - ct.y) <= 1.5 && getAvailableStock(world, 'wood') >= 1) {
               world.wood -= 1;
               if (!world.bridgeWear) world.bridgeWear = new Float32Array(world.size * world.size);
               const bridgeGain = villagerHasTech(v, 'carpintaria_leve') ? 30 : 15;
@@ -875,7 +916,7 @@ export function stepVillagers(world, dt) {
         } else if (v.job === 'keeper' && ((world.timeOfDay ?? 12) >= 19 || (world.timeOfDay ?? 12) < 6)) {
           const tt = findKeeperTorchTarget(world);
           if (tt) {
-            if (Math.hypot(v.x - tt.x, v.y - tt.y) <= 1.5 && (world.firewood || 0) >= 1) {
+            if (Math.hypot(v.x - tt.x, v.y - tt.y) <= 1.5 && getAvailableStock(world, 'firewood') >= 1) {
               const freeTorch = villagerHasTech(v, 'tochas_economicas') && ((tt.x + tt.y + v.id) % 2 === 0);
               if (!freeTorch) world.firewood -= 1;
               if (!world.torches) world.torches = new Uint8Array(world.size * world.size);
@@ -972,51 +1013,363 @@ export function stepVillagers(world, dt) {
   }
 }
 
+function collectFaunaHabitatBuckets(world) {
+  const buckets = {
+    water: [],
+    shore: [],
+    floraFlower: [],
+    grassBush: [],
+    sandRock: [],
+    fireHut: [],
+    tree: []
+  };
+  const { size, mat, water, moisture, struct, flora, plantFlags, fire, torches } = world;
+  if (!size) return buckets;
+  const step = size > 64 ? 2 : 1;
+  const cap = 32;
+  for (let y = 2; y < size - 2; y += step) {
+    for (let x = 2; x < size - 2; x += step) {
+      const i = y * size + x;
+      const wVal = water ? water[i] : 0;
+      const mVal = mat ? mat[i] : MAT.SAND;
+      const st = struct ? struct[i] : STRUCT.NONE;
+      const fl = flora ? flora[i] : FLORA.NONE;
+      const pos = { x, y };
+
+      if (wVal >= 0.16 && mVal !== MAT.ROCK && buckets.water.length < cap) {
+        buckets.water.push(pos);
+      } else if (wVal < 0.16 && mVal !== MAT.ROCK) {
+        let nearWater = moisture ? moisture[i] >= 0.45 : false;
+        if (!nearWater && water) {
+          for (let oy = -2; oy <= 2 && !nearWater; oy++) {
+            const ny = y + oy;
+            if (ny < 0 || ny >= size) continue;
+            for (let ox = -2; ox <= 2; ox++) {
+              const nx = x + ox;
+              if (nx < 0 || nx >= size) continue;
+              if (water[ny * size + nx] >= 0.10) {
+                nearWater = true;
+                break;
+              }
+            }
+          }
+        }
+        if (nearWater && buckets.shore.length < cap) buckets.shore.push(pos);
+      }
+
+      if ((st === STRUCT.CROP || fl === FLORA.BUSH || fl === FLORA.TREE || (plantFlags && (plantFlags[i] & 2) !== 0)) && buckets.floraFlower.length < cap) {
+        buckets.floraFlower.push(pos);
+      }
+      if ((fl === FLORA.GRASS || fl === FLORA.BUSH || fl === FLORA.TREE) && buckets.grassBush.length < cap) {
+        buckets.grassBush.push(pos);
+      }
+      if (fl === FLORA.TREE && buckets.tree.length < cap) {
+        buckets.tree.push(pos);
+      }
+      if (st === STRUCT.NONE && wVal < 0.08 && (fl === FLORA.NONE || mVal === MAT.ROCK || mVal === MAT.SAND) && buckets.sandRock.length < cap) {
+        buckets.sandRock.push(pos);
+      }
+      if ((st === STRUCT.CAMPFIRE || st === STRUCT.CAMPFIRE_RINGED || st === STRUCT.HUT || (fire && fire[i] > 0) || (torches && torches[i] === 1)) && buckets.fireHut.length < cap) {
+        buckets.fireHut.push(pos);
+      }
+    }
+  }
+  return buckets;
+}
+
+function pickFaunaSpawnPos(world, kind, buckets, idSeed) {
+  const { size } = world;
+  const orderMap = {
+    fish: ['water'],
+    frog: ['shore', 'water'],
+    turtle: ['shore', 'water'],
+    dragonfly: ['shore', 'water'],
+    heron: ['shore', 'water'],
+    butterfly: ['floraFlower', 'grassBush'],
+    bee: ['floraFlower', 'grassBush'],
+    ladybug: ['grassBush', 'floraFlower'],
+    grasshopper: ['grassBush', 'floraFlower'],
+    hare: ['grassBush', 'floraFlower'],
+    lizard: ['sandRock', 'grassBush'],
+    beetle: ['sandRock', 'grassBush'],
+    snake: ['sandRock', 'grassBush'],
+    armadillo: ['sandRock', 'grassBush'],
+    fennec: ['tree', 'sandRock'],
+    moth: ['fireHut'],
+    owl: ['tree', 'grassBush'],
+    firefly: ['shore', 'grassBush', 'floraFlower']
+  };
+  const keys = orderMap[kind] || ['sandRock', 'grassBush'];
+  for (let k = 0; k < keys.length; k++) {
+    const pool = buckets[keys[k]];
+    if (pool && pool.length > 0) {
+      const idx = Math.floor(hash2i(idSeed, k + 7, (world.seed || 1) + 1301) * pool.length);
+      return pool[idx];
+    }
+  }
+  if (kind === 'fish') return null;
+  const wx = world.wellX ?? Math.floor(size / 2);
+  const wy = world.wellY ?? Math.floor(size / 2);
+  const ox = Math.round((hash2i(idSeed, 11, (world.seed || 1) + 1307) - 0.5) * 6);
+  const oy = Math.round((hash2i(idSeed, 13, (world.seed || 1) + 1319) - 0.5) * 6);
+  return {
+    x: Math.max(2, Math.min(size - 3, wx + ox)),
+    y: Math.max(2, Math.min(size - 3, wy + oy))
+  };
+}
+
+function isNearWater(world, x, y, radius = 2) {
+  const { size, water } = world;
+  if (!water) return false;
+  const cx = Math.round(x);
+  const cy = Math.round(y);
+  for (let oy = -radius; oy <= radius; oy++) {
+    const ny = cy + oy;
+    if (ny < 0 || ny >= size) continue;
+    for (let ox = -radius; ox <= radius; ox++) {
+      const nx = cx + ox;
+      if (nx < 0 || nx >= size) continue;
+      if (water[ny * size + nx] >= 0.08) return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Disperser birds: once >= 3 living trees exist, birds roam and drop occasional dormant seeds (Bloco D3).
+ * Rich Biodiversity Fauna Engine (Bloco F) & Disperser birds (Bloco D3).
  */
 export function stepFauna(world, ecoDt) {
   if (!Array.isArray(world.fauna)) world.fauna = [];
+  const { size, mat, struct, flora, water, moisture, dormantSeed, dormantSpecies, dormantTimer } = world;
+
+  let maxId = 0;
+  for (let i = 0; i < world.fauna.length; i++) {
+    const b = world.fauna[i];
+    if (!b) continue;
+    if (!b.kind) b.kind = 'songbird';
+    if ((b.id || 0) > maxId) maxId = b.id;
+  }
+
+  const era = getBiosphereEra(world).era;
+  const tod = world.timeOfDay ?? 12;
+  const isNight = tod >= 19 || tod < 6;
+  const softCap = Math.min(28, 6 + era * 4);
+
   const trees = world.stats?.treeCount ?? 0;
+  const bushes = world.stats?.bushCount ?? 0;
+  const waterCells = world.stats?.waterRatio ?? 0;
+  const blooms = world.stats?.bloomCount ?? 0;
+  const grass = world.stats?.grassCount ?? 0;
+  const hasFire = (world.stats?.activeFires ?? 0) > 0;
+  const hutCount = world.stats?.hutCount ?? 0;
+  const hasCrops = Boolean(struct && struct.indexOf(STRUCT.CROP) !== -1);
+
+  // Despawn ambient critters (except up to 3 songbirds) whose activeTime mismatches isNight
+  let keptBirds = 0;
+  world.fauna = world.fauna.filter((b) => {
+    if (!b) return false;
+    if (b.kind === 'songbird') {
+      if (keptBirds < 3) {
+        keptBirds++;
+        return true;
+      }
+      return false;
+    }
+    const meta = faunaById(b.kind);
+    if (!meta) return false;
+    if (meta.activeTime === 'day' && isNight) return false;
+    if (meta.activeTime === 'night' && !isNight) return false;
+    return true;
+  });
+
+  if (world.fauna.length > softCap) {
+    const trimmed = [];
+    let ambientAllowed = Math.max(0, softCap - keptBirds);
+    for (let i = 0; i < world.fauna.length; i++) {
+      const b = world.fauna[i];
+      if (b.kind === 'songbird') {
+        trimmed.push(b);
+      } else if (ambientAllowed > 0) {
+        trimmed.push(b);
+        ambientAllowed--;
+      }
+    }
+    world.fauna = trimmed;
+  }
+
+  // Maintain disperser songbirds whenever trees >= 3
   const targetBirds = trees >= 3 ? Math.min(3, Math.floor(trees / 3)) : 0;
-  while (world.fauna.length < targetBirds) {
-    const id = world.fauna.length + 1;
+  let birdCount = keptBirds;
+  while (birdCount < targetBirds && world.fauna.length < 28) {
+    maxId++;
     world.fauna.push({
-      id,
+      id: maxId,
+      kind: 'songbird',
       x: world.wellX,
       y: world.wellY,
+      vx: 0,
+      vy: 0,
+      phase: (maxId * 1.37) % (Math.PI * 2),
       seedTimer: 0
     });
+    birdCount++;
   }
+
+  // Ambient biodiversity targets by Era, habitat, and day/night
+  const desired = {
+    lizard: !isNight ? (era >= 2 ? 2 : 1) : 0,
+    beetle: !isNight ? (era >= 2 ? 2 : 1) : 0,
+    firefly: (isNight && (bushes + trees > 0 || waterCells > 0.002)) ? Math.min(4, 2 + Math.floor((bushes + trees) / 6)) : 0,
+    moth: (isNight && (hasFire || hutCount > 0)) ? (hasFire && hutCount > 0 ? 2 : 1) : 0,
+    butterfly: (era >= 2 && !isNight && (bushes > 0 || blooms > 0)) ? Math.min(3, 1 + Math.floor((bushes + blooms) / 5)) : 0,
+    bee: (era >= 2 && !isNight && (blooms > 0 || hasCrops)) ? Math.min(3, 1 + Math.floor(blooms / 4) + (hasCrops ? 1 : 0)) : 0,
+    dragonfly: (era >= 2 && !isNight && waterCells > 0.005) ? (waterCells > 0.015 ? 2 : 1) : 0,
+    fish: (era >= 2 && waterCells > 0.008) ? (waterCells > 0.02 ? 2 : 1) : 0,
+    snake: (era >= 2 && !isNight) ? 1 : 0,
+    frog: (era >= 3 && waterCells > 0.005) ? (waterCells > 0.015 ? 2 : 1) : 0,
+    turtle: (era >= 3 && !isNight && waterCells > 0.008) ? 1 : 0,
+    ladybug: (era >= 3 && !isNight && bushes + grass > 2) ? (bushes + grass > 10 ? 2 : 1) : 0,
+    grasshopper: (era >= 3 && !isNight && grass > 2) ? (grass > 10 ? 2 : 1) : 0,
+    armadillo: era >= 3 ? 1 : 0,
+    hare: (era >= 4 && !isNight && grass + bushes > 4) ? (grass + bushes > 14 ? 2 : 1) : 0,
+    owl: (era >= 4 && isNight && trees >= 6) ? 1 : 0,
+    heron: (era >= 5 && !isNight && waterCells > 0.015) ? 1 : 0,
+    fennec: (era >= 5 && trees >= 8) ? 1 : 0
+  };
+
+  const counts = {};
+  for (let i = 0; i < world.fauna.length; i++) {
+    const knd = world.fauna[i].kind;
+    counts[knd] = (counts[knd] || 0) + 1;
+  }
+
+  let buckets = null;
+  const entries = Object.entries(desired);
+  for (let e = 0; e < entries.length && world.fauna.length < softCap; e++) {
+    const [kind, target] = entries[e];
+    let have = counts[kind] || 0;
+    while (have < target && world.fauna.length < softCap) {
+      if (!buckets) buckets = collectFaunaHabitatBuckets(world);
+      maxId++;
+      const pos = pickFaunaSpawnPos(world, kind, buckets, maxId);
+      if (!pos) break;
+      const seedBase = (world.seed || 1) + 1361;
+      world.fauna.push({
+        id: maxId,
+        kind,
+        x: pos.x,
+        y: pos.y,
+        vx: (hash2i(maxId, 1, seedBase) - 0.5) * 0.8,
+        vy: (hash2i(maxId, 2, seedBase) - 0.5) * 0.8,
+        phase: hash2i(maxId, 3, seedBase) * Math.PI * 2,
+        seedTimer: 0
+      });
+      have++;
+      counts[kind] = have;
+    }
+  }
+
   if (world.fauna.length === 0 || ecoDt <= 0) return;
 
-  const { size, mat, struct, flora, moisture, dormantSeed, dormantSpecies, dormantTimer } = world;
   const pool = [SPECIES.COMMON_BUSH, SPECIES.FOOD_BUSH, SPECIES.ALGAROBA, SPECIES.AROEIRA];
+  const stepDt = Math.min(ecoDt, 1.0);
+  const simTick = Math.floor((world.simTime || 0) * 2);
 
   for (let k = 0; k < world.fauna.length; k++) {
-    const bird = world.fauna[k];
-    bird.seedTimer += ecoDt;
-    if (bird.seedTimer >= 18) {
-      bird.seedTimer = 0;
-      const t = Math.floor(world.simTime * 10) + bird.id * 31;
-      const rx = Math.max(4, Math.min(size - 5, Math.floor(hash2i(t, bird.id, world.seed + 901) * size)));
-      const ry = Math.max(4, Math.min(size - 5, Math.floor(hash2i(bird.id, t, world.seed + 907) * size)));
-      bird.x = rx;
-      bird.y = ry;
-      const idx = ry * size + rx;
-      if (
-        dormantSeed &&
-        mat[idx] !== MAT.ROCK &&
-        struct[idx] === STRUCT.NONE &&
-        flora[idx] === FLORA.NONE &&
-        moisture[idx] >= 0.22 &&
-        dormantSeed[idx] === 0
-      ) {
-        const spId = pool[Math.floor(hash2i(rx, ry, world.seed + 919) * pool.length)];
-        dormantSeed[idx] = spId === SPECIES.COMMON_BUSH || spId === SPECIES.FOOD_BUSH ? FLORA.BUSH : FLORA.TREE;
-        if (dormantSpecies) dormantSpecies[idx] = spId;
-        if (dormantTimer) dormantTimer[idx] = 0;
-        wakeTileRegion(world, idx);
+    const critter = world.fauna[k];
+    if (critter.kind === 'songbird') {
+      critter.seedTimer = (critter.seedTimer || 0) + ecoDt;
+      if (critter.seedTimer >= 18) {
+        critter.seedTimer = 0;
+        const t = Math.floor((world.simTime || 0) * 10) + critter.id * 31;
+        const rx = Math.max(4, Math.min(size - 5, Math.floor(hash2i(t, critter.id, world.seed + 901) * size)));
+        const ry = Math.max(4, Math.min(size - 5, Math.floor(hash2i(critter.id, t, world.seed + 907) * size)));
+        critter.x = rx;
+        critter.y = ry;
+        const idx = ry * size + rx;
+        if (
+          dormantSeed &&
+          mat[idx] !== MAT.ROCK &&
+          struct[idx] === STRUCT.NONE &&
+          flora[idx] === FLORA.NONE &&
+          moisture[idx] >= 0.22 &&
+          dormantSeed[idx] === 0
+        ) {
+          const spId = pool[Math.floor(hash2i(rx, ry, world.seed + 919) * pool.length)];
+          dormantSeed[idx] = spId === SPECIES.COMMON_BUSH || spId === SPECIES.FOOD_BUSH ? FLORA.BUSH : FLORA.TREE;
+          if (dormantSpecies) dormantSpecies[idx] = spId;
+          if (dormantTimer) dormantTimer[idx] = 0;
+          wakeTileRegion(world, idx);
+        }
+      }
+      continue;
+    }
+
+    critter.phase = ((critter.phase || 0) + ecoDt * 2.4) % (Math.PI * 2);
+    const cid = critter.id || (k + 1);
+    const h1 = hash2i(cid, simTick, (world.seed || 1) + 1409) - 0.5;
+    const h2 = hash2i(simTick, cid, (world.seed || 1) + 1423) - 0.5;
+    const speed = (critter.kind === 'turtle' || critter.kind === 'armadillo') ? 0.35
+      : (critter.kind === 'butterfly' || critter.kind === 'bee' || critter.kind === 'dragonfly' || critter.kind === 'firefly') ? 1.15
+      : (critter.kind === 'hare' || critter.kind === 'heron' || critter.kind === 'fennec') ? 1.0
+      : 0.65;
+
+    critter.vx = (critter.vx || 0) * 0.7 + h1 * speed * 0.6;
+    critter.vy = (critter.vy || 0) * 0.7 + h2 * speed * 0.6;
+
+    const curX = critter.x ?? (world.wellX ?? Math.floor(size / 2));
+    const curY = critter.y ?? (world.wellY ?? Math.floor(size / 2));
+    const nx = Math.max(2, Math.min(size - 3, curX + critter.vx * stepDt));
+    const ny = Math.max(2, Math.min(size - 3, curY + critter.vy * stepDt));
+    const nIdx = Math.round(ny) * size + Math.round(nx);
+
+    if (critter.kind === 'fish') {
+      if (water && water[nIdx] >= 0.12 && (!mat || mat[nIdx] !== MAT.ROCK)) {
+        critter.x = nx;
+        critter.y = ny;
+      } else {
+        critter.vx = -(critter.vx || 0);
+        critter.vy = -(critter.vy || 0);
+      }
+    } else if (critter.kind === 'frog' || critter.kind === 'turtle' || critter.kind === 'dragonfly' || critter.kind === 'heron') {
+      const wasNearWater = isNearWater(world, curX, curY, 3);
+      if (!wasNearWater || isNearWater(world, nx, ny, 3)) {
+        critter.x = nx;
+        critter.y = ny;
+      } else {
+        critter.vx = -(critter.vx || 0);
+        critter.vy = -(critter.vy || 0);
+      }
+    } else if (water && water[nIdx] >= 0.25 && critter.kind !== 'firefly' && critter.kind !== 'moth' && critter.kind !== 'owl') {
+      critter.vx = -(critter.vx || 0);
+      critter.vy = -(critter.vy || 0);
+    } else {
+      critter.x = nx;
+      critter.y = ny;
+    }
+
+    if (critter.kind === 'bee') {
+      const bx = Math.max(0, Math.min(size - 1, Math.round(critter.x)));
+      const by = Math.max(0, Math.min(size - 1, Math.round(critter.y)));
+      let pollinated = false;
+      for (let oy = -1; oy <= 1 && !pollinated; oy++) {
+        const py = by + oy;
+        if (py < 0 || py >= size) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const px = bx + ox;
+          if (px < 0 || px >= size) continue;
+          const pIdx = py * size + px;
+          if (struct && struct[pIdx] === STRUCT.CROP && world.crops && world.crops[pIdx] < 1.0) {
+            world.crops[pIdx] = Math.min(1.0, world.crops[pIdx] + 0.02 * ecoDt);
+            pollinated = true;
+            break;
+          }
+          if (flora && (flora[pIdx] === FLORA.BUSH || flora[pIdx] === FLORA.TREE) && world.fruitTimer) {
+            world.fruitTimer[pIdx] = (world.fruitTimer[pIdx] || 0) + 0.5 * ecoDt;
+            pollinated = true;
+            break;
+          }
+        }
       }
     }
   }

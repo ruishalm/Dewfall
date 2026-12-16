@@ -5,10 +5,37 @@
  */
 
 import { FLORA, MAT, STRUCT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
+import { DEFAULT_PLAYER_APPEARANCE } from '../sim/villager-catalog.js';
 import { initRegions, refreshRegionTables } from '../sim/regions.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
+export const GUARDIAN_PRESET_KEY = 'dewfall_guardian_appearance_v1';
+
+export function loadGuardianAppearancePreset() {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_PLAYER_APPEARANCE };
+    const raw = localStorage.getItem(GUARDIAN_PRESET_KEY);
+    if (!raw) return { ...DEFAULT_PLAYER_APPEARANCE };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PLAYER_APPEARANCE };
+    return { ...DEFAULT_PLAYER_APPEARANCE, ...parsed };
+  } catch {
+    return { ...DEFAULT_PLAYER_APPEARANCE };
+  }
+}
+
+export function saveGuardianAppearancePreset(app) {
+  const merged = { ...DEFAULT_PLAYER_APPEARANCE, ...(app && typeof app === 'object' ? app : {}) };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(GUARDIAN_PRESET_KEY, JSON.stringify(merged));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return merged;
+}
 export const SAVE_SLOTS = ['slot1', 'slot2', 'slot3'];
 const SLOT_KEY_PREFIX = 'dewfall_slot_v1_';
 
@@ -148,9 +175,19 @@ function serializeWorld(world) {
     tools: world.tools ?? 0,
     villagers: Array.isArray(world.villagers) ? world.villagers : [],
     discoveredVillagers: Array.isArray(world.discoveredVillagers) ? world.discoveredVillagers : [],
+    discoveredFauna: Array.isArray(world.discoveredFauna) ? world.discoveredFauna : [],
     lots: Array.isArray(world.lots) ? world.lots : [],
     hutUpgrades: Array.isArray(world.hutUpgrades) ? world.hutUpgrades : [],
     houseFurniture: world.houseFurniture && typeof world.houseFurniture === 'object' ? world.houseFurniture : {},
+    playerAppearance: world.playerAppearance && typeof world.playerAppearance === 'object'
+      ? { ...DEFAULT_PLAYER_APPEARANCE, ...world.playerAppearance }
+      : { ...DEFAULT_PLAYER_APPEARANCE },
+    playerProfession: typeof world.playerProfession === 'string' ? world.playerProfession : null,
+    resourceReserves: world.resourceReserves && typeof world.resourceReserves === 'object' ? { ...world.resourceReserves } : {},
+    resourcePriority: typeof world.resourcePriority === 'string' ? world.resourcePriority : null,
+    warehousePallets: Array.isArray(world.warehousePallets) && world.warehousePallets.length === 2
+      ? [...world.warehousePallets]
+      : ['wood', 'stone'],
     caravan: world.caravan || null,
     shape: world.shape || 'basin',
     startMode: world.startMode || 'legacy',
@@ -262,9 +299,19 @@ function rehydrateWorld(data) {
     tools: Number.isFinite(data.tools) ? data.tools : 0,
     villagers: Array.isArray(data.villagers) ? data.villagers : [],
     discoveredVillagers: Array.isArray(data.discoveredVillagers) ? data.discoveredVillagers : [],
+    discoveredFauna: Array.isArray(data.discoveredFauna) ? data.discoveredFauna : [],
     lots: Array.isArray(data.lots) ? data.lots : [],
     hutUpgrades: Array.isArray(data.hutUpgrades) ? data.hutUpgrades : [],
     houseFurniture: data.houseFurniture && typeof data.houseFurniture === 'object' ? data.houseFurniture : {},
+    playerAppearance: data.playerAppearance && typeof data.playerAppearance === 'object'
+      ? { ...DEFAULT_PLAYER_APPEARANCE, ...data.playerAppearance }
+      : { ...DEFAULT_PLAYER_APPEARANCE },
+    playerProfession: typeof data.playerProfession === 'string' ? data.playerProfession : null,
+    resourceReserves: data.resourceReserves && typeof data.resourceReserves === 'object' ? { ...data.resourceReserves } : {},
+    resourcePriority: typeof data.resourcePriority === 'string' ? data.resourcePriority : null,
+    warehousePallets: Array.isArray(data.warehousePallets) && data.warehousePallets.length === 2
+      ? [...data.warehousePallets]
+      : ['wood', 'stone'],
     fauna: [],
     caravan: data.caravan || null,
     crops: data.crops ? new Float32Array(data.crops) : new Float32Array(n),

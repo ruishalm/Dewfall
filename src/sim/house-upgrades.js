@@ -1,4 +1,5 @@
 import { STRUCT } from './world.js';
+import { discountedCost } from './player-profession.js';
 
 export const HOUSE_STAGES = [
   {
@@ -152,7 +153,7 @@ export function canRequestHutUpgrade(world, hutIdx) {
       missingBuilder: true
     };
   }
-  const cost = nextStage.cost || {};
+  const cost = discountedCost(world, nextStage.cost || {});
   const missing = [];
   if ((world.wood || 0) < (cost.wood || 0)) missing.push(`${cost.wood} 🪵`);
   if ((world.straw || 0) < (cost.straw || 0)) missing.push(`${cost.straw} 🌾`);

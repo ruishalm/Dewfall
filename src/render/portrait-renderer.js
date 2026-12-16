@@ -149,3 +149,84 @@ export function getVillagerPortraitUrl(entry) {
   portraitCache.set(entry.id, url);
   return url;
 }
+
+/**
+ * Renderiza o Chibi voxel em qualquer ângulo 360° + pose de caminhada para o Editor de Personagem.
+ * @param {HTMLCanvasElement} canvas
+ * @param {object} appearance
+ * @param {number} angleRad
+ * @param {number} walkPhase
+ */
+export function renderChibiTurntableToCanvas(canvas, appearance, angleRad = 0.55, walkPhase = 0) {
+  if (!canvas || typeof document === 'undefined') return;
+  const vox = buildChibiVoxels(appearance);
+  const w = 28;
+  const h = 34;
+  const cx = 8.5;
+  const cy = 8.5;
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  const stride = Math.sin(walkPhase || 0);
+  const bob = Math.abs(stride) * 0.7;
+
+  const projected = [];
+  for (const cell of vox.values()) {
+    let lx = cell.x;
+    let ly = cell.y;
+    let lz = cell.z;
+    // Pequeno balanço de pés (z<=1) e braços (x<=4 ou x>=13) ao caminhar
+    if (walkPhase !== 0) {
+      if (lz <= 2) {
+        ly += (lx <= 8 ? 1 : -1) * stride * 1.1;
+      } else if (lx <= 4 || lx >= 13) {
+        ly += (lx <= 4 ? -1 : 1) * stride * 0.9;
+      }
+    }
+    const rx = (lx - cx) * cos - (ly - cy) * sin + cx;
+    const ry = (lx - cx) * sin + (ly - cy) * cos + cy;
+    projected.push({ rx, ry, z: lz + bob, col: cell.col, depth: rx + ry + lz * 0.01 });
+  }
+  projected.sort((a, b) => a.depth - b.depth);
+
+  const grid = new Map();
+  for (let i = 0; i < projected.length; i++) {
+    const p = projected[i];
+    const px = Math.round(14 + (p.rx - p.ry) * 0.92);
+    const py = Math.round(17 + (p.rx + p.ry) * 0.46 - p.z * 0.90);
+    const shade = p.z > 14 ? 1.06 : (p.ry > p.rx ? 0.88 : 1.0);
+    const c = p.col.map((v) => Math.max(0, Math.min(255, Math.round(v * shade))));
+    grid.set(`${px},${py}`, { px, py, c });
+  }
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  octx.imageSmoothingEnabled = false;
+  octx.fillStyle = '#201612';
+  for (const { px, py } of grid.values()) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nx = px + dx;
+      const ny = py + dy;
+      if (!grid.has(`${nx},${ny}`) && nx >= 0 && nx < w && ny >= 0 && ny < h) {
+        octx.fillRect(nx, ny, 1, 1);
+      }
+    }
+  }
+  for (const { px, py, c } of grid.values()) {
+    if (px >= 0 && px < w && py >= 0 && py < h) {
+      octx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      octx.fillRect(px, py, 1, 1);
+    }
+  }
+
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Sombra suave no chão do palco
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(canvas.width * 0.5, canvas.height * 0.86, canvas.width * 0.22, canvas.height * 0.06, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.drawImage(off, 0, 0, w, h, 0, 0, canvas.width, canvas.height);
+}

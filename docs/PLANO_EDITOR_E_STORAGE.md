@@ -1,6 +1,6 @@
 # Plano de Implementação: Editor de Personagem & Visual Storage no Celeiro
 
-> **Estado atual do projeto (`2026-12-15`)**: `v0.8.43` · commit `36259c5` (`dev` → `origin/dev`) · publicado em `https://play-dewfall.web.app` · `45/45` testes passando.
+> **Estado atual do projeto (`2026-12-15`)**: `v0.9.0` implementado · Editor de Personagem (Guardião Chibi), Visual Storage no Celeiro (`16×11`), Profissão do Jogador, Balde Visual em Corte, 6 Eras da Biosfera, Biodiversidade Rica (19 espécies) + Fixes de Gameplay.
 
 ---
 
@@ -71,3 +71,57 @@ Transformar as 5 estantes atuais em **8 estações físicas navegáveis** sincro
   - Builders progressivos `tier 1..3`: `pallet_wood_t1..3`, `pallet_stone_t1..3`, `pallet_crates_t1..3`, `pallet_hay_t1..3`, além de `shelf_charcoal`, `shelf_seeds` e `desk_ledger`.
 - **`tests/sim-village.test.mjs`**:
   - Cobrir as 8 estações de `buildWarehouseShelves` / `buildInteriorLayout`, reserva mínima de recurso (`resourceReserves`), prioridade (`resourcePriority`), troca de categoria de palete (`warehousePallets`) e persistência no save.
+
+---
+
+## Bloco C — 4 Fixes Imediatos de Gameplay (identificados no playtest `v0.8.44`)
+1. **Árvores adultas maiores (`public/engine/99-dewfall-bridge.js`):**
+   - Subir `SPECIES_TREE_SCALE` de `0.82–1.0` para **`1.40–1.55`** (brotos `0.48`, jovens `0.92`) para que a copa fique bem acima do player Chibi.
+2. **Coleta real de decorações do deserto (`99-dewfall-bridge.js` + `src/sim/step.js`):**
+   - Registrar pedras, cactos e moitas gerados por `scatterDesertDecor()` como recursos coletáveis no `simWorld`: pedra (`+2 🪨`), cacto (`+1 💧` + `+1 🫐`), moita seca (`+1 lenha/semente`), removendo o prop 3D ao coletar.
+3. **Remover estacas laranjas da casa do jogador (`99-dewfall-bridge.js`):**
+   - Em `syncLotsOverlay` / marcador de lote (`lot.job === 'player_hut'`), não desenhar os cantos de estaca laranja na casa do jogador.
+4. **Dormir direto na Tenda do Jogador Nv. 0 (`src/ui/hud.js` + `src/main.js`):**
+   - Permitir acionar **🛏️ Dormir** (`restUntilDawn`) direto na Tenda (Nv. 0) sem precisar entrar no interior (interior continua desbloqueado a partir do Nv. 1).
+
+---
+
+## Bloco D — Escala de Tempo, Noite Rápida & 6 Eras da Biosfera (`src/sim/flora.js`, `src/sim/step.js`)
+- **Ritmo da Noite (`19h–06h`):**
+  - Relógio da noite passa **`2.5×`** mais rápido automaticamente (dá para curtir luzes, fogueiras e vaga-lumes sem travar o ritmo).
+  - **Dormir compensa (`restUntilDawn`):** pula a noite instantaneamente até `06:00` e simula o desenvolvimento ecológico do período noturno com bônus de **`2×`** em relação a ficar acordado.
+- **6 Eras da Biosfera (curva de crescimento ligada ao `% Verde`, decaindo de `10×` até `1×`):**
+  1. **Era 1 — Semente no Pó (`0–3%` verde):** multiplicador **`10×`** (+ bônus Mão do Guardião ao regar/plantar) → arranque rápido e gostoso.
+  2. **Era 2 — Broto da Esperança (`3–8%` verde):** multiplicador **`6×`**.
+  3. **Era 3 — Oásis Desperto (`8–16%` verde):** multiplicador **`4×`** (primeiros insetos polinizadores e fauna rasa).
+  4. **Era 4 — Mata Ciliar (`16–28%` verde):** multiplicador **`2.5×`** (aves e pequenos mamíferos).
+  5. **Era 5 — Vale Verdejante (`28–45%` verde):** multiplicador **`1.5×`** (foco em vila, ofícios, pontes e celeiro).
+  6. **Era 6 — Santuário Vivo (`45%+` verde):** multiplicador **`1×`** (ecossistema maduro com eventos raros e biodiversidade completa).
+
+---
+
+## Bloco E — Profissão do Jogador & Balde Visual em Corte no HUD (`src/ui/hud.js`, `src/ui/styles.css`, `src/sim/`)
+- **Indicador Visual do Balde no HUD:**
+  - Widget dedicado **"balde em corte" (SVG/CSS Pixel Art)** ao lado da barra de ações/recursos mostrando alça, borda de madeira e **o nível azul da água com ondinha animada** descendo conforme o uso (`water / bucketCap`), acompanhado da **`%` numérica** (`ex.: 75%` e tamanho do balde visível ao passar o mouse / aumentar via profissão).
+- **Escolha de Profissão do Jogador (desbloqueada após evoluir o vale, ex.: Era 2 ou Casa Nv. 2, trocável):**
+  - **🌿 Botânico:** sementes extras na colheita + plantas regadas crescem mais rápido.
+  - **🏗️ Arquiteto/Pedreiro:** descontos em obras/pontes e estruturas especiais.
+  - **⚒️ Artesão:** ferramentas mais duráveis / `+1` recurso extra na coleta.
+  - **💧 Guardião das Águas:** **balde maior** (ex.: `100 → 160 / 200` refletido no widget em corte!) + raio/pulso maior de umidade ao regar.
+
+---
+
+## Bloco F — Biodiversidade Rica (Animais & Insetos por Bioma/Era)
+1. **Insetos & Artrópodes (partículas vivas de baixíssimo custo, estilo vaga-lumes):**
+   - **Dia:** Borboletas multicoloridas (em `bush_bloom`), Abelhas (polinização real entre roças e árvores frutíferas), Libélulas (sobre oásis e wadi), Joaninhas e Gafanhotos (capim alto), Formigueiros sutis e Besouros rola-bosta / escaravelhos (nas dunas de areia).
+   - **Noite:** Vaga-lumes, Mariposas atraídas pelas tochas e fogueiras (`street_torch` / `campfire`), Cigarra/Grilo com som ambiente sutil.
+2. **Fauna Aquática (Oásis & Rio Vivo):**
+   - **Peixinhos** coloridos nadando nas poças fundas.
+   - **Sapos / Pererecas** nas margens e vitórias-régias (`MAT_LILYPAD`), **Cágados / Tartaruguinhas** tomando sol nas pedras baixas do wadi.
+3. **Répteis & Fauna do Deserto:**
+   - **Calangos / Lagartos do Sertão** e pequenas **Cobras-cipó** inofensivas tomando sol nas pedras.
+   - **Tatuzinhos** e **Preás / Coelho-do-mato** correndo entre arbustos.
+4. **Aves & Mamíferos Carismáticos (sprites voxel `6×6×6` / `8×8×8`):**
+   - **Passarinhos (beija-flor, bem-te-vi, coruja à noite)** pousados nas copas e levantando voo ao se aproximar.
+   - **Garças / Patinhos** quando o lago/wadi atinge bom nível de água.
+   - **Raposa Feneco / Cachorro-do-mato** curioso que observa de longe se você para, e foge se correr perto (desbloqueando registro no Álbum/Diário do Vale!).

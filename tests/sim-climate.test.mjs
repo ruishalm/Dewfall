@@ -29,6 +29,7 @@ import {
   createSaveStore,
   CHECKPOINT_KEY
 } from './helpers.mjs';
+import { BIOSPHERE_ERAS, getBiosphereEra } from '../src/sim/flora.js';
 
 test('6. Spontaneous FLORA.GRASS on moist fertile soil + campfire is safe without accidental sparks', () => {
   const world = createWorld({ size: 32, seed: 42 });
@@ -467,4 +468,58 @@ test('25. Sandstorm depends on how secure the region is, and each region remembe
   const store = createSaveStore({ storage });
   assert.equal(store.saveCheckpoint(grove), true);
   assert.deepEqual(Array.from(store.loadCheckpoint().regionSafetyPeak), Array.from(grove.regionSafetyPeak));
+});
+
+test('26. 6 Biosphere Eras (10x->1x), 2.5x night clock, and desert decor gathering', () => {
+  assert.equal(BIOSPHERE_ERAS.length, 6);
+  assert.equal(BIOSPHERE_ERAS[0].growthMul, 10.0);
+  assert.equal(BIOSPHERE_ERAS[5].growthMul, 1.0);
+
+  const w = createWorldAtPace({ size: 24, seed: 5 });
+  w.stats.greenRatio = 0.01;
+  assert.equal(getBiosphereEra(w).era, 1);
+  assert.equal(getBiosphereEra(w).growthMul, 10.0);
+  w.stats.greenRatio = 0.50;
+  assert.equal(getBiosphereEra(w).era, 6);
+  assert.equal(getBiosphereEra(w).growthMul, 1.0);
+
+  // Night clock runs at 2.5x vs day clock
+  const wDay = createWorld({ size: 16, seed: 1 });
+  wDay.timeOfDay = 12.0;
+  stepWorld(wDay, 0.25);
+  const dtDay = wDay.timeOfDay - 12.0;
+
+  const wNight = createWorld({ size: 16, seed: 1 });
+  wNight.timeOfDay = 22.0;
+  stepWorld(wNight, 0.25);
+  const dtNight = wNight.timeOfDay - 22.0;
+  assert.ok(Math.abs(dtNight / dtDay - 2.5) < 1e-6, `expected 2.5x night clock, got ${dtNight / dtDay}`);
+
+  // Desert decor gather: boulder (+3 stone), cactus (+2 water, +1 food), scrub (+1 firewood, +1 seed), stump (+2 firewood)
+  const size = w.size;
+  w.decorGather = new Uint8Array(size * size);
+  const cx = 10, cy = 10;
+  for (let i = 0; i < 4; i++) {
+    const gx = cx + i, gy = cy;
+    const idx = gy * size + gx;
+    w.struct[idx] = 0; w.flora[idx] = 0; w.mat[idx] = MAT.SAND;
+  }
+  w.stone = 0; w.bucketWater = 2; w.food = 0; w.firewood = 0;
+  const seedsBefore = totalSeeds(w);
+  w.decorGather[cy * size + cx] = 1;
+  w.decorGather[cy * size + cx + 1] = 2;
+  w.decorGather[cy * size + cx + 2] = 3;
+  w.decorGather[cy * size + cx + 3] = 4;
+
+  assert.equal(applyTool(w, 'gather', cx, cy).ok, true);
+  assert.equal(w.stone, 3);
+  assert.equal(applyTool(w, 'gather', cx + 1, cy).ok, true);
+  assert.equal(w.bucketWater, 4);
+  assert.equal(w.food, 1);
+  assert.equal(applyTool(w, 'gather', cx + 2, cy).ok, true);
+  assert.equal(w.firewood, 1);
+  assert.equal(totalSeeds(w), seedsBefore + 1);
+  assert.equal(applyTool(w, 'gather', cx + 3, cy).ok, true);
+  assert.equal(w.firewood, 3);
+  assert.equal(w.decorGather[cy * size + cx], 0);
 });

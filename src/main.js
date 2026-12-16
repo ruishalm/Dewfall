@@ -21,7 +21,8 @@ import {
 } from './sim/world.js';
 import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
-import { requestHutUpgrade, MAX_HOUSE_LEVEL } from './sim/house-upgrades.js';
+import { getBiosphereEra } from './sim/flora.js';
+import { requestHutUpgrade, getHutLevel, findLotForHut, MAX_HOUSE_LEVEL } from './sim/house-upgrades.js';
 import { attemptVillagerResearch, teachTechToApprentice } from './sim/tech-tree.js';
 import { saveGuardianProfile } from './services/auth-service.js';
 import { canEnterStructure, isShopStruct } from './sim/interiors.js';
@@ -57,8 +58,11 @@ import { createEngine3dAdapter } from './render/engine3d-adapter.js';
 import { createDewfallAudio } from './audio/dewfall-audio.js';
 import { createHud } from './ui/hud.js';
 import { createLandingHub } from './ui/landing.js';
-import { createSaveStore } from './services/save-store.js';
+import { createCharEditorModal } from './ui/char-editor.js';
+import { createSaveStore, loadGuardianAppearancePreset, saveGuardianAppearancePreset } from './services/save-store.js';
 import { saveProfileSlot } from './services/cloud-saves.js';
+import { isProfessionUnlocked, setPlayerProfession } from './sim/player-profession.js';
+import { discoverFauna, faunaById } from './sim/fauna-catalog.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -108,7 +112,14 @@ let world = store.loadCheckpoint();
 if (world && world.size !== WORLD_SIZE) world = null;
 if (!world) {
   const savedRemains = store.loadRemains();
-  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE, startMode: 'oasis' });
+  world = createWorld({
+    size: WORLD_SIZE,
+    seed: DEFAULT_SEED,
+    remains: savedRemains,
+    pace: DEFAULT_PACE,
+    startMode: 'oasis',
+    playerAppearance: loadGuardianAppearancePreset()
+  });
 } else {
   recomputeCoverFields(world);
   recomputeStats(world);
@@ -161,6 +172,7 @@ function buildHudSnapshot(w) {
   return {
     pace: w.pace,
     generation: w.generation,
+    biosphereEra: getBiosphereEra(w),
     day: w.day,
     timeOfDay: w.timeOfDay,
     weather: w.weather,
@@ -182,6 +194,11 @@ function buildHudSnapshot(w) {
     treeCount: w.stats?.treeCount ?? 0,
     bushCount: w.stats?.bushCount ?? 0,
     villagerCount: Array.isArray(w.villagers) ? w.villagers.length : 0,
+    villagers: Array.isArray(w.villagers) ? w.villagers : [],
+    discoveredVillagers: Array.isArray(w.discoveredVillagers) ? w.discoveredVillagers : [],
+    discoveredFauna: Array.isArray(w.discoveredFauna) ? w.discoveredFauna : [],
+    playerProfession: w.playerProfession || null,
+    professionUnlocked: isProfessionUnlocked(w),
     caravan: w.caravan ? { active: Boolean(w.caravan.active), label: w.caravan.offer?.label || '' } : null,
     resources: {
       bucketWater: w.bucketWater,
@@ -735,9 +752,11 @@ const handlers = {
       seed: Date.now() % 100000,
       pace: world.pace || DEFAULT_PACE,
       shape: uiState.valleyShape || 'basin',
-      startMode: 'oasis'
+      startMode: 'oasis',
+      playerAppearance: loadGuardianAppearancePreset()
     });
     renderer?.syncFull(world);
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast('Novo vale gerado com Oásis central!');
@@ -746,8 +765,15 @@ const handlers = {
   onRestartRemains() {
     const remains = serializeRemains(world);
     store.saveRemains(remains);
-    world = createWorld({ size: WORLD_SIZE, seed: world.seed, remains, pace: world.pace || DEFAULT_PACE });
+    world = createWorld({
+      size: WORLD_SIZE,
+      seed: world.seed,
+      remains,
+      pace: world.pace || DEFAULT_PACE,
+      playerAppearance: world.playerAppearance || loadGuardianAppearancePreset()
+    });
     renderer?.syncFull(world);
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast('Era ' + world.generation + ' iniciada sobre os vestígios!');
@@ -851,10 +877,40 @@ const handlers = {
       hud.showToast(res.reason);
     }
   },
+  onSelectPlayerProfession(profId) {
+    if (!world) return;
+    if (!isProfessionUnlocked(world)) {
+      hud?.showToast('Evolua para a Era 2, melhore a Tenda (Nv. 1+) ou chegue ao Dia 2 para escolher uma profissão!');
+      return;
+    }
+    const res = setPlayerProfession(world, profId);
+    if (res.ok && res.profession) {
+      audio.playSfx('dew');
+      syncHud();
+      store.saveCheckpoint(world);
+      hud?.showToast(`${res.profession.icon} Profissão ativa: ${res.profession.name}!`);
+    }
+  },
+  onOpenCharEditor() {
+    charEditorModal?.open(world?.playerAppearance || loadGuardianAppearancePreset());
+  },
   onTouchJump() {
     renderer?.triggerJump();
   }
 };
+
+const charEditorModal = createCharEditorModal({
+  onConfirm(appearance) {
+    const saved = saveGuardianAppearancePreset(appearance);
+    if (world) {
+      world.playerAppearance = saved;
+      renderer?.setPlayerAppearance?.(saved);
+      store.saveCheckpoint(world);
+      syncHud();
+      hud?.showToast(`🎨 Visual atualizado (${saved.name || 'Guardião'})!`);
+    }
+  }
+});
 
 hud = createHud(hudRoot, handlers);
 syncAudioButton();
@@ -874,6 +930,17 @@ const interiorView = createInteriorView(document.body, {
 });
 
 function tryEnterStructure(idx) {
+  if (world?.struct?.[idx] === STRUCT.HUT && getHutLevel(world, idx) === 0) {
+    const lot = findLotForHut(world, idx);
+    if (lot?.job === 'player_hut') {
+      restUntilDawn(world);
+      renderer?.syncDirty?.(world);
+      syncHud();
+      store.saveCheckpoint(world);
+      hud.showToast('🛏️ Você descansou na tenda até o amanhecer (crescimento 2× na noite!).');
+      return true;
+    }
+  }
   const check = canEnterStructure(world, idx);
   if (!check.ok) {
     if (check.reason) hud.showToast(check.reason);
@@ -975,6 +1042,7 @@ renderer.setOnPickupLog?.(({ amount = 1 } = {}) => {
 });
 
 renderer.syncFull(world);
+renderer.setPlayerAppearance?.(world.playerAppearance);
 syncHud();
 
 let lastTime = performance.now();
@@ -1064,6 +1132,19 @@ function frame(now) {
       refillCheckAccum = 0;
       const pCell = renderer?.getPlayerSimCell?.();
       if (pCell) {
+        if (Array.isArray(world.fauna)) {
+          for (let fi = 0; fi < world.fauna.length; fi++) {
+            const critter = world.fauna[fi];
+            if (!critter) continue;
+            if (Math.hypot(critter.x - pCell.gx, critter.y - pCell.gy) <= 8) {
+              const kind = critter.kind || 'songbird';
+              if (discoverFauna(world, kind)) {
+                const meta = faunaById(kind);
+                if (meta) hud.showToast(`📖 Fauna descoberta: ${meta.icon} ${meta.name}!`);
+              }
+            }
+          }
+        }
         const wasEmpty = world.bucketWater <= 0;
         const refill = tryAutoRefillAt(world, pCell.gx, pCell.gy);
         if (refill.refilled) {
@@ -1177,12 +1258,14 @@ function persistActiveSlot() {
 
 landingHub = createLandingHub({
   store,
+  onOpenCharEditor: () => charEditorModal.open(world?.playerAppearance || loadGuardianAppearancePreset()),
   onCreateNewWorld: (pace) => createWorld({
     size: WORLD_SIZE,
     seed: Date.now() % 100000,
     pace: pace || DEFAULT_PACE,
     shape: uiState.valleyShape || 'basin',
-    startMode: 'oasis'
+    startMode: 'oasis',
+    playerAppearance: loadGuardianAppearancePreset()
   }),
   onEnterWorld: (loadedWorld, slotId, slotName) => {
     world = loadedWorld;
@@ -1191,6 +1274,7 @@ landingHub = createLandingHub({
     recomputeCoverFields(world);
     recomputeStats(world);
     renderer?.syncFull(world);
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
     syncHud();
     hud?.showToast(`Entrou em ${activeSlotName}!`);
   }

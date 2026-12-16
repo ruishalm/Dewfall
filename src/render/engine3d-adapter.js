@@ -214,6 +214,10 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     return getBridge()?.cancelWalk?.() ?? false;
   }
 
+  function setPlayerAppearance(appearance) {
+    return getBridge()?.setPlayerAppearance?.(appearance) ?? false;
+  }
+
   function destroy() {
     if (canvas) {
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -248,6 +252,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     walkAlongCells,
     setMoveSpeedMul,
     cancelWalk,
+    setPlayerAppearance,
     getDebugSnapshot,
     destroy
   };

@@ -30,6 +30,8 @@ import {
 } from '../sim/villager-catalog.js';
 import { getVillagerPortraitUrl } from '../render/portrait-renderer.js';
 import { computeHouseComfort } from '../sim/furniture.js';
+import { PLAYER_PROFESSION_LIST, getPlayerProfessionMeta, discountedCost } from '../sim/player-profession.js';
+import { FAUNA_CATALOG, FAUNA_CATEGORIES } from '../sim/fauna-catalog.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -108,13 +110,28 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-aquifer" id="pillAquifer" title="HP do Lençol Freático">💧 Poço 30%</span>
         </div>
         <div class="hud-resources" id="hudResources">
-          <span class="res-chip"><span class="res-icon">💧</span><span id="resWater">0/100</span></span>
+          <div class="bucket-widget" id="bucketWidget" title="Balde d'Água">
+            <div class="bucket-cutaway" aria-hidden="true">
+              <span class="bucket-handle"></span>
+              <span class="bucket-rim"></span>
+              <span class="bucket-cavity">
+                <span class="bucket-fill" id="bucketWaterFill" style="height: 0%">
+                  <span class="bucket-wave"></span>
+                </span>
+              </span>
+            </div>
+            <div class="bucket-meta">
+              <span class="bucket-pct" id="bucketPct">0%</span>
+              <span class="bucket-cap" id="resWater">0/100</span>
+            </div>
+          </div>
           <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
           <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
           <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
           <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
           <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
           <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
+          <button class="link-pill" id="btnPlayerProf" title="Escolher especialidade do Guardião (Botânico, Arquiteto, Artesão ou Guardião das Águas)">🎭 Profissão</button>
           <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
         </div>
       </div>
@@ -124,6 +141,7 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
+          <button class="link-pill" id="btnMirror" title="Personalizar aparência do Guardião">🪞 Visual</button>
           <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
           <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
@@ -149,6 +167,7 @@ export function createHud(rootEl, handlers = {}) {
         <div class="build-tabs" id="profTabs" style="margin-bottom:8px;">
           <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
           <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/200)</span></button>
+          <button class="build-tab" data-prof-tab="fauna">🦋 Fauna <span id="faunaCountLabel">(0/${FAUNA_CATALOG.length})</span></button>
         </div>
         <div class="prof-list" id="profList"></div>
       </div>
@@ -254,6 +273,7 @@ export function createHud(rootEl, handlers = {}) {
           <div class="hi-actions">
             <button class="btn-secondary hi-enter-btn" id="btnHiEnter">🚪 Entrar</button>
             <button class="btn-secondary hi-enter-btn hidden" id="btnHiSleep">🛏️ Dormir</button>
+            <button class="btn-secondary hi-enter-btn hidden" id="btnHiMirror">🪞 Visual</button>
             <button class="btn-primary hi-upgrade-btn" id="btnHiUpgrade">Melhorar Casa</button>
           </div>
         </div>
@@ -336,6 +356,18 @@ export function createHud(rootEl, handlers = {}) {
         </div>
       </div>
     </div>
+
+    <!-- Modal de Escolha de Profissão do Guardião (Bloco E.2) -->
+    <div class="prof-modal-backdrop hidden" id="playerProfModal">
+      <div class="prof-modal-card">
+        <div class="prof-modal-head">
+          <span>🎭 Profissão do Guardião</span>
+          <button class="hi-close" id="btnPlayerProfClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="prof-sub" id="playerProfSubtitle">Escolha uma especialidade ativa (você pode trocar a qualquer momento).</div>
+        <div class="prof-modal-grid" id="playerProfGrid"></div>
+      </div>
+    </div>
   `;
 
   // Cached DOM references for high-performance updates
@@ -348,6 +380,9 @@ export function createHud(rootEl, handlers = {}) {
     windLabel: rootEl.querySelector('#windLabel'),
     pillGreen: rootEl.querySelector('#pillGreen'),
     pillAquifer: rootEl.querySelector('#pillAquifer'),
+    bucketWidget: rootEl.querySelector('#bucketWidget'),
+    bucketWaterFill: rootEl.querySelector('#bucketWaterFill'),
+    bucketPct: rootEl.querySelector('#bucketPct'),
     resWater: rootEl.querySelector('#resWater'),
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
@@ -365,7 +400,14 @@ export function createHud(rootEl, handlers = {}) {
     btnProfClose: rootEl.querySelector('#btnProfClose'),
     profTabs: rootEl.querySelector('#profTabs'),
     albumCountLabel: rootEl.querySelector('#albumCountLabel'),
+    faunaCountLabel: rootEl.querySelector('#faunaCountLabel'),
     profList: rootEl.querySelector('#profList'),
+    btnPlayerProf: rootEl.querySelector('#btnPlayerProf'),
+    playerProfModal: rootEl.querySelector('#playerProfModal'),
+    playerProfSubtitle: rootEl.querySelector('#playerProfSubtitle'),
+    playerProfGrid: rootEl.querySelector('#playerProfGrid'),
+    btnPlayerProfClose: rootEl.querySelector('#btnPlayerProfClose'),
+    btnMirror: rootEl.querySelector('#btnMirror'),
     btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
@@ -398,6 +440,7 @@ export function createHud(rootEl, handlers = {}) {
     hiReq: rootEl.querySelector('#hiReq'),
     btnHiEnter: rootEl.querySelector('#btnHiEnter'),
     btnHiSleep: rootEl.querySelector('#btnHiSleep'),
+    btnHiMirror: rootEl.querySelector('#btnHiMirror'),
     btnHiUpgrade: rootEl.querySelector('#btnHiUpgrade'),
     btnHiClose: rootEl.querySelector('#btnHiClose'),
     axeLabel: rootEl.querySelector('#axeLabel'),
@@ -660,6 +703,35 @@ export function createHud(rootEl, handlers = {}) {
     lastWorldForProf = world;
     const { currentSet, accountSet } = getAlbumSets(world);
     if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${accountSet.size}/${VILLAGER_CATALOG.length})`;
+    const faunaSet = new Set(Array.isArray(world.discoveredFauna) ? world.discoveredFauna : []);
+    if (refs.faunaCountLabel) refs.faunaCountLabel.textContent = `(${faunaSet.size}/${FAUNA_CATALOG.length})`;
+
+    if (profTab === 'fauna') {
+      refs.profList.innerHTML = `<div class="album-grid">${FAUNA_CATALOG.map((f) => {
+        const unlocked = faunaSet.has(f.id);
+        const cat = FAUNA_CATEGORIES[f.category] || { name: f.category, icon: '🐾' };
+        if (!unlocked) {
+          return `
+            <div class="album-card locked" title="Era ${f.minEra}+ · ${f.habitat}">
+              <div class="album-species-icon">❔</div>
+              <div class="album-name">???</div>
+              <div class="album-sub">${cat.icon} Era ${f.minEra}+</div>
+              <div class="album-hint">${f.habitat}</div>
+            </div>
+          `;
+        }
+        return `
+          <div class="album-card" title="${f.role}">
+            <div class="album-species-icon">${f.icon}</div>
+            <div class="album-name">${f.name}</div>
+            <span class="fauna-cat-badge">${cat.name}</span>
+            <div class="album-sub">${f.habitat}</div>
+            <div class="album-trait">${f.role}</div>
+          </div>
+        `;
+      }).join('')}</div>`;
+      return;
+    }
 
     if (profTab === 'album') {
       const filterBar = `
@@ -790,6 +862,56 @@ export function createHud(rootEl, handlers = {}) {
     if (tBtn) {
       handlers.onTeachApprentice?.(Number(tBtn.dataset.teachMid), Number(tBtn.dataset.teachAid), tBtn.dataset.teachTid);
     }
+  });
+
+  function renderPlayerProfModal(world) {
+    if (!refs.playerProfGrid) return;
+    const unlocked = Boolean(world?.professionUnlocked);
+    const activeProf = world?.playerProfession || null;
+    if (refs.playerProfSubtitle) {
+      refs.playerProfSubtitle.textContent = unlocked
+        ? 'Escolha sua especialidade ativa (trocável a qualquer momento):'
+        : 'Evolua o vale para a Era 2, melhore sua tenda (Nv. 1+) ou chegue ao Dia 2 para desbloquear.';
+    }
+    refs.playerProfGrid.innerHTML = PLAYER_PROFESSION_LIST.map((p) => {
+      const isActive = activeProf === p.id;
+      return `
+        <div class="prof-choice-card${isActive ? ' active' : ''}">
+          <div class="prof-choice-title">${p.icon} ${p.name}</div>
+          <div class="prof-choice-perk">${p.perk}</div>
+          <button class="btn-primary prof-btn" data-select-pprof="${p.id}" ${unlocked ? '' : 'disabled'}>
+            ${isActive ? '✓ Ativa' : (unlocked ? 'Escolher' : '🔒 Bloqueada')}
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  refs.btnPlayerProf?.addEventListener('click', () => {
+    if (!refs.playerProfModal) return;
+    renderPlayerProfModal(lastWorldForProf);
+    refs.playerProfModal.classList.remove('hidden');
+  });
+  refs.btnPlayerProfClose?.addEventListener('click', () => {
+    refs.playerProfModal?.classList.add('hidden');
+  });
+  refs.playerProfModal?.addEventListener('click', (e) => {
+    if (e.target === refs.playerProfModal) {
+      refs.playerProfModal.classList.add('hidden');
+      return;
+    }
+    const btn = e.target.closest('button[data-select-pprof]');
+    if (btn && !btn.disabled) {
+      handlers.onSelectPlayerProfession?.(btn.dataset.selectPprof);
+      refs.playerProfModal.classList.add('hidden');
+    }
+  });
+
+  refs.btnMirror?.addEventListener('click', () => {
+    handlers.onOpenCharEditor?.();
+  });
+  refs.btnHiMirror?.addEventListener('click', () => {
+    handlers.onOpenCharEditor?.();
   });
 
   // 2. Pan Toggle Button
@@ -943,8 +1065,16 @@ export function createHud(rootEl, handlers = {}) {
       refs.hiMeta.textContent += ` · 🛋️ Conforto ${cStats.comfort}`;
     }
     if (refs.btnHiSleep) {
-      const canTentSleep = lot?.job === 'player_hut' && level === 0;
+      const isPlayer = lot?.job === 'player_hut';
+      const canTentSleep = isPlayer && level === 0;
       refs.btnHiSleep.classList.toggle('hidden', !canTentSleep);
+      refs.btnHiSleep.textContent = '🛏️ Dormir (2× noite)';
+      if (refs.btnHiEnter) {
+        refs.btnHiEnter.classList.toggle('hidden', canTentSleep);
+      }
+      if (refs.btnHiMirror) {
+        refs.btnHiMirror.classList.toggle('hidden', !isPlayer);
+      }
     }
 
     const active = getHutUpgrade(world, inspectedHutIdx);
@@ -977,7 +1107,7 @@ export function createHud(rootEl, handlers = {}) {
     const nextStage = HOUSE_STAGES[level + 1];
     refs.hiUpgradeBox?.classList.remove('hidden');
     if (refs.hiNextLabel) refs.hiNextLabel.textContent = `Próximo: ${nextStage.icon} ${nextStage.name}`;
-    if (refs.hiCost) refs.hiCost.textContent = formatUpgradeCost(nextStage.cost);
+    if (refs.hiCost) refs.hiCost.textContent = formatUpgradeCost(discountedCost(world, nextStage.cost || {}));
     if (refs.hiReq) {
       if (check.ok) {
         refs.hiReq.textContent = nextStage.requiresBuilder
@@ -1174,8 +1304,10 @@ export function createHud(rootEl, handlers = {}) {
       // 1. Top Pills
       const generation = world.generation ?? 1;
       const day = world.day ?? 1;
+      const era = world.biosphereEra || { era: generation, name: 'Semente no Pó', growthMul: 10 };
       if (refs.pillEra) {
-        refs.pillEra.textContent = `Era ${generation} · Dia ${day}`;
+        refs.pillEra.textContent = `Era ${era.era}/6 · Dia ${day}`;
+        refs.pillEra.title = `${era.name} · Crescimento ${era.growthMul}×`;
       }
 
       if (refs.pillClock) {
@@ -1249,7 +1381,14 @@ export function createHud(rootEl, handlers = {}) {
       const wood = res.wood ?? 0;
       const stone = res.stone ?? 0;
 
-      if (refs.resWater) refs.resWater.textContent = `${bucketWater}/${bucketMax}`;
+      if (refs.resWater) refs.resWater.textContent = `${Math.round(bucketWater)}/${Math.round(bucketMax)}`;
+      const waterPct = Math.max(0, Math.min(100, Math.round((bucketWater / Math.max(1, bucketMax)) * 100)));
+      if (refs.bucketWaterFill) refs.bucketWaterFill.style.height = `${waterPct}%`;
+      if (refs.bucketPct) refs.bucketPct.textContent = `${waterPct}%`;
+      if (refs.bucketWidget) {
+        refs.bucketWidget.classList.toggle('low', waterPct <= 20);
+        refs.bucketWidget.title = `Balde d'Água: ${Math.round(bucketWater)}/${Math.round(bucketMax)} (${waterPct}%)`;
+      }
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
       if (refs.resFirewood) refs.resFirewood.textContent = `${Math.floor(res.firewood ?? 0)}`;
       // fogueiras apagadas por falta de lenha: o chip avisa
@@ -1320,8 +1459,15 @@ export function createHud(rootEl, handlers = {}) {
         }
       }
 
-      // 4b. House Inspector & Professions live refresh
+      // 4b. House Inspector, Professions & Player Profession live refresh
       lastWorldForProf = world;
+      if (refs.btnPlayerProf) {
+        const meta = getPlayerProfessionMeta(world.playerProfession);
+        refs.btnPlayerProf.textContent = meta
+          ? `🎭 ${meta.icon} ${meta.name}`
+          : (world.professionUnlocked ? '🎭 Profissão' : '🔒 Profissão (Era 2)');
+        refs.btnPlayerProf.classList.toggle('active', Boolean(meta));
+      }
       if (isProfessionsOpen) renderProfessionsList(world);
       if (inspectedHutIdx >= 0 && refs.houseInspector && !refs.houseInspector.classList.contains('hidden')) {
         renderHouseInspector(world);

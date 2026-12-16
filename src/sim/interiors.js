@@ -112,6 +112,46 @@ const HOUSE_THEMES = {
   4: { floorStyle: 'stone', floorA: '#9D9489', floorB: '#8C847A', wall: '#C9C1B6', wallDark: '#7C746B', wallStyle: 'smooth_stone', wallRoughness: 0, trim: '#4A3626', baseboard: '#5E5852' }
 };
 
+export const PALLET_CATEGORIES = ['wood', 'stone', 'food', 'straw', 'tools'];
+
+export const PALLET_CATEGORY_META = {
+  wood: { key: 'wood', label: 'Madeira & Lenha', icon: '🪵', cargo: 'wood' },
+  stone: { key: 'stone', label: 'Pedra & Minério', icon: '🪨', cargo: 'stone' },
+  food: { key: 'food', label: 'Provisões & Pão', icon: '🍞', cargo: 'food' },
+  straw: { key: 'straw', label: 'Palha & Fenos', icon: '🌾', cargo: 'flora' },
+  tools: { key: 'tools', label: 'Caixotes & Ferramentas', icon: '⚒️', cargo: 'crates' }
+};
+
+export function getAvailableStock(world, key) {
+  return Math.max(0, Math.floor((world?.[key] || 0) - (world?.resourceReserves?.[key] || 0)));
+}
+
+export function setResourceReserve(world, key, amount) {
+  if (!world || !key) return 0;
+  world.resourceReserves = world.resourceReserves || {};
+  const next = Math.max(0, Math.floor(Number(amount) || 0));
+  world.resourceReserves[key] = next;
+  return next;
+}
+
+export function setResourcePriority(world, key) {
+  if (!world) return null;
+  world.resourcePriority = (world.resourcePriority === key ? null : (key || null));
+  return world.resourcePriority;
+}
+
+export function setWarehousePalletCategory(world, slotIdx, category) {
+  if (!world) return { ok: false };
+  if (!Array.isArray(world.warehousePallets) || world.warehousePallets.length !== 2) {
+    world.warehousePallets = ['wood', 'stone'];
+  }
+  if ((slotIdx !== 0 && slotIdx !== 1) || !PALLET_CATEGORIES.includes(category)) {
+    return { ok: false };
+  }
+  world.warehousePallets[slotIdx] = category;
+  return { ok: true, pallets: world.warehousePallets };
+}
+
 export function isShopStruct(st) {
   return Boolean(SHOP_META[st]);
 }
@@ -143,14 +183,23 @@ export function canEnterStructure(world, idx) {
 
 export function buildWarehouseShelves(world) {
   const w = world || {};
+  const makeItem = (key, name, color) => ({
+    key,
+    name,
+    qty: Math.floor(w[key] || 0),
+    reserve: Math.floor(w.resourceReserves?.[key] || 0),
+    priority: w.resourcePriority === key,
+    color
+  });
+
   const specs = [
     {
       id: 'wood',
       label: 'Madeira & Lenha',
       icon: '🪵',
       items: [
-        { key: 'wood', name: 'Madeira', qty: Math.floor(w.wood || 0), color: '#92400E' },
-        { key: 'firewood', name: 'Lenha', qty: Math.floor(w.firewood || 0), color: '#B45309' }
+        makeItem('wood', 'Madeira', '#92400E'),
+        makeItem('firewood', 'Lenha', '#B45309')
       ],
       cap: 40
     },
@@ -159,37 +208,46 @@ export function buildWarehouseShelves(world) {
       label: 'Pedra & Minério',
       icon: '🪨',
       items: [
-        { key: 'stone', name: 'Pedra', qty: Math.floor(w.stone || 0), color: '#78716C' },
-        { key: 'ore', name: 'Minério', qty: Math.floor(w.ore || 0), color: '#64748B' }
+        makeItem('stone', 'Pedra', '#78716C'),
+        makeItem('ore', 'Minério', '#64748B')
       ],
       cap: 40
+    },
+    {
+      id: 'charcoal',
+      label: 'Carvoaria & Cinza',
+      icon: '⚫',
+      items: [
+        makeItem('charcoal', 'Carvão', '#334155')
+      ],
+      cap: 25
     },
     {
       id: 'food',
-      label: 'Comida & Pão',
+      label: 'Despensa & Padaria',
       icon: '🍞',
       items: [
-        { key: 'food', name: 'Comida', qty: Math.floor(w.food || 0), color: '#65A30D' },
-        { key: 'cookedFood', name: 'Pão', qty: Math.floor(w.cookedFood || 0), color: '#F59E0B' }
+        makeItem('food', 'Comida', '#65A30D'),
+        makeItem('cookedFood', 'Pão', '#F59E0B')
       ],
       cap: 40
     },
     {
-      id: 'flora',
-      label: 'Palha & Sementes',
+      id: 'seeds',
+      label: 'Sementes & Palha',
       icon: '🌾',
       items: [
-        { key: 'straw', name: 'Palha', qty: Math.floor(w.straw || 0), color: '#EAB308' },
-        { key: 'seeds', name: 'Sementes', qty: Math.floor(w.seeds || 0), color: '#4D7C0F' }
+        makeItem('straw', 'Palha', '#EAB308'),
+        makeItem('seeds', 'Sementes', '#4D7C0F')
       ],
       cap: 40
     },
     {
       id: 'tools',
-      label: 'Ferramentas',
+      label: 'Rack de Ferramentas',
       icon: '⚒️',
       items: [
-        { key: 'tools', name: 'Ferramentas', qty: Math.floor(w.tools || 0), color: '#94A3B8' }
+        makeItem('tools', 'Ferramentas', '#94A3B8')
       ],
       cap: 20
     }
@@ -199,6 +257,7 @@ export function buildWarehouseShelves(world) {
     const total = s.items.reduce((acc, it) => acc + it.qty, 0);
     return {
       ...s,
+      stationId: s.id,
       total,
       fillRatio: Math.max(0, Math.min(1, total / s.cap))
     };
@@ -270,15 +329,41 @@ export function buildInteriorLayout(world, idx) {
       { x: 4, y: 1, w: 2, h: 1 },
       { x: 7, y: 1, w: 2, h: 1 },
       { x: 10, y: 1, w: 2, h: 1 },
-      { x: 13, y: 1, w: 2, h: 1 }
+      { x: 13, y: 1, w: 2, h: 1 },
+      { x: 1, y: 5, w: 2, h: 1 }
     ];
     const placedShelves = shelves.map((s, i) => ({
       ...s,
       ...shelfPositions[i]
     }));
-    const ratioOf = (key, cap = 30) => Math.max(0, Math.min(1, (world?.[key] || 0) / cap));
     const rackAFill = Math.max(0, Math.min(1, ((world?.wood || 0) + (world?.stone || 0) + (world?.ore || 0)) / 60));
     const rackBFill = Math.max(0, Math.min(1, ((world?.food || 0) + (world?.straw || 0) + (world?.charcoal || 0)) / 60));
+    const pallets = Array.isArray(world?.warehousePallets) && world.warehousePallets.length === 2
+      ? world.warehousePallets
+      : ['wood', 'stone'];
+    const configurablePallets = [0, 1].map((slot) => {
+      const cat = PALLET_CATEGORY_META[pallets[slot]] || PALLET_CATEGORY_META.wood;
+      const qty = Math.floor(world?.[cat.key] || 0);
+      const tier = qty >= 30 ? 3 : (qty >= 15 ? 2 : (qty > 0 ? 1 : 0));
+      const fillRatio = Math.max(0, Math.min(1, qty / 35));
+      return {
+        kind: 'storage_pallet',
+        palletSlot: slot,
+        stationId: 'pallet_' + slot,
+        palletCategory: cat.key,
+        cargo: cat.cargo,
+        stockKey: cat.key,
+        qty,
+        tier,
+        label: `${cat.icon} Palete #${slot + 1} (${cat.label})`,
+        x: slot === 0 ? 4 : 10,
+        y: 6,
+        w: 3,
+        h: 1,
+        fillRatio,
+        fixed: true
+      };
+    });
     const door = { x: 8, y: height - 1 };
     return {
       kind: 'warehouse',
@@ -305,15 +390,8 @@ export function buildInteriorLayout(world, idx) {
       props: [
         { kind: 'storage_rack', label: '📦 Estante de Carga A', x: 0, y: 3, w: 1, h: 2, rot: -Math.PI / 2, fillRatio: rackAFill, fixed: true },
         { kind: 'storage_rack', label: '📦 Estante de Carga B', x: 0, y: 6, w: 1, h: 2, rot: -Math.PI / 2, fillRatio: rackBFill, fixed: true },
-        { kind: 'storage_pallet', cargo: 'wood', stockKey: 'wood', label: '🪵 Palete de Madeira', x: 2, y: 4, w: 2, h: 1, fillRatio: ratioOf('wood', 30), fixed: true },
-        { kind: 'storage_pallet', cargo: 'stone', stockKey: 'stone', label: '🪨 Palete de Pedra', x: 5, y: 4, w: 2, h: 1, fillRatio: ratioOf('stone', 30), fixed: true },
-        { kind: 'storage_pallet', cargo: 'food', stockKey: 'food', label: '🥖 Palete de Provisões', x: 10, y: 4, w: 2, h: 1, fillRatio: ratioOf('food', 30), fixed: true },
-        { kind: 'storage_pallet', cargo: 'flora', stockKey: 'straw', label: '🌾 Palete de Palha & Grãos', x: 13, y: 4, w: 2, h: 1, fillRatio: ratioOf('straw', 30), fixed: true },
-        { kind: 'storage_pallet', cargo: 'crates', stockKey: 'tools', label: '🧰 Palete de Caixotes', x: 2, y: 7, w: 2, h: 1, fillRatio: ratioOf('tools', 15), fixed: true },
-        { kind: 'storage_pallet', cargo: 'empty', label: '🪵 Palete Livre', x: 5, y: 7, w: 2, h: 1, fillRatio: 0, fixed: true },
-        { kind: 'storage_pallet', cargo: 'empty', label: '🪵 Palete Livre', x: 10, y: 7, w: 2, h: 1, fillRatio: 0, fixed: true },
-        { kind: 'storage_pallet', cargo: 'sacks', stockKey: 'seeds', label: '🌱 Palete de Sacarias', x: 13, y: 7, w: 2, h: 1, fillRatio: ratioOf('seeds', 25), fixed: true },
-        { kind: 'table', label: '📖 Livro de Registros', x: 10, y: 9, w: 2, h: 1, fixed: true },
+        ...configurablePallets,
+        { kind: 'desk_ledger', stationId: 'ledger', label: '📖 Mesa do Zelador & Estoque', x: 13, y: 8, w: 2, h: 1, fixed: true },
         { kind: 'hay_bale_int', label: '🌾 Fardo de Feno', x: 0, y: 9, w: 1, h: 1, fixed: true },
         { kind: 'hay_bale_int', label: '🌾 Fardo de Feno', x: 15, y: 9, w: 1, h: 1, fixed: true },
         { kind: 'storage_barrel', label: '🛢️ Barris de Carga', x: 15, y: 2, w: 1, h: 1, fixed: true },

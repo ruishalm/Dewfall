@@ -46,14 +46,14 @@ function fmtDate(iso) {
   }
 }
 
-export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
+export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpenCharEditor }) {
   const gate = document.createElement('div');
   gate.id = 'loginGate';
   gate.className = 'login-gate';
   gate.innerHTML = `
     <div class="login-card">
       <div class="login-emblem">🌴💧</div>
-      <div class="landing-badge">v0.8.44 · Playtest</div>
+      <div class="landing-badge">v0.9.0 · Playtest</div>
       <h1 class="login-title">DEWFALL</h1>
       <p class="login-sub">Desperte o oásis, cultive o vale e veja sua vila modular ganhar vida.</p>
       <div class="login-status hidden" id="loginGateStatus"></div>
@@ -86,7 +86,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
     <div class="landing-shell">
       <header class="landing-header">
         <div class="landing-brand">
-          <div class="landing-badge">v0.8.44 · Playtest</div>
+          <div class="landing-badge">v0.9.0 · Playtest</div>
           <h1 class="landing-title">DEWFALL</h1>
           <p class="landing-sub">Cultive o vale. Desperte o oásis. Construa sua vila modular.</p>
         </div>
@@ -99,7 +99,10 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
         <section class="landing-panel">
           <div class="landing-panel-head">
             <h2>🗺️ Seus Vales (3 Saves)</h2>
-            <span class="landing-hint" id="savesSyncHint">Local + Nuvem</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="lbtn lbtn-ghost" id="btnCustGuardian" type="button">🎨 Personalizar Guardião</button>
+              <span class="landing-hint" id="savesSyncHint">Local + Nuvem</span>
+            </div>
           </div>
           <div class="landing-slots" id="landingSlots"></div>
         </section>
@@ -354,6 +357,9 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld }) {
   });
 
   // Forum events
+  root.querySelector('#btnCustGuardian')?.addEventListener('click', () => {
+    onOpenCharEditor?.();
+  });
   root.querySelector('#btnRefreshForum').addEventListener('click', refreshForum);
 
   forumCatsEl.addEventListener('click', (ev) => {

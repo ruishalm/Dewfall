@@ -6,7 +6,7 @@
   const CELL_SUB = 4;
   // species id (sim/flora.js SPECIES) -> modelo voxel da espécie; o fruto é `${modelo}_fruit`
   const SPECIES_TREE_MODELS = { 3: 'tree_algaroba', 4: 'tree_salgueiro', 5: 'tree_cipreste', 6: 'tree_aroeira' };
-  const SPECIES_TREE_SCALE = { tree_algaroba: 0.95, tree_salgueiro: 0.95, tree_cipreste: 1.0, tree_aroeira: 0.82 };
+  const SPECIES_TREE_SCALE = { tree_algaroba: 1.48, tree_salgueiro: 1.52, tree_cipreste: 1.46, tree_aroeira: 1.42 };
   const DEFAULT_PLAYER_APPEARANCE = {
     species: 'human',
     skin: '#F2C9A0',
@@ -937,6 +937,14 @@
     const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const springX = simWorld.springX !== undefined ? simWorld.springX : Math.floor(size * 0.5);
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
+    if (!simWorld.decorGather || simWorld.decorGather.length !== size * size) {
+      simWorld.decorGather = new Uint8Array(size * size);
+    }
+    const hadExistingDecor = simWorld._decorSeeded === true;
+    if (!hadExistingDecor) {
+      simWorld.decorGather.fill(0);
+      simWorld._decorSeeded = true;
+    }
 
     if (!simWorld.outflowMask || simWorld.outflowMask.length !== size * size) {
       simWorld.outflowMask = new Uint8Array(size * size);
@@ -4429,35 +4437,35 @@
         const speciesModel = fl === 3 && simWorld.species ? SPECIES_TREE_MODELS[simWorld.species[i]] : null;
         if (fl === 3 && simWorld.oasisTreeIdx === i && hasModel('coconut_palm')) {
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
-          const pScale = stage === 0 ? 0.35 : (stage === 1 ? 0.68 : 1.05);
+          const pScale = stage === 0 ? 0.48 : (stage === 1 ? 0.94 : 1.46);
           spawnManaged(i, gx, gy, [{ modelKey: 'coconut_palm', scale: pScale, harvestKind: stage >= 2 ? 'tree' : null, hp: 2, drops: 2, dropKey: 'wood_log' }]);
         } else if (fl === 3 && speciesModel && hasModel(speciesModel)) {
           // espécies do vale: o broto e a jovem são a adulta em escala menor
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
-            spawnManaged(i, gx, gy, [{ modelKey: speciesModel, scale: 0.30, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: speciesModel, scale: 0.46, harvestKind: null }]);
           } else if (stage === 1) {
-            spawnManaged(i, gx, gy, [{ modelKey: speciesModel, scale: 0.60, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: speciesModel, scale: 0.90, harvestKind: null }]);
           } else {
             const fruitKey = `${speciesModel}_fruit`;
             const modelKey = (flags & 4) !== 0 && hasModel(fruitKey) ? fruitKey : speciesModel;
-            spawnManaged(i, gx, gy, [{ modelKey, scale: SPECIES_TREE_SCALE[speciesModel] || 1.0, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
+            spawnManaged(i, gx, gy, [{ modelKey, scale: SPECIES_TREE_SCALE[speciesModel] || 1.46, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
         } else if (fl === 3) {
           const stage = Math.max(rawStage, v >= 0.78 ? 2 : (v >= 0.42 ? 1 : 0));
           if (stage === 0) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.32, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.48, harvestKind: null }]);
           } else if (stage === 1) {
-            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.65, harvestKind: null }]);
+            spawnManaged(i, gx, gy, [{ modelKey: 'pine_tree', scale: 0.92, harvestKind: null }]);
           } else {
             let modelKey = 'pine_tree';
-            let scale = 1.0;
+            let scale = 1.45;
             if ((flags & 4) !== 0) {
               modelKey = hasModel('pine_tree_fruit') ? 'pine_tree_fruit' : 'pine_tree';
-              scale = 1.0;
+              scale = 1.45;
             } else if ((flags & 2) !== 0) {
               modelKey = hasModel('tree_comum_flor') ? 'tree_comum_flor' : 'pine_tree';
-              scale = 1.0;
+              scale = 1.45;
             }
             spawnManaged(i, gx, gy, [{ modelKey, scale, harvestKind: 'tree', hp: 2, drops: 2, dropKey: 'wood_log' }]);
           }
@@ -4586,6 +4594,14 @@
     const wellY = simWorld.wellY !== undefined ? simWorld.wellY : Math.floor(size * 0.32);
     const springX = simWorld.springX !== undefined ? simWorld.springX : Math.floor(size * 0.5);
     const springY = simWorld.springY !== undefined ? simWorld.springY : Math.floor(size * 0.16);
+    if (!simWorld.decorGather || simWorld.decorGather.length !== size * size) {
+      simWorld.decorGather = new Uint8Array(size * size);
+    }
+    const hadExistingDecor = simWorld._decorSeeded === true;
+    if (!hadExistingDecor) {
+      simWorld.decorGather.fill(0);
+      simWorld._decorSeeded = true;
+    }
 
     const hasCellVoid = (gx, gy) => {
       const baseMx = gx * CELL_SUB;
@@ -4642,7 +4658,7 @@
     }
     if (signCell) {
       placed.push(signCell);
-      spawnManaged(100000 + decorIdx++, signCell.gx, signCell.gy, [
+      spawnManaged(99999, signCell.gx, signCell.gy, [
         { modelKey: 'wood_sign', scale: 0.90, angle: -Math.PI * 0.25, harvestKind: null }
       ]);
     }
@@ -4670,15 +4686,19 @@
       }
       if (chosen) {
         placed.push(chosen);
-        spawnManaged(100000 + decorIdx++, chosen.gx, chosen.gy, [
-          {
-            modelKey: 'tree_stump',
-            scale: 0.82,
-            angle: hash2i(chosen.gx + 23, chosen.gy + 41) * Math.PI * 2,
-            harvestKind: 'stump',
-            hp: 1
-          }
-        ]);
+        const cellIdx = chosen.gy * size + chosen.gx;
+        if (!hadExistingDecor || simWorld.decorGather[cellIdx] !== 0) {
+          simWorld.decorGather[cellIdx] = 4;
+          spawnManaged(100000 + cellIdx, chosen.gx, chosen.gy, [
+            {
+              modelKey: 'tree_stump',
+              scale: 0.82,
+              angle: hash2i(chosen.gx + 23, chosen.gy + 41) * Math.PI * 2,
+              harvestKind: 'stump',
+              hp: 1
+            }
+          ]);
+        }
       }
     }
 
@@ -4709,22 +4729,26 @@
       const cand = boulderCandidates[c];
       if (isTooClose(cand.gx, cand.gy, 6)) continue;
       placed.push(cand);
+      const cellIdx = cand.gy * size + cand.gx;
       const scale = 0.28 + hash2i(cand.gx + 19, cand.gy + 37) * 0.52;
       const angle = hash2i(cand.gx + 71, cand.gy + 13) * Math.PI * 2;
-      spawnManaged(100000 + decorIdx++, cand.gx, cand.gy, [
-        {
-          modelKey: 'boulder_large',
-          scale,
-          angle,
-          harvestKind: 'boulder',
-          hp: 2,
-          shatterOnCrumble: true
-        }
-      ]);
+      if (!hadExistingDecor || simWorld.decorGather[cellIdx] !== 0) {
+        simWorld.decorGather[cellIdx] = 1;
+        spawnManaged(100000 + cellIdx, cand.gx, cand.gy, [
+          {
+            modelKey: 'boulder_large',
+            scale,
+            angle,
+            harvestKind: 'boulder',
+            hp: 2,
+            shatterOnCrumble: true
+          }
+        ]);
+      }
       boulderCount++;
     }
 
-    // 5. Cactos saguaro & arbustos secos de deserto nas dunas secas (vida visual desde o minuto 1)
+    // 5. Cactos saguaro & arbustos secos de deserto nas dunas secas (vida visual e coletáveis desde o minuto 1)
     if (typeof propModels !== 'undefined' && (propModels.cactus_saguaro || propModels.desert_scrub)) {
       const dryCandidates = [];
       for (let gy = 3; gy < size - 3; gy++) {
@@ -4745,29 +4769,49 @@
       for (let c = 0; c < dryCandidates.length && (cactiCount < maxCacti || scrubCount < maxScrubs); c++) {
         const cand = dryCandidates[c];
         if (isTooClose(cand.gx, cand.gy, 5)) continue;
+        const cellIdx = cand.gy * size + cand.gx;
         const hChoice = hash2i(cand.gx + 101, cand.gy + 211);
         if (cactiCount < maxCacti && propModels.cactus_saguaro && hChoice < 0.36) {
           placed.push(cand);
-          spawnManaged(100000 + decorIdx++, cand.gx, cand.gy, [
-            {
-              modelKey: 'cactus_saguaro',
-              scale: 0.72 + hash2i(cand.gx + 7, cand.gy + 11) * 0.33,
-              angle: Math.floor(hash2i(cand.gx + 53, cand.gy + 97) * 4) * (Math.PI * 0.5),
-              harvestKind: null
-            }
-          ]);
+          if (!hadExistingDecor || simWorld.decorGather[cellIdx] !== 0) {
+            simWorld.decorGather[cellIdx] = 2;
+            spawnManaged(100000 + cellIdx, cand.gx, cand.gy, [
+              {
+                modelKey: 'cactus_saguaro',
+                scale: 0.72 + hash2i(cand.gx + 7, cand.gy + 11) * 0.33,
+                angle: Math.floor(hash2i(cand.gx + 53, cand.gy + 97) * 4) * (Math.PI * 0.5),
+                harvestKind: null
+              }
+            ]);
+          }
           cactiCount++;
         } else if (scrubCount < maxScrubs && propModels.desert_scrub) {
           placed.push(cand);
-          spawnManaged(100000 + decorIdx++, cand.gx, cand.gy, [
-            {
-              modelKey: 'desert_scrub',
-              scale: 0.75 + hash2i(cand.gx + 17, cand.gy + 23) * 0.35,
-              angle: hash2i(cand.gx + 31, cand.gy + 61) * Math.PI * 2,
-              harvestKind: null
-            }
-          ]);
+          if (!hadExistingDecor || simWorld.decorGather[cellIdx] !== 0) {
+            simWorld.decorGather[cellIdx] = 3;
+            spawnManaged(100000 + cellIdx, cand.gx, cand.gy, [
+              {
+                modelKey: 'desert_scrub',
+                scale: 0.75 + hash2i(cand.gx + 17, cand.gy + 23) * 0.35,
+                angle: hash2i(cand.gx + 31, cand.gy + 61) * Math.PI * 2,
+                harvestKind: null
+              }
+            ]);
+          }
           scrubCount++;
+        }
+      }
+    }
+  }
+
+  function syncDecorGatherCleared(simWorld) {
+    if (!simWorld || !simWorld.decorGather) return;
+    const dg = simWorld.decorGather;
+    for (const key of managedProps.keys()) {
+      if (typeof key === 'number' && key >= 100000) {
+        const ci = key - 100000;
+        if (ci >= 0 && ci < dg.length && dg[ci] === 0) {
+          removeManagedProp(key);
         }
       }
     }
@@ -4964,6 +5008,7 @@
       syncFullWorld(simWorld);
       return;
     }
+    syncDecorGatherCleared(simWorld);
 
     dirtyTerrainMask.fill(0);
     let terrainChanged = false;
@@ -6056,25 +6101,6 @@
               ctx.fill();
               ctx.stroke();
             }
-          } else if (lot.job === 'player_hut') {
-            const arm = 1.4;
-            const lCorners = [
-              [[minX, minY], [minX + arm, minY], [minX, minY + arm]],
-              [[maxX + 1, minY], [maxX + 1 - arm, minY], [maxX + 1, minY + arm]],
-              [[maxX + 1, maxY + 1], [maxX + 1 - arm, maxY + 1], [maxX + 1, maxY + 1 - arm]],
-              [[minX, maxY + 1], [minX + arm, maxY + 1], [minX, maxY + 1 - arm]]
-            ];
-            for (let ci = 0; ci < lCorners.length; ci++) {
-              const [c, a, b] = lCorners[ci];
-              const pC = projectCellDiamond(c[0], c[1]).corners[0];
-              const pA = projectCellDiamond(a[0], a[1]).corners[0];
-              const pB = projectCellDiamond(b[0], b[1]).corners[0];
-              drawRail(pC, pA);
-              drawRail(pC, pB);
-              drawPost(pA);
-              drawPost(pB);
-              drawPost(pC);
-            }
           }
         }
         ctx.restore();
@@ -6179,28 +6205,131 @@
           const nowT = performance.now() * 0.006;
           for (let k = 0; k < lastSimWorld.fauna.length; k++) {
             const b = lastSimWorld.fauna[k];
+            const kind = b.kind || 'songbird';
             const wp = simCellToWorld(b.x, b.y);
             const gz = getHeightAt(wp.wx, wp.wy) ?? 6;
             const flap = Math.sin(nowT + k * 2.1);
-            const hoverZ = gz + 9 + Math.sin(nowT * 0.45 + k) * 1.6;
-            const shP = project(wp.wx, wp.wy, gz + 0.5);
+            const isFlyer = kind === 'songbird' || kind === 'owl' || kind === 'heron';
+            const isBugFlyer = kind === 'butterfly' || kind === 'bee' || kind === 'dragonfly' || kind === 'firefly' || kind === 'moth';
+            const isSwimmer = kind === 'fish';
+            const hopZ = (kind === 'frog' || kind === 'hare' || kind === 'grasshopper')
+              ? Math.max(0, Math.sin(nowT * 1.4 + k * 1.7)) * 3.8 : 0;
+            const hoverZ = isSwimmer
+              ? (gz + 0.6)
+              : isFlyer
+                ? (gz + (kind === 'heron' ? 4.5 : 9) + Math.sin(nowT * 0.45 + k) * 1.6)
+                : isBugFlyer
+                  ? (gz + 3.5 + Math.sin(nowT * 0.9 + k * 1.3) * 1.4)
+                  : (gz + 0.8 + hopZ);
+
+            const shP = isSwimmer ? null : project(wp.wx, wp.wy, gz + 0.5);
             const bdP = project(wp.wx, wp.wy, hoverZ);
             if (shP) {
               ctx.fillStyle = 'rgba(20, 15, 10, 0.22)';
               ctx.beginPath();
-              ctx.ellipse(shP.x * pixelScale, shP.y * pixelScale, 3.0, 1.8, 0, 0, Math.PI * 2);
+              ctx.ellipse(shP.x * pixelScale, shP.y * pixelScale, kind === 'fennec' || kind === 'heron' ? 4.2 : 2.8, 1.6, 0, 0, Math.PI * 2);
               ctx.fill();
             }
-            if (bdP) {
-              const bx = Math.round(bdP.x * pixelScale);
-              const by = Math.round(bdP.y * pixelScale);
-              const wy = Math.round(flap * 2.5);
-              ctx.fillStyle = '#3B2219';
+            if (!bdP) continue;
+            const bx = Math.round(bdP.x * pixelScale);
+            const by = Math.round(bdP.y * pixelScale);
+            const wy = Math.round(flap * 2.4);
+
+            if (kind === 'firefly' || kind === 'moth') {
+              const glow = 0.55 + 0.45 * Math.sin(nowT * 1.6 + k * 2.3);
+              ctx.fillStyle = kind === 'firefly' ? `rgba(217, 249, 157, ${(0.28 * glow).toFixed(2)})` : `rgba(253, 230, 138, ${(0.22 * glow).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.arc(bx, by, 5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = kind === 'firefly' ? '#D9F99D' : '#FDE68A';
+              ctx.fillRect(bx - 1, by - 1, 2, 2);
+              if (kind === 'moth') {
+                ctx.fillStyle = '#92400E';
+                ctx.fillRect(bx - 3, by - 1 + Math.round(wy * 0.5), 2, 2);
+                ctx.fillRect(bx + 1, by - 1 + Math.round(wy * 0.5), 2, 2);
+              }
+            } else if (kind === 'butterfly') {
+              const wingCols = ['#F472B6', '#FBBF24', '#38BDF8'];
+              ctx.fillStyle = wingCols[(b.id || k) % wingCols.length];
+              ctx.fillRect(bx - 3, by - 2 + wy, 2, 3);
+              ctx.fillRect(bx + 2, by - 2 + wy, 2, 3);
+              ctx.fillStyle = '#1E1B18';
+              ctx.fillRect(bx, by - 1, 1, 3);
+            } else if (kind === 'bee') {
+              ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+              ctx.fillRect(bx - 2, by - 2 + Math.round(flap * 1.5), 2, 2);
+              ctx.fillRect(bx + 1, by - 2 + Math.round(flap * 1.5), 2, 2);
+              ctx.fillStyle = '#FACC15';
+              ctx.fillRect(bx - 1, by, 3, 2);
+              ctx.fillStyle = '#18181B';
+              ctx.fillRect(bx, by, 1, 2);
+            } else if (kind === 'dragonfly') {
+              ctx.fillStyle = '#BAE6FD';
+              ctx.fillRect(bx - 3, by - 1 + Math.round(wy * 0.6), 3, 1);
+              ctx.fillRect(bx + 1, by - 1 + Math.round(wy * 0.6), 3, 1);
+              ctx.fillStyle = '#06B6D4';
+              ctx.fillRect(bx - 1, by, 4, 1);
+            } else if (kind === 'ladybug' || kind === 'beetle' || kind === 'grasshopper') {
+              ctx.fillStyle = kind === 'ladybug' ? '#DC2626' : (kind === 'beetle' ? '#312E81' : '#84CC16');
+              ctx.fillRect(bx - 1, by - 1, kind === 'grasshopper' ? 3 : 2, 2);
+              ctx.fillStyle = '#18181B';
+              ctx.fillRect(bx + 1, by - 1, 1, 1);
+            } else if (kind === 'fish') {
+              const swim = Math.round(Math.sin(nowT * 1.8 + k) * 1.5);
+              ctx.fillStyle = (k % 2 === 0) ? '#FB923C' : '#38BDF8';
+              ctx.fillRect(bx - 2 + swim, by, 3, 2);
+              ctx.fillStyle = '#FDE68A';
+              ctx.fillRect(bx - 3 + swim, by, 1, 2);
+            } else if (kind === 'frog') {
+              ctx.fillStyle = '#16A34A';
+              ctx.fillRect(bx - 2, by - 1, 4, 2);
+              ctx.fillStyle = '#BEF264';
+              ctx.fillRect(bx - 1, by - 2, 1, 1);
+              ctx.fillRect(bx + 1, by - 2, 1, 1);
+            } else if (kind === 'turtle') {
+              ctx.fillStyle = '#3F6212';
+              ctx.fillRect(bx - 2, by - 2, 4, 3);
+              ctx.fillStyle = '#A3E635';
+              ctx.fillRect(bx + 2, by - 1, 2, 1);
+            } else if (kind === 'lizard' || kind === 'snake') {
+              ctx.fillStyle = kind === 'snake' ? '#4D7C0F' : '#A16207';
+              ctx.fillRect(bx - 3, by, 5, 1);
+              ctx.fillStyle = kind === 'snake' ? '#84CC16' : '#65A30D';
+              ctx.fillRect(bx + 1, by - 1, 2, 1);
+            } else if (kind === 'armadillo') {
+              ctx.fillStyle = '#92400E';
+              ctx.fillRect(bx - 2, by - 2, 4, 3);
+              ctx.fillStyle = '#D6D3D1';
+              ctx.fillRect(bx - 1, by - 1, 2, 1);
+            } else if (kind === 'hare') {
+              ctx.fillStyle = '#A16207';
+              ctx.fillRect(bx - 2, by - 2, 4, 3);
+              ctx.fillStyle = '#FEF3C7';
+              ctx.fillRect(bx, by - 4, 1, 2);
+              ctx.fillRect(bx + 1, by - 4, 1, 2);
+            } else if (kind === 'heron') {
+              ctx.fillStyle = '#475569';
+              ctx.fillRect(bx, by, 1, 3);
+              ctx.fillStyle = '#F8FAFC';
+              ctx.fillRect(bx - 2, by - 2, 4, 2);
+              ctx.fillRect(bx + 1, by - 5, 1, 3);
+              ctx.fillStyle = '#F59E0B';
+              ctx.fillRect(bx + 2, by - 5, 2, 1);
+            } else if (kind === 'fennec') {
+              ctx.fillStyle = '#EA580C';
+              ctx.fillRect(bx - 2, by - 2, 5, 3);
+              ctx.fillStyle = '#FEF3C7';
+              ctx.fillRect(bx - 4, by - 2, 2, 2); // rabinho fofo
+              ctx.fillRect(bx + 1, by - 4, 1, 2); // orelhões
+              ctx.fillRect(bx + 2, by - 4, 1, 2);
+            } else {
+              // songbird & owl
+              ctx.fillStyle = kind === 'owl' ? '#78350F' : '#3B2219';
               ctx.fillRect(bx - 4, by - 1 + wy, 3, 2);
               ctx.fillRect(bx + 2, by - 1 + wy, 3, 2);
-              ctx.fillStyle = '#FEF3C7';
+              ctx.fillStyle = kind === 'owl' ? '#D6B892' : '#FEF3C7';
               ctx.fillRect(bx - 1, by - 1, 3, 2);
-              ctx.fillStyle = '#F59E0B';
+              ctx.fillStyle = kind === 'owl' ? '#FDE047' : '#F59E0B';
               ctx.fillRect(bx + 1, by, 2, 1);
             }
           }

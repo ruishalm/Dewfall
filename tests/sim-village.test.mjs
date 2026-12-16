@@ -1070,13 +1070,13 @@ test('Interiors: Nv.0 tent blocked, Nv.1+ house has straw bed, Warehouse shows l
   assert.equal(shop.kind, 'shop');
   assert.equal(shop.props.some((p) => p.kind === 'workbench'), true);
 
-  // Warehouse -> 5 visual shelves reflecting world stock
+  // Warehouse -> 6 visual shelves + 2 configurable pallets + desk_ledger reflecting world stock
   const whIdx = 50 * w.size + 50;
   w.struct[whIdx] = STRUCT.WAREHOUSE;
   assert.equal(canEnterStructure(w, whIdx).ok, true);
   const wh = buildInteriorLayout(w, whIdx);
   assert.equal(wh.kind, 'warehouse');
-  assert.equal(wh.shelves.length, 5);
+  assert.equal(wh.shelves.length, 6);
   assert.equal(wh.shelves.find((s) => s.id === 'wood').total, 20);
   assert.equal(wh.shelves.find((s) => s.id === 'tools').total, 3);
 });
@@ -1292,4 +1292,189 @@ test('Furniture & Comfort: placing/removing items updates comfort, respects leve
   // Remove rug -> comfort drops back by 2
   assert.equal(removeHouseFurniture(w, hIdx, 2, 3).ok, true);
   assert.equal(computeHouseComfort(w, hIdx).comfort, 7);
+});
+
+test('Bloco B — Visual Storage: 8 stations, resourceReserves protection, resourcePriority & custom pallets persistence', async () => {
+  const {
+    buildInteriorLayout,
+    getAvailableStock,
+    setResourceReserve,
+    setResourcePriority,
+    setWarehousePalletCategory
+  } = await import('../src/sim/interiors.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+  const { createSaveStore } = await import('../src/services/save-store.js');
+
+  const w = createWorld({ size: 80, seed: 101, startMode: 'legacy' });
+  w.wood = 42;
+  w.stone = 25;
+  w.food = 10;
+  w.firewood = 10;
+
+  const whIdx = 40 * w.size + 40;
+  w.struct[whIdx] = STRUCT.WAREHOUSE;
+
+  // Set reserves, priority and custom pallets
+  setResourceReserve(w, 'food', 10);
+  setResourceReserve(w, 'stone', 10);
+  assert.equal(getAvailableStock(w, 'food'), 0);
+  assert.equal(getAvailableStock(w, 'stone'), 15);
+  setResourcePriority(w, 'wood');
+  assert.equal(w.resourcePriority, 'wood');
+  assert.equal(setWarehousePalletCategory(w, 0, 'tools').ok, true);
+  assert.equal(setWarehousePalletCategory(w, 1, 'food').ok, true);
+
+  const layout = buildInteriorLayout(w, whIdx);
+  assert.equal(layout.shelves.length, 6);
+  const pallets = layout.props.filter((p) => p.palletSlot !== undefined);
+  assert.equal(pallets.length, 2);
+  assert.equal(pallets[0].palletCategory, 'tools');
+  assert.equal(pallets[1].palletCategory, 'food');
+  assert.equal(layout.props.some((p) => p.kind === 'desk_ledger' && p.stationId === 'ledger'), true);
+
+  // Oven worker does not bake reserved food
+  const ovX = 35, ovY = 35, ovIdx = ovY * w.size + ovX;
+  w.struct[ovIdx] = STRUCT.OVEN;
+  w.villagers = [{ id: 1, homeIdx: whIdx, x: ovX, y: ovY, job: 'oven', knownTechs: [], path: [], stepTimer: 0, workTimer: 0, eatTimer: 1 }];
+  for (let i = 0; i < 31; i++) stepVillagers(w, 1.0);
+  assert.equal(w.food, 10);
+
+  // Save/load roundtrip preserves storage preferences
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.resourceReserves.food, 10);
+  assert.equal(loaded.resourcePriority, 'wood');
+  assert.deepEqual(loaded.warehousePallets, ['tools', 'food']);
+});
+
+test('Bloco E.2 — Player Profession: unlock, water_keeper (bucket 12 + 35% pour), botanist, architect & artisan', async () => {
+  const {
+    isProfessionUnlocked,
+    setPlayerProfession,
+    discountedCost
+  } = await import('../src/sim/player-profession.js');
+  const { createSaveStore } = await import('../src/services/save-store.js');
+
+  const w = createWorld({ size: 64, seed: 102, startMode: 'legacy' });
+  w.day = 1;
+  w.stats.greenRatio = 0;
+  assert.equal(isProfessionUnlocked(w), false);
+
+  w.stats.greenRatio = 0.04; // Era 2 unlocks professions
+  assert.equal(isProfessionUnlocked(w), true);
+
+  // Guardião das Águas doubles bucketMax from 6 -> 12
+  assert.equal(setPlayerProfession(w, 'water_keeper').ok, true);
+  assert.equal(w.bucketMax, 12);
+  assert.equal(w.bucketWater, 6); // 4 + 2 switch bonus
+
+  // Water keeper hydrates surrounding fertile soil more strongly (sum 3x3 avoids 1.0 single-cell clamp)
+  const tx = 20, ty = 20, tIdx = ty * w.size + tx;
+  const setupPatch = (worldObj) => {
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const ci = (ty + oy) * worldObj.size + (tx + ox);
+        worldObj.mat[ci] = MAT.FERTILE;
+        worldObj.flora[ci] = FLORA.GRASS;
+        worldObj.veg[ci] = 0.5;
+        worldObj.fertility[ci] = 0.5;
+        worldObj.moisture[ci] = 0;
+      }
+    }
+  };
+  const sum3x3 = (worldObj) => {
+    let sum = 0;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        sum += worldObj.moisture[(ty + oy) * worldObj.size + (tx + ox)];
+      }
+    }
+    return sum;
+  };
+  setupPatch(w);
+  applyTool(w, 'water', tx, ty);
+  const keeperMoistureSum = sum3x3(w);
+
+  const wBase = createWorld({ size: 64, seed: 102, startMode: 'legacy' });
+  setupPatch(wBase);
+  applyTool(wBase, 'water', tx, ty);
+  assert.equal(keeperMoistureSum > sum3x3(wBase), true);
+
+  // Botanist gives +1 bonus seed on fruit harvest
+  setPlayerProfession(w, 'botanist');
+  assert.equal(w.bucketMax, 6);
+  w.flora[tIdx] = FLORA.BUSH;
+  w.species[tIdx] = SPECIES.COMMON_BUSH;
+  w.plantFlags[tIdx] = 4; // ripe fruit
+  const seedsBefore = w.seeds;
+  applyTool(w, 'gather', tx, ty);
+  assert.equal(w.seeds, seedsBefore + 2);
+
+  // Architect reduces multi-unit build cost by 1 (min 1)
+  setPlayerProfession(w, 'architect');
+  assert.deepEqual(discountedCost(w, { wood: 3, stone: 1 }), { wood: 2, stone: 1 });
+  w.wood = 2;
+  const hutRes = applyTool(w, 'hut', 30, 30);
+  assert.equal(hutRes.ok, true);
+  assert.equal(w.wood, 0);
+
+  // Artisan adds +1 gathered resource on decor/quarry
+  setPlayerProfession(w, 'artisan');
+  w.decorGather = new Uint8Array(w.size * w.size);
+  w.decorGather[25 * w.size + 25] = 1; // rock decor (+3+1 = +4)
+  const stoneBefore = w.stone;
+  applyTool(w, 'gather', 25, 25);
+  assert.equal(w.stone, stoneBefore + 4);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.playerProfession, 'artisan');
+});
+
+test('Bloco F & A — Rich Biodiversity across Eras/day/night, Fauna Album discovery & Guardian Appearance save', async () => {
+  const { stepFauna } = await import('../src/sim/village.js');
+  const { FAUNA_CATALOG, discoverFauna } = await import('../src/sim/fauna-catalog.js');
+  const { DONA_FLOR_PRESET } = await import('../src/sim/villager-catalog.js');
+  const { createSaveStore } = await import('../src/services/save-store.js');
+
+  assert.equal(FAUNA_CATALOG.length >= 18, true);
+
+  const w = createWorld({ size: 80, seed: 103, startMode: 'oasis', playerAppearance: DONA_FLOR_PRESET });
+  assert.equal(w.playerAppearance.name, 'Dona Flor');
+  assert.equal(w.playerAppearance.hairStyle, 'bun');
+
+  // Era 4 daytime oasis with trees/bushes/water should populate multiple distinct fauna species
+  w.timeOfDay = 12;
+  w.stats.greenRatio = 0.20;
+  w.stats.treeCount = 8;
+  w.stats.bushCount = 10;
+  w.stats.bloomCount = 4;
+  w.stats.grassCount = 15;
+  w.stats.waterRatio = 0.03;
+
+  stepFauna(w, 1.0);
+  const dayKinds = new Set(w.fauna.map((f) => f.kind));
+  assert.equal(dayKinds.has('songbird'), true);
+  assert.equal(dayKinds.size >= 4, true);
+
+  // Nighttime triggers nocturnal species like firefly/owl
+  w.timeOfDay = 22;
+  w.stats.activeFires = 2;
+  stepFauna(w, 1.0);
+  const nightKinds = new Set(w.fauna.map((f) => f.kind));
+  assert.equal(nightKinds.has('firefly') || nightKinds.has('owl') || nightKinds.has('moth'), true);
+
+  // Discover deduplication & roundtrip persistence
+  assert.equal(discoverFauna(w, 'firefly'), true);
+  assert.equal(discoverFauna(w, 'firefly'), false);
+  assert.equal(discoverFauna(w, 'fennec'), true);
+  assert.equal(w.discoveredFauna.length, 2);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.playerAppearance.name, 'Dona Flor');
+  assert.deepEqual(loaded.discoveredFauna, ['firefly', 'fennec']);
 });

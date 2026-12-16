@@ -334,6 +334,109 @@ html, body, #app {
   font-size: 12px;
 }
 
+/* Cutaway Water Bucket Widget */
+@keyframes bucketWaveBob {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-3px); }
+}
+
+.bucket-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 9px;
+  background: rgba(34, 26, 20, 0.94);
+  border: 1px solid rgba(94, 199, 216, 0.42);
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.14);
+}
+
+.bucket-widget.low {
+  border-color: rgba(248, 113, 113, 0.72);
+  background: rgba(66, 24, 20, 0.88);
+}
+
+.bucket-cutaway {
+  position: relative;
+  width: 22px;
+  height: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bucket-handle {
+  width: 14px;
+  height: 5px;
+  border: 1.5px solid #B6A999;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  margin-bottom: -1px;
+}
+
+.bucket-rim {
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: #A87344;
+  border: 1px solid #4A2B16;
+  z-index: 2;
+}
+
+.bucket-cavity {
+  position: relative;
+  width: 17px;
+  height: 16px;
+  background: #231812;
+  border: 2px solid #845531;
+  border-top: none;
+  border-radius: 0 0 4px 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bucket-fill {
+  position: relative;
+  width: 100%;
+  background: linear-gradient(180deg, #52C8EE 0%, #2486C2 100%);
+  transition: height 0.25s ease;
+}
+
+.bucket-wave {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -4px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, #B9F2FF 0 4px, #7DDDF6 4px 8px);
+  opacity: 0.9;
+  animation: bucketWaveBob 1.8s ease-in-out infinite;
+}
+
+.bucket-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.bucket-pct {
+  font-size: 11px;
+  font-weight: 800;
+  color: #7DD3FC;
+}
+
+.bucket-widget.low .bucket-pct {
+  color: #FCA5A5;
+}
+
+.bucket-cap {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
 /* HUD Actions & Buttons */
 .hud-actions {
   display: flex;
@@ -1246,3 +1349,205 @@ html, body, #app {
 .furn-chip small { font-size: 10px; color: #FCD34D; }
 .furn-chip.active { border-color: #FBBF24; background: rgba(251, 191, 36, 0.16); color: #FEF3C7; }
 .furn-chip.remove.active { border-color: #F87171; background: rgba(248, 113, 113, 0.18); }
+
+/* Bloco A — Character Editor Modal */
+.char-editor-backdrop,
+.prof-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(12, 9, 6, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.char-editor-backdrop.hidden,
+.prof-modal-backdrop.hidden { display: none; }
+.char-editor-card,
+.prof-modal-card {
+  width: 100%;
+  max-width: 680px;
+  background: linear-gradient(180deg, rgba(46, 33, 22, 0.98), rgba(28, 20, 13, 0.99));
+  border: 1.5px solid rgba(232, 192, 125, 0.45);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  padding: 16px;
+  color: #F5EFE6;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.char-editor-head,
+.prof-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: 800;
+  color: #FDE68A;
+}
+.char-editor-body {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 14px;
+}
+@media (max-width: 620px) {
+  .char-editor-body { grid-template-columns: 1fr; }
+}
+.char-editor-stage {
+  background: radial-gradient(circle at 50% 45%, rgba(232, 192, 125, 0.14), rgba(16, 11, 7, 0.72));
+  border: 1px solid rgba(232, 192, 125, 0.25);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.char-preview-canvas {
+  width: 180px;
+  height: 204px;
+  image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+}
+.char-preview-canvas:active { cursor: grabbing; }
+.ce-stage-hint { font-size: 11px; color: rgba(245, 239, 230, 0.65); }
+.ce-stage-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.ce-name-input {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 192, 125, 0.35);
+  background: rgba(15, 11, 8, 0.75);
+  color: #FEF3C7;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.char-editor-controls { display: flex; flex-direction: column; gap: 10px; }
+.ce-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ce-tab-panel { display: flex; flex-direction: column; gap: 10px; }
+.ce-tab-panel.hidden { display: none; }
+.ce-label { font-size: 11.5px; font-weight: 700; color: #E8C07D; margin-bottom: 4px; }
+.ce-species-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.ce-opt-btn {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(232, 192, 125, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: #F5EFE6;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ce-opt-btn.active { border-color: #FBBF24; background: rgba(251, 191, 36, 0.18); color: #FEF3C7; }
+.ce-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.ce-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+.ce-swatch:hover { transform: scale(1.1); }
+.ce-swatch.active { border-color: #FEF08A; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45); transform: scale(1.12); }
+.char-editor-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(232, 192, 125, 0.18); }
+
+/* Bloco E.2 — Player Profession Modal */
+.prof-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+@media (max-width: 560px) { .prof-modal-grid { grid-template-columns: 1fr; } }
+.prof-choice-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(232, 192, 125, 0.28);
+  border-radius: 12px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prof-choice-card.active { border-color: #FBBF24; background: rgba(251, 191, 36, 0.15); }
+.prof-choice-title { font-size: 13.5px; font-weight: 800; color: #FDE68A; }
+.prof-choice-perk { font-size: 11.5px; color: rgba(245, 239, 230, 0.85); line-height: 1.35; flex: 1; }
+
+/* Bloco B — Warehouse Station Card inside Interior View */
+.int-wh-card {
+  width: 100%;
+  max-width: 720px;
+  background: linear-gradient(180deg, rgba(40, 29, 20, 0.96), rgba(24, 17, 11, 0.98));
+  border: 1.5px solid rgba(251, 191, 36, 0.48);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  color: #F5EFE6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.int-wh-card.hidden { display: none; }
+.int-wh-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; color: #FDE68A; }
+.int-wh-close { background: transparent; border: none; color: #E8C07D; font-size: 14px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.int-wh-close:hover { background: rgba(255, 255, 255, 0.08); }
+.int-wh-items,
+.int-wh-ledger { display: flex; flex-direction: column; gap: 6px; }
+.int-wh-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(232, 192, 125, 0.18);
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.int-wh-item-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.int-wh-res-label { font-size: 11px; color: #A7F3D0; }
+.int-wh-controls,
+.int-wh-pallets,
+.int-wh-shelf-pills,
+.int-wh-reserves-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.int-wh-btn,
+.int-wh-prio,
+.int-wh-chip {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(232, 192, 125, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: #FEF3C7;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.int-wh-prio.active,
+.int-wh-chip.active { border-color: #FBBF24; background: rgba(251, 191, 36, 0.22); }
+.int-wh-btn:disabled,
+.int-wh-chip:disabled { opacity: 0.4; cursor: not-allowed; }
+.int-wh-pill {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(232, 192, 125, 0.12);
+  border: 1px solid rgba(232, 192, 125, 0.25);
+  color: #FDE68A;
+}
+
+/* Bloco F — Fauna Album Cards */
+.fauna-cat-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(232, 192, 125, 0.14);
+  color: #FDE68A;
+  font-weight: 600;
+}
+

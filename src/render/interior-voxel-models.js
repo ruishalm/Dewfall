@@ -402,9 +402,9 @@ function buildWallTorch(frame) {
 }
 
 function buildStoragePallet(cargo = 'empty', fillBucket = 3) {
-  const w = 32, h = 16, count = 16;
+  const w = 32, h = 16, count = 20;
   const vol = makeVol(w, h, count);
-  const { box, ellip, tone3 } = createHelper(vol, w, h, count);
+  const { put, box, disc, ellip, tone3 } = createHelper(vol, w, h, count);
   // Base de palete em madeira: 3 vigas + ripas com frestas
   for (const rx of [2, 15, 27]) {
     box(rx, rx + 2, 1, 14, 0, 0, 2);
@@ -415,32 +415,166 @@ function buildStoragePallet(cargo = 'empty', fillBucket = 3) {
   const qty = cargo === 'empty' ? 0 : Math.max(0, Math.min(4, fillBucket | 0));
   if (qty <= 0) return buildVoxelSlices(vol, w, h, count);
 
+  const tiers = qty === 1 ? 1 : (qty <= 2 ? 2 : 3);
+
   if (cargo === 'wood') {
-    for (let i = 0; i < qty; i++) {
-      const z0 = 2 + i * 3;
-      const x1 = i % 2 === 0 ? 28 : 26;
-      box(3, x1, 2, 13, z0, z0 + 2, (_x, y, z) => (y === 5 || y === 10) ? 2 : ((z === z0 + 2) ? 4 : 3));
+    const logRowsByTier = [
+      [2, 6, 10],
+      [3, 7, 11],
+      [5, 9],
+    ];
+    for (let t = 0; t < tiers; t++) {
+      const z0 = 2 + t * 5;
+      const x0 = 2 + t;
+      const x1 = 29 - t;
+      for (const ly of logRowsByTier[t]) {
+        box(x0, x1, ly, ly + 3, z0, z0 + 4, (x, y, z) => {
+          const edgeY = y === ly || y === ly + 3;
+          const edgeZ = z === z0 || z === z0 + 4;
+          if (edgeY && edgeZ) return 0;
+          if (x === x0 || x === x1) return (y === ly + 1 || y === ly + 2) && z === z0 + 2 ? 3 : 4;
+          if (z >= z0 + 3) return 4;
+          return y === ly ? 2 : 3;
+        });
+      }
     }
   } else if (cargo === 'stone') {
-    const blocks = [[3, 13, 2, 7, 2], [16, 28, 2, 8, 2], [4, 14, 8, 13, 2], [16, 27, 9, 13, 2]];
-    for (let i = 0; i < qty; i++) {
-      const [x0, x1, y0, y1, z0] = blocks[i];
-      box(x0, x1, y0, y1, z0, z0 + 5, (x, y, z) => (x > x1 - 3 && z >= z0 + 3) ? 19 : tone3(6, x, y, z, (x0 + x1) * 0.5, (y0 + y1) * 0.5, z0 + 2));
+    const drawStoneBlock = (x0, x1, y0, y1, z0, z1, baseColor, hasNugget) => {
+      box(x0, x1, y0, y1, z0, z1, (x, y, z) => {
+        if (x === x0 || y === y0) return baseColor - 1;
+        if (z === z1) return baseColor + 1;
+        return tone3(baseColor, x, y, z, (x0 + x1) * 0.5, (y0 + y1) * 0.5, z0 + 2);
+      });
+      if (hasNugget) {
+        box(x1 - 3, x1 - 1, y0 + 1, y0 + 3, z1 - 1, z1 + 1, (x, _y, z) => (z > z1 && x === x1 - 2) ? 15 : 20);
+      }
+    };
+    // Tier 1: blocos base de arenito/granito
+    drawStoneBlock(3, 14, 2, 7, 2, 6, 23, true);
+    drawStoneBlock(16, 28, 2, 8, 2, 6, 6, false);
+    drawStoneBlock(4, 15, 8, 13, 2, 6, 6, false);
+    drawStoneBlock(17, 27, 9, 13, 2, 6, 23, true);
+    // Tier 2: blocos superiores deslocados + pepitas de minério
+    if (tiers >= 2) {
+      drawStoneBlock(5, 16, 3, 9, 7, 11, 6, true);
+      drawStoneBlock(17, 26, 4, 11, 7, 11, 23, false);
+      box(8, 11, 10, 12, 7, 10, (_x, _y, z) => z >= 9 ? 15 : 19);
+    }
+    // Tier 3: bloco de coroamento + veio dourado brilhante
+    if (tiers >= 3) {
+      drawStoneBlock(10, 22, 4, 10, 12, 16, 6, true);
+      ellip(15.5, 7, 16.5, 2.2, 1.8, 1.2, (_x, _y, z) => z >= 17 ? 15 : 19);
     }
   } else if (cargo === 'food' || cargo === 'crates') {
-    const spots = [[3, 14, 2, 13, 2], [17, 28, 2, 13, 2], [4, 15, 3, 12, 8], [17, 27, 4, 11, 8]];
-    for (let i = 0; i < qty; i++) {
-      const [x0, x1, y0, y1, z0] = spots[i];
-      box(x0, x1, y0, y1, z0, z0 + 5, (x, y, z) => (x === x0 || x === x1 || y === y0 || y === y1) ? 2 : (z === z0 + 5 ? (cargo === 'food' ? 18 : 4) : 3));
-      if (cargo === 'food' && z0 === 2) ellip((x0 + x1) * 0.5, (y0 + y1) * 0.5, z0 + 6, 2.5, 2.0, 1.3, i % 2 ? 9 : 17);
+    const isFood = cargo === 'food';
+    const drawCrate = (x0, x1, y0, y1, z0, z1, topping) => {
+      box(x0, x1, y0, y1, z0, z1, (x, y, z) => {
+        const border = x === x0 || x === x1 || y === y0 || y === y1 || z === z0;
+        if (border) return 2;
+        if (z === z1) return isFood ? 3 : 4;
+        return 3;
+      });
+      if (isFood && topping) {
+        const mx = (x0 + x1) * 0.5, my = (y0 + y1) * 0.5;
+        if (topping === 'bread') {
+          ellip(mx - 1.5, my, z1 + 0.8, 2.2, 1.6, 1.2, 18);
+          ellip(mx + 1.8, my, z1 + 0.8, 2.0, 1.5, 1.1, 4);
+        } else if (topping === 'berries') {
+          ellip(mx - 1.5, my - 1, z1 + 0.7, 1.8, 1.5, 1.2, 9);
+          ellip(mx + 1.5, my + 0.8, z1 + 0.7, 1.8, 1.5, 1.2, 21);
+          put(mx, my, z1 + 2, 17);
+        } else {
+          ellip(mx - 1.5, my, z1 + 0.8, 1.8, 1.6, 1.2, 17);
+          ellip(mx + 1.5, my, z1 + 0.8, 1.8, 1.6, 1.2, 14);
+        }
+      }
+    };
+    // Tier 1
+    drawCrate(3, 14, 2, 13, 2, 6, 'bread');
+    if (isFood) {
+      // Barril de mantimentos + cesta colorida
+      for (let z = 2; z <= 7; z++) {
+        const r = (z === 4 || z === 5) ? 4.8 : 4.2;
+        disc(22.5, 7.5, z, z, r, 0, (_x, _y) => (z === 3 || z === 6) ? 1 : (z === 7 ? 18 : 3));
+      }
+      ellip(22.5, 7.5, 8.0, 2.5, 2.2, 1.2, (x, y) => (x + y) % 2 === 0 ? 9 : 17);
+    } else {
+      drawCrate(17, 28, 2, 13, 2, 6, null);
+    }
+    // Tier 2
+    if (tiers >= 2) {
+      drawCrate(4, 15, 3, 12, 7, 11, 'berries');
+      drawCrate(17, 27, 3, 11, 7, 11, 'fruit');
+    }
+    // Tier 3
+    if (tiers >= 3) {
+      drawCrate(10, 21, 4, 11, 12, 16, 'bread');
+      if (isFood) ellip(15.5, 7.5, 17.5, 2.0, 1.6, 1.1, 9);
+    }
+  } else if (cargo === 'tools') {
+    const drawToolCrate = (x0, x1, y0, y1, z0, z1) => {
+      box(x0, x1, y0, y1, z0, z1, (x, y, z) => (x === x0 || x === x1 || y === y0 || y === y1 || z === z0) ? 2 : (z === z1 ? 0 : 3));
+      box(x0 + 2, x1 - 2, y0 + 2, y1 - 2, z0 + 1, z1 - 1, 1);
+    };
+    // Tier 1: caixas de ferramentas + cabos e lâminas de ferro (19, 20)
+    drawToolCrate(3, 14, 2, 13, 2, 6);
+    box(5, 12, 5, 6, 6, 8, 3);
+    box(10, 13, 4, 7, 7, 9, 20);
+    drawToolCrate(17, 28, 2, 13, 2, 6);
+    box(19, 26, 7, 8, 6, 8, 4);
+    box(18, 20, 5, 10, 7, 9, 19);
+    // Tier 2
+    if (tiers >= 2) {
+      drawToolCrate(6, 17, 3, 12, 7, 11);
+      box(8, 15, 6, 7, 11, 13, 2);
+      box(13, 16, 5, 9, 12, 14, 20);
+      box(19, 26, 4, 11, 7, 11, (x, y, z) => (x === 19 || x === 26 || y === 4 || y === 11) ? 19 : 3);
+    }
+    // Tier 3
+    if (tiers >= 3) {
+      box(10, 21, 4, 11, 12, 16, (x, y, z) => (x === 10 || x === 21 || z === 16) ? 19 : 2);
+      box(12, 19, 7, 8, 17, 18, 20);
+      box(14, 17, 5, 10, 17, 17, 19);
     }
   } else {
-    // flora / sacks
-    const sacks = [[7, 6, 4.5], [22, 6, 4.5], [10, 10, 4.5], [20, 10, 9.5]];
-    for (let i = 0; i < qty; i++) {
-      const [sx, sy, sz] = sacks[i];
-      ellip(sx, sy, sz, 4.8, 3.8, 3.0, (x, y, z) => z >= sz + 2 ? 18 : (cargo === 'flora' ? 18 : 11));
-      box(sx - 1, sx + 1, sy - 1, sy + 1, Math.round(sz + 2), Math.round(sz + 3), cargo === 'flora' ? 17 : 2);
+    // 'straw' / 'flora' / 'sacks'
+    const isSacks = cargo === 'sacks';
+    const isFlora = cargo === 'flora';
+    if (isSacks) {
+      const sackSpots = [
+        [[8, 5, 4.2], [22, 5, 4.2], [11, 10, 4.2], [23, 10, 4.2]],
+        [[10, 7, 9.2], [21, 7, 9.2]],
+        [[15.5, 7.5, 14.5]],
+      ];
+      for (let t = 0; t < tiers; t++) {
+        for (const [sx, sy, sz] of sackSpots[t]) {
+          ellip(sx, sy, sz, 4.5, 3.6, 2.8, (_x, _y, z) => z >= sz + 1.5 ? 24 : 11);
+          box(sx - 1, sx + 1, sy - 1, sy + 1, Math.round(sz + 2), Math.round(sz + 3), 18);
+          put(sx, sy, Math.round(sz + 3.5), 2);
+        }
+      }
+    } else {
+      // Fardos de feno dourado / flora com amarração
+      const drawBale = (x0, x1, y0, y1, z0, z1) => {
+        box(x0, x1, y0, y1, z0, z1, (x, y, z) => {
+          if (x === x0 + 2 || x === x1 - 2) return 2; // barbante/amarração
+          if (z === z1 && (x + y) % 3 === 0) return 15;
+          return (x + y + z) % 4 === 0 ? 4 : 18;
+        });
+      };
+      drawBale(3, 14, 2, 12, 2, 6);
+      drawBale(17, 28, 2, 12, 2, 6);
+      if (tiers >= 2) {
+        drawBale(5, 16, 3, 11, 7, 11);
+        drawBale(17, 27, 4, 12, 7, 11);
+      }
+      if (tiers >= 3) {
+        drawBale(9, 22, 4, 11, 12, 16);
+        if (isFlora) {
+          ellip(15.5, 7.5, 17, 2.5, 2.0, 1.4, 17);
+          put(15, 7, 18, 21);
+        }
+      }
     }
   }
   return buildVoxelSlices(vol, w, h, count);
@@ -624,10 +758,43 @@ function buildShopItem(kind) {
   return null;
 }
 
+function buildDeskLedger() {
+  const w = 32, h = 16, count = 16;
+  const vol = makeVol(w, h, count);
+  const { put, box, disc, tone3 } = createHelper(vol, w, h, count);
+  // Pernas laterais em carvalho escuro + painel traseiro + frente de gaveta
+  box(2, 5, 2, 13, 0, 8, (x, y, z) => (x === 2 || y === 2) ? 2 : tone3(3, x, y, z, 3.5, 7.5, 4));
+  box(26, 29, 2, 13, 0, 8, (x, y, z) => (x === 29 || y === 2) ? 2 : tone3(3, x, y, z, 27.5, 7.5, 4));
+  box(5, 26, 2, 3, 2, 8, 2);
+  box(6, 25, 11, 13, 6, 8, (x, _y, z) => (z === 7 && (x === 10 || x === 21)) ? 18 : 3);
+  // Tampo em carvalho rico + guarnição traseira
+  box(1, 30, 1, 14, 9, 10, (x, y, z) => (z === 10 ? tone3(3, x, y, z, 15.5, 7.5, 9) : 2));
+  box(2, 29, 1, 2, 11, 12, (_x, _y, z) => (z === 12 ? 4 : 2));
+  // Livro-razão aberto em creme (11) com lombada dourada (18)
+  box(7, 17, 5, 11, 11, 11, 18);
+  box(8, 11, 5, 10, 12, 12, 11);
+  box(13, 16, 5, 10, 12, 12, 11);
+  box(12, 12, 5, 11, 11, 12, 18);
+  put(9, 7, 12, 1);
+  put(14, 8, 12, 1);
+  // Tinteiro escuro (1) + pena de escrever (11)
+  box(19, 21, 7, 9, 11, 12, 1);
+  put(20, 8, 13, 11);
+  put(21, 7, 14, 11);
+  put(22, 6, 15, 11);
+  // Lanterna / castiçal de latão (15, 14)
+  disc(25.5, 5.5, 11, 11, 2.0, 0, 18);
+  box(25, 26, 5, 6, 12, 13, 15);
+  put(25, 5, 14, 14);
+  put(26, 6, 14, 15);
+  put(25, 6, 15, 15);
+  return buildVoxelSlices(vol, w, h, count);
+}
+
 function buildWarehouseShelf(shelfId, fillBucket) {
   const w = 32, h = 16, count = 24;
   const vol = makeVol(w, h, count);
-  const { box, disc, ellip, tone3 } = createHelper(vol, w, h, count);
+  const { put, box, disc, ellip, tone3 } = createHelper(vol, w, h, count);
   box(2, 29, 1, 10, 0, 21, (x, y, z) => {
     const frame = x <= 3 || x >= 28 || y <= 1 || z <= 1 || z === 8 || z === 15 || z >= 20;
     return frame ? tone3(3, x, y, z, 15.5, 5.5, 10) : 0;
@@ -639,19 +806,40 @@ function buildWarehouseShelf(shelfId, fillBucket) {
   for (let s = 0; s < slots; s++) {
     const sx = shelfXs[s], sz = shelfZs[s];
     if (shelfId === 'wood') {
-      box(sx, sx + 9, 3, 8, sz, sz + 3, (_x, _y, z) => (z % 2 === 0 ? 3 : 4));
+      box(sx, sx + 9, 3, 8, sz, sz + 4, (x, y, z) => {
+        if (x === sx || x === sx + 9) return (y % 2 === 0) ? 4 : 3;
+        return z % 2 === 0 ? 3 : (y % 3 === 0 ? 2 : 4);
+      });
     } else if (shelfId === 'stone') {
-      box(sx, sx + 8, 3, 8, sz, sz + 3, (x, _y, z) => (x > sx + 5 && z >= sz + 2) ? 19 : 7);
+      box(sx, sx + 8, 3, 8, sz, sz + 4, (x, _y, z) => (x > sx + 5 && z >= sz + 2) ? 19 : (z === sz + 4 ? 7 : 6));
+      put(sx + 7, 5, sz + 5, 15);
+    } else if (shelfId === 'charcoal') {
+      if (s < 2) {
+        // Sacos escuros de carvão (1, 5) nos slots inferiores
+        ellip(sx + 2.5, 6, sz + 2.2, 2.5, 2.4, 2.2, (_x, _y, z) => z >= sz + 3 ? 5 : 1);
+        ellip(sx + 6.8, 6, sz + 2.0, 2.4, 2.3, 2.0, (_x, _y, z) => z >= sz + 3 ? 5 : 1);
+      } else {
+        // Jarras de barro creme/cinzento (23, 6) nos slots superiores
+        disc(sx + 2.5, 6, sz, sz + 4, 2.1, 0, (_x, _y, z) => z === sz + 4 ? 6 : 23);
+        disc(sx + 7.0, 6, sz, sz + 4, 1.9, 0, (_x, _y, z) => z >= sz + 3 ? 6 : 23);
+      }
     } else if (shelfId === 'food') {
-      ellip(sx + 3, 6, sz + 1.8, 2.4, 2.0, 1.8, 18);
-      ellip(sx + 7, 6, sz + 1.8, 2.0, 2.0, 1.8, 9);
-    } else if (shelfId === 'flora') {
-      box(sx, sx + 8, 3, 8, sz, sz + 3, 18);
-      ellip(sx + 5, 6, sz + 4, 2.0, 1.8, 1.2, 17);
+      box(sx, sx + 9, 3, 8, sz, sz + 1, 2);
+      ellip(sx + 2.8, 5.8, sz + 2.8, 2.3, 2.0, 1.7, 18);
+      ellip(sx + 6.8, 6.0, sz + 2.8, 2.1, 2.0, 1.7, s % 2 === 0 ? 9 : 17);
+      put(sx + 5, 5, sz + 4, 11);
+    } else if (shelfId === 'seeds' || shelfId === 'flora') {
+      // Feixes de feno dourado (18) + potes coloridos de sementes (11, 16, 9, 15)
+      box(sx, sx + 4, 3, 8, sz, sz + 3, (x, _y, z) => (x === sx + 2 ? 2 : (z === sz + 3 ? 15 : 18)));
+      disc(sx + 7.2, 6, sz, sz + 2, 2.0, 0, s % 2 === 0 ? 9 : 11);
+      ellip(sx + 7.2, 6, sz + 3.2, 1.6, 1.5, 1.2, 16);
+      put(sx + 7, 6, sz + 4, 15);
     } else {
-      box(sx + 1, sx + 2, 5, 6, sz, sz + 4, 2);
-      box(sx, sx + 5, 5, 6, sz + 3, sz + 4, 20);
-      box(sx + 6, sx + 9, 5, 6, sz, sz + 3, 19);
+      // 'tools' e fallback
+      box(sx, sx + 9, 3, 8, sz, sz + 1, 2);
+      box(sx + 1, sx + 2, 5, 6, sz + 1, sz + 5, 3);
+      box(sx, sx + 5, 5, 6, sz + 4, sz + 5, 20);
+      box(sx + 6, sx + 9, 4, 7, sz + 1, sz + 4, 19);
     }
   }
   return buildVoxelSlices(vol, w, h, count);
@@ -661,6 +849,7 @@ export function getInteriorPropModel(prop, animFrame = 0) {
   if (!prop) return null;
   const f = animFrame ? 1 : 0;
   let key = prop.kind;
+  let palletBucket = 0;
   if (prop.kind === 'workbench') {
     key = 'workbench_' + (prop.prof || 'smith');
   } else if (prop.kind === 'hearth') {
@@ -669,8 +858,10 @@ export function getInteriorPropModel(prop, animFrame = 0) {
   } else if (prop.kind === 'wall_torch') {
     key = `wall_torch_${f}`;
   } else if (prop.kind === 'storage_pallet') {
-    const bucket = Math.max(0, Math.min(4, Math.round((prop.fillRatio ?? 0.75) * 4)));
-    key = `storage_pallet_${prop.cargo || 'empty'}_${bucket}`;
+    palletBucket = prop.tier !== undefined
+      ? Math.max(0, Math.min(3, prop.tier | 0))
+      : Math.max(0, Math.min(4, Math.round((prop.fillRatio ?? 0.75) * 4)));
+    key = `storage_pallet_${prop.cargo || 'empty'}_${palletBucket}`;
   } else if (prop.kind === 'storage_rack') {
     const bucket = Math.max(0, Math.min(4, Math.round((prop.fillRatio ?? 0.75) * 4)));
     key = `storage_rack_${bucket}`;
@@ -683,13 +874,12 @@ export function getInteriorPropModel(prop, animFrame = 0) {
   if (prop.kind === 'workbench') built = buildWorkbench(prop.prof || 'smith');
   else if (prop.kind === 'hearth') built = buildHearthFrame(prop.hearthTier || 1, f);
   else if (prop.kind === 'wall_torch') built = buildWallTorch(f);
-  else if (prop.kind === 'storage_pallet') {
-    const bucket = Math.max(0, Math.min(4, Math.round((prop.fillRatio ?? 0.75) * 4)));
-    built = buildStoragePallet(prop.cargo || 'empty', bucket);
-  } else if (prop.kind === 'storage_rack') {
+  else if (prop.kind === 'storage_pallet') built = buildStoragePallet(prop.cargo || 'empty', palletBucket);
+  else if (prop.kind === 'storage_rack') {
     const bucket = Math.max(0, Math.min(4, Math.round((prop.fillRatio ?? 0.75) * 4)));
     built = buildStorageRack(bucket);
-  } else if (prop.kind === 'table' && (prop.w || 1) >= 2) built = buildBasicFurniture('table_wide');
+  } else if (prop.kind === 'desk_ledger') built = buildDeskLedger();
+  else if (prop.kind === 'table' && (prop.w || 1) >= 2) built = buildBasicFurniture('table_wide');
   else built = buildBasicFurniture(prop.kind) || buildShopItem(prop.kind);
 
   if (built) MODEL_CACHE.set(key, built);

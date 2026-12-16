@@ -98,6 +98,30 @@ export function ecoScale(world) {
   return mult / LAB_SPEED;
 }
 
+export const BIOSPHERE_ERAS = [
+  { era: 1, name: 'Semente no Pó',      minGreenPct: 0,  growthMul: 10.0 },
+  { era: 2, name: 'Broto da Esperança', minGreenPct: 3,  growthMul: 6.0  },
+  { era: 3, name: 'Oásis Desperto',     minGreenPct: 8,  growthMul: 4.0  },
+  { era: 4, name: 'Mata Ciliar',        minGreenPct: 16, growthMul: 2.5  },
+  { era: 5, name: 'Vale Verdejante',    minGreenPct: 28, growthMul: 1.5  },
+  { era: 6, name: 'Santuário Vivo',     minGreenPct: 45, growthMul: 1.0  }
+];
+
+export function getBiosphereEra(world) {
+  const ratio = world?.stats?.greenRatio ?? 0;
+  const pct = ratio * 100;
+  let current = BIOSPHERE_ERAS[0];
+  for (let i = 1; i < BIOSPHERE_ERAS.length; i++) {
+    if (pct >= BIOSPHERE_ERAS[i].minGreenPct) current = BIOSPHERE_ERAS[i];
+  }
+  return current;
+}
+
+export function biosphereGrowthMul(world) {
+  if (!world || world.pace === 'lab') return 1.0;
+  return getBiosphereEra(world).growthMul;
+}
+
 export const SPECIES = {
   NONE: 0,
   COMMON_BUSH: 1,

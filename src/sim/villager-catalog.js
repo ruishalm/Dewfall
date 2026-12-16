@@ -49,23 +49,43 @@ export const TRAIT_META = {
 };
 
 const SPECIES_LIST = ['human', 'wolf', 'pigkin', 'lizard', 'horned'];
-const SKIN_BY_SPECIES = {
+export const SKIN_BY_SPECIES = {
   human: ['#F6D0B1', '#E5B28A', '#C88D60', '#9A6340', '#6E4228'],
   wolf: ['#C49460', '#9E7449', '#D6B892', '#735A45', '#E5D3B3'],
   pigkin: ['#F4B6BA', '#EAA0A8', '#D98E8A', '#F7C9C4', '#C97B7E'],
   lizard: ['#5CA460', '#4A8E6E', '#82A653', '#6E9A7A', '#A3914E'],
   horned: ['#D6A894', '#B8816C', '#E0B8A8', '#9C6255', '#C49A8E']
 };
-const ACCENT_BY_SPECIES = {
+export const ACCENT_BY_SPECIES = {
   human: ['#E2BC68', '#C89B54', '#A85535', '#78716C'],
   wolf: ['#F5E2C4', '#E7D1B0', '#4A3728', '#D6D3D1'],
   pigkin: ['#F98C9B', '#E06D7E', '#FBB6CE', '#D97777'],
   lizard: ['#D9B344', '#F59E0B', '#3F6212', '#EAB308'],
   horned: ['#E7D8C0', '#D6C3A5', '#57534E', '#A8A29E']
 };
-const HAIRS = ['#2C1D14', '#5A3825', '#8C5230', '#C68642', '#D4C5B2', '#1C1917', '#7F1D1D', '#E2E8F0'];
-const OUTFITS = ['#0F766E', '#B45309', '#991B1B', '#3F6212', '#1E40AF', '#7C2D12', '#57534E', '#6D28D9', '#0369A1', '#BE123C', '#4D7C0F', '#854D0E'];
-const HAIR_STYLES = ['short', 'ponytail', 'bun', 'curly', 'turban', 'straw_hat'];
+export const HAIRS = ['#2C1D14', '#5A3825', '#8C5230', '#C68642', '#D4C5B2', '#1C1917', '#7F1D1D', '#E2E8F0'];
+export const OUTFITS = ['#0F766E', '#B45309', '#991B1B', '#3F6212', '#1E40AF', '#7C2D12', '#57534E', '#6D28D9', '#0369A1', '#BE123C', '#4D7C0F', '#854D0E'];
+export const HAIR_STYLES = ['short', 'ponytail', 'bun', 'curly', 'turban', 'straw_hat'];
+
+export const DEFAULT_PLAYER_APPEARANCE = {
+  species: 'human',
+  skin: '#F2C9A0',
+  hairColor: '#5B3A22',
+  hairStyle: 'straw_hat',
+  outfitColor: '#2F6E7E',
+  accent: '#E2BC68',
+  name: 'Guardião'
+};
+
+export const DONA_FLOR_PRESET = {
+  species: 'human',
+  skin: '#F6D0B1',
+  hairColor: '#5A3825',
+  hairStyle: 'bun',
+  outfitColor: '#991B1B',
+  accent: '#E2BC68',
+  name: 'Dona Flor'
+};
 
 function countStats(world) {
   if (!world) return { trees: 0, bushes: 0, bridges: 0, paved: 0, social: 0, h2: 0, h3: 0, h4: 0 };

@@ -8,6 +8,7 @@ import { applyRemainsToWorld } from './remains.js';
 import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
 import { oasisLotOrigin, markStreetRingAroundRect, initOasisSocialPlaza } from './city-grid.js';
+import { DEFAULT_PLAYER_APPEARANCE } from './villager-catalog.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -151,7 +152,8 @@ export function createWorld({
   shape = 'basin',
   startMode = 'legacy',
   branchRiver = null,
-  dryLake = null
+  dryLake = null,
+  playerAppearance = null
 } = {}) {
   const safeShape = MAP_SHAPES.includes(shape) ? shape : 'basin';
   const isOasisStart = startMode === 'oasis';
@@ -658,10 +660,20 @@ export function createWorld({
     ore: 0,
     tools: 0,
     villagers: [],
+    discoveredVillagers: [],
+    discoveredFauna: [],
     fauna: [],
     caravan: null,
     hutUpgrades: [],
     houseFurniture: {},
+    playerAppearance: {
+      ...DEFAULT_PLAYER_APPEARANCE,
+      ...(playerAppearance && typeof playerAppearance === 'object' ? playerAppearance : {})
+    },
+    playerProfession: null,
+    resourceReserves: {},
+    resourcePriority: null,
+    warehousePallets: ['wood', 'stone'],
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,
