@@ -78,6 +78,8 @@
   const faunaSmoothState = new Map();
   let lastFaunaSmoothMs = 0;
   let caravanMerchantAng = 0;
+  let caravanSmoothPos = null;
+  let lastCaravanSmoothMs = 0;
   let onHarvestPropCallback = null;
   let onPickupLogCallback = null;
   const hoverPreview = {
@@ -4287,7 +4289,7 @@
   function isNightFireWindow(simWorld) {
     if (!simWorld || simWorld.firesLit === false) return false;
     const tod = simWorld.timeOfDay ?? 12;
-    return tod >= 19 || tod < 6;
+    return tod >= 18 || tod < 6;
   }
 
   function campfireKey(simWorld) {
@@ -6214,6 +6216,17 @@
         ctx.restore();
       }
       if (lastSimWorld && typeof project === 'function') {
+        const drawnBadges = [];
+        const drawNonOverlappingBadge = (text, px, py, bg, border, fg) => {
+          let by = py;
+          for (let tries = 0; tries < 4; tries++) {
+            const collides = drawnBadges.some((b) => Math.abs(px - b.x) < 92 && Math.abs(by - b.y) < 26);
+            if (!collides) break;
+            by -= 26;
+          }
+          drawnBadges.push({ x: px, y: by });
+          drawOverlayBadge(text, px, by, bg, border, fg);
+        };
         const drawWorldTag = (gx, gy, label, bg, border) => {
           const wp = simCellToWorld(gx, gy);
           const gz = getHeightAt(wp.wx, wp.wy) ?? 6;
@@ -6313,9 +6326,9 @@
               const badgeTxt = v.archetype === 'refugee' ? '⛈️ Refugiado' : `🧭 Visitante (${v.stage || 1}/${v.targetStages || 1})`;
               const spTag = project(vis.x, vis.y, gz + 18);
               if (spTag) {
-                drawOverlayBadge(badgeTxt, spTag.x * pixelScale, spTag.y * pixelScale, 'rgba(38, 26, 16, 0.88)', v.archetype === 'refugee' ? '#F87171' : '#38BDF8', '#FEF3C7');
+                drawNonOverlappingBadge(badgeTxt, spTag.x * pixelScale, spTag.y * pixelScale, 'rgba(38, 26, 16, 0.88)', v.archetype === 'refugee' ? '#F87171' : '#38BDF8', '#FEF3C7');
               }
-              if (v.hasCampTent && Number.isFinite(v.campX) && Number.isFinite(v.campY)) {
+              if (v.hasCampTent && v.campBuilt !== false && Number.isFinite(v.campX) && Number.isFinite(v.campY)) {
                 const tentKey = houseModelKeyForLevel(0, 0);
                 if (tentKey) {
                   const campW = simCellToWorld(v.campX, v.campY);
@@ -6606,12 +6619,51 @@
         let caravanMerchPos = null;
         let caravanMerchGz = 7;
         const c = lastSimWorld.caravan;
-        if (c && c.active && Number.isFinite(c.x) && Number.isFinite(c.y)) {
-          caravanCenterW = simCellToWorld(c.x, c.y);
-          caravanGz = (typeof getHeightAt === 'function' ? getHeightAt(caravanCenterW.wx, caravanCenterW.wy) : 7) ?? 7;
+        if (!c || !c.active || !Number.isFinite(c.x) || !Number.isFinite(c.y)) {
+          caravanSmoothPos = null;
+          lastCaravanSmoothMs = 0;
+        } else {
+          const nowMs = performance.now();
+          const dtCaravan = lastCaravanSmoothMs ? Math.min(0.05, Math.max(0.001, (nowMs - lastCaravanSmoothMs) * 0.001)) : 0.016;
+          lastCaravanSmoothMs = nowMs;
+          const targetCaravanW = simCellToWorld(c.x, c.y);
+          if (!caravanSmoothPos || !Number.isFinite(caravanSmoothPos.x) || !Number.isFinite(caravanSmoothPos.y)) {
+            caravanSmoothPos = { x: targetCaravanW.wx, y: targetCaravanW.wy, ang: 0, walkPhase: 0, walkHold: 0 };
+          }
+          const cdx = targetCaravanW.wx - caravanSmoothPos.x;
+          const cdy = targetCaravanW.wy - caravanSmoothPos.y;
+          let dist = Math.hypot(cdx, cdy);
+          if (dist > 48) {
+            caravanSmoothPos.x = targetCaravanW.wx;
+            caravanSmoothPos.y = targetCaravanW.wy;
+            dist = 0;
+          } else if (dist > 0.08) {
+            const speed = dist > 10 ? dist * 1.85 : 11.4;
+            const step = Math.min(dist, speed * dtCaravan);
+            caravanSmoothPos.x += (cdx / dist) * step;
+            caravanSmoothPos.y += (cdy / dist) * step;
+            caravanSmoothPos.walkPhase += step * 0.85;
+            caravanSmoothPos.walkHold = 0.14;
+            const targetAng = Math.atan2(cdy, cdx) - Math.PI * 0.5;
+            let dAng = targetAng - caravanSmoothPos.ang;
+            while (dAng > Math.PI) dAng -= Math.PI * 2;
+            while (dAng < -Math.PI) dAng += Math.PI * 2;
+            caravanSmoothPos.ang += dAng * Math.min(1, dtCaravan * 11);
+          } else {
+            caravanSmoothPos.walkHold = Math.max(0, (caravanSmoothPos.walkHold || 0) - dtCaravan);
+            if (caravanSmoothPos.walkHold <= 0) caravanSmoothPos.walkPhase = 0;
+          }
+          const caravanMoving = dist > 0.15 || caravanSmoothPos.walkHold > 0;
+          caravanCenterW = { wx: caravanSmoothPos.x, wy: caravanSmoothPos.y };
+          caravanGz = (typeof getHeightAt === 'function' ? getHeightAt(caravanSmoothPos.x, caravanSmoothPos.y) : 7) ?? 7;
+          const isCamped = !c.phase || c.phase === 'camped';
           const arch = c.archetype || 'botany';
           const visualStyle = c.visualStyle || 'desert';
-          const campT = performance.now() * 0.002;
+          const campT = nowMs * 0.002;
+          const fwdX = -Math.sin(caravanSmoothPos.ang);
+          const fwdY = Math.cos(caravanSmoothPos.ang);
+          const sideX = -fwdY;
+          const sideY = fwdX;
           let caravanBakedThisFrame = 0;
 
           const ensureCaravanCached = (kind) => {
@@ -6627,26 +6679,29 @@
             return null;
           };
 
-          const tentKey = ensureCaravanCached('tent');
-          if (tentKey) {
-            npcList.push({
-              x: caravanCenterW.wx,
-              y: caravanCenterW.wy,
-              z: caravanGz,
-              scale: 0.95,
-              avatar: tentKey,
-              walkPhase: 0,
-              onGround: true,
-              isWalking: false,
-              selfAngle: 0
-            });
+          if (isCamped) {
+            const tentKey = ensureCaravanCached('tent');
+            if (tentKey) {
+              const tentGz = (typeof getHeightAt === 'function' ? getHeightAt(caravanSmoothPos.x, caravanSmoothPos.y) : caravanGz) ?? caravanGz;
+              npcList.push({
+                x: caravanSmoothPos.x,
+                y: caravanSmoothPos.y,
+                z: tentGz,
+                scale: 0.95,
+                avatar: tentKey,
+                walkPhase: 0,
+                onGround: true,
+                isWalking: false,
+                selfAngle: 0
+              });
+            }
           }
 
           if (visualStyle === 'desert' || c.hasCamel) {
             const camelKey = ensureCaravanCached('camel');
             if (camelKey) {
-              const cx = caravanCenterW.wx - 22;
-              const cy = caravanCenterW.wy + 12;
+              const cx = isCamped ? (caravanSmoothPos.x - 22) : (caravanSmoothPos.x - fwdX * 14 + sideX * 4);
+              const cy = isCamped ? (caravanSmoothPos.y + 12) : (caravanSmoothPos.y - fwdY * 14 + sideY * 4);
               const cGz = (typeof getHeightAt === 'function' ? getHeightAt(cx, cy) : caravanGz) ?? caravanGz;
               npcList.push({
                 x: cx,
@@ -6654,10 +6709,10 @@
                 z: cGz,
                 scale: 0.9,
                 avatar: camelKey,
-                walkPhase: 0,
+                walkPhase: (!isCamped && caravanMoving) ? caravanSmoothPos.walkPhase : 0,
                 onGround: true,
-                isWalking: false,
-                selfAngle: -0.95 + Math.sin(campT * 1.1) * 0.05
+                isWalking: !isCamped && caravanMoving,
+                selfAngle: isCamped ? (-0.95 + Math.sin(campT * 1.1) * 0.05) : caravanSmoothPos.ang
               });
             }
           }
@@ -6665,8 +6720,8 @@
           if (visualStyle === 'valley' || c.hasWagon) {
             const wagonKey = ensureCaravanCached('wagon');
             if (wagonKey) {
-              const wx = caravanCenterW.wx + 22;
-              const wy = caravanCenterW.wy - 8;
+              const wx = isCamped ? (caravanSmoothPos.x + 22) : (caravanSmoothPos.x - fwdX * 26);
+              const wy = isCamped ? (caravanSmoothPos.y - 8) : (caravanSmoothPos.y - fwdY * 26);
               const wGz = (typeof getHeightAt === 'function' ? getHeightAt(wx, wy) : caravanGz) ?? caravanGz;
               npcList.push({
                 x: wx,
@@ -6674,16 +6729,16 @@
                 z: wGz,
                 scale: 0.95,
                 avatar: wagonKey,
-                walkPhase: 0,
+                walkPhase: (!isCamped && caravanMoving) ? caravanSmoothPos.walkPhase : 0,
                 onGround: true,
-                isWalking: false,
-                selfAngle: 0.28
+                isWalking: !isCamped && caravanMoving,
+                selfAngle: isCamped ? 0.28 : caravanSmoothPos.ang
               });
             }
             const muleKey = ensureCaravanCached('mule');
             if (muleKey) {
-              const mx = caravanCenterW.wx + 24;
-              const my = caravanCenterW.wy + 14;
+              const mx = isCamped ? (caravanSmoothPos.x + 24) : (caravanSmoothPos.x - fwdX * 13);
+              const my = isCamped ? (caravanSmoothPos.y + 14) : (caravanSmoothPos.y - fwdY * 13);
               const mGz = (typeof getHeightAt === 'function' ? getHeightAt(mx, my) : caravanGz) ?? caravanGz;
               npcList.push({
                 x: mx,
@@ -6691,17 +6746,17 @@
                 z: mGz,
                 scale: 0.88,
                 avatar: muleKey,
-                walkPhase: 0,
+                walkPhase: (!isCamped && caravanMoving) ? caravanSmoothPos.walkPhase : 0,
                 onGround: true,
-                isWalking: false,
-                selfAngle: 0.95 + Math.sin(campT * 1.25 + 1.4) * 0.05
+                isWalking: !isCamped && caravanMoving,
+                selfAngle: isCamped ? (0.95 + Math.sin(campT * 1.25 + 1.4) * 0.05) : caravanSmoothPos.ang
               });
             }
           }
 
-          // Mercador Chibi 3D ao lado da esteira de escambo
-          const merchX = caravanCenterW.wx - 8;
-          const merchY = caravanCenterW.wy + 14;
+          // Mercador Chibi 3D ao lado da esteira de escambo (ou liderando a marcha)
+          const merchX = isCamped ? (caravanSmoothPos.x - 8) : (caravanSmoothPos.x + fwdX * 4);
+          const merchY = isCamped ? (caravanSmoothPos.y + 14) : (caravanSmoothPos.y + fwdY * 4);
           caravanMerchPos = { wx: merchX, wy: merchY };
           caravanMerchGz = (typeof getHeightAt === 'function' ? getHeightAt(merchX, merchY) : caravanGz) ?? caravanGz;
           const merchKey = `custom_merchant_${c.merchantId || 'caravan'}`;
@@ -6717,29 +6772,33 @@
             }
             if (window.customAvatarModels[merchKey]) merchAvatar = merchKey;
           }
-          let targetMerchAng = 0;
-          if (Number.isFinite(c.lookAtX) && Number.isFinite(c.lookAtY)) {
-            const lookW = simCellToWorld(c.lookAtX, c.lookAtY);
-            const ldx = lookW.wx - merchX;
-            const ldy = lookW.wy - merchY;
-            if (Math.hypot(ldx, ldy) > 0.5) {
-              targetMerchAng = Math.atan2(ldy, ldx) - Math.PI * 0.5;
+          if (isCamped) {
+            let targetMerchAng = 0;
+            if (Number.isFinite(c.lookAtX) && Number.isFinite(c.lookAtY)) {
+              const lookW = simCellToWorld(c.lookAtX, c.lookAtY);
+              const ldx = lookW.wx - merchX;
+              const ldy = lookW.wy - merchY;
+              if (Math.hypot(ldx, ldy) > 0.5) {
+                targetMerchAng = Math.atan2(ldy, ldx) - Math.PI * 0.5;
+              }
             }
+            let dMerchAng = targetMerchAng - caravanMerchantAng;
+            while (dMerchAng > Math.PI) dMerchAng -= Math.PI * 2;
+            while (dMerchAng < -Math.PI) dMerchAng += Math.PI * 2;
+            caravanMerchantAng += dMerchAng * 0.2;
+          } else {
+            caravanMerchantAng = caravanSmoothPos.ang;
           }
-          let dMerchAng = targetMerchAng - caravanMerchantAng;
-          while (dMerchAng > Math.PI) dMerchAng -= Math.PI * 2;
-          while (dMerchAng < -Math.PI) dMerchAng += Math.PI * 2;
-          caravanMerchantAng += dMerchAng * 0.2;
           npcList.push({
             x: merchX,
             y: merchY,
             z: caravanMerchGz,
             scale: 0.92,
             avatar: merchAvatar,
-            walkPhase: 0,
+            walkPhase: (!isCamped && caravanMoving) ? caravanSmoothPos.walkPhase : 0,
             onGround: true,
-            isWalking: false,
-            selfAngle: caravanMerchantAng
+            isWalking: !isCamped && caravanMoving,
+            selfAngle: isCamped ? caravanMerchantAng : caravanSmoothPos.ang
           });
         }
 
@@ -6761,6 +6820,7 @@
             angleRad,
             x: c.x,
             y: c.y,
+            phase: c.phase || 'camped',
             merchantName: c.merchantName || 'Caravana',
             icon: c.icon || '🐪',
             archetype: c.archetype || 'botany',
@@ -6769,8 +6829,14 @@
           if (onScreen && caravanMerchPos) {
             const mTag = project(caravanMerchPos.wx, caravanMerchPos.wy, caravanMerchGz + 18);
             if (mTag) {
-              drawOverlayBadge(
-                `${c.icon || '🐪'} ${c.merchantName || 'Caravana'}`,
+              const merchLabel = c.merchantName || 'Caravana';
+              const caravanBadgeTxt = c.phase === 'arriving'
+                ? `${c.icon || '🐪'} ${merchLabel} (chegando)`
+                : (c.phase === 'leaving'
+                  ? `${c.icon || '🐪'} ${merchLabel} (partindo)`
+                  : `${c.icon || '🐪'} ${merchLabel}`);
+              drawNonOverlappingBadge(
+                caravanBadgeTxt,
                 mTag.x * pixelScale,
                 mTag.y * pixelScale,
                 'rgba(120, 53, 15, 0.90)',

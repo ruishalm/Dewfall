@@ -108,11 +108,11 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     const editable = isEditableInterior();
     furnishBtn.classList.toggle('hidden', !editable);
     furnishBtn.textContent = layout.kind === 'shop' ? '🏪 Mobiliar Loja' : '🛋️ Mobiliar';
-    const isNight = (worldRef?.timeOfDay ?? 12) >= 19 || (worldRef?.timeOfDay ?? 12) < 5.5;
+    const isNight = (worldRef?.timeOfDay ?? 12) >= 18 || (worldRef?.timeOfDay ?? 12) < 6;
     sleepBtn.classList.toggle('hidden', !(layout.kind === 'house' && layout.isPlayerHouse));
     sleepBtn.disabled = !isNight;
     sleepBtn.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Só à noite';
-    sleepBtn.title = isNight ? 'Dormir até o amanhecer (crescimento 2× na noite)' : 'Só é possível dormir durante a noite (após 19h)';
+    sleepBtn.title = isNight ? 'Dormir até o amanhecer (crescimento 2× na noite)' : 'Só é possível dormir durante a noite (após 15h)';
     const catalog = getCatalogForInterior(layout.kind, layout.profKey, worldRef);
     if (selectedFurnKind !== '__remove' && !catalog.some((c) => c.id === selectedFurnKind)) {
       selectedFurnKind = catalog[0]?.id || '__remove';
@@ -151,8 +151,8 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
   sleepBtn?.addEventListener('click', () => {
     if (layout?.kind === 'house' && layout?.isPlayerHouse) {
       const tod = worldRef?.timeOfDay ?? 12;
-      if (tod >= 19 || tod < 5.5) onSleep?.();
-      else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 19h).';
+      if (tod >= 18 || tod < 6) onSleep?.();
+      else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 15h).';
     }
   });
 
@@ -446,8 +446,8 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         const nearBed = (layout.props || []).some((p) => p.isBed && Math.hypot(player.x - (p.x + p.w * 0.5), player.y - (p.y + p.h * 0.5)) <= 1.6);
         if (nearBed) {
           const tod = worldRef?.timeOfDay ?? 12;
-          if (tod >= 19 || tod < 5.5) onSleep?.();
-          else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 19h).';
+          if (tod >= 18 || tod < 6) onSleep?.();
+          else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 15h).';
           return true;
         }
       }
@@ -1113,8 +1113,8 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
 
     // Janela(s) embutida(s) na parede de trás (mostrando céu lá fora)
     const tod = worldRef?.timeOfDay ?? 12;
-    const isNight = tod >= 19.5 || tod < 5.5;
-    const skyCol = isNight ? '#1E293B' : ((tod >= 17 || tod < 7.5) ? '#FBBF24' : '#7DD3FC');
+    const isNight = tod >= 18 || tod < 6;
+    const skyCol = isNight ? '#1E293B' : ((tod >= 16.5 || tod < 7.5) ? '#FBBF24' : '#7DD3FC');
     for (const win of windows) {
       drawLowQuad(
         worldToLow(win.x0 - 0.08, nyWall, 1.48, m), worldToLow(win.x1 + 0.08, nyWall, 1.48, m),

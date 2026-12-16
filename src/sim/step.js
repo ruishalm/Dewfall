@@ -3050,7 +3050,7 @@ function stepCore(world, dt, batchRest = false) {
   const n = size * size;
 
   world.simTime += dt;
-  const isNightClock = world.timeOfDay >= 19 || world.timeOfDay < 6;
+  const isNightClock = world.timeOfDay >= 18 || world.timeOfDay < 6;
   const clockMul = isNightClock ? 2.5 : 1.0;
   world.timeOfDay += (dt * clockMul * 24) / CLOCK_SECONDS_PER_DAY;
   if (world.timeOfDay >= 24) {
@@ -3227,8 +3227,8 @@ export function stepWorld(world, dt) {
 export function restUntilDawn(world) {
   if (world.collapsed) return;
 
-  const targetDay = world.timeOfDay < 5.75 ? world.day : world.day + 1;
-  const remainingHours = Math.max(0.5, (targetDay - world.day) * 24 + (5.65 - world.timeOfDay));
+  const targetDay = world.timeOfDay < 6.0 ? world.day : world.day + 1;
+  const remainingHours = Math.max(0.5, (targetDay - world.day) * 24 + (5.9 - world.timeOfDay));
   const nightRealSec = Math.max(4, Math.min(180, remainingHours * (CLOCK_SECONDS_PER_DAY / (24 * 2.5))));
   const nightSteps = 12;
   const stepSec = nightRealSec / nightSteps;
@@ -3237,15 +3237,15 @@ export function restUntilDawn(world) {
   try {
     for (let s = 0; s < nightSteps; s++) {
       if (world.collapsed) break;
-      if (world.day > targetDay || (world.day === targetDay && world.timeOfDay >= 5.65)) break;
+      if (world.day > targetDay || (world.day === targetDay && world.timeOfDay >= 5.9)) break;
       stepCore(world, stepSec, true);
     }
-    if (!world.collapsed && (world.day < targetDay || (world.day === targetDay && world.timeOfDay < 5.65))) {
+    if (!world.collapsed && (world.day < targetDay || (world.day === targetDay && world.timeOfDay < 5.9))) {
       world.day = targetDay;
-      world.timeOfDay = 5.65;
+      world.timeOfDay = 5.9;
     }
     for (let s = 0; s < 2; s++) {
-      if (world.collapsed || world.timeOfDay >= 5.95) break;
+      if (world.collapsed || world.timeOfDay >= 6.1) break;
       stepCore(world, 0.5, true);
     }
   } finally {

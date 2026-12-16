@@ -94,6 +94,7 @@ function cleanAiReply(rawText, maxChars = MAX_REPLY_CHARS) {
 export function isCoherentReply(text) {
   const clean = typeof text === 'string' ? text.trim() : '';
   if (clean.length < 3) return false;
+  if (/como posso (te )?(ajudar|auxiliar)|estou aqui para ajudar|em que posso ajudar|posso te auxiliar|how can i (help|assist) you|i am here to help|as an ai/i.test(clean)) return false;
   if (/<\/?[a-z]/i.test(clean) || /[<>]{2,}/.test(clean)) return false;
   if (/[(){}\[\]<>\\/|]{3,}/.test(clean)) return false;
   if (/[a-zA-Z]{22,}/.test(clean)) return false;

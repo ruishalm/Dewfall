@@ -913,7 +913,7 @@ export function stepVillagers(world, dt) {
             v.activeTask = 'social';
           }
         }
-        } else if (v.job === 'keeper' && ((world.timeOfDay ?? 12) >= 19 || (world.timeOfDay ?? 12) < 6)) {
+        } else if (v.job === 'keeper' && ((world.timeOfDay ?? 12) >= 18 || (world.timeOfDay ?? 12) < 6)) {
           const tt = findKeeperTorchTarget(world);
           if (tt) {
             if (Math.hypot(v.x - tt.x, v.y - tt.y) <= 1.5 && getAvailableStock(world, 'firewood') >= 1) {
@@ -1154,7 +1154,7 @@ export function stepFauna(world, ecoDt) {
 
   const era = getBiosphereEra(world).era;
   const tod = world.timeOfDay ?? 12;
-  const isNight = tod >= 19 || tod < 6;
+  const isNight = tod >= 18 || tod < 6;
   const softCap = Math.min(34, 10 + era * 4);
 
   const trees = world.stats?.treeCount ?? 0;

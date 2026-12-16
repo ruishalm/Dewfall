@@ -375,33 +375,155 @@ export function buildCaravanOffers(world, merchant, relation) {
   return offers;
 }
 
+function isCaravanTilePassable(world, x, y) {
+  const size = world?.size || 64;
+  if (x < 1 || y < 1 || x > size - 2 || y > size - 2) return false;
+  const idx = y * size + x;
+  if (world.struct) {
+    const st = world.struct[idx];
+    if (
+      st === STRUCT.HUT
+      || st === STRUCT.WELL
+      || st === STRUCT.WINDBREAK
+      || st === STRUCT.CAMPFIRE
+      || st === STRUCT.CAMPFIRE_RINGED
+    ) {
+      return false;
+    }
+  }
+  if (world.mat && world.mat[idx] === MAT.WATER) return false;
+  if (world.mat && world.mat[idx] === MAT.ROCK && (!world.hmap || world.hmap[idx] > 2.2)) return false;
+  if (world.water && world.water[idx] > 0.35) return false;
+  return true;
+}
+
+function isCaravanCampTileSafe(world, x, y) {
+  const size = world?.size || 64;
+  if (x < 2 || y < 2 || x > size - 3 || y > size - 3) return false;
+  const idx = y * size + x;
+  if (world.struct && world.struct[idx] !== STRUCT.NONE) return false;
+  if (world.mat && (world.mat[idx] === MAT.ROCK || world.mat[idx] === MAT.WATER)) return false;
+  if (world.water && world.water[idx] >= 0.15) return false;
+  return true;
+}
+
 function findCaravanCampTile(world) {
   const size = world?.size || 64;
   const wx = world?.wellX ?? Math.floor(size * 0.48);
   const wy = world?.wellY ?? Math.floor(size * 0.46);
+  const minDist = Math.min(10, Math.max(5, Math.floor(size * 0.14)));
+  const maxDist = Math.min(15, Math.max(8, Math.floor(size * 0.22)));
 
-  for (let dist = 5; dist <= 9; dist++) {
-    for (let dy = -4; dy <= 4; dy++) {
+  const visitorCamps = (Array.isArray(world?.visitors) ? world.visitors : [])
+    .filter((v) => Number.isFinite(v?.campX) && Number.isFinite(v?.campY))
+    .map((v) => ({ x: v.campX, y: v.campY }));
+
+  const dyOrder = [0];
+  for (let d = 1; d <= maxDist; d++) {
+    dyOrder.push(d, -d);
+  }
+
+  let fallbackTile = null;
+  for (let r = minDist; r <= maxDist; r++) {
+    for (let i = 0; i < dyOrder.length; i++) {
+      const dy = dyOrder[i];
       for (const sign of [1, -1]) {
-        const x = wx + sign * dist;
+        const dx = sign * Math.max(0, Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))));
+        const dWell = Math.hypot(dx, dy);
+        if (dWell < minDist || dWell > maxDist) continue;
+        const x = wx + dx;
         const y = wy + dy;
-        if (x < 2 || y < 2 || x > size - 3 || y > size - 3) continue;
-        const idx = y * size + x;
-        if (world.struct && world.struct[idx] !== STRUCT.NONE) continue;
-        if (world.mat && (world.mat[idx] === MAT.ROCK || world.mat[idx] === MAT.WATER)) continue;
-        if (world.water && world.water[idx] >= 0.15) continue;
-        return { x, y };
+        if (!isCaravanCampTileSafe(world, x, y)) continue;
+        if (!fallbackTile) fallbackTile = { x, y };
+        const clearOfVisitors = visitorCamps.every((vc) => Math.hypot(x - vc.x, y - vc.y) >= 5);
+        if (clearOfVisitors) return { x, y };
       }
     }
   }
 
+  if (fallbackTile) return fallbackTile;
+
   return {
-    x: Math.max(2, Math.min(size - 3, wx + 3)),
+    x: Math.max(2, Math.min(size - 3, wx + minDist)),
     y: Math.max(2, Math.min(size - 3, wy + 3))
   };
 }
 
-export function summonCaravanNow(world, preferredMerchantId = null) {
+function findCaravanApproachTile(world, camp) {
+  const size = world?.size || 64;
+  const wx = world?.wellX ?? Math.floor(size * 0.48);
+  const wy = world?.wellY ?? Math.floor(size * 0.46);
+  const dx = (camp?.x ?? wx + 8) - wx;
+  const dy = (camp?.y ?? wy) - wy;
+  const baseAngle = dx === 0 && dy === 0 ? 0 : Math.atan2(dy, dx);
+  const campDist = Math.hypot(dx, dy);
+  const minR = Math.min(26, Math.max(13, Math.floor(size * 0.24), Math.ceil(campDist) + 4));
+  const maxR = Math.min(34, Math.max(minR + 5, Math.floor(size * 0.32)));
+
+  const angleOffsets = [0, 0.25, -0.25, 0.5, -0.5, 0.85, -0.85];
+  for (let r = maxR; r >= minR; r -= 2) {
+    for (let i = 0; i < angleOffsets.length; i++) {
+      const a = baseAngle + angleOffsets[i];
+      const tx = Math.max(2, Math.min(size - 3, Math.round(wx + Math.cos(a) * r)));
+      const ty = Math.max(2, Math.min(size - 3, Math.round(wy + Math.sin(a) * r)));
+      if (camp && Math.hypot(tx - camp.x, ty - camp.y) < 4) continue;
+      if (isCaravanCampTileSafe(world, tx, ty)) return { x: tx, y: ty };
+    }
+  }
+
+  for (let r = maxR; r >= minR; r -= 2) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const a = baseAngle + (attempt * Math.PI) / 12;
+      const tx = Math.max(2, Math.min(size - 3, Math.round(wx + Math.cos(a) * r)));
+      const ty = Math.max(2, Math.min(size - 3, Math.round(wy + Math.sin(a) * r)));
+      if (camp && Math.hypot(tx - camp.x, ty - camp.y) < 4) continue;
+      if (isCaravanTilePassable(world, tx, ty)) return { x: tx, y: ty };
+    }
+  }
+
+  const outAngle = baseAngle;
+  return {
+    x: Math.max(2, Math.min(size - 3, Math.round(wx + Math.cos(outAngle) * minR))),
+    y: Math.max(2, Math.min(size - 3, Math.round(wy + Math.sin(outAngle) * minR)))
+  };
+}
+
+function stepCaravanCoordToward(world, c, tx, ty) {
+  const size = world?.size || 64;
+  const cx = Number.isFinite(c.x) ? Math.round(c.x) : 0;
+  const cy = Number.isFinite(c.y) ? Math.round(c.y) : 0;
+  const gx = Math.max(0, Math.min(size - 1, Math.round(tx)));
+  const gy = Math.max(0, Math.min(size - 1, Math.round(ty)));
+  const dx = Math.sign(gx - cx);
+  const dy = Math.sign(gy - cy);
+  if (dx === 0 && dy === 0) return;
+
+  const candidates = [];
+  if (dx !== 0 && dy !== 0) candidates.push([cx + dx, cy + dy]);
+  if (dx !== 0) candidates.push([cx + dx, cy]);
+  if (dy !== 0) candidates.push([cx, cy + dy]);
+  if (dx !== 0 && dy === 0) {
+    candidates.push([cx, cy + 1], [cx, cy - 1]);
+  } else if (dy !== 0 && dx === 0) {
+    candidates.push([cx + 1, cy], [cx - 1, cy]);
+  } else {
+    candidates.push([cx + dx, cy - dy], [cx - dx, cy + dy]);
+  }
+
+  for (let i = 0; i < candidates.length; i++) {
+    const [nx, ny] = candidates[i];
+    if (isCaravanTilePassable(world, nx, ny)) {
+      c.x = nx;
+      c.y = ny;
+      return;
+    }
+  }
+
+  c.x = Math.max(0, Math.min(size - 1, cx + dx));
+  c.y = Math.max(0, Math.min(size - 1, cy + dy));
+}
+
+export function summonCaravanNow(world, preferredMerchantId = null, opts = {}) {
   if (!world) return null;
   ensureCollectiblesState(world);
   if (!world.merchantRelations || typeof world.merchantRelations !== 'object') {
@@ -430,6 +552,8 @@ export function summonCaravanNow(world, preferredMerchantId = null) {
   const { visualStyle, hasCamel, hasWagon, hasMule } = getCaravanVisualStyle(world, merchant);
   const offers = buildCaravanOffers(world, merchant, rel);
   const camp = findCaravanCampTile(world);
+  const approach = findCaravanApproachTile(world, camp);
+  const immediate = Boolean(opts && opts.immediate);
 
   world.caravan = {
     active: true,
@@ -446,8 +570,15 @@ export function summonCaravanNow(world, preferredMerchantId = null) {
     hasMule,
     stayTimer: CLOCK_SECONDS_PER_DAY * 0.6,
     cooldown: 0,
-    x: camp.x,
-    y: camp.y,
+    campX: camp.x,
+    campY: camp.y,
+    entryX: approach.x,
+    entryY: approach.y,
+    x: immediate ? camp.x : approach.x,
+    y: immediate ? camp.y : approach.y,
+    phase: immediate ? 'camped' : 'arriving',
+    stepTimer: 0,
+    leaveTimer: 0,
     grumpy: rel.malice >= 75,
     offers,
     offer: offers[0] || null,
@@ -464,7 +595,9 @@ export function summonCaravanNow(world, preferredMerchantId = null) {
     affinity: rel.affinity
   };
 
-  world.lastEvent = `${merchant.icon} Caravana de ${merchant.name} (${merchant.title}) acampou perto do oásis!`;
+  world.lastEvent = immediate
+    ? `${merchant.icon} Caravana de ${merchant.name} (${merchant.title}) acampou perto da vila!`
+    : `${merchant.icon} Caravana de ${merchant.name} foi avistada no horizonte chegando pelo deserto!`;
   return world.caravan;
 }
 
@@ -560,10 +693,47 @@ export function stepCaravanSystem(world, dt) {
 
   const c = world.caravan;
   if (c.active) {
-    c.stayTimer -= dt;
-    if (c.stayTimer <= 0) {
-      c.active = false;
-      c.cooldown = CLOCK_SECONDS_PER_DAY * 0.85;
+    if (c.phase === 'arriving') {
+      if (!Number.isFinite(c.campX) || !Number.isFinite(c.campY)) {
+        const camp = findCaravanCampTile(world);
+        c.campX = camp.x;
+        c.campY = camp.y;
+      }
+      c.stepTimer = (c.stepTimer || 0) + dt;
+      while (c.stepTimer >= 0.42) {
+        c.stepTimer -= 0.42;
+        stepCaravanCoordToward(world, c, c.campX, c.campY);
+        if (Math.hypot(c.x - c.campX, c.y - c.campY) <= 1.5) break;
+      }
+      if (Math.hypot(c.x - c.campX, c.y - c.campY) <= 1.5) {
+        c.x = c.campX;
+        c.y = c.campY;
+        c.phase = 'camped';
+        world.lastEvent = `${c.icon || '🐪'} Caravana de ${c.merchantName || 'Mercador'} montou acampamento perto da vila!`;
+      }
+    } else if (c.phase === 'leaving') {
+      const size = world?.size || 64;
+      const exitX = Math.max(0, Math.min(size - 1, c.entryX ?? ((c.campX ?? world.wellX ?? 32) + 18)));
+      const exitY = Math.max(0, Math.min(size - 1, c.entryY ?? c.campY ?? world.wellY ?? 32));
+      c.leaveTimer = (Number.isFinite(c.leaveTimer) ? c.leaveTimer : 45) - dt;
+      c.stepTimer = (c.stepTimer || 0) + dt;
+      while (c.stepTimer >= 0.42) {
+        c.stepTimer -= 0.42;
+        stepCaravanCoordToward(world, c, exitX, exitY);
+        if (Math.hypot(c.x - exitX, c.y - exitY) <= 2.0) break;
+      }
+      if (Math.hypot(c.x - exitX, c.y - exitY) <= 2.0 || c.leaveTimer <= 0) {
+        c.active = false;
+        c.cooldown = CLOCK_SECONDS_PER_DAY * 0.85;
+      }
+    } else {
+      c.stayTimer -= dt;
+      if (c.stayTimer <= 0) {
+        c.phase = 'leaving';
+        c.leaveTimer = 45;
+        c.stepTimer = 0;
+        world.lastEvent = `${c.icon || '🐪'} Caravana de ${c.merchantName || 'Mercador'} desmontou a tenda e partiu...`;
+      }
     }
   } else {
     c.cooldown = Math.max(0, (c.cooldown || 0) - dt);

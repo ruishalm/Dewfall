@@ -7,6 +7,28 @@ import { t, getLocale, onLocaleChange, getLocalAiEnabled } from '../i18n/locale.
 const MAX_LOG_MESSAGES = 30;
 const MAX_CHIPS = 3;
 const MOBILE_BREAKPOINT_PX = 720;
+const CHAT_SIZE_STORAGE_KEY = 'dewfall_chat_size_v1';
+
+function loadChatSizePreference() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(CHAT_SIZE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveChatSizePreference(state) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(CHAT_SIZE_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage errors (e.g. private mode / quota)
+  }
+}
 
 const SPECIES_EMOJI = Object.freeze({
   human: '🧑',
@@ -106,15 +128,26 @@ export function createNpcChat({
 
   // Main expanded chat panel
   const panelEl = document.createElement('section');
-  panelEl.className = 'npc-chat-panel';
+  panelEl.className = 'npc-chat-panel size-normal';
   panelEl.setAttribute('aria-live', 'polite');
 
-  // 1. Header
+  const resizeHandleEl = document.createElement('div');
+  resizeHandleEl.className = 'npc-chat-resize-handle';
+  resizeHandleEl.setAttribute('aria-hidden', 'true');
+  resizeHandleEl.title = 'Arrastar para redimensionar';
+
+  // 1. Header (2 rows: topbar + dedicated NPC targets bar)
   const headerEl = document.createElement('header');
   headerEl.className = 'npc-chat-header';
 
-  const targetsEl = document.createElement('div');
-  targetsEl.className = 'npc-chat-targets';
+  const topbarEl = document.createElement('div');
+  topbarEl.className = 'npc-chat-topbar';
+
+  const titleEl = document.createElement('span');
+  titleEl.className = 'npc-chat-title';
+  const countEl = document.createElement('small');
+  countEl.className = 'npc-chat-count';
+  titleEl.append(document.createTextNode('💬 Conversa '), countEl);
 
   const headerMetaEl = document.createElement('div');
   headerMetaEl.className = 'npc-chat-header-controls';
@@ -122,13 +155,23 @@ export function createNpcChat({
   const aiPillEl = document.createElement('span');
   aiPillEl.className = 'npc-chat-ai-pill';
 
+  const sizeBtnEl = document.createElement('button');
+  sizeBtnEl.type = 'button';
+  sizeBtnEl.className = 'npc-chat-size-btn';
+  sizeBtnEl.textContent = '⤢';
+
   const collapseBtnEl = document.createElement('button');
   collapseBtnEl.type = 'button';
   collapseBtnEl.className = 'npc-chat-collapse-btn';
   collapseBtnEl.textContent = '−';
 
-  headerMetaEl.append(aiPillEl, collapseBtnEl);
-  headerEl.append(targetsEl, headerMetaEl);
+  headerMetaEl.append(aiPillEl, sizeBtnEl, collapseBtnEl);
+  topbarEl.append(titleEl, headerMetaEl);
+
+  const targetsEl = document.createElement('div');
+  targetsEl.className = 'npc-chat-targets';
+
+  headerEl.append(topbarEl, targetsEl);
 
   // 2. Log
   const logEl = document.createElement('div');
@@ -154,8 +197,76 @@ export function createNpcChat({
   sendBtnEl.className = 'npc-chat-send';
 
   inputRowEl.append(inputEl, sendBtnEl);
-  panelEl.append(headerEl, logEl, chipsEl, inputRowEl);
+  panelEl.append(resizeHandleEl, headerEl, logEl, chipsEl, inputRowEl);
   parent.append(panelEl, collapsedBtnEl);
+
+  let sizeMode = 'normal';
+  let resizeDrag = null;
+
+  function clampCustomSize(w, h) {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const newW = Math.max(320, Math.min(vw - 28, 680, Math.round(w)));
+    const newH = Math.max(240, Math.min(Math.round(vh * 0.75), Math.round(h)));
+    return { w: newW, h: newH };
+  }
+
+  function updateSizeButton() {
+    const isLarge = sizeMode === 'large';
+    sizeBtnEl.textContent = isLarge ? '⤡' : '⤢';
+    const titleText = isLarge
+      ? 'Tamanho da janela: Grande'
+      : (sizeMode === 'compact'
+        ? 'Tamanho da janela: Compacto'
+        : (sizeMode === 'custom'
+          ? 'Tamanho da janela: Personalizado'
+          : 'Tamanho da janela: Normal'));
+    sizeBtnEl.title = titleText;
+    sizeBtnEl.setAttribute('aria-label', titleText);
+  }
+
+  function applySizePreset(mode, { persist = true } = {}) {
+    const valid = mode === 'large' || mode === 'compact' ? mode : 'normal';
+    sizeMode = valid;
+    panelEl.style.width = '';
+    panelEl.style.height = '';
+    panelEl.classList.remove('size-compact', 'size-normal', 'size-large');
+    panelEl.classList.add(`size-${valid}`);
+    updateSizeButton();
+    if (persist) {
+      saveChatSizePreference({ mode: valid });
+    }
+  }
+
+  function applyCustomSize(w, h, { persist = false } = {}) {
+    const clamped = clampCustomSize(w, h);
+    sizeMode = 'custom';
+    panelEl.classList.remove('size-compact', 'size-normal', 'size-large');
+    panelEl.style.width = `${clamped.w}px`;
+    panelEl.style.height = `${clamped.h}px`;
+    updateSizeButton();
+    if (persist) {
+      saveChatSizePreference({ mode: 'custom', w: clamped.w, h: clamped.h });
+    }
+  }
+
+  function restoreSavedSize() {
+    const saved = loadChatSizePreference();
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT_PX;
+    if (saved?.mode === 'custom' && Number.isFinite(Number(saved.w)) && Number.isFinite(Number(saved.h)) && !isMobile) {
+      applyCustomSize(Number(saved.w), Number(saved.h), { persist: false });
+      return;
+    }
+    if (saved?.mode === 'large') {
+      applySizePreset('large', { persist: false });
+      return;
+    }
+    if (saved?.mode === 'compact' && !isMobile) {
+      applySizePreset('compact', { persist: false });
+      return;
+    }
+    applySizePreset('normal', { persist: false });
+  }
 
   function getActiveNpc() {
     if (activeNpcId === null || activeNpcId === undefined) return null;
@@ -231,6 +342,7 @@ export function createNpcChat({
 
   function renderTargets() {
     targetsEl.replaceChildren();
+    countEl.textContent = nearbyNpcs.length > 0 ? `(${nearbyNpcs.length} perto)` : '';
 
     if (nearbyNpcs.length === 0) {
       const emptyEl = document.createElement('span');
@@ -536,9 +648,85 @@ export function createNpcChat({
     e.stopPropagation();
   }
 
+  function handleSizeToggleClick(e) {
+    e.stopPropagation();
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT_PX;
+    let nextMode;
+    if (isMobile) {
+      nextMode = sizeMode === 'large' ? 'normal' : 'large';
+    } else if (sizeMode === 'normal') {
+      nextMode = 'large';
+    } else if (sizeMode === 'large') {
+      nextMode = 'compact';
+    } else {
+      nextMode = 'normal';
+    }
+    applySizePreset(nextMode, { persist: true });
+    resetIdleTimer();
+  }
+
+  function handleResizePointerDown(e) {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    e.preventDefault();
+    resizeHandleEl.setPointerCapture?.(e.pointerId);
+    resizeDrag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: panelEl.offsetWidth,
+      startH: panelEl.offsetHeight
+    };
+    clearIdleTimer();
+  }
+
+  function handleResizePointerMove(e) {
+    if (!resizeDrag || (e.pointerId !== undefined && e.pointerId !== resizeDrag.pointerId)) return;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const newW = Math.max(320, Math.min(vw - 28, 680, resizeDrag.startW + (e.clientX - resizeDrag.startX)));
+    const newH = Math.max(240, Math.min(Math.round(vh * 0.75), resizeDrag.startH + (resizeDrag.startY - e.clientY)));
+    sizeMode = 'custom';
+    panelEl.classList.remove('size-compact', 'size-normal', 'size-large');
+    panelEl.style.width = `${Math.round(newW)}px`;
+    panelEl.style.height = `${Math.round(newH)}px`;
+    updateSizeButton();
+  }
+
+  function finishResizeDrag(e) {
+    if (!resizeDrag || (e.pointerId !== undefined && e.pointerId !== resizeDrag.pointerId)) return;
+    const pid = resizeDrag.pointerId;
+    resizeDrag = null;
+    try {
+      if (resizeHandleEl.hasPointerCapture?.(pid)) {
+        resizeHandleEl.releasePointerCapture(pid);
+      } else {
+        resizeHandleEl.releasePointerCapture?.(pid);
+      }
+    } catch {
+      // Ignore if capture already released
+    }
+    const w = Math.round(parseFloat(panelEl.style.width) || panelEl.offsetWidth);
+    const h = Math.round(parseFloat(panelEl.style.height) || panelEl.offsetHeight);
+    saveChatSizePreference({ mode: 'custom', w, h });
+    resetIdleTimer();
+  }
+
   collapsedBtnEl.addEventListener('click', handleCollapsedClick);
   collapsedBtnEl.addEventListener('pointerdown', stopCanvasPointerLeak);
   collapsedBtnEl.addEventListener('mousedown', stopCanvasPointerLeak);
+
+  sizeBtnEl.addEventListener('click', handleSizeToggleClick);
+  sizeBtnEl.addEventListener('pointerdown', stopCanvasPointerLeak);
+  sizeBtnEl.addEventListener('mousedown', stopCanvasPointerLeak);
+
+  resizeHandleEl.addEventListener('pointerdown', handleResizePointerDown);
+  resizeHandleEl.addEventListener('mousedown', stopCanvasPointerLeak);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointermove', handleResizePointerMove);
+    window.addEventListener('pointerup', finishResizeDrag);
+    window.addEventListener('pointercancel', finishResizeDrag);
+  }
 
   collapseBtnEl.addEventListener('click', handleCollapseClick);
   sendBtnEl.addEventListener('click', handleSendClick);
@@ -725,10 +913,21 @@ export function createNpcChat({
     if (destroyed) return;
     destroyed = true;
     clearIdleTimer();
+    resizeDrag = null;
     unsubscribeLocale();
     collapsedBtnEl.removeEventListener('click', handleCollapsedClick);
     collapsedBtnEl.removeEventListener('pointerdown', stopCanvasPointerLeak);
     collapsedBtnEl.removeEventListener('mousedown', stopCanvasPointerLeak);
+    sizeBtnEl.removeEventListener('click', handleSizeToggleClick);
+    sizeBtnEl.removeEventListener('pointerdown', stopCanvasPointerLeak);
+    sizeBtnEl.removeEventListener('mousedown', stopCanvasPointerLeak);
+    resizeHandleEl.removeEventListener('pointerdown', handleResizePointerDown);
+    resizeHandleEl.removeEventListener('mousedown', stopCanvasPointerLeak);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointermove', handleResizePointerMove);
+      window.removeEventListener('pointerup', finishResizeDrag);
+      window.removeEventListener('pointercancel', finishResizeDrag);
+    }
     collapseBtnEl.removeEventListener('click', handleCollapseClick);
     sendBtnEl.removeEventListener('click', handleSendClick);
     inputEl.removeEventListener('keydown', handleInputKeyDown);
@@ -749,6 +948,7 @@ export function createNpcChat({
   }
 
   // Initial render
+  restoreSavedSize();
   renderAll();
 
   return {

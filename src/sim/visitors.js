@@ -146,10 +146,12 @@ function pickSpawnPosition(world, seedNum, fallback) {
   const wellY = Number.isFinite(world?.wellY) ? world.wellY : Math.floor(size * 0.5);
   const seed = (world?.seed || 1337) + Math.floor(seedNum || 0);
   const baseAngle = hash2i(seedNum || 1, world?.day || 1, seed) * Math.PI * 2;
+  const minR = Math.min(26, Math.max(10, Math.floor(size * 0.30)));
+  const maxR = Math.min(36, Math.max(14, Math.floor(size * 0.42)));
 
   for (let attempt = 0; attempt < 16; attempt++) {
     const angle = baseAngle + (attempt * Math.PI) / 8;
-    const radius = 10 + hash2i(seedNum + attempt + 7, world?.day || 1, seed) * 3;
+    const radius = minR + hash2i(seedNum + attempt + 7, world?.day || 1, seed) * (maxR - minR);
     const sx = clampCoord(wellX + Math.cos(angle) * radius, size);
     const sy = clampCoord(wellY + Math.sin(angle) * radius, size);
     if (isTilePassable(world, sx, sy)) {
@@ -298,7 +300,8 @@ export function findEmptyHutIdx(world) {
 }
 
 /**
- * Picks a safe, flat, non-rock, non-water empty tile 4..9 tiles from the well for a visitor camp tent.
+ * Picks a safe, flat, non-rock, non-water empty tile outside the oasis plaza for a visitor camp tent,
+ * separated from existing visitor and caravan camps.
  * @param {object} world
  * @param {number} [seedNum=0]
  * @returns {{ x: number, y: number }}
@@ -307,32 +310,61 @@ export function pickCampTile(world, seedNum = 0) {
   const size = world?.size || 64;
   const wellX = Number.isFinite(world?.wellX) ? world.wellX : Math.floor(size * 0.36);
   const wellY = Number.isFinite(world?.wellY) ? world.wellY : Math.floor(size * 0.5);
-  const occupiedCamps = new Set(
-    (Array.isArray(world?.visitors) ? world.visitors : [])
-      .filter((v) => Number.isFinite(v?.campX) && Number.isFinite(v?.campY))
-      .map((v) => `${v.campX},${v.campY}`)
-  );
+  const minR = Math.min(8, Math.max(5, Math.floor(size * 0.12)));
+  const maxR = Math.min(14, Math.max(7, Math.floor(size * 0.22)));
+
+  const existingCamps = [];
+  if (Array.isArray(world?.visitors)) {
+    for (let i = 0; i < world.visitors.length; i++) {
+      const v = world.visitors[i];
+      if (Number.isFinite(v?.campX) && Number.isFinite(v?.campY)) {
+        existingCamps.push({ x: v.campX, y: v.campY });
+      }
+    }
+  }
+  if (world?.caravan?.active) {
+    const cx = Number.isFinite(world.caravan.campX) ? world.caravan.campX : world.caravan.x;
+    const cy = Number.isFinite(world.caravan.campY) ? world.caravan.campY : world.caravan.y;
+    if (Number.isFinite(cx) && Number.isFinite(cy)) {
+      existingCamps.push({ x: cx, y: cy });
+    }
+  }
 
   const candidates = [];
-  for (let dy = -9; dy <= 9; dy++) {
-    for (let dx = -9; dx <= 9; dx++) {
+  const nearCandidates = [];
+  for (let dy = -maxR; dy <= maxR; dy++) {
+    for (let dx = -maxR; dx <= maxR; dx++) {
       const dist = Math.hypot(dx, dy);
-      if (dist < 4 || dist > 9) continue;
+      if (dist < minR || dist > maxR) continue;
       const tx = wellX + dx;
       const ty = wellY + dy;
-      if (occupiedCamps.has(`${tx},${ty}`)) continue;
-      if (isSafeCampTile(world, tx, ty)) {
+      if (!isSafeCampTile(world, tx, ty)) continue;
+
+      let tooClose = false;
+      let exactOverlap = false;
+      for (let i = 0; i < existingCamps.length; i++) {
+        const d = Math.hypot(tx - existingCamps[i].x, ty - existingCamps[i].y);
+        if (d < 5) {
+          tooClose = true;
+          if (d < 1) exactOverlap = true;
+          break;
+        }
+      }
+      if (!tooClose) {
         candidates.push({ x: tx, y: ty });
+      } else if (!exactOverlap) {
+        nearCandidates.push({ x: tx, y: ty });
       }
     }
   }
 
-  if (candidates.length > 0) {
+  const pool = candidates.length > 0 ? candidates : nearCandidates;
+  if (pool.length > 0) {
     const seed = (world?.seed || 1337) + Math.floor(seedNum || 0) * 31;
-    let best = candidates[0];
+    let best = pool[0];
     let bestScore = -1;
-    for (let i = 0; i < candidates.length; i++) {
-      const c = candidates[i];
+    for (let i = 0; i < pool.length; i++) {
+      const c = pool[i];
       const score = hash2i(c.x, c.y, seed);
       if (score > bestScore) {
         bestScore = score;
@@ -342,8 +374,20 @@ export function pickCampTile(world, seedNum = 0) {
     return best;
   }
 
+  for (let dy = -maxR - 2; dy <= maxR + 2; dy++) {
+    for (let dx = -maxR - 2; dx <= maxR + 2; dx++) {
+      const dist = Math.hypot(dx, dy);
+      if (dist < 4 || dist > maxR + 2) continue;
+      const tx = wellX + dx;
+      const ty = wellY + dy;
+      if (isSafeCampTile(world, tx, ty)) {
+        return { x: tx, y: ty };
+      }
+    }
+  }
+
   return {
-    x: clampCoord(wellX + 3, size),
+    x: clampCoord(wellX + minR, size),
     y: clampCoord(wellY + 3, size)
   };
 }
@@ -406,6 +450,7 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
       declinedMoveIn: false,
       pendingProactivePrompt: false,
       hasCampTent,
+      campBuilt: false,
       campX: campPos.x,
       campY: campPos.y,
       x: spawnPos.x,
@@ -472,6 +517,7 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
       declinedMoveIn: false,
       pendingProactivePrompt: false,
       hasCampTent,
+      campBuilt: false,
       campX: campPos.x,
       campY: campPos.y,
       x: spawnPos.x,
@@ -748,6 +794,26 @@ export function stepVisitors(world, dt) {
           }
         }
       }
+    } else if (v.hasCampTent && v.campBuilt === false) {
+      const campX = Number.isFinite(v.campX) ? v.campX : wellX;
+      const campY = Number.isFinite(v.campY) ? v.campY : wellY;
+      if (Math.hypot(v.x - campX, v.y - campY) <= 1.6) {
+        v.campBuilt = true;
+        v._headingToWell = true;
+        v.path = [];
+      } else {
+        v.stepTimer = (v.stepTimer || 0) + stepDt;
+        while (v.stepTimer >= 0.42) {
+          v.stepTimer -= 0.42;
+          stepVisitorAlongPath(world, v, campX, campY, 1);
+          if (Math.hypot(v.x - campX, v.y - campY) <= 1.6) {
+            v.campBuilt = true;
+            v._headingToWell = true;
+            v.path = [];
+            break;
+          }
+        }
+      }
     } else {
       v.stepTimer = (v.stepTimer || 0) + stepDt;
       if (v.stepTimer >= 0.75) {
@@ -766,58 +832,60 @@ export function stepVisitors(world, dt) {
       }
     }
 
-    const fallbackStay = VISITOR_ARCHETYPES[v.archetype]?.staySeconds || 240;
-    v.stayTimer = (Number.isFinite(v.stayTimer) ? v.stayTimer : fallbackStay) - stepDt;
-    if (v.stayTimer <= 0) {
-      world.visitors.splice(i, 1);
+    if (!v.hasCampTent || v.campBuilt !== false) {
+      const fallbackStay = VISITOR_ARCHETYPES[v.archetype]?.staySeconds || 240;
+      v.stayTimer = (Number.isFinite(v.stayTimer) ? v.stayTimer : fallbackStay) - stepDt;
+      if (v.stayTimer <= 0) {
+        world.visitors.splice(i, 1);
 
-      if ((v.affinity ?? 10) >= 12 || v.archetype !== 'refugee') {
-        recordNpcMemory(v, 'Fui viajar mas prometi voltar ao vale!', {
-          kind: 'promise',
-          day: currentDay,
-          weight: 2
-        });
-        const returnDay = currentDay + 2 + (Math.abs(String(v.id).length + (v.stage || 1)) % 3);
-        world.returningVisitors.push({
+        if ((v.affinity ?? 10) >= 12 || v.archetype !== 'refugee') {
+          recordNpcMemory(v, 'Fui viajar mas prometi voltar ao vale!', {
+            kind: 'promise',
+            day: currentDay,
+            weight: 2
+          });
+          const returnDay = currentDay + 2 + (Math.abs(String(v.id).length + (v.stage || 1)) % 3);
+          world.returningVisitors.push({
+            id: v.id,
+            catalogId: v.catalogId || null,
+            name: v.name,
+            title: v.title || '',
+            gender: v.gender || 'F',
+            species: v.species || 'human',
+            appearance: v.appearance ? { ...v.appearance } : null,
+            mbti: v.mbti || 'ENFP',
+            personality: v.personality || '',
+            rarity: v.rarity || 'common',
+            trait: v.trait || null,
+            quote: v.quote || '',
+            job: v.job || 'generalist',
+            archetype: v.archetype,
+            stage: Math.min(v.targetStages || 1, (v.stage || 1) + 1),
+            targetStages: v.targetStages || 1,
+            interests: Array.isArray(v.interests) ? [...v.interests] : [],
+            memories: Array.isArray(v.memories) ? v.memories.map((m) => (m && typeof m === 'object' ? { ...m } : m)) : [],
+            affinity: v.affinity ?? 10,
+            boostedTopics: Array.isArray(v.boostedTopics) ? [...v.boostedTopics] : [],
+            returnDay,
+            promiseText: 'Volto em alguns dias trazendo sementes!',
+            giftKind: 'seeds'
+          });
+        }
+
+        world.alumniVisitors.push({
           id: v.id,
           catalogId: v.catalogId || null,
           name: v.name,
           title: v.title || '',
-          gender: v.gender || 'F',
           species: v.species || 'human',
-          appearance: v.appearance ? { ...v.appearance } : null,
-          mbti: v.mbti || 'ENFP',
-          personality: v.personality || '',
-          rarity: v.rarity || 'common',
-          trait: v.trait || null,
-          quote: v.quote || '',
-          job: v.job || 'generalist',
           archetype: v.archetype,
-          stage: Math.min(v.targetStages || 1, (v.stage || 1) + 1),
-          targetStages: v.targetStages || 1,
-          interests: Array.isArray(v.interests) ? [...v.interests] : [],
-          memories: Array.isArray(v.memories) ? v.memories.map((m) => (m && typeof m === 'object' ? { ...m } : m)) : [],
+          stage: v.stage || 1,
           affinity: v.affinity ?? 10,
-          boostedTopics: Array.isArray(v.boostedTopics) ? [...v.boostedTopics] : [],
-          returnDay,
-          promiseText: 'Volto em alguns dias trazendo sementes!',
-          giftKind: 'seeds'
+          day: currentDay
         });
-      }
-
-      world.alumniVisitors.push({
-        id: v.id,
-        catalogId: v.catalogId || null,
-        name: v.name,
-        title: v.title || '',
-        species: v.species || 'human',
-        archetype: v.archetype,
-        stage: v.stage || 1,
-        affinity: v.affinity ?? 10,
-        day: currentDay
-      });
-      if (world.alumniVisitors.length > 20) {
-        world.alumniVisitors = world.alumniVisitors.slice(-20);
+        if (world.alumniVisitors.length > 20) {
+          world.alumniVisitors = world.alumniVisitors.slice(-20);
+        }
       }
     }
   }

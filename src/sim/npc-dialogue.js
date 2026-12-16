@@ -201,7 +201,7 @@ function readWorldSnapshot(world) {
 
   const isNight = w.isNight !== undefined
     ? Boolean(w.isNight)
-    : (Number.isFinite(w.timeOfDay) ? (w.timeOfDay >= 19.5 || w.timeOfDay < 5.0) : false);
+    : (Number.isFinite(w.timeOfDay) ? (w.timeOfDay >= 18 || w.timeOfDay < 6) : false);
 
   const villagerCount = Array.isArray(w.villagers)
     ? w.villagers.length
@@ -829,6 +829,7 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
 
   const systemContent =
     `You are ${name}, a friendly ${species} ${job} living in the oasis village Dewfall.${traitPart}${playerPart}` +
+    ` Speak casually like a cozy rustic villager, NEVER like an AI assistant (never say "how can I assist you" or "I am here to help").` +
     ` Reply strictly in ${langName} using 1 or 2 natural, simple sentences. Do not use HTML tags, brackets, or gibberish.${proactiveHint}${cleanFact}`;
 
   const cleanHistory = Array.isArray(history)

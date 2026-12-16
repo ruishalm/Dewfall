@@ -1603,6 +1603,7 @@ test('v0.9.4 — Oasis palm tree save/recovery, casual greeting chips & anti-gib
   assert.equal(isCoherentReply('OCEANS</BR></EN> FIM</BR></EM> O E FEREU</TFERRES</T>...'), false);
   assert.equal(isCoherentReply('OIA FE REVERE(OJTEFTREQUE(TBRAS)))))'), false);
   assert.equal(isCoherentReply('ABRACADABRASUPERLONGATOKENWITHOUTSPACES'), false);
+  assert.equal(isCoherentReply('Olá! Como posso te auxiliar hoje?'), false);
   assert.equal(isCoherentReply('Oi Guardião! Precisamos de um pouco mais de lenha para manter a fogueira acesa.'), true);
   assert.equal(isCoherentReply('Hello Guardian! The oasis breeze feels nice today.'), true);
 
@@ -1680,6 +1681,7 @@ test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning 
   assert.equal(picky.stage, 2);
 
   // 4) Departure -> returningVisitors save/load -> returns on returnDay keeping Micro-RAG memory
+  picky.campBuilt = true;
   picky.affinity = 25;
   picky.stayTimer = 0.5;
   stepVisitors(w, 1.0);
@@ -2030,4 +2032,62 @@ test('v0.9.7 — Caravan commerce (goodwill/malice, haggle, era style), collecti
   assert.equal(reloaded.caravan.active, true);
   assert.equal(reloaded.caravan.merchantId, 'm_tariq');
   assert.equal(reloaded.caravan.offers.length, w.caravan.offers.length);
+});
+
+test('v0.9.9 — Horizon arrival, visitor camp march & tent pitch, separated camps, and caravan arriving/camped/leaving lifecycle', async () => {
+  const { spawnVisitor, stepVisitors } = await import('../src/sim/visitors.js');
+  const { summonCaravanNow, stepCaravanSystem } = await import('../src/sim/commerce.js');
+
+  const w = createWorld({ size: 64, seed: 999, startMode: 'oasis' });
+  w.stats.hutCount = 1; // Ensure stepCaravanSystem does not early-return
+
+  // 1) Visitor spawns away from oasis with campBuilt: false and keeps full stayTimer until pitching tent
+  const v1 = spawnVisitor(w, { archetype: 'passerby' });
+  assert.ok(v1);
+  assert.equal(v1.hasCampTent, true);
+  assert.equal(v1.campBuilt, false);
+  const spawnDistFromWell = Math.hypot(v1.x - w.wellX, v1.y - w.wellY);
+  assert.ok(spawnDistFromWell >= 10, `Expected visitor to spawn near horizon (>= 10 tiles from well), got ${spawnDistFromWell}`);
+  const initialStay = v1.stayTimer;
+
+  // Step slightly: stayTimer should not decrement before campBuilt === true
+  stepVisitors(w, 0.5);
+  assert.equal(v1.stayTimer, initialStay);
+
+  // March visitor until tent is pitched
+  for (let i = 0; i < 120 && v1.campBuilt === false; i++) {
+    stepVisitors(w, 0.5);
+  }
+  assert.equal(v1.campBuilt, true, 'Visitor should pitch tent after marching to camp');
+  assert.ok(Math.hypot(v1.x - v1.campX, v1.y - v1.campY) <= 1.6);
+
+  // 2) Caravan spawns at horizon (phase: arriving), separated from visitor camp, marches to camp, then leaves
+  const caravan = summonCaravanNow(w, 'm_zahir');
+  assert.ok(caravan);
+  assert.equal(caravan.phase, 'arriving');
+  assert.ok(Math.hypot(caravan.x - caravan.campX, caravan.y - caravan.campY) >= 4, 'Caravan should start away from campX/campY');
+  assert.ok(Math.hypot(caravan.campX - v1.campX, caravan.campY - v1.campY) >= 5, 'Caravan camp should stay >= 5 tiles from visitor camp');
+
+  // Second visitor camp should also avoid both existing camps (>= 5 tiles)
+  const v2 = spawnVisitor(w, { archetype: 'vacationer' });
+  assert.ok(Math.hypot(v2.campX - v1.campX, v2.campY - v1.campY) >= 5);
+  assert.ok(Math.hypot(v2.campX - caravan.campX, v2.campY - caravan.campY) >= 5);
+
+  for (let i = 0; i < 120 && w.caravan.phase === 'arriving'; i++) {
+    stepCaravanSystem(w, 0.5);
+  }
+  assert.equal(w.caravan.phase, 'camped');
+  assert.equal(w.caravan.x, w.caravan.campX);
+  assert.equal(w.caravan.y, w.caravan.campY);
+
+  // Finish stayTimer -> transition to leaving -> reach exit and deactivate
+  w.caravan.stayTimer = 0.2;
+  stepCaravanSystem(w, 0.5);
+  assert.equal(w.caravan.phase, 'leaving');
+  assert.equal(w.caravan.active, true);
+
+  for (let i = 0; i < 160 && w.caravan.active; i++) {
+    stepCaravanSystem(w, 0.5);
+  }
+  assert.equal(w.caravan.active, false);
 });

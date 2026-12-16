@@ -629,7 +629,7 @@ function findSparkTarget(w) {
 
 function isNightForSleep(w) {
   const t = w?.timeOfDay ?? 12;
-  return t >= 19 || t < 5.5;
+  return t >= 18 || t < 6;
 }
 
 function findPlayerHutCell(w) {
@@ -692,7 +692,7 @@ const handlers = {
 
   onRestDawn() {
     if (!isNightForSleep(world)) {
-      hud?.showToast('☀️ Só é possível dormir durante a noite (após 19h)!');
+      hud?.showToast('☀️ Só é possível dormir durante a noite (após 15h)!');
       return;
     }
     restUntilDawn(world);
@@ -1104,7 +1104,7 @@ const interiorView = createInteriorView(document.body, {
   },
   onSleep: () => {
     if (!isNightForSleep(world)) {
-      hud?.showToast('☀️ Só é possível dormir durante a noite (após 19h)!');
+      hud?.showToast('☀️ Só é possível dormir durante a noite (após 15h)!');
       return;
     }
     handlers.onRestDawn?.();
@@ -1120,7 +1120,7 @@ function tryEnterStructure(idx) {
     const lot = findLotForHut(world, idx);
     if (lot?.job === 'player_hut') {
       if (!isNightForSleep(world)) {
-        hud.showToast('☀️ Só é possível dormir na tenda durante a noite (após 19h)!');
+        hud.showToast('☀️ Só é possível dormir na tenda durante a noite (após 15h)!');
         return false;
       }
       sleepPromptDismissedNearHut = false;

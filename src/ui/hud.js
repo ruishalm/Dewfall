@@ -1325,7 +1325,7 @@ export function createHud(rootEl, handlers = {}) {
       const isPlayer = lot?.job === 'player_hut';
       const canTentSleep = isPlayer && level === 0;
       const tod = world.timeOfDay ?? 12;
-      const isNight = tod >= 19 || tod < 5.5;
+      const isNight = tod >= 18 || tod < 6;
       refs.btnHiSleep.classList.toggle('hidden', !canTentSleep);
       refs.btnHiSleep.disabled = !isNight;
       refs.btnHiSleep.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Dormir (só à noite)';
@@ -1542,12 +1542,12 @@ export function createHud(rootEl, handlers = {}) {
       }
     }
 
-    // relógio de 20 h (GDD §7.17): o sol nasce às 5h e se põe às 15h
+    // relógio de 20 h (GDD §7.17): o sol nasce às 5h (6 solar) e se põe às 15h (18 solar)
     const solar = hours + minutes / 60;
     const game = (solar * 20) / 24;
-    if (solar >= 5 && solar < 8) icon = '🌅';
-    else if (solar >= 8 && solar < 17) icon = '☀️';
-    else if (solar >= 17 && solar < 19) icon = '🌇';
+    if (solar >= 5.5 && solar < 7.5) icon = '🌅';
+    else if (solar >= 7.5 && solar < 16.5) icon = '☀️';
+    else if (solar >= 16.5 && solar < 18.0) icon = '🌇';
     else icon = '🌙';
     hours = Math.floor(game);
     minutes = Math.floor((game % 1) * 60);

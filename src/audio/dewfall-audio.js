@@ -186,7 +186,7 @@ export function createDewfallAudio() {
     if (stepDt <= 0) return;
 
     const green = world.stats?.greenRatio ?? 0, tod = world.timeOfDay ?? 12;
-    const isNight = tod >= 19.5 || tod < 5.0, isDew = (tod >= 5.0 && tod < 7.5) || Boolean(world.dewPulseActive);
+    const isNight = tod >= 18 || tod < 6, isDew = (tod >= 5.5 && tod < 7.5) || Boolean(world.dewPulseActive);
     const isStorm = world.weather === 'sandstorm', isRain = world.weather === 'rain', fires = world.stats?.activeFires ?? 0;
 
     const scaleKey = isNight ? 'dorian' : isDew ? 'lydian' : green >= 0.15 ? (isRain ? 'lydian' : 'maj_pent') : 'min_pent';
