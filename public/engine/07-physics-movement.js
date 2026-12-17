@@ -970,7 +970,10 @@
       }
 
       const isSprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']);
-      const baseSpeed = isSprinting ? 205 : 124;
+      const tunedSpeed = isSprinting ? ENGINE_TUNING.playerSprintSpeed : ENGINE_TUNING.playerWalkSpeed;
+      const baseSpeed = Number.isFinite(tunedSpeed) && tunedSpeed > 0
+        ? tunedSpeed
+        : (isSprinting ? 205 : 124);
       const preCell = getCellAt(player.x, player.y);
       const preBr = getBridgeAt(player.x, player.y);
       const onPreBr = preBr && player.z >= getBridgeDeckZ(preBr, player.x, player.y) - AUTO_STEP_MAX - 1;
@@ -1133,7 +1136,11 @@
       }
 
       if (player.isWalking && player.onGround) {
-        player.walkPhase += dt * (isSprinting ? 17 : 12);
+        const tunedCadence = isSprinting ? ENGINE_TUNING.playerSprintCadence : ENGINE_TUNING.playerWalkCadence;
+        const cadence = Number.isFinite(tunedCadence) && tunedCadence > 0
+          ? tunedCadence
+          : (isSprinting ? 17 : 12);
+        player.walkPhase += dt * cadence;
         if (isSprinting && Math.random() < dt * 16) {
           spawnParticles(player.x, player.y, player.z + 1, 1, ['#FFF8EC', '#E7D8C2'], 16);
         }

@@ -460,7 +460,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
     const dt = Math.min(0.1, Math.max(0, (ts - lastFrameTs) / 1000));
     lastFrameTs = ts;
 
-    walkPhase += dt * 7.5;
+    walkPhase += dt * 3.75; // andando por padrão, no mesmo passo calmo do jogo
 
     drawPreview();
     rafId = requestAnimationFrame(tick);

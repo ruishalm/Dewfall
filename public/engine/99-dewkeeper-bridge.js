@@ -37,7 +37,16 @@
 
   // O DewKeeper trata clique/R/F com as próprias ferramentas (main.js → applyTool):
   // desliga a ação embutida da engine (cortar/quebrar/arremessar).
-  if (typeof ENGINE_TUNING !== 'undefined') ENGINE_TUNING.builtinActions = false;
+  if (typeof ENGINE_TUNING !== 'undefined') {
+    ENGINE_TUNING.builtinActions = false;
+    // Ritmo contemplativo do DewKeeper: metade dos padrões da engine
+    // (andar 124 -> 62; correr 205 -> 102,5; cadência 12/17 -> 6/8,5).
+    // Fica na bridge local, fora da cópia sincronizada, para o engine:sync preservar.
+    ENGINE_TUNING.playerWalkSpeed = 62;
+    ENGINE_TUNING.playerSprintSpeed = 102.5;
+    ENGINE_TUNING.playerWalkCadence = 6;
+    ENGINE_TUNING.playerSprintCadence = 8.5;
+  }
   if (typeof player !== 'undefined') {
     player.avatar = 'custom_char_chibi';
     player.scale = 0.96;
