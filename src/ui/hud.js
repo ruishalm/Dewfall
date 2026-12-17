@@ -373,7 +373,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">👁️</span>
           <span class="tool-label">Girar</span>
         </button>
-        <button class="tool-btn" id="btnDawn" title="Amanhecer">
+        <button class="tool-btn dev-only" id="btnDawn" title="Amanhecer">
           <span class="tool-icon">🌙</span>
           <span class="tool-label">Amanhecer</span>
         </button>
