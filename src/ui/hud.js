@@ -371,7 +371,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">⛏️</span>
           <span class="tool-label">Coleta</span>
         </button>
-        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção">
+        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção" aria-label="Construir: moradia, fogo, proteção e produção">
           <span class="tool-icon" id="buildIcon">🛖</span>
           <span class="tool-label">Construir</span>
         </button>
@@ -379,7 +379,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon"><img class="px-icon" src="/icons/cursor.svg" alt="" aria-hidden="true"></span>
           <span class="tool-label">Cursor</span>
         </button>
-        <button class="tool-btn" id="btnDawn" title="Amanhecer">
+        <button class="tool-btn dev-only" id="btnDawn" title="Amanhecer (dev)" aria-label="Amanhecer (ferramenta de dev)">
           <span class="tool-icon">🌙</span>
           <span class="tool-label">Amanhecer</span>
         </button>

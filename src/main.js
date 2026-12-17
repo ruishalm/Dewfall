@@ -5,6 +5,7 @@
 
 import './ui/styles.css';
 import { initPixelIcons } from './ui/icons.js';
+import { isDevMode } from './dev-mode.js';
 import {
   createWorld,
   FLORA,
@@ -93,6 +94,8 @@ import { createCaravanModal } from './ui/caravan-modal.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
+// Amanhecer e ferramentas de dev/Lab só aparecem com ?dev=1; cliente nunca vê.
+if (isDevMode()) document.body.classList.add('dev-mode');
 // o Vale Seco é o laboratório: começa no ritmo do Lab (40x); o botão ⏱️ troca para o ritmo do jogo
 const DEFAULT_PACE = 'lab';
 const DEFAULT_SEED = 1337;
