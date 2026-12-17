@@ -3516,3 +3516,160 @@ body.dev-mode .tool-bar { --tool-count: 7; }
   body:has(#hudRoot.drawer-open) .npc-chat-collapsed-btn { bottom: min(62dvh, 560px); }
   body:has(#hudRoot.placing-build) .npc-chat-collapsed-btn { bottom: calc(252px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ===== Lista aprovada: load, tempo, cursor-ferramenta, gaveta e minimapa ===== */
+.dew-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 32%, rgba(56, 40, 26, .97), rgba(14, 11, 9, .98) 72%);
+  color: var(--cream, #F5EFE6);
+  pointer-events: auto;
+}
+.dew-loading.hidden { display: none !important; }
+.dew-loading-card {
+  width: min(340px, 100%);
+  text-align: center;
+  padding: 28px 24px 24px;
+  border: 1px solid var(--gold-border, rgba(232,192,125,.4));
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--wood-top, #3A2A1C), var(--wood-bot, #241A12));
+  box-shadow: 0 18px 48px rgba(0,0,0,.55);
+}
+.dew-loading-drop {
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+  animation: dewDropBob 1.15s ease-in-out infinite;
+}
+@keyframes dewDropBob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-7px) scale(1.04); }
+}
+.dew-loading-title {
+  margin-top: 10px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: var(--gold-hi, #FDE68A);
+  overflow-wrap: anywhere;
+}
+.dew-loading-stage {
+  min-height: 20px;
+  margin-top: 7px;
+  font-size: 13px;
+  color: rgba(245,239,230,.82);
+}
+.dew-loading-dots {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 16px;
+}
+.dew-loading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(245,239,230,.22);
+}
+.dew-loading-dot.current { background: #7DD3FC; box-shadow: 0 0 0 4px rgba(125,211,252,.16); }
+.dew-loading-dot.done { background: #4ADE80; }
+
+/* Cursor vira a ferramenta (PC): hotspot na ponta de cada ícone pixel art. */
+#viewport[data-tool="water"] { cursor: url('/icons/gota-de-orvalho.svg') 12 1, pointer; }
+#viewport[data-tool="plant"], #viewport[data-tool="seed"], #viewport[data-tool="tree"] { cursor: url('/icons/plantar.svg') 12 22, pointer; }
+#viewport[data-tool="prune"], #viewport[data-tool="harvest"] { cursor: url('/icons/podar-machado.svg') 20 5, pointer; }
+#viewport[data-tool="gather"] { cursor: url('/icons/picareta.svg') 21 8, pointer; }
+#viewport[data-tool="dismantle"] { cursor: url('/icons/construir-martelo.svg') 18 5, pointer; }
+#viewport[data-tool="build"], #viewport[data-tool="hut"], #viewport[data-tool="social"],
+#viewport[data-tool="warehouse"], #viewport[data-tool="campfire"], #viewport[data-tool="windbreak"],
+#viewport[data-tool="well"], #viewport[data-tool="crop"], #viewport[data-tool="kiln"],
+#viewport[data-tool="oven"], #viewport[data-tool="smith"], #viewport[data-tool="bridge_plank"],
+#viewport[data-tool="pave"], #viewport[data-tool="suggest_path"] { cursor: url('/icons/cabana.svg') 12 12, pointer; }
+#viewport[data-tool="cursor"] { cursor: url('/icons/cursor.svg') 5 3, grab; }
+
+/* Controles de tempo: pausa, normal e 2x junto ao relógio. */
+.time-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid rgba(232,192,125,.28);
+  border-radius: 999px;
+  background: rgba(23,19,15,.55);
+}
+.time-btn {
+  min-width: 30px;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(245,239,230,.78);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  cursor: pointer;
+}
+.time-btn.active { background: rgba(240,184,90,.92); color: #2B1D14; }
+.time-btn:focus-visible, .minimap-card:focus-visible, .hud-all-btn:focus-visible {
+  outline: 2px solid #7DD3FC;
+  outline-offset: 2px;
+}
+
+/* Minimapa retrátil: recolhido vira só a bolinha com N, em qualquer tela. */
+#app .minimap-card { cursor: pointer; }
+#app .minimap-card.minimap-collapsed {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#app .minimap-card.minimap-collapsed .minimap-head { margin: 0; }
+#app .minimap-card.minimap-collapsed .minimap-title,
+#app .minimap-card.minimap-collapsed #minimapCanvas { display: none; }
+#app .minimap-card.minimap-collapsed .minimap-compass {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+/* Gaveta de tudo no mobile: um botão só, some andando, volta ao parar/tocar. */
+.hud-all-btn { transition: opacity .18s ease, transform .18s ease; }
+.hud-all-btn .hud-all-label { font-size: 10px; font-weight: 800; margin-left: 3px; }
+.hud-all-btn.hint-pulse { animation: hudAllHint 1.1s ease-in-out 3; }
+@keyframes hudAllHint {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(125,211,252,0); }
+  50% { box-shadow: 0 0 0 6px rgba(125,211,252,.28); }
+}
+@media (max-width: 767px) {
+  #app .minimap-card {
+    display: block;
+    top: 58px;
+    right: 10px;
+    padding: 6px;
+  }
+  #app .minimap-card #minimapCanvas { width: 104px; height: 104px; }
+  #app .minimap-card.minimap-collapsed { display: flex; top: 58px; right: 10px; }
+  #btnMobInventory, #btnMobProf { display: none !important; }
+  .hud-mob-stats { gap: 5px; font-size: 10.5px; }
+  .time-controls { gap: 1px; padding: 1px; }
+  .time-btn { min-width: 25px; min-height: 25px; padding-inline: 4px; font-size: 10px; }
+  #hudRoot.player-walking .hud-all-btn {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px) scale(.92);
+  }
+}
+@media (max-width: 380px) {
+  .hud-mob-stats .mob-stat:nth-child(5) { display: none; }
+  .hud-all-btn .hud-all-label { display: none; }
+}

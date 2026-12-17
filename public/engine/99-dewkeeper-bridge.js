@@ -6189,41 +6189,7 @@
         drawOverlayBadge(hoverPreview.label, badgeAnchorX, badgeAnchorY, 'rgba(41, 32, 24, 0.90)', '#C8A27A', '#F5EFE6');
       }
 
-      // 5b. Ícone compacto ao lado do cursor indicando a ação/ferramenta ativa
-      const CURSOR_TOOL_TAG = {
-        water: '💧 Regar',
-        plant: '🌱 Plantar',
-        tree: '🌳 Árvore',
-        seed: '🌱 Semente',
-        harvest: '🪓 Colher',
-        gather: '🪨 Coletar',
-        hut: '🛖 Cabana',
-        campfire: '🔥 Fogueira',
-        windbreak: '🪵 Quebra-vento',
-        crop: '🌾 Canteiro',
-        mulch: '🌾 Palha',
-        well: '⛲ Poço',
-        kiln: '⚫ Carvoaria',
-        oven: '🍞 Forno',
-        smith: '⚒️ Forja',
-        social: '🪑 Lote Social',
-        warehouse: '🏚️ Armazém',
-        suggest_path: '🛤️ Estrada',
-        pave: '🧱 Calçada',
-        bridge_plank: '🌉 Ponte',
-        dismantle: '🔨 Desmontar'
-      };
-      const cursorTag = CURSOR_TOOL_TAG[tool];
-      if (cursorTag) {
-        drawOverlayBadge(
-          cursorTag,
-          mainTile.centerP.x * pixelScale + 26,
-          mainTile.centerP.y * pixelScale + 14,
-          'rgba(24, 24, 27, 0.86)',
-          valid ? '#FBBF24' : '#F87171',
-          '#F8FAFC'
-        );
-      }
+      // 5b. Sem balão de ferramenta: no PC o cursor já é a ferramenta e não tapa o alvo.
       }
 
       // 5d. Barrinhas de progresso sobre casas em reforma/upgrade

@@ -17,6 +17,7 @@ import { getAvailableStock } from './interiors.js';
 import { faunaById, CAT_VARIANTS, CHICKEN_VARIANTS } from './fauna-catalog.js';
 import { stepVisitors } from './visitors.js';
 import { stepCaravanSystem, executeCaravanDeal } from './commerce.js';
+import { canDirectorAllowArrival, recordDirectorArrival } from './npc-director.js';
 
 export const VILLAGE_COSTS = {
   crop: { wood: 1, stone: 0 },
@@ -526,7 +527,7 @@ export function stepVillagers(world, dt) {
   world._arrivalCooldown = Math.max(0, (world._arrivalCooldown || 0) - dt);
 
   // A 1a cabana pertence ao jogador; novos aldeões consomem 5 comidas + 5 madeiras e erguem a própria casa
-  if (huts.length >= 1 && world._arrivalCooldown <= 0 && totalFood >= 5 && (world.wood || 0) >= 5 && world.villagers.length < 40) {
+  if (huts.length >= 1 && world._arrivalCooldown <= 0 && totalFood >= 5 && (world.wood || 0) >= 5 && world.villagers.length < 40 && canDirectorAllowArrival(world, 'resident')) {
     const usedHomes = new Set(world.villagers.map((v) => v.homeIdx));
     const extraHuts = huts.slice(1);
     const job = pickNextVillagerJob(world);
@@ -552,10 +553,11 @@ export function stepVillagers(world, dt) {
       foodNeed -= takeRaw;
       if (foodNeed > 0) world.cookedFood = Math.max(0, (world.cookedFood || 0) - foodNeed);
       world.wood = Math.max(0, (world.wood || 0) - 5);
-      world._arrivalCooldown = 45;
+      world._arrivalCooldown = 600;
 
       const newbie = createVillagerRecord(world, home, job);
       world.villagers.push(newbie);
+      recordDirectorArrival(world, 'resident', newbie.name);
       // 6 casais pioneiros já chegam os 2 juntos na mesma tendinha!
       if (newbie.coupleRole === 'pioneer' && newbie.partnerId) {
         const partnerEntry = getCatalogEntry(newbie.partnerId);

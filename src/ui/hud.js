@@ -107,6 +107,11 @@ export function createHud(rootEl, handlers = {}) {
       <div class="hud-mobile-bar" id="hudMobileBar">
         <div class="hud-mob-stats">
           <span class="mob-stat mob-clock" id="mobClock">☀️ 06:00</span>
+          <span class="time-controls" role="group" aria-label="Controle do tempo">
+            <button class="time-btn" type="button" data-time-mode="pause" title="Pausar (Espaço)" aria-label="Pausar">❚❚</button>
+            <button class="time-btn active" type="button" data-time-mode="play" title="Tempo normal (Alt+2)" aria-label="Tempo normal">▶</button>
+            <button class="time-btn" type="button" data-time-mode="fast" title="Acelerar até 2× (Alt+3)" aria-label="Acelerar duas vezes">▶▶</button>
+          </span>
           <span class="mob-stat mob-water" id="mobWater">💧 0%</span>
           <span class="mob-stat">🪵<span id="mobWood">0</span></span>
           <span class="mob-stat">🪨<span id="mobStone">0</span></span>
@@ -116,13 +121,18 @@ export function createHud(rootEl, handlers = {}) {
         <div class="hud-mob-btns">
           <button class="btn-icon mob-btn" id="btnMobInventory" type="button" title="Estoque" aria-label="Estoque">🎒</button>
           <button class="btn-icon mob-btn" id="btnMobProf" type="button" title="Ofícios & Coleção" aria-label="Ofícios e Coleção">📜</button>
-          <button class="btn-icon mob-btn" id="btnMobExpand" type="button" title="Expandir / recolher barra" aria-expanded="false" aria-label="Expandir menu superior">☰</button>
+          <button class="btn-icon mob-btn hud-all-btn" id="btnMobExpand" type="button" title="Tudo: Hub, Visual, Mochila, Diário e configurações" aria-expanded="false" aria-label="Abrir gaveta com tudo">☰<span class="hud-all-label">Tudo</span></button>
         </div>
       </div>
       <div class="hud-island hud-island-left">
         <div class="hud-pills">
           <span class="pill pill-era" id="pillEra">Era 1 · Dia 1</span>
           <span class="pill pill-clock" id="pillClock">☀️ 06:00</span>
+          <span class="time-controls" role="group" aria-label="Controle do tempo">
+            <button class="time-btn" type="button" data-time-mode="pause" title="Pausar (Espaço ou Alt+1)" aria-label="Pausar">❚❚</button>
+            <button class="time-btn active" type="button" data-time-mode="play" title="Tempo normal (Alt+2)" aria-label="Tempo normal">▶</button>
+            <button class="time-btn" type="button" data-time-mode="fast" title="Acelerar até 2× (Alt+3)" aria-label="Acelerar duas vezes">▶▶</button>
+          </span>
           <span class="pill pill-weather" id="pillWeather">☀️ Seca</span>
           <span class="pill pill-wind" id="pillWind" title="Direção e intensidade do vento">
             <span class="wind-arrow" id="windArrow">➤</span>
@@ -218,8 +228,9 @@ export function createHud(rootEl, handlers = {}) {
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Velocidade:</div>
       <div class="debug-row" id="debugSpeedRow">
-        <button class="debug-btn" data-speed="1">×1</button>
-        <button class="debug-btn" data-speed="5">×5</button>
+        <button class="debug-btn" data-speed="0">❚❚ Pausa</button>
+        <button class="debug-btn" data-speed="1">▶ ×1</button>
+        <button class="debug-btn" data-speed="2">▶▶ ×2</button>
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Ações de Teste:</div>
       <div class="debug-row">
@@ -426,6 +437,7 @@ export function createHud(rootEl, handlers = {}) {
     btnMobInventory: rootEl.querySelector('#btnMobInventory'),
     btnMobProf: rootEl.querySelector('#btnMobProf'),
     btnMobExpand: rootEl.querySelector('#btnMobExpand'),
+    timeBtns: [...rootEl.querySelectorAll('[data-time-mode]')],
     pillEra: rootEl.querySelector('#pillEra'),
     pillClock: rootEl.querySelector('#pillClock'),
     pillWeather: rootEl.querySelector('#pillWeather'),
@@ -554,7 +566,7 @@ export function createHud(rootEl, handlers = {}) {
     isMobileTopExpanded = Boolean(next);
     refs.hudTop?.classList.toggle('mobile-expanded', isMobileTopExpanded);
     if (refs.btnMobExpand) {
-      refs.btnMobExpand.textContent = isMobileTopExpanded ? '✕' : '☰';
+      refs.btnMobExpand.innerHTML = isMobileTopExpanded ? '✕<span class="hud-all-label">Fechar</span>' : '☰<span class="hud-all-label">Tudo</span>';
       refs.btnMobExpand.setAttribute('aria-expanded', String(isMobileTopExpanded));
       refs.btnMobExpand.classList.toggle('active', isMobileTopExpanded);
     }
@@ -770,7 +782,20 @@ export function createHud(rootEl, handlers = {}) {
       refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
     });
   }
-  refs.btnMobExpand?.addEventListener('click', () => setMobileTopExpanded(!isMobileTopExpanded));
+  try {
+    if (refs.btnMobExpand && !localStorage.getItem('dewkeeper_hud_drawer_hint_seen')) {
+      refs.btnMobExpand.classList.add('hint-pulse');
+      refs.btnMobExpand.title = 'Tudo fica aqui: Hub, Visual, Mochila, Diário e configurações';
+    }
+  } catch {}
+  refs.btnMobExpand?.addEventListener('click', () => {
+    try { localStorage.setItem('dewkeeper_hud_drawer_hint_seen', '1'); } catch {}
+    refs.btnMobExpand.classList.remove('hint-pulse');
+    setMobileTopExpanded(!isMobileTopExpanded);
+  });
+  for (const btn of refs.timeBtns || []) {
+    btn.addEventListener('click', () => handlers.onSetTimeMode?.(btn.dataset.timeMode));
+  }
   refs.btnMobInventory?.addEventListener('click', () => refs.btnInventory?.click());
   refs.btnMobProf?.addEventListener('click', () => refs.btnProfessions?.click());
 
@@ -1723,6 +1748,15 @@ export function createHud(rootEl, handlers = {}) {
           }
         }
       }
+
+      if (uiState.timeMode) {
+        for (const btn of refs.timeBtns || []) {
+          const active = btn.dataset.timeMode === uiState.timeMode;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        }
+      }
+      rootEl.classList.toggle('player-walking', Boolean(uiState.playerMoving) && !isMobileTopExpanded);
 
       // 2b. Seed drawer (Plantar)
       if (Array.isArray(world.seedDrawer)) {
