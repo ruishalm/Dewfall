@@ -40,7 +40,8 @@ export async function listProfileSaves(user, localStore) {
 
 export async function saveProfileSlot(user, localStore, slotId, world, name) {
   const rec = localStore.saveSlot(slotId, world, { name });
-  if (!user || !rec) return rec;
+  if (!rec) return rec;
+  if (!user) return { ...rec, cloudSync: 'local-only' };
   try {
     const { db } = getFirebaseServices();
     const packedStr = JSON.stringify(serializeWorldPacked(world));
@@ -59,10 +60,11 @@ export async function saveProfileSlot(user, localStore, slotId, world, name) {
       },
       payload: packedStr
     });
+    return { ...rec, cloudSync: 'synced' };
   } catch (err) {
     console.warn('Cloud save sync failed, kept locally:', err?.message || err);
+    return { ...rec, cloudSync: 'failed', cloudSyncError: err?.message || String(err) };
   }
-  return rec;
 }
 
 export async function loadProfileSlot(user, localStore, slotId) {

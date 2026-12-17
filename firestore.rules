@@ -184,7 +184,8 @@ service cloud.firestore {
       return stats is map &&
         stats.keys().hasOnly([
           'greenRatio', 'waterRatio', 'dryFuelRatio',
-          'avgMoisture', 'activeFires', 'vegCount', 'hutCount'
+          'avgMoisture', 'activeFires', 'vegCount', 'hutCount',
+          'treeCount', 'villagersCount'
         ]) &&
         isValidOptionalNumberRange(stats, 'greenRatio', 0, 1) &&
         isValidOptionalNumberRange(stats, 'waterRatio', 0, 1) &&
@@ -192,7 +193,9 @@ service cloud.firestore {
         isValidOptionalNumberRange(stats, 'avgMoisture', 0, 10) &&
         isValidOptionalNumberRange(stats, 'activeFires', 0, 4194304) &&
         isValidOptionalNumberRange(stats, 'vegCount', 0, 4194304) &&
-        isValidOptionalNumberRange(stats, 'hutCount', 0, 100000);
+        isValidOptionalNumberRange(stats, 'hutCount', 0, 100000) &&
+        isValidOptionalNumberRange(stats, 'treeCount', 0, 4194304) &&
+        isValidOptionalNumberRange(stats, 'villagersCount', 0, 100000);
     }
 
     function isValidSave(data, uid) {

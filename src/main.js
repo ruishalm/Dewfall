@@ -1894,11 +1894,19 @@ onLocaleChange(() => {
   if (pCell) updateNearbyNpcChat(pCell);
 });
 
+let cloudSaveFailureWarned = false;
 function persistActiveSlot() {
   if (!activeSlotId) return;
   store.saveCheckpoint(world);
   const user = landingHub?.getUser?.() || null;
-  saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
+  saveProfileSlot(user, store, activeSlotId, world, activeSlotName)
+    .then((rec) => {
+      if (rec?.cloudSync === 'failed' && !cloudSaveFailureWarned) {
+        cloudSaveFailureWarned = true;
+        hud?.showToast('Save na nuvem falhou — progresso guardado só neste aparelho.');
+      }
+    })
+    .catch(() => {});
   if (user && Array.isArray(world?.discoveredVillagers) && world.discoveredVillagers.length > 0) {
     const merged = new Set(world.discoveredVillagers);
     if (Array.isArray(window.__DEWKEEPER_ACCOUNT_ALBUM__)) {
