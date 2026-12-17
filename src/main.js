@@ -4,6 +4,7 @@
  */
 
 import './ui/styles.css';
+import { isDevMode } from './dev-mode.js';
 import {
   createWorld,
   FLORA,
@@ -91,8 +92,14 @@ import { createCaravanModal } from './ui/caravan-modal.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
-// o Vale Seco é o laboratório: começa no ritmo do Lab (40x); o botão ⏱️ troca para o ritmo do jogo
-const DEFAULT_PACE = 'lab';
+// Ritmo Lab 40x é ferramenta de dev: só com ?dev=1. Jogador comum joga no ritmo do jogo.
+const DEV_MODE = isDevMode();
+if (DEV_MODE) document.body.classList.add('dev-mode');
+// minimapa colapsável no toque (principalmente mobile, onde ele é pequeno)
+document.getElementById('minimapCard')?.addEventListener('click', (e) => {
+  e.currentTarget.classList.toggle('collapsed');
+});
+const DEFAULT_PACE = DEV_MODE ? 'lab' : 'jogo';
 const DEFAULT_SEED = 1337;
 
 const ACTION_SFX = {
@@ -146,6 +153,7 @@ if (!world) {
     playerAppearance: loadGuardianAppearancePreset()
   });
 } else {
+  if (!DEV_MODE) world.pace = 'jogo';
   recomputeCoverFields(world);
   recomputeStats(world);
 }
