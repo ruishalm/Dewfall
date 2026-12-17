@@ -16,7 +16,14 @@
       builtinActions: true,
       // clique curto no chão faz o personagem andar até lá (walkPlayerTo). Tem prioridade sobre
       // builtinActions no clique; o jogo também pode chamar walkPlayerTo direto, com isto desligado.
-      clickToMove: false
+      clickToMove: false,
+      // Ritmo do jogador é decisão do jogo, não da engine: estes são os padrões
+      // históricos. Um jogo contemplativo pode usar metade (62 / 102.5 / 6 / 8.5)
+      // sem patch na cópia sincronizada da engine.
+      playerWalkSpeed: 124,
+      playerSprintSpeed: 205,
+      playerWalkCadence: 12,
+      playerSprintCadence: 17
     };
     // multiplicador do vento pelo clima (tempestade de areia, chuva): atualizado por stepSky
     let weatherWindMul = 1;
