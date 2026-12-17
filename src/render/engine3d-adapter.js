@@ -8,7 +8,7 @@ import { BIOMES } from '../sim/biomes.js';
  * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
  * @param {HTMLCanvasElement} canvas
  * @param {() => object|null} getWorld
- * @param {{ onCellTap?: (gx: number, gy: number) => void, onCellHover?: (gx: number, gy: number) => void, onHarvestProp?: (info: object) => void, onPickupLog?: (info: object) => void }} [options]
+ * @param {{ onCellTap?: (gx: number, gy: number, meta?: object) => void, onCellHover?: (gx: number, gy: number, meta?: object) => void, onHarvestProp?: (info: object) => void, onPickupLog?: (info: object) => void }} [options]
  */
 export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp, onPickupLog: initialOnPickupLog } = {}) {
   let panMode = false;
@@ -42,9 +42,16 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       y: e.clientY,
       time: performance.now(),
       pointerId: e.pointerId,
+      pointerType: e.pointerType,
       maxDist: 0,
       multi: isMulti
     });
+    if (!isMulti && !panMode && e.pointerType === 'touch') {
+      const bridge = getBridge();
+      const world = typeof getWorld === 'function' ? getWorld() : null;
+      const hit = bridge && world ? bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size) : null;
+      if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'down' });
+    }
   }
 
   function onPointerMove(e) {
@@ -53,6 +60,12 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       const dist = Math.hypot(e.clientX - entry.x, e.clientY - entry.y);
       if (dist > entry.maxDist) {
         entry.maxDist = dist;
+      }
+      if (!entry.multi && !panMode && e.pointerType === 'touch') {
+        const bridge = getBridge();
+        const world = typeof getWorld === 'function' ? getWorld() : null;
+        const hit = bridge && world ? bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size) : null;
+        if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'drag' });
       }
       return;
     }
@@ -63,13 +76,14 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       if (!bridge || !world) return;
       const hit = bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size);
       if (hit) {
-        onCellHover?.(hit.gx, hit.gy);
+        onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'hover' });
       }
     }
   }
 
   function onPointerLeave() {
-    getBridge()?.clearHoverPreview?.();
+    // O preview de construção é estado do jogo (mobile não tem hover);
+    // sair do canvas não pode apagar o fantasma posicionado.
   }
 
   function onPointerUp(e) {
@@ -80,7 +94,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
 
     const travel = Math.max(entry.maxDist, Math.hypot(e.clientX - entry.x, e.clientY - entry.y));
     const duration = performance.now() - entry.time;
-    if (travel >= 8 || duration >= 350) return;
+    if (travel >= 8 || duration >= 700) return;
 
     const bridge = getBridge();
     const world = typeof getWorld === 'function' ? getWorld() : null;
@@ -88,7 +102,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
 
     const hit = bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size);
     if (hit) {
-      onCellTap(hit.gx, hit.gy);
+      onCellTap(hit.gx, hit.gy, { pointerType: e.pointerType, travel, duration });
     }
   }
 

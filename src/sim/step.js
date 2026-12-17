@@ -1095,6 +1095,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (!canPlaceHutAt(world, x, y)) {
         return { ok: false, action: 'blocked', message: 'Terreno ocupado ou muito perto de outra estrutura.' };
       }
+      const housing = playerHutBuildStatus(world);
+      if (!housing.ok) {
+        return { ok: false, action: 'housing_limit', message: housing.message };
+      }
       world.wood -= hutCost.wood;
       struct[idx] = STRUCT.HUT;
       const rot = clampStructRot(opts.rot);
@@ -1526,6 +1530,41 @@ export function canPlaceHutAt(world, x, y) {
     }
   }
   return true;
+}
+
+/**
+ * Moradia do jogador: a primeira cabana é do guardião e pode ficar uma vaga
+ * esperando o próximo morador (mais uma por morador/visitante sem casa).
+ * Cabanas vagas antigas acima do limite são preservadas; só não nascem novas
+ * até alguém ocupar uma. NPCs continuam podendo erguer a própria casa.
+ */
+export function playerHutBuildStatus(world) {
+  if (!world?.struct) return { ok: false, vacant: 0, allowance: 0, message: 'Vale indisponível.' };
+  const playerHuts = new Set((world.lots || [])
+    .filter((lot) => lot?.job === 'player_hut' && Number.isInteger(lot.hutIdx) && lot.hutIdx >= 0)
+    .map((lot) => lot.hutIdx));
+  if (playerHuts.size === 0) {
+    return { ok: true, vacant: 0, allowance: 1, message: 'A primeira cabana será a do guardião.' };
+  }
+  const occupied = new Set((world.villagers || [])
+    .filter((v) => Number.isInteger(v?.homeIdx) && v.homeIdx >= 0)
+    .map((v) => v.homeIdx));
+  let vacant = 0;
+  for (let idx = 0; idx < world.struct.length; idx++) {
+    if (world.struct[idx] === STRUCT.HUT && !playerHuts.has(idx) && !occupied.has(idx)) vacant++;
+  }
+  const homeless = (world.villagers || []).filter((v) => !Number.isInteger(v?.homeIdx) || v.homeIdx < 0 || world.struct[v.homeIdx] !== STRUCT.HUT).length;
+  const waitingVisitors = (world.visitors || []).filter((v) => v && (v.wantsMoveIn || v.stage >= 5)).length;
+  const allowance = 1 + homeless + waitingVisitors;
+  const ok = vacant < allowance;
+  return {
+    ok,
+    vacant,
+    allowance,
+    message: ok
+      ? 'Pode preparar uma cabana para o próximo morador.'
+      : 'Já há uma cabana vaga esperando morador. Quando ela for ocupada, você pode erguer outra.'
+  };
 }
 
 export function hutPotSpot(world, x, y, rot) {
