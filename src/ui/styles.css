@@ -2074,6 +2074,19 @@ button, input, select, textarea {
 }
 .ce-swatch:hover { transform: scale(1.1); }
 .ce-swatch.active { border-color: #FEF08A; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45); transform: scale(1.12); }
+.ce-swatch-custom {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  background: conic-gradient(#E06D7E, #F59E0B, #82A653, #4A8E6E, #0369A1, #6D28D9, #E06D7E);
+}
+.ce-swatch-custom::-webkit-color-swatch-wrapper { padding: 0; }
+.ce-swatch-custom::-webkit-color-swatch { border: 0; border-radius: 999px; }
+.ce-swatch-custom::-moz-color-swatch { border: 0; border-radius: 999px; }
+.ce-swatch:focus-visible {
+  outline: 3px solid #FEF08A;
+  outline-offset: 2px;
+}
 .ce-mbti-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
