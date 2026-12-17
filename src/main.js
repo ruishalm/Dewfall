@@ -4,8 +4,8 @@
  */
 
 import './ui/styles.css';
-import { initPixelIcons } from './ui/icons.js';
 import { isDevMode } from './dev-mode.js';
+import { initPixelIcons } from './ui/icons.js';
 import {
   createWorld,
   FLORA,
@@ -94,10 +94,14 @@ import { createCaravanModal } from './ui/caravan-modal.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
-// Amanhecer e ferramentas de dev/Lab só aparecem com ?dev=1; cliente nunca vê.
-if (isDevMode()) document.body.classList.add('dev-mode');
-// o Vale Seco é o laboratório: começa no ritmo do Lab (40x); o botão ⏱️ troca para o ritmo do jogo
-const DEFAULT_PACE = 'lab';
+// Ritmo Lab 40x é ferramenta de dev: só com ?dev=1. Jogador comum joga no ritmo do jogo.
+const DEV_MODE = isDevMode();
+if (DEV_MODE) document.body.classList.add('dev-mode');
+// minimapa colapsável no toque (principalmente mobile, onde ele é pequeno)
+document.getElementById('minimapCard')?.addEventListener('click', (e) => {
+  e.currentTarget.classList.toggle('collapsed');
+});
+const DEFAULT_PACE = DEV_MODE ? 'lab' : 'jogo';
 const DEFAULT_SEED = 1337;
 
 const ACTION_SFX = {
@@ -151,6 +155,7 @@ if (!world) {
     playerAppearance: loadGuardianAppearancePreset()
   });
 } else {
+  if (!DEV_MODE) world.pace = 'jogo';
   recomputeCoverFields(world);
   recomputeStats(world);
 }
@@ -2035,11 +2040,19 @@ onLocaleChange(() => {
   if (pCell) updateNearbyNpcChat(pCell);
 });
 
+let cloudSaveFailureWarned = false;
 function persistActiveSlot() {
   if (!activeSlotId) return;
   store.saveCheckpoint(world);
   const user = landingHub?.getUser?.() || null;
-  saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
+  saveProfileSlot(user, store, activeSlotId, world, activeSlotName)
+    .then((rec) => {
+      if (rec?.cloudSync === 'failed' && !cloudSaveFailureWarned) {
+        cloudSaveFailureWarned = true;
+        hud?.showToast('Save na nuvem falhou — progresso guardado só neste aparelho.');
+      }
+    })
+    .catch(() => {});
   if (user && Array.isArray(world?.discoveredVillagers) && world.discoveredVillagers.length > 0) {
     const merged = new Set(world.discoveredVillagers);
     if (Array.isArray(window.__DEWKEEPER_ACCOUNT_ALBUM__)) {
