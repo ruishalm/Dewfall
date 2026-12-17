@@ -44,6 +44,7 @@ import {
   CLOCK_SECONDS_PER_DAY,
   campfiresLit,
   hutFireSpot,
+  playerHutBuildStatus,
   HUT_DOOR_DIR,
   wellNoTreeRadius,
   inWellNoTreeZone,
@@ -324,6 +325,7 @@ test('28. Cabana (GDD §7.15): turns to face any side and comes with a little ca
     const ox = found % S - hx, oy = ((found / S) | 0) - hy;
     assert.ok(ox * dx + oy * dy >= 3, `campfire in front of the door (rot ${rot}: ${ox},${oy})`);
     assert.notEqual(fi, found, 'the spot is taken now');
+    if (rot > 0) world.villagers.push({ homeIdx: hi });
   }
   // sem lugar livre na frente: a cabana sai sem fogueira
   clear(30, 44);
@@ -344,6 +346,28 @@ test('28. Cabana (GDD §7.15): turns to face any side and comes with a little ca
   const legacy = store.loadCheckpoint();
   assert.equal(legacy.structRot[44 * S + 44], 0);
   assert.equal(legacy.structRot[44 * S + 30], (30 + 44) % 2);
+});
+
+test('28b. Cabana do jogador: uma vaga de espera, sem bairro vazio infinito', () => {
+  const world = createWorld({ size: 64, seed: 77 });
+  const clear = (cx, cy) => {
+    for (let oy = -5; oy <= 5; oy++) for (let ox = -5; ox <= 5; ox++) {
+      const j = (cy + oy) * world.size + cx + ox;
+      world.mat[j] = MAT.SAND; world.struct[j] = STRUCT.NONE; world.flora[j] = FLORA.NONE; world.water[j] = 0;
+    }
+  };
+  for (const [x, y] of [[16, 16], [16, 36], [40, 16], [40, 40]]) clear(x, y);
+  world.wood = 30;
+  assert.equal(applyTool(world, 'hut', 16, 16).ok, true, 'primeira é do guardião');
+  assert.equal(applyTool(world, 'hut', 16, 36).ok, true, 'uma vaga para o próximo morador');
+  assert.equal(playerHutBuildStatus(world).ok, false);
+  const blocked = applyTool(world, 'hut', 40, 16);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.action, 'housing_limit');
+  assert.match(blocked.message, /cabana vaga esperando morador/);
+  world.villagers.push({ homeIdx: 36 * world.size + 16 });
+  assert.equal(playerHutBuildStatus(world).ok, true, 'ocupou, pode preparar outra');
+  assert.equal(applyTool(world, 'hut', 40, 16).ok, true);
 });
 
 test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and dismantle refunds', () => {

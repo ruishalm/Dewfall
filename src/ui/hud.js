@@ -46,7 +46,7 @@ const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
 // botão da barra a que cada ferramenta pertence
 function toolGroup(tool) {
   if (tool === 'prune' || tool === 'harvest') return 'axe';
-  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'bridge_plank' || tool === 'well' || tool === 'crop' || tool === 'kiln' || tool === 'oven' || tool === 'smith' || tool === 'dismantle') return 'build';
+  if (tool === 'hut' || tool === 'campfire' || tool === 'windbreak' || tool === 'pave' || tool === 'bridge_plank' || tool === 'well' || tool === 'crop' || tool === 'kiln' || tool === 'oven' || tool === 'smith' || tool === 'social' || tool === 'warehouse' || tool === 'dismantle') return 'build';
   return tool;
 }
 
@@ -61,7 +61,7 @@ const AXE_OPTIONS = [
 const BUILD_CATEGORIES = [
   { id: 'hut', name: 'Moradia', items: [
     { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
-      blurb: 'Firma o solo e protege do vento. Vem com uma fogueirinha na porta. R gira.' },
+      blurb: 'Firma o solo e protege do vento, com fogueirinha na porta. Só uma vaga espera morador; R gira.' },
     { key: 'social', icon: '🪑', name: 'Lote Social', cost: '2 🪵 1 🪨',
       blurb: 'Praça pública com banquinhos e cisterna (sem pisoteio). R muda tamanho 1–4.' },
     { key: 'warehouse', icon: '🏚️', name: 'Armazém Geral', cost: '6 🪵 6 🪨',
@@ -347,6 +347,12 @@ export function createHud(rootEl, handlers = {}) {
         <div class="build-cats" id="buildList"></div>
         <div class="seed-blurb" id="buildBlurb"></div>
       </div>
+      <div class="placement-bar hidden" id="placementBar" role="group" aria-label="Posicionar construção">
+        <span class="placement-status" id="placementStatus">Toque ou arraste para posicionar</span>
+        <button class="placement-btn" id="btnPlacementRotate" type="button" title="Girar construção 90° (tecla R)">↻ Girar</button>
+        <button class="placement-btn placement-confirm" id="btnPlacementConfirm" type="button">✓ Confirmar</button>
+        <button class="placement-btn" id="btnPlacementCancel" type="button">✕ Cancelar</button>
+      </div>
       <div class="tool-bar" id="toolBar">
         <button class="tool-btn" data-tool="water" title="Rega 1 tile (3 de água) com dispersão por solo vivo; reabastece no Poço ou em água natural">
           <span class="tool-icon">💧</span>
@@ -365,13 +371,13 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">⛏️</span>
           <span class="tool-label">Coleta</span>
         </button>
-        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção">
+        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção" aria-label="Construir: moradia, fogo, proteção e produção">
           <span class="tool-icon" id="buildIcon">🛖</span>
           <span class="tool-label">Construir</span>
         </button>
-        <button class="tool-btn" id="btnPan" title="Girar / Olhar Câmera">
-          <span class="tool-icon">👁️</span>
-          <span class="tool-label">Girar</span>
+        <button class="tool-btn" id="btnPan" title="Cursor: girar / olhar a câmera" aria-label="Cursor para girar e olhar a câmera">
+          <span class="tool-icon"><img class="px-icon" src="/icons/cursor.svg" alt="" aria-hidden="true"></span>
+          <span class="tool-label">Cursor</span>
         </button>
         <button class="tool-btn dev-only" id="btnDawn" title="Amanhecer">
           <span class="tool-icon">🌙</span>
@@ -509,6 +515,11 @@ export function createHud(rootEl, handlers = {}) {
     btnBuildRotate: rootEl.querySelector('#btnBuildRotate'),
     btnBuildDismantle: rootEl.querySelector('#btnBuildDismantle'),
     btnPan: rootEl.querySelector('#btnPan'),
+    placementBar: rootEl.querySelector('#placementBar'),
+    placementStatus: rootEl.querySelector('#placementStatus'),
+    btnPlacementRotate: rootEl.querySelector('#btnPlacementRotate'),
+    btnPlacementConfirm: rootEl.querySelector('#btnPlacementConfirm'),
+    btnPlacementCancel: rootEl.querySelector('#btnPlacementCancel'),
     btnDawn: rootEl.querySelector('#btnDawn'),
     collapseOverlay: rootEl.querySelector('#collapseOverlay'),
     collapseSummary: rootEl.querySelector('#collapseSummary'),
@@ -559,6 +570,8 @@ export function createHud(rootEl, handlers = {}) {
   let buildKind = 'hut';
   let activeBuildTab = 'hut';
   let buildRot = 0;
+  let housingStatus = null;
+  let placementState = null;
 
   // Event Listeners setup
   // 1. Tool Selection (delegated on toolBar)
@@ -599,6 +612,8 @@ export function createHud(rootEl, handlers = {}) {
 
   function setOpenDrawer(name) {
     openDrawer = name;
+    rootEl.classList.toggle('drawer-open', Boolean(name));
+    if (name) resetJoystickFn?.();
     isDrawerOpen = name === 'plant';
     refs.seedDrawer.classList.toggle('hidden', name !== 'plant');
     refs.axeDrawer.classList.toggle('hidden', name !== 'axe');
@@ -640,7 +655,7 @@ export function createHud(rootEl, handlers = {}) {
 
   refs.buildList.addEventListener('click', (e) => {
     const card = e.target.closest('.seed-card[data-build]');
-    if (!card || card.classList.contains('soon')) return;
+    if (!card || card.classList.contains('soon') || card.disabled) return;
     buildKind = card.getAttribute('data-build');
     renderBuildList();
     setOpenDrawer(null);
@@ -654,6 +669,9 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnBuildRotate.addEventListener('click', () => {
     if (handlers.onRotateBuild) handlers.onRotateBuild();
   });
+  refs.btnPlacementRotate?.addEventListener('click', () => handlers.onRotateBuild?.());
+  refs.btnPlacementConfirm?.addEventListener('click', () => handlers.onConfirmBuildPlacement?.());
+  refs.btnPlacementCancel?.addEventListener('click', () => handlers.onCancelBuildPlacement?.());
   refs.btnBuildDismantle.addEventListener('click', () => {
     setOpenDrawer(null);
     setActiveTool('dismantle');
@@ -670,7 +688,9 @@ export function createHud(rootEl, handlers = {}) {
 
   function showBuildBlurb(key) {
     const it = buildItem(key);
-    refs.buildBlurb.textContent = it ? `${it.name}${it.cost ? ' · ' + it.cost : ''}: ${it.blurb}` : '';
+    if (!it) { refs.buildBlurb.textContent = ''; return; }
+    const housingNote = key === 'hut' && housingStatus && !housingStatus.ok ? ` ${housingStatus.message}` : '';
+    refs.buildBlurb.textContent = `${it.name}${it.cost ? ' · ' + it.cost : ''}: ${it.blurb}${housingNote}`;
   }
 
   function renderBuildList() {
@@ -683,19 +703,24 @@ export function createHud(rootEl, handlers = {}) {
     const currentCat = BUILD_CATEGORIES.find((c) => c.id === activeBuildTab) || BUILD_CATEGORIES[0];
     refs.buildList.innerHTML = `
       <div class="build-cat">
-        <div class="seed-list">${currentCat.items.map((it) => `
-          <button class="seed-card${it.key === buildKind ? ' active' : ''}${it.soon ? ' soon' : ''}" data-build="${it.key}"
-            title="${it.name}: ${it.blurb}">
+        <div class="seed-list">${currentCat.items.map((it) => {
+          const housingBlocked = it.key === 'hut' && housingStatus && !housingStatus.ok;
+          return `
+          <button class="seed-card${it.key === buildKind ? ' active' : ''}${it.soon || housingBlocked ? ' soon' : ''}" data-build="${it.key}"
+            ${housingBlocked ? 'disabled aria-disabled="true"' : ''}
+            title="${it.name}: ${housingBlocked ? housingStatus.message : it.blurb}">
             <span class="opt-icon">${it.icon}</span>
             <span class="seed-name">${it.name}</span>
-            <span class="seed-role">${it.soon ? 'em breve' : it.cost}</span>
-          </button>`).join('')}</div>
+            <span class="seed-role">${housingBlocked ? '1 vaga esperando' : (it.soon ? 'em breve' : it.cost)}</span>
+          </button>`;
+        }).join('')}</div>
       </div>`;
     showBuildBlurb(buildKind);
     const sel = buildItem(buildKind);
     if (sel) refs.buildIcon.textContent = sel.icon;
     refs.buildRotLabel.textContent = ROT_ARROWS[buildRot] || '0°';
-    refs.btnBuildRotate.disabled = buildKind !== 'hut' && buildKind !== 'windbreak';
+    refs.btnBuildRotate.disabled = !['hut', 'windbreak', 'social'].includes(buildKind);
+    refs.btnBuildRotate.title = buildKind === 'social' ? 'Mudar tamanho do lote social (tecla R)' : 'Girar a cabana ou quebra-vento 90° (tecla R)';
     refs.btnBuildDismantle.classList.toggle('active', activeTool === 'dismantle');
   }
 
@@ -1719,6 +1744,27 @@ export function createHud(rootEl, handlers = {}) {
         buildKind = uiState.buildKind || buildKind;
         buildRot = uiState.buildRot ?? buildRot;
         renderBuildList();
+      }
+      if (world.housingStatus !== undefined) {
+        const nextHousingKey = JSON.stringify(world.housingStatus);
+        if (JSON.stringify(housingStatus) !== nextHousingKey) {
+          housingStatus = world.housingStatus;
+          if (openDrawer === 'build') renderBuildList();
+        }
+      }
+      if (uiState.placement !== undefined) {
+        placementState = uiState.placement;
+        const placing = Boolean(placementState?.active);
+        refs.placementBar?.classList.toggle('hidden', !placing);
+        rootEl.classList.toggle('placing-build', placing);
+        if (placing) {
+          const item = buildItem(placementState.kind);
+          const validText = placementState.valid ? 'lugar válido' : 'lugar inválido';
+          refs.placementStatus.textContent = `${item?.name || 'Construção'} · ${validText} · toque/arraste e confirme`;
+          refs.btnPlacementConfirm.disabled = !placementState.valid;
+          refs.btnPlacementRotate.disabled = !['hut', 'windbreak', 'social'].includes(placementState.kind);
+          refs.btnPlacementRotate.textContent = placementState.kind === 'social' ? '↻ Tamanho' : '↻ Girar';
+        }
       }
       if (uiState.isPan !== undefined && uiState.isPan !== isPanActive) {
         isPanActive = uiState.isPan;

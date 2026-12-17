@@ -58,6 +58,93 @@ button, input, select, textarea {
 .login-title,
 .landing-title,
 .minimap-title,
+
+/* Construir no mobile: gaveta acima dos controles de toque, sem cortes */
+.touch-pad { z-index: 12; transition: opacity .16s ease, transform .16s ease; }
+.hud-bottom { position: relative; z-index: 30; box-sizing: border-box; }
+.seed-drawer { position: relative; z-index: 40; box-sizing: border-box; max-height: min(58dvh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+#hudRoot.drawer-open .touch-pad {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(18px) scale(.92);
+}
+#hudRoot.drawer-open .touch-joystick,
+#hudRoot.drawer-open .touch-jump { pointer-events: none; }
+.build-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.build-tab {
+  min-width: 0;
+  padding: 5px 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.12;
+}
+.seed-card { min-width: 0; box-sizing: border-box; }
+.seed-name, .seed-role { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.seed-blurb { overflow-wrap: anywhere; padding-right: 2px; }
+.seed-drawer-head { flex-wrap: wrap; align-items: center; }
+.build-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+.placement-bar {
+  position: relative;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(560px, 100%);
+  box-sizing: border-box;
+  padding: 7px;
+  border-radius: 14px;
+  border: 1px solid var(--gold-border);
+  background: linear-gradient(180deg, var(--wood-top), var(--wood-bot));
+  color: var(--cream);
+  box-shadow: 0 10px 26px rgba(10, 6, 4, .55);
+}
+.placement-bar.hidden { display: none; }
+.placement-status { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+.placement-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 192, 125, .35);
+  background: rgba(38, 31, 24, .92);
+  color: #F5EFE6;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.placement-confirm { background: rgba(34, 101, 52, .92); border-color: #4ADE80; }
+.placement-btn:disabled { opacity: .42; cursor: default; }
+@media (max-width: 640px) {
+  .hud-bottom { padding-inline: 2px; }
+  .seed-drawer { width: 100%; padding: 9px; max-height: min(56dvh, 500px); }
+  .seed-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .seed-card { min-height: 52px; padding: 6px; column-gap: 4px; }
+  .seed-card:has(.opt-icon) { grid-template-columns: 17px minmax(0, 1fr); }
+  .seed-name { font-size: 11px; }
+  .seed-role { font-size: 9.5px; }
+  .build-tab { font-size: 10px; min-height: 34px; }
+  .tool-bar { width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: hidden; gap: 4px; padding: 5px; }
+  .tool-btn { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .tool-label { font-size: clamp(8px, 2.2vw, 9.5px); letter-spacing: 0; }
+  body.dev-mode .tool-label { font-size: clamp(7px, 1.7vw, 8.5px); }
+  .placement-bar { flex-wrap: wrap; }
+  .placement-status { flex-basis: 100%; text-align: center; }
+  .placement-btn { flex: 1 1 0; min-width: 0; padding-inline: 4px; }
+  #hudRoot.placing-build .touch-pad { bottom: calc(158px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 380px) {
+  .seed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .build-tab { font-size: 9px; padding-inline: 1px; }
+  .hud-bottom { padding-inline: 4px; }
+  .tool-bar { gap: 3px; padding: 4px; }
+  .tool-btn { padding-inline: 0; }
+  .build-dismantle-btn, .build-rotate { padding-inline: 7px; font-size: 10px; }
+}
+@media (max-width: 720px) {
+  body:has(#hudRoot.drawer-open) .npc-chat-collapsed-btn { bottom: min(62dvh, 560px); }
+  body:has(#hudRoot.placing-build) .npc-chat-collapsed-btn { bottom: calc(252px + env(safe-area-inset-bottom, 0px)); }
+}
+
 .hud-center-toast,
 .sleep-prompt,
 .bucket-pct,
@@ -705,12 +792,27 @@ body:not(.dev-mode) .dev-only {
   width: 100%;
 }
 
+/* Dev/Lab (?dev=1): sem a classe no body, nada de botão Amanhecer nem painel debug */
+body:not(.dev-mode) .dev-only {
+  display: none !important;
+}
+body.dev-mode .tool-bar { --tool-count: 7; }
+
+/* Barra responsiva de verdade: os botões dividem a largura disponível
+   igualmente. Sem Amanhecer (cliente), os 6 restantes alargam sozinhos; com
+   Amanhecer (?dev=1), os 7 dividem a mesma largura. No desktop não vira
+   botõezão: a maior palavra da barra (Amanhecer/Construir) mede ~70px na
+   fonte de 10px, então o teto por botão é 80px (palavra + respiro) e a
+   largura máxima da barra é teto x botões + gaps + padding, centralizada. */
 .tool-bar {
+  --tool-count: 6;
   display: flex;
   gap: 6px;
-  overflow-x: auto;
-  width: fit-content;
+  overflow-x: hidden;
+  width: min(100%, calc(var(--tool-count) * 80px + (var(--tool-count) - 1) * 6px + 16px));
+  margin-inline: auto;
   max-width: 100%;
+  box-sizing: border-box;
   padding: 6px 8px;
   border-radius: 18px;
   background: linear-gradient(180deg, var(--wood-top), var(--wood-bot));
@@ -725,9 +827,10 @@ body:not(.dev-mode) .dev-only {
 }
 
 .tool-btn {
-  min-width: 56px;
+  min-width: 0;
+  max-width: 80px;
   min-height: 48px;
-  flex: 0 0 auto;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -739,7 +842,7 @@ body:not(.dev-mode) .dev-only {
   color: var(--cream);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, transform 0.12s, box-shadow 0.15s;
-  padding: 4px 6px;
+  padding: 4px 2px;
 }
 
 .tool-btn:hover {
@@ -765,9 +868,13 @@ body:not(.dev-mode) .dev-only {
 }
 
 .tool-label {
+  font-family: 'Standard Type Thin', var(--font-ui);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.2px;
+  line-height: 1.1;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 /* Plantar: badge with the chosen seed count, and the seed drawer above the toolbar */
@@ -1179,7 +1286,7 @@ body:not(.dev-mode) .dev-only {
     padding: 4px;
   }
   .tool-btn {
-    min-width: 44px;
+    min-width: 0;
     min-height: 38px;
   }
   .collapse-card {
