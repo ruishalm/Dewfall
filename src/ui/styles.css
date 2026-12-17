@@ -3418,3 +3418,20 @@ body:not(.dev-mode) .dev-only {
 }
 
 
+
+/* Ícones pixel art próprios no lugar de emojis */
+.px-icon {
+  width: 1.15em;
+  height: 1.15em;
+  object-fit: contain;
+  image-rendering: pixelated;
+  vertical-align: -0.22em;
+  display: inline-block;
+  flex: none;
+  pointer-events: none;
+}
+.title-emblem .px-icon { width: 40px; height: 40px; margin: 0 6px; }
+.login-emblem .px-icon { width: 44px; height: 44px; margin: 0 4px; }
+.tool-icon .px-icon { width: 24px; height: 24px; vertical-align: middle; }
+.res-icon .px-icon, .caravan-ptr-icon .px-icon { width: 18px; height: 18px; }
+.album-species-icon .px-icon { width: 30px; height: 30px; }
