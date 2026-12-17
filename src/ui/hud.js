@@ -163,10 +163,10 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
           <button class="link-pill" id="btnMirror" title="Personalizar aparência do Guardião">🪞 Visual</button>
-          <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
+          <button class="link-pill dev-only" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
-          <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
-          <a class="btn-icon btn-icon-link" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
+          <button class="btn-icon dev-only" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
+          <a class="btn-icon btn-icon-link dev-only" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
         </div>
       </div>
       <div class="debug-drawer hidden" id="inventoryPopover" style="left:12px; right:auto; width:auto; min-width:210px;">
@@ -203,7 +203,7 @@ export function createHud(rootEl, handlers = {}) {
     </button>
 
     <!-- Collapsible Debug Drawer -->
-    <div class="debug-drawer hidden" id="debugDrawer">
+    <div class="debug-drawer hidden dev-only" id="debugDrawer">
       <div class="debug-drawer-head">
         <span class="debug-drawer-title">🛠️ Depuração & Testes</span>
         <button class="hi-close debug-close-btn" id="btnDebugClose" type="button" aria-label="Fechar painel de depuração">✕</button>
@@ -373,7 +373,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon">👁️</span>
           <span class="tool-label">Girar</span>
         </button>
-        <button class="tool-btn" id="btnDawn" title="Amanhecer">
+        <button class="tool-btn dev-only" id="btnDawn" title="Amanhecer">
           <span class="tool-icon">🌙</span>
           <span class="tool-label">Amanhecer</span>
         </button>

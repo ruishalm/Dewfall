@@ -35,6 +35,7 @@ import {
   t,
   onLocaleChange
 } from '../i18n/locale.js';
+import { GAME_VERSION } from '../version.js';
 
 const SCENE_W = 320;
 const SCENE_H = 180;
@@ -481,7 +482,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   gate.className = 'login-gate';
   gate.innerHTML = `
     <div class="login-card title-plaque">
-      <div class="landing-badge">v0.9.12 · Playtest</div>
+      <div class="landing-badge">v${GAME_VERSION} · Playtest</div>
       <div class="login-emblem" aria-hidden="true">🌴💧</div>
       <h1 class="login-title">DEWKEEPER</h1>
       <p class="login-sub">Desperte o oásis. Cultive o vale. Veja sua vila ganhar vida.</p>
@@ -518,7 +519,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     <div class="title-screen-shell">
       <header class="title-topbar">
         <div class="title-topbar-left">
-          <span class="landing-badge">v0.9.12 · Playtest</span>
+          <span class="landing-badge">v${GAME_VERSION} · Playtest</span>
           <div class="landing-status hidden" id="landingStatus" role="status"></div>
         </div>
         <div class="landing-auth" id="landingAuthBar"></div>
