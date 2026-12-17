@@ -4,6 +4,7 @@
  */
 
 import './ui/styles.css';
+import { initPixelIcons } from './ui/icons.js';
 import {
   createWorld,
   FLORA,
@@ -1902,6 +1903,7 @@ function persistActiveSlot() {
   }
 }
 
+initPixelIcons();
 landingHub = createLandingHub({
   store,
   onOpenCharEditor: () => charEditorModal.open(world?.playerAppearance || loadGuardianAppearancePreset()),
