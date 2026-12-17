@@ -5,6 +5,8 @@
  * rótulo acessível; por isso o ícone entra com alt vazio e aria-hidden.
  */
 const EMOJI_ICON = {
+  '🐺': 'raca-lobo', '🐷': 'raca-porco', '🦎': 'raca-lagarto', '🦌': 'raca-cervo',
+  '😒': 'malicia', '😏': 'pechinchar', '🛒': 'caravana-carga',
   '🌴': 'palmeira', '💧': 'gota-de-orvalho', '🐪': 'camelo-caravana',
   '🌱': 'plantar', '🌿': 'folha', '🪓': 'podar-machado', '⛏': 'picareta',
   '🛖': 'cabana', '🏠': 'casa', '🏚': 'cabana', '🏕': 'tenda', '⛺': 'tenda',
