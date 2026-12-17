@@ -936,13 +936,13 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     player.isWalking = moving;
     if (moving) {
       const len = Math.hypot(sx, sy);
-      const speed = 3.5;
+      const speed = 1.75; // metade de 3,5: mesmo ritmo contemplativo do mapa externo
       const nx = sx / len, ny = sy / len;
       const vx = nx * speed * dt;
       const vy = ny * speed * dt;
       if (!isBlocked(player.x + vx, player.y)) player.x += vx;
       if (!isBlocked(player.x, player.y + vy)) player.y += vy;
-      player.walkPhase += dt * 11;
+      player.walkPhase += dt * 5.5; // cadência proporcional à velocidade cortada pela metade
       const targetAng = Math.atan2(ny, nx) - Math.PI * 0.5;
       let da = targetAng - player.facingAng;
       while (da > Math.PI) da -= Math.PI * 2;

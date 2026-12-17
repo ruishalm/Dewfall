@@ -82,6 +82,8 @@ export const DEFAULT_PLAYER_APPEARANCE = {
   outfitColor: '#2F6E7E',
   pantsColor: '#3B2A1E',
   accent: '#E2BC68',
+  skinCustom: false,
+  accentCustom: false,
   name: 'Guardião',
   mbti: 'ENFP'
 };
@@ -110,6 +112,17 @@ export function normalizeAppearance(app) {
   }
   if (!HAT_STYLES.includes(merged.hat)) merged.hat = 'none';
   if (!PLAYER_HAIR_STYLES.includes(merged.hairStyle)) merged.hairStyle = 'short';
+  const isHexColor = (value) => /^#[0-9A-Fa-f]{6}$/.test(String(value || ''));
+  merged.skinCustom = Boolean(merged.skinCustom && isHexColor(merged.skin));
+  merged.accentCustom = Boolean(merged.accentCustom && isHexColor(merged.accent));
+  if (!isHexColor(merged.skin)) {
+    merged.skin = DEFAULT_PLAYER_APPEARANCE.skin;
+    merged.skinCustom = false;
+  }
+  if (!isHexColor(merged.accent)) {
+    merged.accent = DEFAULT_PLAYER_APPEARANCE.accent;
+    merged.accentCustom = false;
+  }
   return merged;
 }
 
