@@ -690,6 +690,9 @@ test('34. Bloco D: crops (food vs straw mulch), villagers with A* desire paths, 
   assert.equal(applyTool(w, 'oven', 32, 28).ok, true);
   assert.equal(applyTool(w, 'smith', 34, 28).ok, true);
 
+  // ritmo novo: primeiro morador só depois do dia 1 e com oásis mínimo (fase 2 = evento equivalente)
+  w.day = 2;
+  w.oasisPhase = 2;
   for (let k = 0; k < 200; k++) stepWorld(w, 0.25); // 50s clock time
   assert.ok(w.villagers.length >= 1, 'Villager arrives when hut + food >= 4');
   let trampledBetween = 0;
@@ -720,7 +723,20 @@ test('34. Bloco D: crops (food vs straw mulch), villagers with A* desire paths, 
   recomputeStats(w);
   stepWorld(w, 0.25);
   assert.ok(w.fauna.length >= 1, 'Disperser birds appear once >= 3 trees exist');
-  assert.ok(w.caravan && w.caravan.active && w.caravan.offer, 'Caravan visits valley with hut');
+  // ritmo novo: mercador só depois do dia 10 e com vila mínima (3 moradores, 3 cabanas)
+  assert.equal(Boolean(w.caravan?.active), false, 'No merchant before day 11 / minimum village');
+  w.day = 11;
+  while (w.villagers.length < 3) w.villagers.push({ id: 900 + w.villagers.length, homeIdx: -1, x: 26, y: 26, job: 'resident' });
+  for (const hx of [26, 36]) {
+    const hi = 24 * S + hx;
+    w.struct[hi] = STRUCT.HUT;
+  }
+  w.visitors = [];
+  w.simTime += 700;
+  if (w.caravan) w.caravan.cooldown = 0;
+  recomputeStats(w);
+  stepWorld(w, 0.25);
+  assert.ok(w.caravan && w.caravan.active && w.caravan.offer, 'Caravan visits valley after day 10 with minimum village');
   const offer = w.caravan.offer;
   w[offer.give] = (w[offer.give] || 0) + offer.giveQty;
   assert.equal(tradeWithCaravan(w).ok, true, 'Asymmetric caravan trade succeeds');
@@ -1684,6 +1700,7 @@ test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning 
   w.villagers = [];
 
   // 2) Storm refugee arrives during sandstorm + temporary camp tent when no empty hut
+  w.day = 2; // dia 1 é solidão absoluta
   w.weather = 'sandstorm';
   for (let t = 0; t < 20 && !w.visitors.some((v) => v.archetype === 'refugee'); t++) {
     w.simTime = t * 45;
@@ -1728,6 +1745,9 @@ test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning 
   const retRecord = reloaded.returningVisitors.find((r) => r.catalogId === picky.catalogId);
   assert.ok(retRecord);
   reloaded.day = retRecord.returnDay;
+  reloaded.oasisPhase = 2; // oásis mínimo p/ retorno
+  reloaded.visitors = []; // um estrangeiro por vez: refugiado já partiu
+  reloaded.simTime += 700; // respiro entre chegadas
   stepVisitors(reloaded, 0.5);
   const returned = reloaded.visitors.find((v) => v.catalogId === picky.catalogId);
   assert.ok(returned, 'Returning visitor should come back on returnDay');
@@ -2199,13 +2219,19 @@ test('v0.9.10 — NPC Orchestrator, Director pacing, starter chicken + eggs, cat
   assert.equal(isCoherentReply('Ótimo! E você, Sidney, um prazer em ajudá-lo hoje.'), false);
   assert.equal(isCoherentReply('Você gostaria de conversar sobre alguma coisa específica?'), false);
 
-  // 5) Director pacing: Day 1 simTime=0 caps visitors; storm refugee respects cooldown
+  // 5) Director pacing: solidão no começo, oásis mínimo, um estrangeiro por vez
   const wPace = createWorld({ size: 64, seed: 777, startMode: 'oasis' });
   wPace.day = 1;
   wPace.simTime = 10;
-  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), false);
-  wPace.simTime = 100;
-  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), true);
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), false, 'Day 1 is solitude');
+  wPace.day = 2;
+  wPace.simTime = 700;
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), false, 'No visitor without minimum oasis');
+  wPace.oasisPhase = 2;
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), true, 'Minimum oasis allows first visitor');
+  wPace.visitors = [{ id: 'x' }];
+  assert.equal(canDirectorAllowArrival(wPace, 'caravan'), false, 'One foreigner at a time');
+  wPace.visitors = [];
   recordDirectorArrival(wPace, 'refugee', 'Sidney');
   wPace.weather = 'sandstorm';
   wPace.day = 2;

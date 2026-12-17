@@ -679,13 +679,12 @@ export function stepCaravanSystem(world, dt) {
     }
   }
 
-  const huts = world.stats?.hutCount ?? 0;
-  if (huts < 1 && (world.day || 1) < 2) return;
+  // Mercador só depois do dia 10 e com vila mínima: quem decide é o diretor.
 
   if (!world.caravan) {
     world.caravan = {
       active: false,
-      cooldown: 22,
+      cooldown: 600,
       stayTimer: 0,
       x: world.wellX,
       y: world.wellY,

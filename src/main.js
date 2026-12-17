@@ -91,6 +91,8 @@ import {
 } from './sim/commerce.js';
 import { placeSculptureAt, collectibleById } from './sim/collectibles.js';
 import { createCaravanModal } from './ui/caravan-modal.js';
+import { runWithLoading } from './ui/loading-screen.js';
+import { TIME_MODE_SPEED, shouldCancelTool, timeModeForSpeedMultiplier, togglePauseMode } from './ui/time-controls.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -186,6 +188,8 @@ const uiState = {
   placementCell: null,
   placementValid: false,
   speed: 1,
+  timeMode: 'play', // 'pause' | 'play' | 'fast' (máximo 2×)
+  playerMoving: false,
   audioEnabled: false,
   placingSculptureId: null
 };
@@ -541,8 +545,11 @@ function syncHud() {
       valid: uiState.placementValid,
       cell: uiState.placementCell
     } : { active: false },
-    placingSculptureId: uiState.placingSculptureId
+    placingSculptureId: uiState.placingSculptureId,
+    timeMode: uiState.timeMode,
+    playerMoving: uiState.playerMoving
   });
+  if (canvas) canvas.dataset.tool = uiState.panMode ? 'cursor' : (uiState.activeTool || 'cursor');
 }
 
 function isWithinReach(gx, gy) {
@@ -726,7 +733,46 @@ function enterBuildPlacement(kind) {
   hud?.showToast('Posicione o fantasma: toque/arraste, gire se precisar e confirme.');
 }
 
-function confirmBuildPlacement() {
+function setTimeMode(mode, { toast = true } = {}) {
+  if (!Object.hasOwn(TIME_MODE_SPEED, mode)) return;
+  uiState.timeMode = mode;
+  uiState.speed = TIME_MODE_SPEED[mode];
+  if (mode === 'pause') simAccum = 0;
+  syncHud();
+  if (toast) {
+    hud?.showToast(mode === 'pause' ? '❚❚ Tempo pausado' : mode === 'fast' ? '▶▶ Tempo acelerado (2×)' : '▶ Tempo normal');
+  }
+}
+
+function cancelActiveTool(message = null) {
+  if (!shouldCancelTool(uiState)) return false;
+  if (uiState.placingBuild) {
+    exitBuildPlacementToCursor(message || 'Construção cancelada.');
+    return true;
+  }
+  if (uiState.placingSculptureId) {
+    uiState.placingSculptureId = null;
+    uiState.panMode = true;
+    renderer?.setPanMode(true);
+    renderer?.clearHoverPreview();
+    syncHud();
+    if (message) hud?.showToast(message);
+    return true;
+  }
+  if (!uiState.panMode) {
+    uiState.waypointAnchor = null;
+    uiState.panMode = true;
+    renderer?.setPanMode(true);
+    renderer?.clearHoverPreview();
+    hud?.closeDrawers?.();
+    syncHud();
+    if (message) hud?.showToast(message);
+    return true;
+  }
+  return false;
+}
+
+function confirmBuildPlacement({ repeat = false } = {}) {
   if (!uiState.placingBuild || !uiState.placementCell) return false;
   const { gx, gy } = uiState.placementCell;
   const kind = uiState.buildKind;
@@ -741,8 +787,15 @@ function confirmBuildPlacement() {
   const res = applyTool(world, kind, gx, gy, { rot: uiState.buildRot });
   reportToolResult(res, gx, gy, kind);
   if (res.ok) {
-    exitBuildPlacementToCursor();
     scheduleSaveCheckpoint(world);
+    if (repeat) {
+      // Shift segurado: continua construindo o mesmo tipo, um clique por vez.
+      refreshHoverPreview();
+      syncHud();
+      hud?.showToast('Construído! Shift segurado: clique no próximo lugar (Esc ou botão direito cancela).');
+    } else {
+      exitBuildPlacementToCursor();
+    }
     return true;
   }
   refreshHoverPreview();
@@ -862,9 +915,13 @@ const handlers = {
       : 'Ritmo: Jogo — a natureza anda no tempo de verdade');
   },
 
+  onSetTimeMode(mode) {
+    setTimeMode(mode);
+  },
+
   onSetSpeed(mult) {
-    uiState.speed = mult;
-    hud.showToast(`Velocidade: ×${mult}`);
+    // Debug antigo (×5) não passa do teto do jogador: pausa, normal ou 2×.
+    setTimeMode(timeModeForSpeedMultiplier(mult));
   },
 
   onSparkTest() {
@@ -988,7 +1045,11 @@ const handlers = {
     uiState.valleyShape = shape || 'basin';
   },
 
-  onResetNew() {
+  async onResetNew() {
+    await runWithLoading({
+      title: activeSlotName || 'Novo vale',
+      stages: [
+        { label: 'Gerando o terreno do vale...', run: () => {
     store.clearSave();
     world = createWorld({
       size: WORLD_SIZE,
@@ -1005,10 +1066,18 @@ const handlers = {
     renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
     syncHud();
-    hud.showToast('Novo vale gerado com Oásis central!');
+        } },
+        { label: 'Plantando o oásis e acordando os moradores...', run: () => {} },
+        { label: 'Entrando no vale...', run: () => hud.showToast('Novo vale gerado com Oásis central!') }
+      ]
+    });
   },
 
-  onRestartRemains() {
+  async onRestartRemains() {
+    await runWithLoading({
+      title: activeSlotName || 'Vale',
+      stages: [
+        { label: 'Reerguendo o vale sobre os vestígios...', run: () => {
     const remains = serializeRemains(world);
     store.saveRemains(remains);
     world = createWorld({
@@ -1025,7 +1094,11 @@ const handlers = {
     renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
     syncHud();
-    hud.showToast('Era ' + world.generation + ' iniciada sobre os vestígios!');
+        } },
+        { label: 'Acordando os moradores...', run: () => {} },
+        { label: 'Entrando no vale...', run: () => hud.showToast('Era ' + world.generation + ' iniciada sobre os vestígios!') }
+      ]
+    });
   },
 
   onRotateLeft() {
@@ -1267,14 +1340,21 @@ function tryEnterStructure(idx) {
   }
   hud.closeHouseInspector?.();
   hud.closeDrawers?.();
-  if (interiorView.enter(world, idx)) {
-    audio.playSfx('build');
-    return true;
-  }
-  return false;
+  let entered = false;
+  runWithLoading({
+    title: activeSlotName || 'DewKeeper',
+    stages: [
+      { label: 'Abrindo a porta...', run: () => { entered = interiorView.enter(world, idx); } },
+      { label: 'Acendendo a lamparina...', run: () => { if (entered) audio.playSfx('build'); } }
+    ]
+  });
+  return true;
 }
 
 renderer = createEngine3dAdapter(canvas, () => world, {
+  onCancelTool() {
+    cancelActiveTool('Ferramenta cancelada.');
+  },
   onCellTap(gx, gy, meta = {}) {
     if (uiState.placingBuild) {
       const previous = uiState.placementCell;
@@ -1284,7 +1364,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       refreshHoverPreview();
       syncHud();
       if (meta.pointerType === 'touch' && !sameCell) return;
-      confirmBuildPlacement();
+      confirmBuildPlacement({ repeat: Boolean(meta.shiftKey) });
       return;
     }
     if (uiState.panMode) return;
@@ -1388,7 +1468,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       lastHoverCell = uiState.placementCell;
       refreshHoverPreview();
       syncHud();
-      if (meta.pointerType !== 'touch') confirmBuildPlacement();
+      if (meta.pointerType !== 'touch') confirmBuildPlacement({ repeat: Boolean(meta.shiftKey) });
       return;
     }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
@@ -1431,16 +1511,53 @@ renderer.syncFull(world);
 renderer.setPlayerAppearance?.(world.playerAppearance);
 syncHud();
 
+// Minimapa retrátil: bolinha com N, lembra a preferência, não some andando.
+(function initMinimapToggle() {
+  const card = document.getElementById('minimapCard');
+  if (!card) return;
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  let collapsed = null;
+  try { collapsed = localStorage.getItem('dewkeeper_minimap_collapsed'); } catch {}
+  if (collapsed === null) collapsed = window.innerWidth <= 767 ? '1' : '0';
+  const apply = () => {
+    const isCollapsed = collapsed === '1';
+    card.classList.toggle('minimap-collapsed', isCollapsed);
+    card.setAttribute('aria-expanded', String(!isCollapsed));
+    card.title = isCollapsed ? 'Abrir minimapa' : 'Recolher minimapa';
+    card.setAttribute('aria-label', card.title);
+  };
+  const toggle = () => {
+    collapsed = collapsed === '1' ? '0' : '1';
+    try { localStorage.setItem('dewkeeper_minimap_collapsed', collapsed); } catch {}
+    apply();
+  };
+  card.addEventListener('click', toggle);
+  card.addEventListener('keydown', (e) => {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      toggle();
+    }
+  });
+  apply();
+})();
+
+// Botão direito dentro do jogo nunca abre o menu do navegador.
+document.getElementById('app')?.addEventListener('contextmenu', (e) => e.preventDefault());
+
 let lastTime = performance.now();
 // passo fixo da simulação (segundos de jogo) e o máximo de passos por quadro
 const SIM_TICK = 0.25;
-const SIM_MAX_TICKS_PER_FRAME = 24;
+const SIM_MAX_TICKS_PER_FRAME = 8; // 2× sem espiral de atraso: o resto é descartado
 let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
 let wasCaravanActive = Boolean(world.caravan?.active);
 let refillCheckAccum = 0;
 let hudSyncAccum = 0;
+let lastPlayerCellKey = -1;
+let lastPlayerMoveAt = 0;
+let lastFireCount = 0;
 
 function frame(now) {
   const realDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -1451,6 +1568,12 @@ function frame(now) {
     // o clima que o jogador vê é o da região onde ele está (GDD §7.13)
     const focusCell = renderer?.getPlayerSimCell?.();
     if (focusCell) {
+      const moveKey = focusCell.gy * world.size + focusCell.gx;
+      if (moveKey !== lastPlayerCellKey) {
+        lastPlayerCellKey = moveKey;
+        lastPlayerMoveAt = now;
+      }
+      uiState.playerMoving = now - lastPlayerMoveAt < 650;
       world.focusX = focusCell.gx;
       world.focusY = focusCell.gy;
       // pisoteio: cada tile em que o jogador entra ganha uma marca (GDD §7.14)
@@ -1478,8 +1601,16 @@ function frame(now) {
       if (simAccum > SIM_TICK * SIM_MAX_TICKS_PER_FRAME) simAccum = 0;
     }
 
+    const fireCount = world.stats?.activeFires || 0;
+    if (fireCount > lastFireCount && uiState.timeMode === 'fast') {
+      setTimeMode('play', { toast: false });
+      hud.showToast('▶ Tempo normal: fogo no vale!');
+    }
+    lastFireCount = fireCount;
+
     if (world.collapsed && !wasCollapsed) {
       wasCollapsed = true;
+      if (uiState.timeMode === 'fast') setTimeMode('play', { toast: false });
       audio.playSfx('collapse');
       store.saveCheckpoint(world);
     } else if (!world.collapsed && wasCollapsed) {
@@ -1509,6 +1640,7 @@ function frame(now) {
     }
 
     if (world.lastVisitorToast) {
+      if (uiState.timeMode === 'fast') setTimeMode('play', { toast: false });
       hud.showToast(world.lastVisitorToast);
       world.lastVisitorToast = null;
       audio.playSfx('dew');
@@ -1516,6 +1648,7 @@ function frame(now) {
     }
 
     if (world.lastEvent === 'spring_awakened') {
+      if (uiState.timeMode === 'fast') setTimeMode('play', { toast: false });
       world.lastEvent = null;
       audio.playSfx('dew');
       hud.showToast("🌊 A nascente despertou! O lençol freático encheu os poços e conectou o rio de ponta a ponta!");
@@ -1525,6 +1658,7 @@ function frame(now) {
     const isCaravanActive = Boolean(world.caravan?.active);
     if (isCaravanActive && !wasCaravanActive) {
       wasCaravanActive = true;
+      if (uiState.timeMode === 'fast') setTimeMode('play', { toast: false });
       hud.showToast(`🐪 Caravana de ${world.caravan.merchantName || 'Mercador'} chegou ao vale!`);
       audio.playSfx('dew');
     } else if (!isCaravanActive && wasCaravanActive) {
@@ -1620,7 +1754,23 @@ HOTKEY_TOOLS.forEach((tool, k) => {
   KEY_TOOL_MAP[`Numpad${k + 1}`] = tool;
 });
 
+// Espaço pausa/retoma (captura antes do pulo da engine; no mobile o PULAR continua).
 window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = e.target?.tagName || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  if (interiorView.isActive()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!e.repeat) setTimeMode(togglePauseMode(uiState.timeMode));
+}, true);
+
+window.addEventListener('keydown', (e) => {
+  if (e.altKey && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
+    e.preventDefault();
+    setTimeMode(e.code === 'Digit1' ? 'pause' : e.code === 'Digit2' ? 'play' : 'fast');
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target?.tagName || '';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
@@ -1673,16 +1823,7 @@ window.addEventListener('keydown', (e) => {
       caravanModal.close();
       return;
     }
-    if (uiState.placingBuild) {
-      exitBuildPlacementToCursor('Construção cancelada.');
-      return;
-    }
-    if (uiState.placingSculptureId) {
-      uiState.placingSculptureId = null;
-      syncHud();
-      hud.showToast('Instalação de escultura cancelada.');
-      return;
-    }
+    if (cancelActiveTool('Ferramenta cancelada.')) return;
     hud.closeDrawers();
     hud.closeHouseInspector?.();
     return;
@@ -1782,7 +1923,7 @@ function welcomeVisitorOrRefugee(npc, pCell) {
     audio.playSfx('dew');
     renderer?.syncStep?.(world, 0);
     syncHud();
-    hud?.showToast(`🏠 ${npc.name} se mudou para uma cabana da vila!`);
+    hud?.showToast(resAcc.selfBuilt ? `🏠 ${npc.name} ergueu a própria cabana e ficou no vale!` : `🏠 ${npc.name} se mudou para a cabana de acolhida!`);
     pushNpcSpeechBubble(resAcc.villager.id, resAcc.villager.x, resAcc.villager.y, 'Obrigado! Vou adorar morar aqui!', { durationMs: 4500 });
     if (pCell) updateNearbyNpcChat(pCell);
     scheduleSaveCheckpoint(world);
@@ -1802,7 +1943,7 @@ function welcomeVisitorOrRefugee(npc, pCell) {
       return true;
     }
   }
-  hud?.showToast('Sem cabana vazia livre no momento — construa uma Tenda/Cabana!');
+  hud?.showToast('Não achei um lote livre para a cabana dele agora — libere um cantinho perto da água e tente de novo.');
   return false;
 }
 
