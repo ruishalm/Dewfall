@@ -30,7 +30,7 @@ const EMOJI_ICON = {
   '🏜': 'tempestade-areia', '🏺': 'caixa', '🗿': 'pedra', '🧱': 'pedra',
   '🪚': 'podar-machado', '🏗': 'construir-martelo', '🕯': 'fogo',
   '🔬': 'olho', '🎓': 'livro', '🏛': 'casa', '🥚': 'ovo', '🐔': 'galinha',
-  '↻': 'girar', '⏰': 'relogio', '🕐': 'relogio', '❔': 'sino-aviso',
+  '↻': 'girar', '↺': 'girar', '⏰': 'relogio', '🕐': 'relogio', '⏱': 'relogio', '❔': 'sino-aviso',
   '⚪': 'ponto-cinza', '🟢': 'ponto-verde', '🔵': 'ponto-azul',
   '🟡': 'ponto-dourado', '⬆': 'continuar-play', '➤': 'vento',
   '💇': 'pessoa', '👕': 'pessoa', '🌉': 'construir-martelo'
