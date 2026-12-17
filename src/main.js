@@ -32,6 +32,7 @@ import {
   applyTool,
   awakenSpring,
   canPlaceHutAt,
+  playerHutBuildStatus,
   harvestNaturalProp,
   hasLivingTreeWithin,
   igniteCell,
@@ -178,6 +179,9 @@ const uiState = {
   waypointAnchor: null,
   valleyShape: 'basin',
   panMode: false,
+  placingBuild: false,
+  placementCell: null,
+  placementValid: false,
   speed: 1,
   audioEnabled: false,
   placingSculptureId: null
@@ -221,6 +225,7 @@ function buildHudSnapshot(w) {
     treeCount: w.stats?.treeCount ?? 0,
     bushCount: w.stats?.bushCount ?? 0,
     villagerCount: Array.isArray(w.villagers) ? w.villagers.length : 0,
+    housingStatus: playerHutBuildStatus(w),
     villagers: Array.isArray(w.villagers) ? w.villagers : [],
     discoveredVillagers: Array.isArray(w.discoveredVillagers) ? w.discoveredVillagers : [],
     discoveredFauna: Array.isArray(w.discoveredFauna) ? w.discoveredFauna : [],
@@ -421,7 +426,23 @@ function canApplyToolPreview(w, tool, gx, gy) {
     case 'hut': {
       const woodCount = w.inventory?.wood ?? w.wood ?? 0;
       const soilOk = getSoilRetention(w, idx) >= -2;
-      return soilOk && woodCount >= 3 && canPlaceHutAt(w, x, y);
+      return soilOk && woodCount >= 3 && canPlaceHutAt(w, x, y) && playerHutBuildStatus(w).ok;
+    }
+    case 'social':
+    case 'warehouse': {
+      const woodNeed = tool === 'warehouse' ? 6 : 2;
+      const stoneNeed = tool === 'warehouse' ? 6 : 1;
+      if ((w.wood ?? 0) < woodNeed || (w.stone ?? 0) < stoneNeed) return false;
+      const half = tool === 'warehouse' ? 5 : (uiState.buildRot >= 2 ? 5 : 3);
+      for (let oy = -half; oy < half; oy++) {
+        for (let ox = -half; ox < half; ox++) {
+          const nx = x + ox, ny = y + oy;
+          if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) return false;
+          const ni = ny * w.size + nx;
+          if (w.struct[ni] !== STRUCT.NONE || w.mat[ni] === MAT.ROCK || w.water[ni] >= 0.12) return false;
+        }
+      }
+      return true;
     }
     default:
       return true;
@@ -444,10 +465,11 @@ function snapToWaypoint(w, gx, gy) {
 }
 
 function refreshHoverPreview() {
-  if (uiState.panMode) {
+  const previewCell = uiState.placingBuild ? uiState.placementCell : lastHoverCell;
+  if (uiState.panMode && !uiState.placingBuild) {
     renderer?.clearHoverPreview();
-  } else if (lastHoverCell) {
-    let { gx, gy } = lastHoverCell;
+  } else if (previewCell) {
+    let { gx, gy } = previewCell;
     const tool = uiState.activeTool;
     let waypointPath = null;
     if (tool === 'suggest_path') {
@@ -466,6 +488,7 @@ function refreshHoverPreview() {
       }
     }
     const valid = canApplyToolPreview(world, tool, gx, gy);
+    if (uiState.placingBuild) uiState.placementValid = valid;
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
@@ -478,7 +501,7 @@ function refreshHoverPreview() {
     // cabana ou quebra-vento: mostra o giro e onde vai a fogueirinha (se cabana)
     const fireSpot = tool === 'hut' ? hutFireSpot(world, gx, gy, uiState.buildRot) : -1;
     renderer?.setHoverPreview({
-      rot: (tool === 'hut' || tool === 'windbreak') ? uiState.buildRot : 0,
+      rot: ['hut', 'windbreak', 'social'].includes(tool) ? uiState.buildRot : 0,
       companion: fireSpot >= 0 ? { gx: fireSpot % world.size, gy: Math.floor(fireSpot / world.size) } : null,
       waypointAnchor: tool === 'suggest_path' ? uiState.waypointAnchor : null,
       waypointPath,
@@ -509,6 +532,12 @@ function syncHud() {
     axeMode: uiState.axeMode,
     buildKind: uiState.buildKind,
     buildRot: uiState.buildRot,
+    placement: uiState.placingBuild ? {
+      active: true,
+      kind: uiState.buildKind,
+      valid: uiState.placementValid,
+      cell: uiState.placementCell
+    } : { active: false },
     placingSculptureId: uiState.placingSculptureId
   });
 }
@@ -645,9 +674,83 @@ function findPlayerHutCell(w) {
 
 let sleepPromptDismissedNearHut = false;
 
+const BUILD_PLACEMENT_TOOLS = ['hut', 'social', 'warehouse', 'campfire', 'windbreak', 'bridge_plank', 'well', 'crop', 'kiln', 'oven', 'smith'];
+
+function initialPlacementCell(kind) {
+  const player = renderer?.getPlayerSimCell?.();
+  const candidates = [];
+  if (lastHoverCell) candidates.push(lastHoverCell);
+  if (player) {
+    for (let r = 2; r <= 6; r++) {
+      for (let oy = -r; oy <= r; oy++) {
+        for (let ox = -r; ox <= r; ox++) {
+          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+          candidates.push({ gx: player.gx + ox, gy: player.gy + oy });
+        }
+      }
+    }
+    candidates.push({ gx: player.gx + 2, gy: player.gy + 2 });
+  }
+  candidates.push({ gx: Math.floor(world.size / 2), gy: Math.floor(world.size / 2) });
+  return candidates.find((c) => canApplyToolPreview(world, kind, c.gx, c.gy)) || candidates[0];
+}
+
+function clearBuildPlacement() {
+  uiState.placingBuild = false;
+  uiState.placementCell = null;
+  uiState.placementValid = false;
+}
+
+function exitBuildPlacementToCursor(message = null) {
+  clearBuildPlacement();
+  uiState.panMode = true;
+  renderer?.setPanMode(true);
+  renderer?.clearHoverPreview();
+  syncHud();
+  if (message) hud?.showToast(message);
+}
+
+function enterBuildPlacement(kind) {
+  uiState.buildKind = kind;
+  uiState.activeTool = kind;
+  uiState.panMode = false;
+  renderer?.setPanMode(false);
+  uiState.placingBuild = true;
+  uiState.placementCell = initialPlacementCell(kind);
+  lastHoverCell = uiState.placementCell;
+  refreshHoverPreview();
+  syncHud();
+  hud?.showToast('Posicione o fantasma: toque/arraste, gire se precisar e confirme.');
+}
+
+function confirmBuildPlacement() {
+  if (!uiState.placingBuild || !uiState.placementCell) return false;
+  const { gx, gy } = uiState.placementCell;
+  const kind = uiState.buildKind;
+  refreshHoverPreview();
+  if (!uiState.placementValid) {
+    hud?.showToast(kind === 'hut' && !playerHutBuildStatus(world).ok
+      ? playerHutBuildStatus(world).message
+      : 'Aqui não dá para construir. Mova o fantasma para um lugar verde.');
+    syncHud();
+    return false;
+  }
+  const res = applyTool(world, kind, gx, gy, { rot: uiState.buildRot });
+  reportToolResult(res, gx, gy, kind);
+  if (res.ok) {
+    exitBuildPlacementToCursor();
+    scheduleSaveCheckpoint(world);
+    return true;
+  }
+  refreshHoverPreview();
+  syncHud();
+  return false;
+}
+
 const handlers = {
   onSelectSpecies(key) {
     if (!speciesByKey(key)) return;
+    clearBuildPlacement();
     uiState.plantSpecies = key;
     uiState.activeTool = 'plant';
     uiState.panMode = false;
@@ -658,6 +761,7 @@ const handlers = {
 
   onSelectTool(tool) {
     if (!tool) return;
+    clearBuildPlacement();
     // os botões Machado e Construir usam o que foi escolhido na gaveta deles
     if (tool === 'axe') tool = uiState.axeMode;
     else if (tool === 'build') tool = uiState.buildKind;
@@ -675,9 +779,21 @@ const handlers = {
   },
 
   onSelectBuild(kind) {
-    if (!['hut', 'campfire', 'windbreak', 'suggest_path', 'pave', 'bridge_plank', 'well', 'crop', 'kiln', 'oven', 'smith'].includes(kind)) return;
+    if (![...BUILD_PLACEMENT_TOOLS, 'suggest_path', 'pave'].includes(kind)) return;
+    if (BUILD_PLACEMENT_TOOLS.includes(kind)) {
+      enterBuildPlacement(kind);
+      return;
+    }
     uiState.buildKind = kind;
     handlers.onSelectTool(kind);
+  },
+
+  onConfirmBuildPlacement() {
+    confirmBuildPlacement();
+  },
+
+  onCancelBuildPlacement() {
+    if (uiState.placingBuild) exitBuildPlacementToCursor('Construção cancelada.');
   },
 
   // gira a cabana ou quebra-vento 90° (tecla R ou o botão na gaveta Construir)
@@ -688,6 +804,7 @@ const handlers = {
   },
 
   onTogglePan(nextPan) {
+    if (nextPan) clearBuildPlacement();
     uiState.panMode = typeof nextPan === 'boolean' ? nextPan : !uiState.panMode;
     renderer?.setPanMode(uiState.panMode);
     refreshHoverPreview();
@@ -1155,7 +1272,18 @@ function tryEnterStructure(idx) {
 }
 
 renderer = createEngine3dAdapter(canvas, () => world, {
-  onCellTap(gx, gy) {
+  onCellTap(gx, gy, meta = {}) {
+    if (uiState.placingBuild) {
+      const previous = uiState.placementCell;
+      const sameCell = previous && previous.gx === gx && previous.gy === gy;
+      uiState.placementCell = { gx, gy };
+      lastHoverCell = uiState.placementCell;
+      refreshHoverPreview();
+      syncHud();
+      if (meta.pointerType === 'touch' && !sameCell) return;
+      confirmBuildPlacement();
+      return;
+    }
     if (uiState.panMode) return;
     if (uiState.audioEnabled) {
       audio.unlock();
@@ -1250,6 +1378,16 @@ renderer = createEngine3dAdapter(canvas, () => world, {
         return;
       }
     }
+    if (BUILD_PLACEMENT_TOOLS.includes(uiState.activeTool)) {
+      uiState.buildKind = uiState.activeTool;
+      uiState.placingBuild = true;
+      uiState.placementCell = { gx, gy };
+      lastHoverCell = uiState.placementCell;
+      refreshHoverPreview();
+      syncHud();
+      if (meta.pointerType !== 'touch') confirmBuildPlacement();
+      return;
+    }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
     if (uiState.activeTool === 'gather' && !res.ok && res.action === 'empty') {
       if (renderer?.harvestPropNearCell?.(gx, gy, 2.0)) return;
@@ -1258,7 +1396,10 @@ renderer = createEngine3dAdapter(canvas, () => world, {
   },
   onCellHover(gx, gy) {
     lastHoverCell = { gx, gy };
+    if (uiState.placingBuild) uiState.placementCell = { gx, gy };
+    const wasValid = uiState.placementValid;
     refreshHoverPreview();
+    if (uiState.placingBuild && wasValid !== uiState.placementValid) syncHud();
   },
   onHarvestProp(info) {
     const res = (info?.kind === 'dry_tree' || info?.kind === 'dry_bush')
@@ -1529,6 +1670,10 @@ window.addEventListener('keydown', (e) => {
       caravanModal.close();
       return;
     }
+    if (uiState.placingBuild) {
+      exitBuildPlacementToCursor('Construção cancelada.');
+      return;
+    }
     if (uiState.placingSculptureId) {
       uiState.placingSculptureId = null;
       syncHud();
@@ -1539,7 +1684,7 @@ window.addEventListener('keydown', (e) => {
     hud.closeHouseInspector?.();
     return;
   }
-  if (e.code === 'KeyR' && (uiState.activeTool === 'hut' || uiState.activeTool === 'windbreak') && !uiState.panMode) {
+  if (e.code === 'KeyR' && ['hut', 'windbreak', 'social'].includes(uiState.activeTool) && !uiState.panMode) {
     handlers.onRotateBuild();
     return;
   }

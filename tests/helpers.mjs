@@ -59,6 +59,7 @@ export {
   CLOCK_SECONDS_PER_DAY,
   campfiresLit,
   hutFireSpot,
+  playerHutBuildStatus,
   HUT_DOOR_DIR,
   wellNoTreeRadius,
   inWellNoTreeZone,

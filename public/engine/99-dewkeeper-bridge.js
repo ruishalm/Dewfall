@@ -91,6 +91,64 @@
   let lastCaravanSmoothMs = 0;
   let onHarvestPropCallback = null;
   let onPickupLogCallback = null;
+  // Rebake dirty fatiado: a simulação marca regiões 4×/s; assar tudo de uma
+  // vez criava microquedas. Fila local (bridge não é sobrescrito no sync),
+  // pedaços alinhados e orçamento curto por quadro, perto do jogador antes.
+  const dirtyRebakeQueue = [];
+  const dirtyRebakeKeys = new Set();
+  const DIRTY_REBAKE_CHUNK = 32;
+  const DIRTY_REBAKE_BUDGET_MS = 3.5;
+
+  function enqueueDirtyRebake(mx0, my0, mx1, my1, simWorld) {
+    const size = simWorld.size;
+    for (let cy = Math.floor(my0 / DIRTY_REBAKE_CHUNK) * DIRTY_REBAKE_CHUNK; cy <= my1; cy += DIRTY_REBAKE_CHUNK) {
+      for (let cx = Math.floor(mx0 / DIRTY_REBAKE_CHUNK) * DIRTY_REBAKE_CHUNK; cx <= mx1; cx += DIRTY_REBAKE_CHUNK) {
+        const x0 = Math.max(mx0, cx), y0 = Math.max(my0, cy);
+        const x1 = Math.min(mx1, cx + DIRTY_REBAKE_CHUNK - 1), y1 = Math.min(my1, cy + DIRTY_REBAKE_CHUNK - 1);
+        // pula pedaço do bbox sem célula dirty (mudanças espalhadas não
+        // obrigam reassar o retângulo inteiro entre elas)
+        const gx0 = Math.max(0, Math.floor(x0 / CELL_SUB) - 1), gx1 = Math.min(size - 1, Math.floor(x1 / CELL_SUB) + 1);
+        const gy0 = Math.max(0, Math.floor(y0 / CELL_SUB) - 1), gy1 = Math.min(size - 1, Math.floor(y1 / CELL_SUB) + 1);
+        let hasDirty = false;
+        for (let gy = gy0; gy <= gy1 && !hasDirty; gy++) {
+          const row = gy * size;
+          for (let gx = gx0; gx <= gx1; gx++) if (dirtyTerrainMask[row + gx]) { hasDirty = true; break; }
+        }
+        if (!hasDirty) continue;
+        const key = `${cx},${cy}`;
+        if (dirtyRebakeKeys.has(key)) continue;
+        dirtyRebakeKeys.add(key);
+        dirtyRebakeQueue.push({ x0, y0, x1, y1, key, queuedAt: performance.now() });
+      }
+    }
+  }
+
+  function processDirtyRebakeQueue() {
+    if (dirtyRebakeQueue.length === 0) return;
+    const started = performance.now();
+    // fila longa não pode virar atraso eterno: orçamento cresce um pouco,
+    // mas continua limitado para não devolver a microqueda.
+    const budget = DIRTY_REBAKE_BUDGET_MS + Math.min(5, dirtyRebakeQueue.length / 48);
+    let processed = 0;
+    while (dirtyRebakeQueue.length > 0) {
+      if (processed > 0 && performance.now() - started >= budget) break;
+      let bestIdx = 0;
+      if (typeof player !== 'undefined' && dirtyRebakeQueue.length > 1) {
+        const pg = worldToGrid(player.x, player.y);
+        let bestDist = Infinity;
+        for (let i = 0; i < dirtyRebakeQueue.length; i++) {
+          const r = dirtyRebakeQueue[i];
+          const d = Math.hypot((r.x0 + r.x1) / 2 - pg.mx, (r.y0 + r.y1) / 2 - pg.my);
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
+        }
+      }
+      const rect = dirtyRebakeQueue.splice(bestIdx, 1)[0];
+      dirtyRebakeKeys.delete(rect.key);
+      buildStandableMap(rect.x0, rect.y0, rect.x1, rect.y1);
+      rebakeTerrainDirtyRect(rect.x0, rect.y0, rect.x1, rect.y1);
+      processed++;
+    }
+  }
   const hoverPreview = {
     active: false,
     gx: 0,
@@ -5043,6 +5101,8 @@
     waterSprings.length = 0;
     managedProps.clear();
     activeFireCells.length = 0;
+    dirtyRebakeQueue.length = 0;
+    dirtyRebakeKeys.clear();
     springRippleAccum = 0;
 
     shadowMask.fill(0);
@@ -5239,8 +5299,7 @@
           }
         }
       }
-      buildStandableMap(mx0, my0, mx1, my1);
-      rebakeTerrainDirtyRect(mx0, my0, mx1, my1);
+      enqueueDirtyRebake(mx0, my0, mx1, my1, simWorld);
     }
 
     if (propsChanged) {
@@ -5262,6 +5321,7 @@
 
   function stepDewKeeperFx(simWorld, dt) {
     if (!simWorld) return;
+    processDirtyRebakeQueue();
     const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0.016;
 
     if (simWorld.springAwakened) {
