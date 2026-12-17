@@ -8,9 +8,9 @@ import { BIOMES } from '../sim/biomes.js';
  * Create an adapter over the 3Dish voxel engine canvas and pointer picking.
  * @param {HTMLCanvasElement} canvas
  * @param {() => object|null} getWorld
- * @param {{ onCellTap?: (gx: number, gy: number, meta?: object) => void, onCellHover?: (gx: number, gy: number, meta?: object) => void, onHarvestProp?: (info: object) => void, onPickupLog?: (info: object) => void }} [options]
+ * @param {{ onCellTap?: (gx: number, gy: number, meta?: object) => void, onCellHover?: (gx: number, gy: number, meta?: object) => void, onHarvestProp?: (info: object) => void, onPickupLog?: (info: object) => void, onCancelTool?: () => void }} [options]
  */
-export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp, onPickupLog: initialOnPickupLog } = {}) {
+export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp, onCancelTool, onPickupLog: initialOnPickupLog } = {}) {
   let panMode = false;
   let fullSynced = false;
   let pickupLogCb = typeof initialOnPickupLog === 'function' ? initialOnPickupLog : null;
@@ -27,7 +27,27 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     getBridge()?.setOnPickupLog?.(pickupLogCb);
   }
 
+  // No toque, o alvo fica acima do dedo para o destaque não sumir embaixo dele.
+  const TOUCH_TARGET_OFFSET_Y = 52;
+  function pickAt(e) {
+    const bridge = getBridge();
+    const world = typeof getWorld === 'function' ? getWorld() : null;
+    if (!bridge || !world) return null;
+    const y = e.pointerType === 'touch' ? e.clientY - TOUCH_TARGET_OFFSET_Y : e.clientY;
+    return bridge.pickSimCellAtScreen(e.clientX, y, world.size);
+  }
+
+  function onContextMenu(e) {
+    // Botão direito no jogo cancela a ferramenta; menu do navegador, nunca.
+    e.preventDefault();
+  }
+
   function onPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button === 2) {
+      e.preventDefault();
+      onCancelTool?.();
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     const isMulti = pointers.size > 0;
@@ -47,10 +67,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       multi: isMulti
     });
     if (!isMulti && !panMode && e.pointerType === 'touch') {
-      const bridge = getBridge();
-      const world = typeof getWorld === 'function' ? getWorld() : null;
-      const hit = bridge && world ? bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size) : null;
-      if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'down' });
+      const hit = pickAt(e);
+      if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'down', shiftKey: Boolean(e.shiftKey) });
     }
   }
 
@@ -62,21 +80,16 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
         entry.maxDist = dist;
       }
       if (!entry.multi && !panMode && e.pointerType === 'touch') {
-        const bridge = getBridge();
-        const world = typeof getWorld === 'function' ? getWorld() : null;
-        const hit = bridge && world ? bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size) : null;
-        if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'drag' });
+        const hit = pickAt(e);
+        if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'drag', shiftKey: Boolean(e.shiftKey) });
       }
       return;
     }
 
     if (pointers.size === 0 && e.pointerType !== 'touch') {
-      const bridge = getBridge();
-      const world = typeof getWorld === 'function' ? getWorld() : null;
-      if (!bridge || !world) return;
-      const hit = bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size);
+      const hit = pickAt(e);
       if (hit) {
-        onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'hover' });
+        onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'hover', shiftKey: Boolean(e.shiftKey) });
       }
     }
   }
@@ -96,13 +109,10 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     const duration = performance.now() - entry.time;
     if (travel >= 8 || duration >= 700) return;
 
-    const bridge = getBridge();
-    const world = typeof getWorld === 'function' ? getWorld() : null;
-    if (!bridge || !world || typeof onCellTap !== 'function') return;
-
-    const hit = bridge.pickSimCellAtScreen(e.clientX, e.clientY, world.size);
+    if (typeof onCellTap !== 'function') return;
+    const hit = pickAt(e);
     if (hit) {
-      onCellTap(hit.gx, hit.gy, { pointerType: e.pointerType, travel, duration });
+      onCellTap(hit.gx, hit.gy, { pointerType: e.pointerType, travel, duration, shiftKey: Boolean(e.shiftKey) });
     }
   }
 
@@ -116,6 +126,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerCancel);
     canvas.addEventListener('pointerleave', onPointerLeave);
+    canvas.addEventListener('contextmenu', onContextMenu);
   }
 
   function syncFull(world) {
@@ -239,6 +250,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('pointerleave', onPointerLeave);
+      canvas.removeEventListener('contextmenu', onContextMenu);
     }
     getBridge()?.clearHoverPreview?.();
     getBridge()?.setOnHarvestProp?.(null);

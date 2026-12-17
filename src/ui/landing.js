@@ -36,6 +36,7 @@ import {
   onLocaleChange
 } from '../i18n/locale.js';
 import { GAME_VERSION } from '../version.js';
+import { runWithLoading } from './loading-screen.js';
 
 const SCENE_W = 320;
 const SCENE_H = 180;
@@ -880,16 +881,27 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     launchingSlot = true;
     setStatus('');
     try {
-      const freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo', appearance);
-      if (freshWorld) {
-        if (appearance && typeof appearance === 'object') {
-          profile = { ...(profile || {}), playerAppearance: appearance };
-        }
-        await saveProfileSlot(currentUser, store, slotId, freshWorld, slotName);
-        await refreshSaves();
-        hide();
-        onEnterWorld?.(freshWorld, slotId, slotName);
-      }
+      let freshWorld = null;
+      await runWithLoading({
+        title: slotName || 'Novo vale',
+        stages: [
+          { label: 'Gerando o terreno do vale...', run: () => { freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo', appearance); } },
+          { label: 'Plantando o oásis e acordando o Guardião...', run: () => {
+            if (appearance && typeof appearance === 'object') {
+              profile = { ...(profile || {}), playerAppearance: appearance };
+            }
+          } },
+          { label: currentUser ? 'Guardando o vale na nuvem...' : 'Guardando o vale neste aparelho...', run: async () => {
+            if (freshWorld) await saveProfileSlot(currentUser, store, slotId, freshWorld, slotName);
+          } },
+          { label: 'Entrando no vale...', run: async () => {
+            if (!freshWorld) return;
+            await refreshSaves();
+            hide();
+            onEnterWorld?.(freshWorld, slotId, slotName);
+          } }
+        ]
+      });
     } catch (err) {
       setStatus(err?.message || 'Não foi possível criar o novo vale.', true);
     } finally {
@@ -1000,13 +1012,23 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     setStatus('');
 
     if (action === 'play') {
-      const loaded = await loadProfileSlot(currentUser, store, slotId);
-      if (!loaded) {
-        setStatus('Save vazio ou corrompido.', true);
-        return;
-      }
-      hide();
-      onEnterWorld?.(loaded, slotId, slotName);
+      const playName = slots.find((s) => s.slot === slotId)?.name || slotName;
+      let loaded = null;
+      await runWithLoading({
+        title: playName,
+        stages: [
+          { label: currentUser ? 'Buscando o save na nuvem...' : 'Lendo o save deste aparelho...', run: async () => {
+            loaded = await loadProfileSlot(currentUser, store, slotId);
+          } },
+          { label: 'Acordando os moradores...', run: () => {
+            if (!loaded) throw new Error('Save vazio ou corrompido.');
+          } },
+          { label: 'Entrando no vale...', run: () => {
+            hide();
+            onEnterWorld?.(loaded, slotId, playName);
+          } }
+        ]
+      }).catch((err) => setStatus(err?.message || 'Save vazio ou corrompido.', true));
     } else if (action === 'new') {
       startNewGameFlow(slotId, slotName);
     } else if (action === 'overwrite') {

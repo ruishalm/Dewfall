@@ -3,7 +3,7 @@
  * Pure ES Module — zero DOM, Canvas, or Node-only dependencies.
  */
 
-import { STRUCT, MAT, SPECIES, addSeeds, speciesByKey } from './world.js';
+import { STRUCT, MAT, FLORA, SPECIES, addSeeds, speciesByKey } from './world.js';
 import { pickOrGenerateTraveler } from './villager-catalog.js';
 import { ensureNpcDialogueState, recordNpcMemory, adjustNpcAffinity } from './npc-dialogue.js';
 import { canDirectorAllowArrival, recordDirectorArrival } from './npc-director.js';
@@ -262,7 +262,7 @@ export function ensureVisitorArrays(world) {
   if (!Array.isArray(world.visitors)) world.visitors = [];
   if (!Array.isArray(world.returningVisitors)) world.returningVisitors = [];
   if (!Array.isArray(world.alumniVisitors)) world.alumniVisitors = [];
-  if (!Number.isFinite(world.visitorSpawnCooldown)) world.visitorSpawnCooldown = 120;
+  if (!Number.isFinite(world.visitorSpawnCooldown)) world.visitorSpawnCooldown = 600;
   return world;
 }
 
@@ -610,7 +610,8 @@ export function applyVisitorChatProgress(visitor, world, { playerText = '', inte
 }
 
 /**
- * Promotes a visitor to a permanent village resident if an empty hut is available.
+ * Promotes a visitor to a permanent resident: uses a welcome hut if one
+ * is free, otherwise the resident builds their own hut on their camp lot.
  * @param {object} world
  * @param {string|number} visitorId
  * @returns {{ ok: boolean, reason?: string, villager?: object, hutIdx?: number }}
@@ -623,11 +624,28 @@ export function acceptVisitorAsResident(world, visitorId) {
   const idx = world.visitors.findIndex((v) => v && String(v.id) === String(visitorId));
   if (idx < 0) return { ok: false, reason: 'not_found' };
 
-  const hutIdx = findEmptyHutIdx(world);
-  if (hutIdx < 0) return { ok: false, reason: 'no_empty_hut' };
+  const size = world.size || 64;
+  let hutIdx = findEmptyHutIdx(world);
+  let selfBuilt = false;
+  if (hutIdx < 0) {
+    // Morador constrói a própria casa: sem cabana de acolhida vaga, ele
+    // ergue a cabana no lote do acampamento. O Guardião prepara o vale
+    // (água, verde, material), não a casa dos outros.
+    const visitor0 = world.visitors[idx];
+    const camp = (Number.isFinite(visitor0?.campX) && Number.isFinite(visitor0?.campY)
+      && isSafeCampTile(world, visitor0.campX, visitor0.campY))
+      ? { x: visitor0.campX, y: visitor0.campY }
+      : pickCampTile(world, idx + 7);
+    if (!isSafeCampTile(world, camp.x, camp.y)) return { ok: false, reason: 'no_lot' };
+    hutIdx = camp.y * size + camp.x;
+    world.struct[hutIdx] = STRUCT.HUT;
+    if (world.flora) world.flora[hutIdx] = FLORA.NONE;
+    if (world.veg) world.veg[hutIdx] = 0;
+    if (world.hutLevel) world.hutLevel[hutIdx] = Math.max(1, world.hutLevel[hutIdx] || 0);
+    selfBuilt = true;
+  }
 
   const [visitor] = world.visitors.splice(idx, 1);
-  const size = world.size || 64;
   const hutX = hutIdx % size;
   const hutY = (hutIdx / size) | 0;
 
@@ -681,9 +699,11 @@ export function acceptVisitorAsResident(world, visitorId) {
     world.discoveredVillagers.push(villager.catalogId);
   }
 
-  world.lastVisitorToast = `🏠 ${villager.name} agora é morador permanente!`;
+  world.lastVisitorToast = selfBuilt
+    ? `🏠 ${villager.name} ergueu a própria cabana e agora mora no vale!`
+    : `🏠 ${villager.name} agora é morador permanente!`;
 
-  return { ok: true, villager, hutIdx };
+  return { ok: true, villager, hutIdx, selfBuilt };
 }
 
 /**
@@ -725,14 +745,18 @@ export function stepVisitors(world, dt) {
 
   // 1) Returning visitors whose returnDay has arrived
   for (let i = world.returningVisitors.length - 1; i >= 0; i--) {
-    if (world.visitors.length >= 3) break;
     const ret = world.returningVisitors[i];
-    if (!ret || currentDay >= (ret.returnDay || 1)) {
+    if (!ret) {
       world.returningVisitors.splice(i, 1);
-      if (ret) {
-        spawnVisitor(world, { fromReturning: ret });
-      }
+      continue;
     }
+    if (currentDay < (ret.returnDay || 1)) continue;
+    // Quem volta também respeita um estrangeiro por vez e o respiro.
+    if (!canDirectorAllowArrival(world, 'visitor')) break;
+    world.returningVisitors.splice(i, 1);
+    const spawned = spawnVisitor(world, { fromReturning: ret });
+    if (spawned) recordDirectorArrival(world, 'visitor', spawned.name);
+    break;
   }
 
   // 2) Storm refugee arrival
@@ -750,7 +774,7 @@ export function stepVisitors(world, dt) {
     if (spawned) {
       recordDirectorArrival(world, 'visitor', spawned.name);
     }
-    world.visitorSpawnCooldown = 220;
+    world.visitorSpawnCooldown = 600;
   }
 
   // 4) Update active visitors
@@ -775,8 +799,7 @@ export function stepVisitors(world, dt) {
     const emptyHut = findEmptyHutIdx(world);
     v.hasCampTent = emptyHut < 0;
 
-    const wantsToAsk = emptyHut >= 0
-      && !v.declinedMoveIn
+    const wantsToAsk = !v.declinedMoveIn
       && !v.askedForHouse
       && (v.stage >= v.targetStages || v.archetype === 'refugee' || (v.affinity ?? 10) >= 30);
 

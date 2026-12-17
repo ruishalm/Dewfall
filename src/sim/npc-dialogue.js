@@ -760,7 +760,7 @@ function buildGreetingReply({ npc, snap, topic, locale, flavor }) {
   if (topic === 'visitor_ask_house') {
     if (loc === 'en') return `Hi! I saw an empty cabin nearby and loved the oasis. Mind if I move in for good?${tail}`;
     if (loc === 'es') return `¡Hola! Vi una cabaña libre cerca y me encantó este oasis. ¿Puedo quedarme a vivir?${tail}`;
-    return `Oi! Vi uma cabana vazia por aí e adorei o clima do vale. Será que posso ficar de vez?${tail}`;
+    return `Oi! Adorei o clima do vale e queria ficar de vez — ergo minha própria cabana no meu lote, sem dar trabalho.${tail}`;
   }
   if (topic === 'visitor_asylum') {
     if (loc === 'en') return `The sandstorm nearly caught me! Mind if I warm up by your fire and take shelter here?${tail}`;
