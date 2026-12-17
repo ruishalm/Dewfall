@@ -420,7 +420,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
     lastFrameTs = ts;
 
     if (isWalking) {
-      walkPhase += dt * 7.5;
+      walkPhase += dt * 3.75; // prévia no mesmo passo calmo do jogo
     } else {
       idlePhase += dt * 2.1;
     }
