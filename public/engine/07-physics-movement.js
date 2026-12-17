@@ -970,9 +970,10 @@
       }
 
       const isSprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']);
-      // Ritmo contemplativo do DewKeeper: metade das velocidades originais
-      // (andar 124 -> 62; correr 205 -> 102,5 unidades de mundo/s).
-      const baseSpeed = isSprinting ? 102.5 : 62;
+      const tunedSpeed = isSprinting ? ENGINE_TUNING.playerSprintSpeed : ENGINE_TUNING.playerWalkSpeed;
+      const baseSpeed = Number.isFinite(tunedSpeed) && tunedSpeed > 0
+        ? tunedSpeed
+        : (isSprinting ? 205 : 124);
       const preCell = getCellAt(player.x, player.y);
       const preBr = getBridgeAt(player.x, player.y);
       const onPreBr = preBr && player.z >= getBridgeDeckZ(preBr, player.x, player.y) - AUTO_STEP_MAX - 1;
@@ -1135,8 +1136,11 @@
       }
 
       if (player.isWalking && player.onGround) {
-        // Cadência também pela metade para o passo acompanhar o deslocamento.
-        player.walkPhase += dt * (isSprinting ? 8.5 : 6);
+        const tunedCadence = isSprinting ? ENGINE_TUNING.playerSprintCadence : ENGINE_TUNING.playerWalkCadence;
+        const cadence = Number.isFinite(tunedCadence) && tunedCadence > 0
+          ? tunedCadence
+          : (isSprinting ? 17 : 12);
+        player.walkPhase += dt * cadence;
         if (isSprinting && Math.random() < dt * 16) {
           spawnParticles(player.x, player.y, player.z + 1, 1, ['#FFF8EC', '#E7D8C2'], 16);
         }
