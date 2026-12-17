@@ -9,6 +9,43 @@ import { recordNpcMemory } from './npc-dialogue.js';
 import { STRUCT } from './world.js';
 
 /**
+ * Ritmo de chegadas (decisão do Rui, dez/2026): o começo é solidão.
+ * - Primeiro visitante/morador só com oásis mínimo: 45 tiles vivos e
+ *   8 árvores/arbustos (contagem absoluta, não % — o mapa é grande),
+ *   ou evento equivalente (nascente despertada / oásis fase 2+), e nunca no dia 1.
+ * - Nunca mais de um estrangeiro por vez: visitante, refugiado, morador
+ *   recém-chegado e caravana contam juntos.
+ * - Mercador só depois do dia 10 (dia 11+) e com vila mínima:
+ *   3 moradores e 3 cabanas.
+ * - Entre uma chegada e outra, pelo menos um dia de relógio (600s).
+ * Saves antigos não quebram: quem já está no vale fica; só as próximas
+ * chegadas esperam o ritmo novo.
+ */
+export const ARRIVAL_PACING = {
+  minVegCount: 45,
+  minWoodyCount: 8,
+  earliestVisitorDay: 2,
+  merchantAfterDay: 10,
+  merchantMinVillagers: 3,
+  merchantMinHuts: 3,
+  secondsBetweenArrivals: 600
+};
+
+export function hasForeignGuest(world) {
+  const visitors = Array.isArray(world?.visitors) ? world.visitors : [];
+  return visitors.length > 0 || Boolean(world?.caravan?.active);
+}
+
+export function hasMinimumOasis(world) {
+  if (!world) return false;
+  if (world.springAwakened || (world.oasisPhase || 1) >= 2) return true;
+  const stats = world.stats || {};
+  const woody = (stats.treeCount || 0) + (stats.bushCount || 0);
+  return (stats.vegCount || 0) >= ARRIVAL_PACING.minVegCount && woody >= ARRIVAL_PACING.minWoodyCount;
+}
+
+
+/**
  * Ensures world.director exists with default pacing state.
  * @param {object} world
  * @returns {{ lastArrivalTime: number, lastStormRefugeeDay: number, gossipTimer: number }}
@@ -47,28 +84,33 @@ export function canDirectorAllowArrival(world, kind) {
   const d = ensureDirectorState(world);
   const simTime = Number.isFinite(world.simTime) ? world.simTime : 0;
   const day = Number.isFinite(world.day) ? world.day : 1;
-  const visitors = Array.isArray(world.visitors) ? world.visitors : [];
+
+  // Um estrangeiro por vez, contando visitante, refugiado e caravana.
+  if (hasForeignGuest(world)) return false;
+  // Respiro entre chegadas: solidão também entre uma visita e outra.
+  if (d.lastArrivalTime >= 0 && simTime - d.lastArrivalTime < ARRIVAL_PACING.secondsBetweenArrivals) return false;
 
   if (kind === 'refugee') {
     if (world.weather !== 'sandstorm' && world.weather !== 'storm') return false;
-    if (visitors.some((v) => v && v.archetype === 'refugee' && !v.sheltered)) return false;
+    // Refugiado de tempestade é o evento equivalente: pode vir sem oásis
+    // mínimo, mas não no primeiro dia de solidão absoluta sem abrigo.
+    if (day < ARRIVAL_PACING.earliestVisitorDay && (world.stats?.hutCount || 0) < 1) return false;
     if (day - d.lastStormRefugeeDay < 2) return false;
-    if (visitors.length >= 2) return false;
     const roll = hash2i(world.seed || 1337, day * 31 + Math.floor(simTime / 40), 73);
     return roll < 0.30;
   }
 
-  if (kind === 'visitor') {
-    const cap = day <= 1 ? 1 : 2;
-    if (visitors.length >= cap) return false;
-    if (day <= 1 && simTime < 85) return false;
-    if (d.lastArrivalTime >= 0 && simTime - d.lastArrivalTime < 110) return false;
+  if (kind === 'visitor' || kind === 'resident') {
+    if (day < ARRIVAL_PACING.earliestVisitorDay) return false;
+    if (!hasMinimumOasis(world)) return false;
     return true;
   }
 
   if (kind === 'caravan') {
-    if ((world.stats?.hutCount || 0) < 1 && day < 2) return false;
-    if (d.lastArrivalTime >= 0 && simTime - d.lastArrivalTime < 25) return false;
+    if (day <= ARRIVAL_PACING.merchantAfterDay) return false;
+    const villagers = Array.isArray(world.villagers) ? world.villagers.length : 0;
+    if (villagers < ARRIVAL_PACING.merchantMinVillagers) return false;
+    if ((world.stats?.hutCount || 0) < ARRIVAL_PACING.merchantMinHuts) return false;
     return true;
   }
 
@@ -97,7 +139,7 @@ export function recordDirectorArrival(world, kind, label = '') {
     memoryText = `O mercador ${label || 'da caravana'} chegou com sua caravana.`;
   } else if (kind === 'refugee') {
     memoryText = `${label || 'Um viajante'} chegou buscando abrigo da tempestade.`;
-  } else if (kind === 'visitor') {
+  } else if (kind === 'visitor' || kind === 'resident') {
     memoryText = `${label || 'Um viajante'} chegou para visitar o vale.`;
   }
 

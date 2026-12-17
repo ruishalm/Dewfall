@@ -667,7 +667,7 @@ export function createWorld({
     visitors: [],
     returningVisitors: [],
     alumniVisitors: [],
-    visitorSpawnCooldown: 120,
+    visitorSpawnCooldown: 600,
     discoveredVillagers: [],
     discoveredFauna: [],
     fauna: [],
