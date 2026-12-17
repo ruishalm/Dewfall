@@ -1,5 +1,5 @@
 /**
- * Dewfall Auth & Guardian Profile service (Google + Anonymous Guest).
+ * DewKeeper Auth & Guardian Profile service (Google + Anonymous Guest).
  */
 import {
   GoogleAuthProvider,
@@ -76,6 +76,12 @@ export async function saveGuardianProfile(user, patch) {
   const payload = {
     ...(cleanName ? { displayName: cleanName } : {}),
     ...(patch.pace === 'lab' || patch.pace === 'jogo' ? { pace: patch.pace } : {}),
+    ...(patch.playerAppearance && typeof patch.playerAppearance === 'object'
+      ? { playerAppearance: patch.playerAppearance }
+      : {}),
+    ...(Array.isArray(patch.unlockedVillagers)
+      ? { unlockedVillagers: patch.unlockedVillagers.slice(0, 300) }
+      : {}),
     updatedAt: now
   };
   await setDoc(ref, payload, { merge: true });

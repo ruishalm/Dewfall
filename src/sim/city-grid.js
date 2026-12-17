@@ -1,16 +1,16 @@
 /**
- * Grade Modular de Lotes (5x5 tiles por módulo, borda interna inclusa),
+ * Grade Modular de Lotes (7x7 tiles por módulo, borda interna inclusa),
  * Oásis como Quarteirão Zero (2x2) cercado por rua de 3 tiles, e encaixe por poliominós.
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { MAT, STRUCT, FLORA } from './world.js';
 
-export const MOD_SIZE = 9;
+export const MOD_SIZE = 7;
 export const STREET_WIDTH = 3; // [1 recuo] + [1 caminho sugerido] + [1 recuo]
-export const BLOCK_COLS = 3; // Quarteirões 3x2 módulos (27x18 tiles)
+export const BLOCK_COLS = 3; // Quarteirões 3x2 módulos (21x14 tiles)
 export const BLOCK_ROWS = 2;
-export const BLOCK_STEP_X = MOD_SIZE * BLOCK_COLS + STREET_WIDTH; // 30 tiles
-export const BLOCK_STEP_Y = MOD_SIZE * BLOCK_ROWS + STREET_WIDTH; // 21 tiles
+export const BLOCK_STEP_X = MOD_SIZE * BLOCK_COLS + STREET_WIDTH; // 24 tiles
+export const BLOCK_STEP_Y = MOD_SIZE * BLOCK_ROWS + STREET_WIDTH; // 17 tiles
 export const BLOCK_STEP = BLOCK_STEP_Y; // compatibilidade com o eixo do Oásis 2x2
 
 // Poliominós relativos em módulos 5x5
@@ -126,7 +126,7 @@ export function initOasisSocialPlaza(world) {
   if (!world.torches) world.torches = new Uint8Array(size * size);
   const cx = world.wellX ?? Math.floor(size * 0.48);
   const cy = world.wellY ?? Math.floor(size * 0.46);
-  const benchOffsets = [[-3, 0], [3, 0], [0, -3], [0, 3], [-5, -5], [5, 5]];
+  const benchOffsets = [[-5, 0], [5, 0]];
   for (let k = 0; k < benchOffsets.length; k++) {
     const bx = cx + benchOffsets[k][0];
     const by = cy + benchOffsets[k][1];
@@ -178,7 +178,7 @@ export function markStreetRingAroundRect(world, bx, by, bw, bh) {
   }
 }
 
-function isModuleAreaFree(world, mx, my) {
+export function isModuleAreaFree(world, mx, my) {
   const { size, struct, mat, water, flora } = world;
   if (mx < 3 || my < 3 || mx + MOD_SIZE > size - 3 || my + MOD_SIZE > size - 3) return false;
   const oas = oasisLotOrigin(world);
@@ -213,13 +213,17 @@ function isModuleAreaFree(world, mx, my) {
       if (flora && flora[i] !== FLORA.NONE && flora[i] !== FLORA.GRASS) return false;
     }
   }
-  // Garante folga mínima de 3 tiles entre cabanas de módulos separados
-  for (let oy = -MOD_SIZE; oy < MOD_SIZE * 2; oy++) {
-    for (let ox = -MOD_SIZE; ox < MOD_SIZE * 2; ox++) {
-      const nx = mx + ox;
-      const ny = my + oy;
+  // Garante folga mínima entre cabanas sem impedir módulos vizinhos no mesmo quarteirão 3x2
+  const candCx = mx + ((MOD_SIZE / 2) | 0);
+  const candCy = my + ((MOD_SIZE / 2) | 0);
+  const minHutDist = MOD_SIZE - 0.5;
+  const scanR = MOD_SIZE;
+  for (let oy = -scanR; oy <= scanR; oy++) {
+    for (let ox = -scanR; ox <= scanR; ox++) {
+      const nx = candCx + ox;
+      const ny = candCy + oy;
       if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-      if (struct[ny * size + nx] === STRUCT.HUT) return false;
+      if (struct[ny * size + nx] === STRUCT.HUT && Math.hypot(ox, oy) < minHutDist) return false;
     }
   }
   return true;
@@ -317,6 +321,76 @@ export function findNextModularLot(world, job = 'keeper', customShape = null) {
   return best;
 }
 
+/**
+ * Busca um ponto orgânico ao redor do Oásis / trilhas existentes (sem grade quadradona),
+ * garantindo distância mínima (>= 11 tiles entre cabanas) e espaço livre pro módulo acoplado.
+ */
+export function findOrganicModularSpot(world, job = 'keeper') {
+  if (!world || world.size < 80) return null;
+  const shape = LOT_SHAPES[job] || LOT_SHAPES.keeper;
+  const { size, struct } = world;
+  const wellX = world.wellX ?? Math.floor(size * 0.48);
+  const wellY = world.wellY ?? Math.floor(size * 0.46);
+  const half = (MOD_SIZE / 2) | 0;
+
+  const existingHuts = [];
+  for (let i = 0; i < struct.length; i++) {
+    if (struct[i] === STRUCT.HUT) existingHuts.push({ x: i % size, y: (i / size) | 0 });
+  }
+
+  let best = null;
+  let bestScore = -Infinity;
+  const maxR = Math.min(54, Math.floor(size * 0.42));
+  const golden = 2.399963229728653;
+
+  for (let step = 0; step < 220; step++) {
+    const r = 10 + Math.sqrt(step) * 2.4;
+    if (r > maxR) break;
+    const ang = step * golden + ((world.seed || 1) % 7) * 0.4;
+    const originX = Math.round(wellX + Math.cos(ang) * r - half);
+    const originY = Math.round(wellY + Math.sin(ang) * r - half);
+
+    let fits = true;
+    for (let k = 0; k < shape.length; k++) {
+      if (!isModuleAreaFree(world, originX + shape[k][0] * MOD_SIZE, originY + shape[k][1] * MOD_SIZE)) {
+        fits = false;
+        break;
+      }
+    }
+    if (!fits) continue;
+
+    const hutX = originX + half;
+    const hutY = originY + half;
+    let tooClose = false;
+    for (let h = 0; h < existingHuts.length; h++) {
+      if (Math.hypot(hutX - existingHuts[h].x, hutY - existingHuts[h].y) < MOD_SIZE + 1) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+
+    let nearTrail = 0;
+    for (let oy = -5; oy <= MOD_SIZE + 4 && !nearTrail; oy++) {
+      for (let ox = -5; ox <= MOD_SIZE + 4; ox++) {
+        const tx = originX + ox, ty = originY + oy;
+        if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+        const ti = ty * size + tx;
+        if ((world.wear?.[ti] || 0) >= 6 || world.paved?.[ti] === 1 || world.suggestedPath?.[ti] === 1) {
+          nearTrail = 1;
+          break;
+        }
+      }
+    }
+    const score = nearTrail * 12 - r;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x: hutX, y: hutY, idx: hutY * size + hutX, originX, originY, shape, organic: true };
+    }
+  }
+  return best;
+}
+
 function secondaryStructForJob(job) {
   if (job === 'smith') return STRUCT.SMITH;
   if (job === 'oven') return STRUCT.OVEN;
@@ -397,9 +471,9 @@ export function claimModularLot(world, spot, job = 'keeper') {
         if (world.moisture) world.moisture[cIdx] = Math.max(world.moisture[cIdx], 0.55);
       }
     } else if (job === 'farmer' || job === 'planter') {
-      // Fazendinha: preenche o miolo 5x5 de cada um dos 2 lotes do fundo, preservando 2 tiles de borda
-      for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
-        for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
+      // Fazendinha: preenche o miolo 5x5 do lote 7x7, preservando 1 tile de borda ao redor
+      for (let dy = 1; dy <= MOD_SIZE - 2; dy++) {
+        for (let dx = 1; dx <= MOD_SIZE - 2; dx++) {
           const fx = mod.x + dx;
           const fy = mod.y + dy;
           const fi = fy * world.size + fx;
@@ -548,31 +622,68 @@ export function placeWarehouseAt(world, gx, gy) {
 }
 
 /**
- * Registra a casa do jogador como lote 2x1 (2 módulos 9x9) e marca o anel de rua sugerida.
+ * Registra a casa do jogador como lote 2x1 (2 módulos 7x7) rotacionado conforme `rot` (0..3)
+ * e marca o caminho sugerido na frente da porta.
  */
-export function registerPlayerHutLot(world, gx, gy) {
+export function registerPlayerHutLot(world, gx, gy, rot = 0) {
   const centerOff = (MOD_SIZE / 2) | 0;
-  const originX = Math.max(2, gx - centerOff);
-  const originY = Math.max(2, gy - centerOff);
-  const shape = LOT_SHAPES.player_hut;
+  const r = ((rot | 0) % 4 + 4) % 4;
+  const offsetsByRot = [
+    [[0, 0], [1, 0]],
+    [[0, 0], [0, 1]],
+    [[0, 0], [-1, 0]],
+    [[0, 0], [0, -1]]
+  ];
+  const shape = offsetsByRot[r];
   const bounds = shapeBounds(shape);
-  // Marca só a rua da frente do lote do jogador (sem cercar os 4 lados)
+  const baseX = gx - centerOff;
+  const baseY = gy - centerOff;
+  const originX = Math.max(2, Math.min(world.size - 2 - bounds.wTiles, baseX + bounds.minX * MOD_SIZE));
+  const originY = Math.max(2, Math.min(world.size - 2 - bounds.hTiles, baseY + bounds.minY * MOD_SIZE));
+
   if (!world.suggestedPath) world.suggestedPath = new Uint8Array(world.size * world.size);
-  const frontY = Math.min(world.size - 3, originY + bounds.hTiles + 1);
-  for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
-    const ti = frontY * world.size + x;
+  const markPathTile = (tx, ty) => {
+    if (tx < 2 || ty < 2 || tx >= world.size - 2 || ty >= world.size - 2) return;
+    const ti = ty * world.size + tx;
     if (!(world.mat[ti] === MAT.ROCK && world.hmap[ti] > 2.2) && (!world.water || world.water[ti] <= 0.25)) {
       world.suggestedPath[ti] = 1;
     }
+  };
+
+  if (r === 0) {
+    const frontY = Math.min(world.size - 3, originY + MOD_SIZE);
+    for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
+      markPathTile(x, frontY);
+    }
+  } else if (r === 1) {
+    const frontX = Math.min(world.size - 3, originX + MOD_SIZE);
+    for (let y = Math.max(2, originY - 1); y <= Math.min(world.size - 3, originY + bounds.hTiles); y++) {
+      markPathTile(frontX, y);
+    }
+  } else if (r === 2) {
+    const frontY = Math.max(2, originY - 1);
+    for (let x = Math.max(2, originX - 1); x <= Math.min(world.size - 3, originX + bounds.wTiles); x++) {
+      markPathTile(x, frontY);
+    }
+  } else {
+    const frontX = Math.max(2, originX - 1);
+    for (let y = Math.max(2, originY - 1); y <= Math.min(world.size - 3, originY + bounds.hTiles); y++) {
+      markPathTile(frontX, y);
+    }
   }
+
   if (!Array.isArray(world.lots)) world.lots = [];
-  const modules = shape.map(([sx, sy]) => ({
-    x: originX + sx * MOD_SIZE,
-    y: originY + sy * MOD_SIZE,
-    sx,
-    sy
-  }));
-  const lot = { id: world.lots.length + 1, job: 'player_hut', originX, originY, hutIdx: gy * world.size + gx, modules };
+  const modules = shape.map(([sx, sy]) => {
+    const lx = sx - bounds.minX;
+    const ly = sy - bounds.minY;
+    return {
+      x: originX + lx * MOD_SIZE,
+      y: originY + ly * MOD_SIZE,
+      sx: lx,
+      sy: ly
+    };
+  });
+  const lot = { id: world.lots.length + 1, job: 'player_hut', rot: r, originX, originY, hutIdx: gy * world.size + gx, modules };
   world.lots.push(lot);
   return lot;
 }

@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Dewfall (play-dewfall)
+// Assumed Data Model — DewKeeper (play-dewfall)
 // ===============================================================
 //
 // Collection: users/{uid}/profile/{profileId}

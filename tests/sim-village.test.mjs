@@ -775,10 +775,10 @@ test('35. Desire Bridges: river crossing wear upgrades Vau -> Pinguela -> Madeir
   assert.equal(bridgeStage(loaded, ri), BRIDGE_STAGE.STONE, 'Stone bridge persists across save/load');
 });
 
-test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
+test('36. Modular 7x7 city-grid: Oasis Block 0 ring, coupled secondary modules (smith/water/farmer), and non-overlapping lots', () => {
   const w = createWorld({ size: 128, seed: 42, startMode: 'oasis' });
   const oas = oasisLotOrigin(w);
-  assert.equal(MOD_SIZE, 9);
+  assert.equal(MOD_SIZE, 7);
   assert.equal(oas.w, MOD_SIZE * 2);
   assert.equal(oas.h, MOD_SIZE * 2);
   assert.equal(BLOCK_STEP, MOD_SIZE * 2 + STREET_WIDTH);
@@ -809,12 +809,12 @@ test('36. Modular 9x9 city-grid: Oasis Block 0 ring, coupled secondary modules (
   assert.equal(farmerLot.modules.length, 2);
   const backMod = farmerLot.modules[1];
   let cropCount = 0;
-  for (let dy = 2; dy <= MOD_SIZE - 3; dy++) {
-    for (let dx = 2; dx <= MOD_SIZE - 3; dx++) {
+  for (let dy = 1; dy <= MOD_SIZE - 2; dy++) {
+    for (let dx = 1; dx <= MOD_SIZE - 2; dx++) {
       if (w.struct[(backMod.y + dy) * w.size + (backMod.x + dx)] === STRUCT.CROP) cropCount++;
     }
   }
-  assert.equal(cropCount, 25, 'Farmer 9x9 back module gets full 5x5 crop beds');
+  assert.equal(cropCount, 25, 'Farmer 7x7 back module gets full 5x5 crop beds');
 
   const kilnSpot = findNextModularLot(w, 'kiln');
   assert.ok(kilnSpot, 'Kiln 1x2 front-back lot found');
@@ -949,4 +949,1270 @@ test('38. Player Social Lots (1-4 modules), external Warehouse (2x2) + Caretaker
   assert.equal(w.lots.some((l) => l.job === 'player_hut' && l.modules.length === 2), true, 'Player hut registers 2x1 lot');
   // Collision check: cannot stack another hut on top of/near an existing hut
   assert.equal(applyTool(w, 'hut', 19, 96, { rot: 0 }).ok, false, 'Cannot stack huts on top of each other');
+});
+
+test('House upgrades: 0->1 without builder, 2+ requires builder, stalls evolve with house level', async () => {
+  const {
+    canRequestHutUpgrade,
+    requestHutUpgrade,
+    getHutLevel,
+    getStallTierAt
+  } = await import('../src/sim/house-upgrades.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+  const w = createWorld({ size: 120, seed: 91 });
+  w.wood = 40;
+  w.straw = 40;
+  w.stone = 40;
+  w.bucketWater = 6;
+
+  // Claim a smith 2x1 lot
+  const spot = findNextModularLot(w, 'smith');
+  w.struct[spot.idx] = STRUCT.HUT;
+  const lot = claimModularLot(w, spot, 'smith');
+  const cOff = (MOD_SIZE / 2) | 0;
+  const stallIdx = (lot.modules[1].y + cOff) * w.size + (lot.modules[1].x + cOff);
+
+  assert.equal(getHutLevel(w, spot.idx), 0);
+  assert.equal(getStallTierAt(w, stallIdx), 0);
+
+  // Request 0 -> 1 (does not require builder)
+  const req1 = requestHutUpgrade(w, spot.idx);
+  assert.equal(req1.ok, true);
+
+  // Spawn a generalist right next to the hut and simulate work
+  w.villagers.push({
+    id: 1,
+    homeIdx: spot.idx,
+    x: spot.x,
+    y: spot.y,
+    job: 'generalist',
+    activeTask: 'builder_help',
+    targetX: spot.x,
+    targetY: spot.y,
+    path: [],
+    stepTimer: 0,
+    workTimer: 0,
+    eatTimer: 0
+  });
+  for (let i = 0; i < 50; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 1);
+  assert.equal(getStallTierAt(w, stallIdx), 0);
+
+  // Request 1 -> 2 without builder should fail
+  const check2 = canRequestHutUpgrade(w, spot.idx);
+  assert.equal(check2.ok, false);
+  assert.equal(check2.missingBuilder, true);
+
+  // Add a builder next to the hut and request 1 -> 2
+  w.villagers.push({
+    id: 2,
+    homeIdx: spot.idx,
+    x: spot.x,
+    y: spot.y,
+    job: 'builder',
+    activeTask: 'builder',
+    targetX: spot.x,
+    targetY: spot.y,
+    path: [],
+    stepTimer: 0,
+    workTimer: 0,
+    eatTimer: 0
+  });
+  const req2 = requestHutUpgrade(w, spot.idx);
+  assert.equal(req2.ok, true);
+  for (let i = 0; i < 40; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 2);
+  assert.equal(getStallTierAt(w, stallIdx), 1);
+
+  // Adobe (2 -> 3) & Stone (3 -> 4) -> Lojinha Entrável (tier 2)
+  assert.equal(requestHutUpgrade(w, spot.idx).ok, true);
+  for (let i = 0; i < 90; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 3);
+
+  assert.equal(requestHutUpgrade(w, spot.idx).ok, true);
+  for (let i = 0; i < 100; i++) stepVillagers(w, 1.0);
+  assert.equal(getHutLevel(w, spot.idx), 4);
+  assert.equal(getStallTierAt(w, stallIdx), 2);
+});
+
+test('Interiors: Nv.0 tent blocked, Nv.1+ house has straw bed, Warehouse shows live shelves, Nv.4 shop enterable', async () => {
+  const { canEnterStructure, buildInteriorLayout } = await import('../src/sim/interiors.js');
+  const w = createWorld({ size: 120, seed: 92 });
+  w.wood = 12;
+  w.firewood = 8;
+  w.stone = 15;
+  w.charcoal = 5;
+  w.tools = 3;
+
+  const spot = findNextModularLot(w, 'smith');
+  w.struct[spot.idx] = STRUCT.HUT;
+  const lot = claimModularLot(w, spot, 'smith');
+  const cOff = (MOD_SIZE / 2) | 0;
+  const smithIdx = (lot.modules[1].y + cOff) * w.size + (lot.modules[1].x + cOff);
+
+  // Level 0 tent cannot be entered; smith stall < Nv.4 cannot be entered
+  assert.equal(canEnterStructure(w, spot.idx).ok, false);
+  assert.equal(canEnterStructure(w, smithIdx).ok, false);
+
+  // Level 1 house -> enterable 6x6 with Caminha de Palha
+  w.hutLevel[spot.idx] = 1;
+  assert.equal(canEnterStructure(w, spot.idx).ok, true);
+  const h1 = buildInteriorLayout(w, spot.idx);
+  assert.equal(h1.width, 6);
+  assert.equal(h1.props.some((p) => p.kind === 'straw_bed'), true);
+
+  // Level 4 house -> 9x9 + smith shop becomes enterable
+  w.hutLevel[spot.idx] = 4;
+  const h4 = buildInteriorLayout(w, spot.idx);
+  assert.equal(h4.width, 9);
+  assert.equal(canEnterStructure(w, smithIdx).ok, true);
+  const shop = buildInteriorLayout(w, smithIdx);
+  assert.equal(shop.kind, 'shop');
+  assert.equal(shop.props.some((p) => p.kind === 'workbench'), true);
+
+  // Warehouse -> 6 visual shelves + 2 configurable pallets + desk_ledger reflecting world stock
+  const whIdx = 50 * w.size + 50;
+  w.struct[whIdx] = STRUCT.WAREHOUSE;
+  assert.equal(canEnterStructure(w, whIdx).ok, true);
+  const wh = buildInteriorLayout(w, whIdx);
+  assert.equal(wh.kind, 'warehouse');
+  assert.equal(wh.shelves.length, 6);
+  assert.equal(wh.shelves.find((s) => s.id === 'wood').total, 20);
+  assert.equal(wh.shelves.find((s) => s.id === 'tools').total, 3);
+});
+
+test('Oasis Evolution: phases 1->4 follow aquiferRatio with hysteresis, stone rim, potWater bonus & city radius', async () => {
+  const { stepOasisEvolution, computeCityOasisRadius } = await import('../src/sim/oasis-evolution.js');
+  const w = createWorld({ size: 120, seed: 93, startMode: 'oasis' });
+  assert.equal(w.oasisPhase, 1);
+
+  // Place a pot to test phase 4 auto-refill
+  const potIdx = 20 * w.size + 20;
+  w.struct[potIdx] = STRUCT.WATER_POT;
+  w.potWater[potIdx] = 0.2;
+
+  // Phase 2 at >= 0.35
+  w.aquiferRatio = 0.38;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 2);
+
+  // Hysteresis: stays 2 at 0.30 (above 0.27 drop threshold)
+  w.aquiferRatio = 0.30;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 2);
+
+  // Phase 3 at >= 0.60 creates stone paved rim & relocates inner benches outward
+  w.aquiferRatio = 0.64;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 3);
+  const rimIdx = (w.wellY) * w.size + (w.wellX + 4);
+  assert.equal(w.paved[rimIdx], 1);
+
+  // Phase 4 at >= 0.85 auto-refills all water pots and expands beyond built lots
+  w.aquiferRatio = 0.88;
+  stepOasisEvolution(w, 1.0, 1.0);
+  assert.equal(w.oasisPhase, 4);
+  assert.equal(w.potWater[potIdx], 1.0);
+  assert.equal(computeCityOasisRadius(w) >= 24, true);
+});
+
+test('Tech Tree: per-villager research (+30% on fail), Master->Apprentice teaching, ore & firewood smelting', async () => {
+  const {
+    attemptVillagerResearch,
+    teachTechToApprentice,
+    getTechStarsForLotAt
+  } = await import('../src/sim/tech-tree.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+
+  const w = createWorld({ size: 120, seed: 94 });
+  w.wood = 20;
+  w.stone = 20;
+  w.ore = 10;
+  w.firewood = 20;
+  w.quarryX = 25;
+  w.quarryY = 25;
+
+  const spot = findNextModularLot(w, 'smith');
+  w.struct[spot.idx] = STRUCT.HUT;
+  const lot = claimModularLot(w, spot, 'smith');
+  const cOff = (MOD_SIZE / 2) | 0;
+  const stallIdx = (lot.modules[1].y + cOff) * w.size + (lot.modules[1].x + cOff);
+
+  const smithA = { id: 1, homeIdx: spot.idx, x: spot.x, y: spot.y, job: 'smith', knownTechs: [], researchProgress: {}, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 };
+  const smithB = { id: 2, homeIdx: spot.idx, x: spot.x, y: spot.y, job: 'smith', knownTechs: [], researchProgress: {}, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 };
+  const miner = { id: 3, homeIdx: spot.idx, x: 25, y: 25, job: 'miner', knownTechs: [], researchProgress: {}, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 };
+  w.villagers.push(smithA, smithB, miner);
+
+  // Fail roll -> +30% progress
+  const failRes = attemptVillagerResearch(w, smithA, 'ferramentas_simples', 0.99);
+  assert.equal(failRes.ok, true);
+  assert.equal(failRes.discovered, false);
+  assert.equal(smithA.researchProgress.ferramentas_simples, 0.30);
+
+  // Success roll -> learned + star shows on lot
+  const okRes = attemptVillagerResearch(w, smithA, 'ferramentas_simples', 0.1);
+  assert.equal(okRes.discovered, true);
+  assert.equal(getTechStarsForLotAt(w, stallIdx), 1);
+
+  // Discover Fundição on smithA, while smithB still has 0 techs
+  const fRes = attemptVillagerResearch(w, smithA, 'fundicao', 0.1);
+  assert.equal(fRes.discovered, true);
+  assert.equal(smithB.knownTechs.length, 0);
+
+  // Master teaches apprentice
+  assert.equal(teachTechToApprentice(w, smithA, smithB, 'ferramentas_simples').ok, true);
+  assert.equal(smithB.knownTechs.includes('ferramentas_simples'), true);
+
+  // Miner extracts ore + smith with fundicao smelts ore + firewood into +2 tools
+  const oreBefore = w.ore;
+  const toolsBefore = w.tools;
+  for (let i = 0; i < 31; i++) stepVillagers(w, 1.0);
+  assert.equal(w.ore >= oreBefore + 1, true); // miner +2 ore, smith -1 ore
+  assert.equal(w.tools >= toolsBefore + 2, true);
+});
+
+test('All remaining tech bonuses apply in simulation (3x3 water, fast paving, sturdy bridge, sturdy sprout, eco torches)', async () => {
+  const { stepVillagers } = await import('../src/sim/village.js');
+  const { stepCampfireFuel } = await import('../src/sim/firewood.js');
+  const w = createWorld({ size: 120, seed: 95 });
+  w.stone = 20;
+  w.wood = 20;
+  w.seeds = 10;
+  w.firewood = 20;
+  w.cookedFood = 10;
+  w.timeOfDay = 22;
+
+  // 1. Water carrier with cantaro_grande hydrates 3x3 around dry bush
+  const bx = 40, by = 40, bIdx = by * w.size + bx;
+  w.flora[bIdx] = FLORA.BUSH;
+  w.veg[bIdx] = 0.5;
+  w.moisture[bIdx] = 0.05;
+  w.moisture[bIdx + 1] = 0.05;
+  w.villagers.push({ id: 10, homeIdx: bIdx, x: bx, y: by, job: 'water', knownTechs: ['cantaro_grande'], path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 });
+  stepVillagers(w, 1.0);
+  assert.equal(w.moisture[bIdx + 1] > 0.2, true);
+
+  // 2. Mason with calcamento_rapido paves 2 tiles for 1 stone
+  const wMason = createWorld({ size: 80, seed: 96, startMode: 'legacy' });
+  wMason.stone = 20;
+  const mx = 44, my = 44, mIdx = my * wMason.size + mx;
+  wMason.wear[mIdx] = 200;
+  wMason.wear[mIdx + 1] = 200;
+  const stoneBefore = wMason.stone;
+  wMason.villagers = [{ id: 11, homeIdx: mIdx, x: mx, y: my, job: 'mason', knownTechs: ['calcamento_rapido'], path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 }];
+  stepVillagers(wMason, 1.0);
+  assert.equal(wMason.stone, stoneBefore - 1);
+  assert.equal(wMason.paved[mIdx] + wMason.paved[mIdx + 1], 2);
+
+  // 3. Keeper with tochas_economicas reduces campfire burn debt by 25%
+  w._campfireCells = [{ x: 30, y: 30, idx: 30 * w.size + 30 }];
+  w.villagers = [{ id: 12, homeIdx: mIdx, x: mx, y: my, job: 'keeper', knownTechs: ['tochas_economicas'], path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 }];
+  w.fireBurnDebt = 0;
+  stepCampfireFuel(w, 100);
+  const ecoDebt = w.fireBurnDebt;
+  w.villagers = [];
+  w.fireBurnDebt = 0;
+  stepCampfireFuel(w, 100);
+  assert.equal(Math.abs(ecoDebt - w.fireBurnDebt * 0.75) < 1e-6, true);
+});
+
+test('Collectible Villagers: 200 unique catalog entries, 5 species, 16 MBTI, couples & triads', async () => {
+  const { VILLAGER_CATALOG, SPECIES_META, MBTI_TYPES, pickUniqueCatalogEntry, getCatalogEntry } = await import('../src/sim/villager-catalog.js');
+  const { attemptVillagerResearch } = await import('../src/sim/tech-tree.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+
+  assert.equal(VILLAGER_CATALOG.length, 200);
+  const ids = new Set(VILLAGER_CATALOG.map((c) => c.id));
+  assert.equal(ids.size, 200);
+  assert.equal(Object.keys(SPECIES_META).length, 5);
+  assert.equal(MBTI_TYPES.length, 16);
+  assert.equal(Boolean(getCatalogEntry('dona_flor') && getCatalogEntry('vadinho') && getCatalogEntry('teodoro')), true);
+
+  const withTrait = VILLAGER_CATALOG.filter((c) => Boolean(c.trait));
+  const withoutTrait = VILLAGER_CATALOG.filter((c) => !c.trait);
+  assert.equal(withTrait.length > 0 && withoutTrait.length > withTrait.length, true);
+
+  const w = createWorld({ size: 120, seed: 97 });
+  w.wood = 20;
+  w.stone = 20;
+  for (let i = 0; i < 6; i++) spawnVillagerForTest(w);
+  const spawnedIds = new Set(w.villagers.map((v) => v.catalogId));
+  assert.equal(spawnedIds.size, 6);
+  assert.equal(w.discoveredVillagers.length, 6);
+  assert.equal(Boolean(w.villagers[0].name && w.villagers[0].mbti && w.villagers[0].species), true);
+
+  // pickUniqueCatalogEntry never duplicates while pool has remaining entries
+  const nextEntry = pickUniqueCatalogEntry(w);
+  assert.equal(spawnedIds.has(nextEntry.id), false);
+
+  // Call-for-spouse joins same house when house reaches Nv. 2+
+  const primary = getCatalogEntry('call_a_0');
+  const hIdx = 35 * w.size + 35;
+  w.struct[hIdx] = STRUCT.HUT;
+  w.hutLevel[hIdx] = 2;
+  w.villagers = [{ id: 1, homeIdx: hIdx, x: 35, y: 35, job: 'smith', catalogId: primary.id, name: primary.name, coupleRole: 'primary', partnerId: primary.partnerId, path: [], stepTimer: 0, workTimer: 0, eatTimer: 0 }];
+  stepVillagers(w, 1.0);
+  assert.equal(w.villagers.length, 2);
+  assert.equal(w.villagers[1].homeIdx, hIdx);
+  assert.equal(w.villagers[1].job, 'homemaker');
+
+  // research_bonus trait (+0.10) helps roll succeed at 0.80 when baseChance is 0.75
+  const curiousSmith = { id: 99, job: 'smith', trait: 'research_bonus', knownTechs: [], researchProgress: {} };
+  const res = attemptVillagerResearch(w, curiousSmith, 'ferramentas_simples', 0.80);
+  assert.equal(res.discovered, true);
+});
+
+test('Furniture & Comfort: placing/removing items updates comfort, respects level cap, and bookshelf boosts research', async () => {
+  const { computeHouseComfort, placeHouseFurniture, removeHouseFurniture } = await import('../src/sim/furniture.js');
+  const { attemptVillagerResearch } = await import('../src/sim/tech-tree.js');
+  const w = createWorld({ size: 80, seed: 98, startMode: 'legacy' });
+  w.wood = 30;
+  w.straw = 30;
+  w.stone = 20;
+
+  const hIdx = 30 * w.size + 30;
+  w.struct[hIdx] = STRUCT.HUT;
+  w.hutLevel[hIdx] = 1; // 6x6 room, max 5 items, starts with straw_bed(+1), hearth(+1), table(+2) => comfort 4
+
+  const base = computeHouseComfort(w, hIdx);
+  assert.equal(base.comfort, 4);
+  assert.equal(base.count, 2); // straw_bed + table (hearth is fixed)
+
+  // Place a rug at (2, 3) (walkable) and bookshelf at (1, 4)
+  assert.equal(placeHouseFurniture(w, hIdx, 'rug', 2, 3, 6, 6).ok, true);
+  assert.equal(placeHouseFurniture(w, hIdx, 'bookshelf', 1, 4, 6, 6).ok, true);
+  const after = computeHouseComfort(w, hIdx);
+  assert.equal(after.comfort, 9); // 4 + 2 + 3
+  assert.equal(after.hasBookshelf, true);
+
+  // Bookshelf (+0.05) helps smith succeed at 0.80 when baseChance is 0.75
+  const smith = { id: 1, homeIdx: hIdx, job: 'smith', knownTechs: [], researchProgress: {} };
+  assert.equal(attemptVillagerResearch(w, smith, 'ferramentas_simples', 0.80).discovered, true);
+
+  // Remove rug -> comfort drops back by 2
+  assert.equal(removeHouseFurniture(w, hIdx, 2, 3).ok, true);
+  assert.equal(computeHouseComfort(w, hIdx).comfort, 7);
+});
+
+test('Bloco B — Visual Storage: 8 stations, resourceReserves protection, resourcePriority & custom pallets persistence', async () => {
+  const {
+    buildInteriorLayout,
+    getAvailableStock,
+    setResourceReserve,
+    setResourcePriority,
+    setWarehousePalletCategory
+  } = await import('../src/sim/interiors.js');
+  const { stepVillagers } = await import('../src/sim/village.js');
+  const { createSaveStore } = await import('../src/services/save-store.js');
+
+  const w = createWorld({ size: 80, seed: 101, startMode: 'legacy' });
+  w.wood = 42;
+  w.stone = 25;
+  w.food = 10;
+  w.firewood = 10;
+
+  const whIdx = 40 * w.size + 40;
+  w.struct[whIdx] = STRUCT.WAREHOUSE;
+
+  // Set reserves, priority and custom pallets
+  setResourceReserve(w, 'food', 10);
+  setResourceReserve(w, 'stone', 10);
+  assert.equal(getAvailableStock(w, 'food'), 0);
+  assert.equal(getAvailableStock(w, 'stone'), 15);
+  setResourcePriority(w, 'wood');
+  assert.equal(w.resourcePriority, 'wood');
+  assert.equal(setWarehousePalletCategory(w, 0, 'tools').ok, true);
+  assert.equal(setWarehousePalletCategory(w, 1, 'food').ok, true);
+
+  const layout = buildInteriorLayout(w, whIdx);
+  assert.equal(layout.shelves.length, 6);
+  const pallets = layout.props.filter((p) => p.palletSlot !== undefined);
+  assert.equal(pallets.length, 2);
+  assert.equal(pallets[0].palletCategory, 'tools');
+  assert.equal(pallets[1].palletCategory, 'food');
+  assert.equal(layout.props.some((p) => p.kind === 'desk_ledger' && p.stationId === 'ledger'), true);
+
+  // Oven worker does not bake reserved food
+  const ovX = 35, ovY = 35, ovIdx = ovY * w.size + ovX;
+  w.struct[ovIdx] = STRUCT.OVEN;
+  w.villagers = [{ id: 1, homeIdx: whIdx, x: ovX, y: ovY, job: 'oven', knownTechs: [], path: [], stepTimer: 0, workTimer: 0, eatTimer: 1 }];
+  for (let i = 0; i < 31; i++) stepVillagers(w, 1.0);
+  assert.equal(w.food, 10);
+
+  // Save/load roundtrip preserves storage preferences
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.resourceReserves.food, 10);
+  assert.equal(loaded.resourcePriority, 'wood');
+  assert.deepEqual(loaded.warehousePallets, ['tools', 'food']);
+});
+
+test('Bloco E.2 — Player Profession: unlock, water_keeper (bucket 12 + 35% pour), botanist, architect & artisan', async () => {
+  const {
+    isProfessionUnlocked,
+    setPlayerProfession,
+    discountedCost
+  } = await import('../src/sim/player-profession.js');
+  const { createSaveStore } = await import('../src/services/save-store.js');
+
+  const w = createWorld({ size: 64, seed: 102, startMode: 'legacy' });
+  w.day = 1;
+  w.stats.greenRatio = 0;
+  assert.equal(isProfessionUnlocked(w), false);
+
+  w.stats.greenRatio = 0.04; // Era 2 unlocks professions
+  assert.equal(isProfessionUnlocked(w), true);
+
+  // Guardião das Águas doubles bucketMax from 6 -> 12
+  assert.equal(setPlayerProfession(w, 'water_keeper').ok, true);
+  assert.equal(w.bucketMax, 12);
+  assert.equal(w.bucketWater, 6); // 4 + 2 switch bonus
+
+  // Water keeper hydrates surrounding fertile soil more strongly (sum 3x3 avoids 1.0 single-cell clamp)
+  const tx = 20, ty = 20, tIdx = ty * w.size + tx;
+  const setupPatch = (worldObj) => {
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const ci = (ty + oy) * worldObj.size + (tx + ox);
+        worldObj.mat[ci] = MAT.FERTILE;
+        worldObj.flora[ci] = FLORA.GRASS;
+        worldObj.veg[ci] = 0.5;
+        worldObj.fertility[ci] = 0.5;
+        worldObj.moisture[ci] = 0;
+      }
+    }
+  };
+  const sum3x3 = (worldObj) => {
+    let sum = 0;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        sum += worldObj.moisture[(ty + oy) * worldObj.size + (tx + ox)];
+      }
+    }
+    return sum;
+  };
+  setupPatch(w);
+  applyTool(w, 'water', tx, ty);
+  const keeperMoistureSum = sum3x3(w);
+
+  const wBase = createWorld({ size: 64, seed: 102, startMode: 'legacy' });
+  setupPatch(wBase);
+  applyTool(wBase, 'water', tx, ty);
+  assert.equal(keeperMoistureSum > sum3x3(wBase), true);
+
+  // Botanist gives +1 bonus seed on fruit harvest
+  setPlayerProfession(w, 'botanist');
+  assert.equal(w.bucketMax, 6);
+  w.flora[tIdx] = FLORA.BUSH;
+  w.species[tIdx] = SPECIES.COMMON_BUSH;
+  w.plantFlags[tIdx] = 4; // ripe fruit
+  const seedsBefore = w.seeds;
+  applyTool(w, 'gather', tx, ty);
+  assert.equal(w.seeds, seedsBefore + 2);
+
+  // Architect reduces multi-unit build cost by 1 (min 1)
+  setPlayerProfession(w, 'architect');
+  assert.deepEqual(discountedCost(w, { wood: 3, stone: 1 }), { wood: 2, stone: 1 });
+  w.wood = 2;
+  const hutRes = applyTool(w, 'hut', 30, 30);
+  assert.equal(hutRes.ok, true);
+  assert.equal(w.wood, 0);
+
+  // Artisan adds +1 gathered resource on decor/quarry
+  setPlayerProfession(w, 'artisan');
+  w.decorGather = new Uint8Array(w.size * w.size);
+  w.decorGather[25 * w.size + 25] = 1; // rock decor (+3+1 = +4)
+  const stoneBefore = w.stone;
+  applyTool(w, 'gather', 25, 25);
+  assert.equal(w.stone, stoneBefore + 4);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.playerProfession, 'artisan');
+});
+
+test('Bloco F & A — Rich Biodiversity across Eras/day/night, Fauna Album discovery & Guardian Appearance save', async () => {
+  const { stepFauna } = await import('../src/sim/village.js');
+  const { FAUNA_CATALOG, discoverFauna } = await import('../src/sim/fauna-catalog.js');
+  const { DONA_FLOR_PRESET } = await import('../src/sim/villager-catalog.js');
+  const { createSaveStore } = await import('../src/services/save-store.js');
+
+  assert.equal(FAUNA_CATALOG.length >= 18, true);
+
+  const w = createWorld({ size: 80, seed: 103, startMode: 'oasis', playerAppearance: DONA_FLOR_PRESET });
+  assert.equal(w.playerAppearance.name, 'Dona Flor');
+  assert.equal(w.playerAppearance.hairStyle, 'bun');
+
+  // Era 4 daytime oasis with trees/bushes/water should populate multiple distinct fauna species
+  w.timeOfDay = 12;
+  w.stats.greenRatio = 0.20;
+  w.stats.treeCount = 8;
+  w.stats.bushCount = 10;
+  w.stats.bloomCount = 4;
+  w.stats.grassCount = 15;
+  w.stats.waterRatio = 0.03;
+
+  stepFauna(w, 1.0);
+  const dayKinds = new Set(w.fauna.map((f) => f.kind));
+  assert.equal(dayKinds.has('songbird'), true);
+  assert.equal(dayKinds.size >= 4, true);
+
+  // Nighttime triggers nocturnal species like firefly/owl
+  w.timeOfDay = 22;
+  w.stats.activeFires = 2;
+  stepFauna(w, 1.0);
+  const nightKinds = new Set(w.fauna.map((f) => f.kind));
+  assert.equal(nightKinds.has('firefly') || nightKinds.has('owl') || nightKinds.has('moth'), true);
+
+  // Discover deduplication & roundtrip persistence
+  assert.equal(discoverFauna(w, 'firefly'), true);
+  assert.equal(discoverFauna(w, 'firefly'), false);
+  assert.equal(discoverFauna(w, 'fennec'), true);
+  assert.equal(w.discoveredFauna.length, 2);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.playerAppearance.name, 'Dona Flor');
+  assert.deepEqual(loaded.discoveredFauna, ['firefly', 'fennec']);
+});
+
+test('v0.9.2 — NPC Micro-RAG, proactive topics, contextual chips, i18n & save roundtrip', async () => {
+  const {
+    MAX_NPC_MEMORIES,
+    recordNpcMemory,
+    adjustNpcAffinity,
+    generateInstantReply
+  } = await import('../src/sim/npc-dialogue.js');
+  const { SUPPORTED_LOCALES, t } = await import('../src/i18n/locale.js');
+
+  assert.deepEqual(SUPPORTED_LOCALES, ['pt-BR', 'en', 'es']);
+  assert.ok(t('chat.chip.giveFirewood', {}, 'en').length > 0);
+  assert.ok(t('chat.chip.giveFirewood', {}, 'es').length > 0);
+
+  const w = createWorld({ size: 48, seed: 2026 });
+  w.firewood = 2; // critica (< 8)
+  w.food = 25;
+  w.cookedFood = 10;
+  const npc = {
+    id: 'npc_test_1',
+    name: 'Tia Benta',
+    species: 'human',
+    job: 'keeper',
+    mbti: 'ENFJ',
+    trait: 'acolhedor',
+    x: 24,
+    y: 24
+  };
+  w.villagers.push(npc);
+
+  // 1) Greeting opens proactively with low firewood topic & contextual give_firewood chip
+  const greetPt = generateInstantReply({ npc, world: w, playerText: 'oi', locale: 'pt-BR' });
+  assert.equal(greetPt.topic, 'low_firewood');
+  assert.match(greetPt.replyText.toLowerCase(), /lenha|fogo|fogueira/);
+  assert.ok(greetPt.chips.length >= 2 && greetPt.chips.length <= 3);
+  assert.equal(greetPt.chips.some((c) => c.action === 'give_firewood'), true);
+
+  // 2) Localized instant replies (EN / ES)
+  const greetEn = generateInstantReply({ npc, world: w, playerText: 'hi', locale: 'en' });
+  assert.equal(greetEn.topic, 'low_firewood');
+  assert.match(greetEn.replyText.toLowerCase(), /firewood|wood|fire/);
+  const greetEs = generateInstantReply({ npc, world: w, playerText: 'hola', locale: 'es' });
+  assert.equal(greetEs.topic, 'low_firewood');
+  assert.match(greetEs.replyText.toLowerCase(), /leña|fuego/);
+
+  // 3) Micro-RAG ring buffer cap (<= 10) + affinity clamp [0..100]
+  for (let i = 0; i < 14; i++) {
+    recordNpcMemory(npc, `Evento curto #${i}`, { kind: 'chat', day: i, weight: 1 });
+  }
+  assert.equal(npc.memories.length, MAX_NPC_MEMORIES);
+  assert.equal(adjustNpcAffinity(npc, 500), 100);
+  assert.equal(adjustNpcAffinity(npc, -500), 0);
+  assert.equal(adjustNpcAffinity(npc, 42), 42);
+
+  // 4) Persistence roundtrip via save-store preserves memories & affinity
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  const savedNpc = loaded.villagers.find((v) => v && v.id === 'npc_test_1');
+  assert.ok(savedNpc);
+  assert.equal(savedNpc.affinity, 42);
+  assert.equal(savedNpc.memories.length, MAX_NPC_MEMORIES);
+});
+
+test('v0.9.3 — Village Pets (Cats in 6 coats & Chickens) + Fauna Catalog & save roundtrip', async () => {
+  const { stepFauna } = await import('../src/sim/village.js');
+  const {
+    FAUNA_CATEGORIES,
+    FAUNA_CATALOG,
+    CAT_VARIANTS,
+    CHICKEN_VARIANTS,
+    discoverFauna
+  } = await import('../src/sim/fauna-catalog.js');
+
+  assert.equal(Boolean(FAUNA_CATEGORIES.village_pet), true);
+  assert.equal(CAT_VARIANTS.length, 6);
+  assert.equal(CHICKEN_VARIANTS.length, 3);
+  assert.equal(FAUNA_CATALOG.some((f) => f.id === 'cat' && f.category === 'village_pet'), true);
+  assert.equal(FAUNA_CATALOG.some((f) => f.id === 'chicken' && f.category === 'village_pet'), true);
+
+  const w = createWorld({ size: 64, seed: 303, startMode: 'oasis' });
+  w.stats.hutCount = 4;
+  for (let vi = 0; vi < 14; vi++) {
+    w.villagers.push({ id: vi + 1, homeIdx: 0, x: 30, y: 30 });
+  }
+  for (let ci = 0; ci < 4; ci++) {
+    w.crops[(w.wellY + 3) * w.size + (w.wellX - 3 + ci)] = 0.6;
+  }
+  w.timeOfDay = 11;
+  stepFauna(w, 1.0);
+
+  const catsDay = w.fauna.filter((f) => f.kind === 'cat');
+  const chickensDay = w.fauna.filter((f) => f.kind === 'chicken');
+  assert.ok(catsDay.length >= 2);
+  assert.ok(chickensDay.length >= 2);
+  assert.equal(catsDay.every((c) => CAT_VARIANTS.includes(c.variant)), true);
+  assert.equal(chickensDay.every((c) => CHICKEN_VARIANTS.includes(c.variant)), true);
+
+  // Nighttime keeps village cats roaming while daytime chickens go to roost
+  w.timeOfDay = 22;
+  stepFauna(w, 1.0);
+  assert.ok(w.fauna.filter((f) => f.kind === 'cat').length >= 2);
+  assert.equal(w.fauna.filter((f) => f.kind === 'chicken').length, 0);
+
+  assert.equal(discoverFauna(w, 'cat'), true);
+  assert.equal(discoverFauna(w, 'chicken'), true);
+
+  const store = createSaveStore({ storage: createMemoryStorage() });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.discoveredFauna.includes('cat'), true);
+  assert.equal(loaded.discoveredFauna.includes('chicken'), true);
+  assert.ok(loaded.fauna.some((f) => f.kind === 'cat' && CAT_VARIANTS.includes(f.variant)));
+});
+
+test('v0.9.4 — Oasis palm tree save/recovery, casual greeting chips & anti-gibberish filter', async () => {
+  const { buildGreetingChips, isGreetingText } = await import('../src/sim/npc-dialogue.js');
+  const { isCoherentReply } = await import('../src/ai/dialogue-provider.js');
+
+  // 1) Greeting chips must be casual openings (never give_firewood/give_food)
+  assert.equal(isGreetingText('Aooobaaa!'), true);
+  for (const loc of ['pt-BR', 'en', 'es']) {
+    const chips = buildGreetingChips(loc);
+    assert.equal(chips.length, 3);
+    assert.equal(chips.some((c) => c.action === 'give_firewood' || c.action === 'give_food'), false);
+  }
+
+  // 2) Anti-gibberish coherence filter rejects WebGPU fp16 garbage & keeps clean sentences
+  assert.equal(isCoherentReply('OCEANS</BR></EN> FIM</BR></EM> O E FEREU</TFERRES</T>...'), false);
+  assert.equal(isCoherentReply('OIA FE REVERE(OJTEFTREQUE(TBRAS)))))'), false);
+  assert.equal(isCoherentReply('ABRACADABRASUPERLONGATOKENWITHOUTSPACES'), false);
+  assert.equal(isCoherentReply('Olá! Como posso te auxiliar hoje?'), false);
+  assert.equal(isCoherentReply('Oi Guardião! Precisamos de um pouco mais de lenha para manter a fogueira acesa.'), true);
+  assert.equal(isCoherentReply('Hello Guardian! The oasis breeze feels nice today.'), true);
+
+  // 3) Oasis palm tree index persists and self-recovers on older oasis checkpoints
+  const w = createWorld({ size: 64, seed: 404, startMode: 'oasis' });
+  assert.ok(Number.isInteger(w.oasisTreeIdx) && w.oasisTreeIdx >= 0);
+
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  store.saveCheckpoint(w);
+  const loaded = store.loadCheckpoint();
+  assert.equal(loaded.oasisTreeIdx, w.oasisTreeIdx);
+
+  // Simulate legacy checkpoint missing oasisTreeIdx
+  const raw = JSON.parse(storage.getItem(CHECKPOINT_KEY));
+  delete raw.oasisTreeIdx;
+  storage.setItem(CHECKPOINT_KEY, JSON.stringify(raw));
+  const recovered = store.loadCheckpoint();
+  assert.equal(recovered.oasisTreeIdx, w.oasisTreeIdx);
+});
+
+test('v0.9.5 — Visitors 1-6 stages, storm refugee, chat stage-skip, returning visitors in Micro-RAG, procedural traveler & chat freeze', async () => {
+  const {
+    generateProceduralTraveler,
+    pickOrGenerateTraveler,
+    VILLAGER_CATALOG
+  } = await import('../src/sim/villager-catalog.js');
+  const {
+    spawnVisitor,
+    applyVisitorChatProgress,
+    acceptVisitorAsResident,
+    stepVisitors
+  } = await import('../src/sim/visitors.js');
+  const { generateInstantReply } = await import('../src/sim/npc-dialogue.js');
+
+  const w = createWorld({ size: 64, seed: 905, startMode: 'oasis' });
+  w.alumniVisitors = [{ name: 'Bento' }];
+
+  // 1) Procedural traveler ties family & works when catalog saturated
+  const proc = generateProceduralTraveler(w, 7);
+  assert.ok(proc.id.startsWith('proc_'));
+  assert.ok(proc.title.includes('Bento'));
+  for (let i = 0; i < 165; i++) {
+    w.villagers.push({ id: i + 1, catalogId: VILLAGER_CATALOG[i].id, homeIdx: 0, x: 10, y: 10 });
+  }
+  const nextTraveler = pickOrGenerateTraveler(w);
+  assert.ok(nextTraveler.id.startsWith('proc_'));
+  w.villagers = [];
+
+  // 2) Storm refugee arrives during sandstorm + temporary camp tent when no empty hut
+  w.weather = 'sandstorm';
+  for (let t = 0; t < 20 && !w.visitors.some((v) => v.archetype === 'refugee'); t++) {
+    w.simTime = t * 45;
+    stepVisitors(w, 1.0);
+  }
+  const refugee = w.visitors.find((v) => v.archetype === 'refugee');
+  assert.ok(refugee, 'Refugee should arrive during a sandstorm');
+  assert.equal(refugee.hasCampTent, true);
+  assert.equal(refugee.targetStages, 1);
+
+  // Opening greeting as refugee reflects storm asylum topic
+  const asylumOpen = generateInstantReply({ npc: refugee, world: w, playerText: 'oi', locale: 'pt-BR' });
+  assert.equal(asylumOpen.topic, 'visitor_asylum');
+
+  // 3) Multi-stage visitor: stage-skip on matching topic + anti-oi-spam
+  w.weather = 'dry';
+  const picky = spawnVisitor(w, { archetype: 'artisan_picky' });
+  assert.equal(picky.stage, 1);
+  assert.equal(picky.targetStages, 6);
+  const spam = applyVisitorChatProgress(picky, w, { playerText: 'oi', intentKind: 'greeting' });
+  assert.equal(spam.advanced, false);
+  const hit = applyVisitorChatProgress(picky, w, { playerText: 'como vai o trabalho?', intentKind: 'work' });
+  assert.equal(hit.advanced, true);
+  assert.equal(picky.stage, 2);
+  // Repeating same topic does not advance again
+  const repeat = applyVisitorChatProgress(picky, w, { playerText: 'como vai o trabalho?', intentKind: 'work' });
+  assert.equal(repeat.advanced, false);
+  assert.equal(picky.stage, 2);
+
+  // 4) Departure -> returningVisitors save/load -> returns on returnDay keeping Micro-RAG memory
+  picky.campBuilt = true;
+  picky.affinity = 25;
+  picky.stayTimer = 0.5;
+  stepVisitors(w, 1.0);
+  assert.equal(w.visitors.some((v) => v.id === picky.id), false);
+  assert.equal(w.returningVisitors.some((r) => r.catalogId === picky.catalogId), true);
+
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  store.saveCheckpoint(w);
+  const reloaded = store.loadCheckpoint();
+  const retRecord = reloaded.returningVisitors.find((r) => r.catalogId === picky.catalogId);
+  assert.ok(retRecord);
+  reloaded.day = retRecord.returnDay;
+  stepVisitors(reloaded, 0.5);
+  const returned = reloaded.visitors.find((v) => v.catalogId === picky.catalogId);
+  assert.ok(returned, 'Returning visitor should come back on returnDay');
+  assert.equal(returned.returnedFromPromise, true);
+  assert.ok(returned.memories.some((m) => /promet|voltei/i.test(m.text || m)));
+
+  // 5) Empty hut detection + promotion via acceptVisitorAsResident
+  const hutIdx = 20 * reloaded.size + 20;
+  reloaded.struct[hutIdx] = STRUCT.HUT;
+  reloaded.hutLevel[hutIdx] = 1;
+  const accepted = acceptVisitorAsResident(reloaded, returned.id);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.hutIdx, hutIdx);
+  assert.equal(reloaded.villagers.some((v) => v.catalogId === returned.catalogId && v.memories.length >= 1), true);
+
+  // 6) Chat freeze pauses villager stepping while chatFreezeUntil > simTime
+  const resident = reloaded.villagers[reloaded.villagers.length - 1];
+  resident.stepTimer = 0.8;
+  resident.path = [{ gx: resident.x + 1, gy: resident.y }];
+  resident.chatFreezeUntil = (reloaded.simTime || 0) + 10;
+  const startX = resident.x;
+  stepVillagers(reloaded, 0.1);
+  assert.equal(resident.x, startX);
+});
+
+test('v0.9.6 — Mobile AI guard defaults local AI off on mobile UAs and respects explicit override', async () => {
+  const {
+    isMobileDevice,
+    getLocalAiEnabled,
+    setLocalAiEnabled,
+    t
+  } = await import('../src/i18n/locale.js');
+
+  const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const origLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  try {
+    // 1) Desktop / Node default (no stored override) -> local AI enabled
+    assert.equal(isMobileDevice(), false);
+    assert.equal(getLocalAiEnabled(), true);
+
+    // 2) Mobile User-Agent (Android Chrome) with no stored override -> local AI disabled
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+      },
+      configurable: true,
+      writable: true
+    });
+    assert.equal(isMobileDevice(), true);
+    assert.equal(getLocalAiEnabled(), false);
+
+    // Also verify mobile default when localStorage is available but empty
+    const memStorage = createMemoryStorage();
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: memStorage,
+      configurable: true,
+      writable: true
+    });
+    assert.equal(getLocalAiEnabled(), false);
+
+    // Stale v1 override in localStorage must NOT enable local AI on mobile unless v2 is set
+    memStorage.setItem('dewfall_local_ai_v1', 'true');
+    assert.equal(getLocalAiEnabled(), false);
+
+    // Verify mobile hint & confirm i18n keys exist in all supported locales
+    for (const loc of ['pt-BR', 'en', 'es']) {
+      const hint = t('landing.aiHintMobile', loc);
+      assert.notEqual(hint, 'landing.aiHintMobile');
+      assert.ok(hint.length > 10);
+      const confirmMsg = t('landing.aiMobileConfirm', loc);
+      assert.notEqual(confirmMsg, 'landing.aiMobileConfirm');
+      assert.ok(confirmMsg.length > 10);
+    }
+
+    // 3) Explicit user override turns local AI on even on mobile (writes v2 key)
+    assert.equal(setLocalAiEnabled(true), true);
+    assert.equal(getLocalAiEnabled(), true);
+    assert.equal(memStorage.getItem('dewfall_local_ai_v2'), 'true');
+  } finally {
+    if (origNavDesc) {
+      Object.defineProperty(globalThis, 'navigator', origNavDesc);
+    } else {
+      delete globalThis.navigator;
+    }
+    if (origLocalStorageDesc) {
+      Object.defineProperty(globalThis, 'localStorage', origLocalStorageDesc);
+    } else {
+      delete globalThis.localStorage;
+    }
+  }
+});
+
+test('v0.9.7 — Caravan commerce (goodwill/malice, haggle, era style), collectibles (sculptures, crafts, paintings, hats), recruitment & save roundtrip', async () => {
+  const {
+    MERCHANT_CATALOG,
+    getCaravanVisualStyle,
+    ensureMerchantRelation,
+    summonCaravanNow,
+    stepCaravanSystem,
+    executeCaravanDeal,
+    applyMerchantChatGoodwill,
+    canRecruitMerchant,
+    recruitMerchant
+  } = await import('../src/sim/commerce.js');
+  const {
+    grantCollectible,
+    placeSculptureAt,
+    computeVillagePrestige
+  } = await import('../src/sim/collectibles.js');
+  const {
+    getCatalogForInterior,
+    placeHouseFurniture,
+    computeHouseComfort
+  } = await import('../src/sim/furniture.js');
+
+  const w = createWorld({ size: 64, seed: 907, startMode: 'oasis' });
+  w.wood = 500;
+  w.stone = 500;
+  w.food = 500;
+  w.cookedFood = 500;
+  w.straw = 500;
+  w.firewood = 500;
+  w.charcoal = 500;
+
+  // 1) Era visual evolution: Era 1 oasis -> desert/camel; Era 3+ valley -> wagon/mule
+  assert.ok((w.stats?.greenRatio || 0) < 0.08, 'Fresh oasis world should start below Era 3');
+  const firstCaravan = summonCaravanNow(w);
+  assert.ok(firstCaravan);
+  assert.equal(w.caravan.active, true);
+  assert.equal(w.caravan.visualStyle, 'desert');
+  assert.equal(w.caravan.hasCamel, true);
+  assert.equal(w.caravan.hasWagon, false);
+  assert.equal(w.caravan.hasMule, false);
+  assert.ok(w.caravan.offers.some((o) => o.rewardType === 'resource' || o.rewardType === 'seed'));
+  assert.ok(w.caravan.offers.some((o) => o.rewardType === 'collectible'));
+
+  const prospered = createWorld({ size: 64, seed: 908, startMode: 'oasis' });
+  prospered.stats.greenRatio = 0.12; // Era 3+ (Oásis Desperto >= 8%)
+  const era3Style = getCaravanVisualStyle(prospered, MERCHANT_CATALOG[0]);
+  assert.equal(era3Style.visualStyle, 'valley');
+  assert.equal(era3Style.hasWagon, true);
+  assert.equal(era3Style.hasMule, true);
+  summonCaravanNow(prospered, 'm_darius');
+  assert.equal(prospered.caravan.visualStyle, 'valley');
+  assert.equal(prospered.caravan.hasWagon, true);
+  assert.equal(prospered.caravan.hasMule, true);
+
+  // 2) Barter modes: fair, gift, haggle (success/failure, repricing >= 40, grumpy >= 75, close >= 95)
+  summonCaravanNow(w, 'm_darius');
+  const relDarius = ensureMerchantRelation(w, 'm_darius');
+  relDarius.malice = 4; // Verify fair deal reduces malice by 2
+  const fairOffer = w.caravan.offers[0];
+  const cookedBefore = w.cookedFood;
+  const toolsBefore = w.tools;
+  const gwBeforeFair = relDarius.goodwill;
+  const fairRes = executeCaravanDeal(w, 0, 'fair');
+  assert.equal(fairRes.ok, true);
+  assert.equal(w.cookedFood, cookedBefore - fairOffer.giveQty);
+  assert.equal(w.tools, toolsBefore + fairOffer.wantQty);
+  assert.equal(relDarius.goodwill, gwBeforeFair + 6);
+  assert.equal(relDarius.malice, 2);
+
+  const giftOffer = w.caravan.offers[1];
+  const woodBeforeGift = w.wood;
+  const oreBeforeGift = w.ore;
+  const gwBeforeGift = relDarius.goodwill;
+  const memBeforeGift = relDarius.memories.length;
+  const giftRes = executeCaravanDeal(w, 1, 'gift');
+  assert.equal(giftRes.ok, true);
+  assert.equal(w.wood, woodBeforeGift - (giftOffer.giveQty + 1));
+  assert.equal(w.ore, oreBeforeGift + giftOffer.wantQty);
+  assert.equal(relDarius.goodwill, gwBeforeGift + 14);
+  assert.ok(relDarius.memories.length > memBeforeGift);
+  assert.ok(relDarius.memories.some((m) => m.kind === 'gift'));
+
+  // Haggle deterministic outcomes & malice escalation on fresh merchant m_bram (goodwill < 50)
+  summonCaravanNow(w, 'm_bram');
+  const relBram = ensureMerchantRelation(w, 'm_bram');
+  let sawHaggleSuccess = false;
+  let sawHaggleFailure = false;
+  let sawRepriceSurcharge = false;
+  let sawGrumpyFlag = false;
+  let closedEarly = false;
+
+  for (let step = 0; step < 30; step++) {
+    if (!w.caravan.active) break;
+    w.simTime = (w.simTime || 0) + 0.1;
+    const offerIdx = w.caravan.offers.findIndex(
+      (o) => !o.sold && (o.buysRemaining === undefined || o.buysRemaining > 0)
+    );
+    if (offerIdx < 0) break;
+    const malicePrev = relBram.malice;
+    const gwPrev = relBram.goodwill;
+    const res = executeCaravanDeal(w, offerIdx, 'haggle');
+
+    if (res.ok) {
+      sawHaggleSuccess = true;
+      assert.equal(relBram.goodwill, Math.min(100, gwPrev + 2));
+      assert.equal(relBram.malice, Math.min(100, malicePrev + 5));
+    } else if (res.action === 'haggle_failed') {
+      sawHaggleFailure = true;
+      assert.equal(relBram.malice, Math.min(100, malicePrev + 15));
+      assert.ok(relBram.malice - malicePrev >= 15);
+      if (relBram.malice >= 40 && relBram.malice < 70 && relBram.goodwill < 50) {
+        const unsoldRes = w.caravan.offers.find(
+          (o) => !o.sold && o.rewardType === 'resource' && (o.baseGiveQty || 0) >= 4
+        );
+        if (unsoldRes) {
+          assert.ok(unsoldRes.giveQty > unsoldRes.baseGiveQty, 'Malice >= 40 should add repricing surcharge');
+          sawRepriceSurcharge = true;
+        }
+      }
+      if (relBram.malice >= 75) {
+        assert.equal(w.caravan.grumpy, true);
+        sawGrumpyFlag = true;
+      }
+    } else if (res.action === 'haggle_closed') {
+      assert.equal(res.closed, true);
+      assert.ok(relBram.malice >= 95);
+      assert.equal(w.caravan.active, false);
+      closedEarly = true;
+      break;
+    }
+
+    if (!w.caravan.offers.some((o) => !o.sold && (o.buysRemaining === undefined || o.buysRemaining > 0))) {
+      // Refresh offers while preserving accumulated malice/goodwill if all offers sold out
+      const savedMalice = relBram.malice;
+      const savedGw = relBram.goodwill;
+      summonCaravanNow(w, 'm_bram');
+      relBram.malice = savedMalice;
+      relBram.goodwill = savedGw;
+    }
+  }
+
+  assert.equal(sawHaggleSuccess, true, 'Should observe at least one deterministic haggle success');
+  assert.equal(sawHaggleFailure, true, 'Repeated haggling should trigger at least one haggle failure');
+  assert.equal(sawRepriceSurcharge, true, 'Should observe repricing surcharge when malice >= 40');
+  assert.equal(sawGrumpyFlag, true, 'Should observe grumpy flag when malice >= 75');
+  assert.equal(closedEarly, true, 'Caravan should close early when malice >= 95');
+
+  // 3) Collectibles: buy from caravan + sculpture placement on oasis plaza + house crafts/paintings + rare hat
+  summonCaravanNow(w, 'm_kaelia');
+  const colIdx = w.caravan.offers.findIndex((o) => o.rewardType === 'collectible');
+  assert.ok(colIdx >= 0, 'Caravan should include a collectible offer');
+  const boughtColId = w.caravan.offers[colIdx].collectibleId;
+  const colBuyRes = executeCaravanDeal(w, colIdx, 'fair');
+  assert.equal(colBuyRes.ok, true);
+  assert.equal(w.discoveredCollectibles.includes(boughtColId), true);
+  assert.ok((w.collectibleInventory[boughtColId] || 0) >= 1);
+
+  const bustGrant = grantCollectible(w, 'sculpt_oasis_bust', 1);
+  assert.equal(bustGrant.ok, true);
+  assert.equal(w.discoveredCollectibles.includes('sculpt_oasis_bust'), true);
+  const bustInvBefore = w.collectibleInventory.sculpt_oasis_bust;
+  const prestigeBefore = computeVillagePrestige(w);
+
+  const placeOk = placeSculptureAt(w, 'sculpt_oasis_bust', w.wellX + 2, w.wellY + 2);
+  assert.equal(placeOk.ok, true);
+  assert.equal(w.socialArt.some((a) => a.id === 'sculpt_oasis_bust' && a.x === w.wellX + 2 && a.y === w.wellY + 2), true);
+  assert.equal(w.collectibleInventory.sculpt_oasis_bust, bustInvBefore - 1);
+  assert.ok(computeVillagePrestige(w) > prestigeBefore);
+
+  grantCollectible(w, 'sculpt_wind_totem', 1);
+  const placeBad = placeSculptureAt(w, 'sculpt_wind_totem', 2, 2);
+  assert.equal(placeBad.ok, false);
+
+  grantCollectible(w, 'craft_dune_rug', 1);
+  grantCollectible(w, 'paint_oasis_dawn', 1);
+  grantCollectible(w, 'hat_merchant_fez', 1);
+
+  const houseCatalog = getCatalogForInterior('house', null, w);
+  assert.equal(houseCatalog.some((it) => it.id === 'craft_dune_rug'), true);
+  assert.equal(houseCatalog.some((it) => it.id === 'paint_oasis_dawn'), true);
+  assert.equal(houseCatalog.some((it) => it.id === 'hat_merchant_fez'), false);
+
+  // Build a hut before recruitment checks and interior furniture placement
+  const hutIdx = 20 * w.size + 20;
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, false, 'Recruitment should block with 0 huts');
+  w.struct[hutIdx] = STRUCT.HUT;
+  w.hutLevel[hutIdx] = 1;
+  recomputeStats(w);
+
+  const comfortBefore = computeHouseComfort(w, hutIdx);
+  const rugRes = placeHouseFurniture(w, hutIdx, 'craft_dune_rug', 1, 2, 7, 6);
+  assert.equal(rugRes.ok, true);
+  const paintRes = placeHouseFurniture(w, hutIdx, 'paint_oasis_dawn', 2, 1, 7, 6);
+  assert.equal(paintRes.ok, true);
+  const comfortAfter = computeHouseComfort(w, hutIdx);
+  assert.ok(comfortAfter.comfort > comfortBefore.comfort);
+
+  // 4) Merchant recruitment & passive expeditions
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, false, 'Should block when goodwill < 60');
+  summonCaravanNow(w, 'm_samira');
+  summonCaravanNow(w, 'm_samira'); // visits === 2
+  const relSamira = ensureMerchantRelation(w, 'm_samira');
+  assert.ok(relSamira.visits >= 2);
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, false, 'Still blocked until goodwill >= 60');
+
+  applyMerchantChatGoodwill(w, 'm_samira', 50);
+  assert.ok(relSamira.goodwill >= 60);
+  assert.equal(canRecruitMerchant(w, 'm_samira').ok, true);
+
+  const recRes = recruitMerchant(w, 'm_samira');
+  assert.equal(recRes.ok, true);
+  assert.equal(w.villagers.some((v) => v.catalogId === 'm_samira' && v.isMerchant === true), true);
+  const recEntry = w.recruitedMerchants.find((r) => r.merchantId === 'm_samira');
+  assert.ok(recEntry);
+  assert.equal(relSamira.recruited, true);
+
+  const foodBeforeExp = w.food;
+  const strawBeforeExp = w.straw;
+  stepCaravanSystem(w, CLOCK_SECONDS_PER_DAY * 2);
+  assert.ok(recEntry.expeditionsCompleted >= 1);
+  assert.ok(w.food > foodBeforeExp);
+  assert.ok(w.straw > strawBeforeExp);
+
+  // 5) Save-store roundtrip preserves commerce, collectibles, socialArt & active caravan
+  summonCaravanNow(w, 'm_tariq');
+  assert.equal(w.caravan.active, true);
+  const storage = createMemoryStorage();
+  const store = createSaveStore({ storage });
+  assert.equal(store.saveCheckpoint(w), true);
+  const reloaded = store.loadCheckpoint();
+  assert.ok(reloaded);
+
+  assert.deepEqual(reloaded.merchantRelations.m_samira, w.merchantRelations.m_samira);
+  assert.equal(reloaded.merchantRelations.m_bram.malice, w.merchantRelations.m_bram.malice);
+  assert.equal(reloaded.recruitedMerchants.length, w.recruitedMerchants.length);
+  assert.equal(reloaded.recruitedMerchants[0].merchantId, 'm_samira');
+  assert.ok(reloaded.recruitedMerchants[0].expeditionsCompleted >= 1);
+  assert.deepEqual(reloaded.discoveredCollectibles, w.discoveredCollectibles);
+  assert.deepEqual(reloaded.collectibleInventory, w.collectibleInventory);
+  assert.deepEqual(reloaded.socialArt, w.socialArt);
+  assert.equal(reloaded.caravan.active, true);
+  assert.equal(reloaded.caravan.merchantId, 'm_tariq');
+  assert.equal(reloaded.caravan.offers.length, w.caravan.offers.length);
+});
+
+test('v0.9.9 — Horizon arrival, visitor camp march & tent pitch, separated camps, and caravan arriving/camped/leaving lifecycle', async () => {
+  const { spawnVisitor, stepVisitors } = await import('../src/sim/visitors.js');
+  const { summonCaravanNow, stepCaravanSystem } = await import('../src/sim/commerce.js');
+
+  const w = createWorld({ size: 64, seed: 999, startMode: 'oasis' });
+  w.stats.hutCount = 1; // Ensure stepCaravanSystem does not early-return
+
+  // 1) Visitor spawns away from oasis with campBuilt: false and keeps full stayTimer until pitching tent
+  const v1 = spawnVisitor(w, { archetype: 'passerby' });
+  assert.ok(v1);
+  assert.equal(v1.hasCampTent, true);
+  assert.equal(v1.campBuilt, false);
+  const spawnDistFromWell = Math.hypot(v1.x - w.wellX, v1.y - w.wellY);
+  assert.ok(spawnDistFromWell >= 10, `Expected visitor to spawn near horizon (>= 10 tiles from well), got ${spawnDistFromWell}`);
+  const initialStay = v1.stayTimer;
+
+  // Step slightly: stayTimer should not decrement before campBuilt === true
+  stepVisitors(w, 0.5);
+  assert.equal(v1.stayTimer, initialStay);
+
+  // March visitor until tent is pitched
+  for (let i = 0; i < 120 && v1.campBuilt === false; i++) {
+    stepVisitors(w, 0.5);
+  }
+  assert.equal(v1.campBuilt, true, 'Visitor should pitch tent after marching to camp');
+  assert.ok(Math.hypot(v1.x - v1.campX, v1.y - v1.campY) <= 1.6);
+
+  // 2) Caravan spawns at horizon (phase: arriving), separated from visitor camp, marches to camp, then leaves
+  const caravan = summonCaravanNow(w, 'm_zahir');
+  assert.ok(caravan);
+  assert.equal(caravan.phase, 'arriving');
+  assert.ok(Math.hypot(caravan.x - caravan.campX, caravan.y - caravan.campY) >= 4, 'Caravan should start away from campX/campY');
+  assert.ok(Math.hypot(caravan.campX - v1.campX, caravan.campY - v1.campY) >= 5, 'Caravan camp should stay >= 5 tiles from visitor camp');
+
+  // Second visitor camp should also avoid both existing camps (>= 5 tiles)
+  const v2 = spawnVisitor(w, { archetype: 'vacationer' });
+  assert.ok(Math.hypot(v2.campX - v1.campX, v2.campY - v1.campY) >= 5);
+  assert.ok(Math.hypot(v2.campX - caravan.campX, v2.campY - caravan.campY) >= 5);
+
+  for (let i = 0; i < 120 && w.caravan.phase === 'arriving'; i++) {
+    stepCaravanSystem(w, 0.5);
+  }
+  assert.equal(w.caravan.phase, 'camped');
+  assert.equal(w.caravan.x, w.caravan.campX);
+  assert.equal(w.caravan.y, w.caravan.campY);
+
+  // Finish stayTimer -> transition to leaving -> reach exit and deactivate
+  w.caravan.stayTimer = 0.2;
+  stepCaravanSystem(w, 0.5);
+  assert.equal(w.caravan.phase, 'leaving');
+  assert.equal(w.caravan.active, true);
+
+  for (let i = 0; i < 160 && w.caravan.active; i++) {
+    stepCaravanSystem(w, 0.5);
+  }
+  assert.equal(w.caravan.active, false);
+});
+
+test('v0.9.10 — NPC Orchestrator, Director pacing, starter chicken + eggs, cat 10+ gating & rotated hut lot', async () => {
+  const {
+    generateInstantReply,
+    buildInitialChipsForNpc,
+    buildContextualChips,
+    pickProactiveTopic
+  } = await import('../src/sim/npc-dialogue.js');
+  const { isCoherentReply } = await import('../src/ai/dialogue-provider.js');
+  const {
+    spawnVisitor,
+    stepVisitors,
+    getVisitorBadgeInfo,
+    shelterRefugee,
+    acceptVisitorAsResident
+  } = await import('../src/sim/visitors.js');
+  const { summonCaravanNow } = await import('../src/sim/commerce.js');
+  const { canDirectorAllowArrival, recordDirectorArrival } = await import('../src/sim/npc-director.js');
+  const { stepFauna, collectEggsNear } = await import('../src/sim/village.js');
+  const { registerPlayerHutLot } = await import('../src/sim/city-grid.js');
+
+  const w = createWorld({ size: 64, seed: 910, startMode: 'oasis' });
+  w.firewood = 2; // Deliberately low firewood so non-villagers must NOT complain like villagers
+
+  // 1) Merchant dialogue orchestration & chips
+  const merchant = summonCaravanNow(w, 'm_darius');
+  assert.ok(merchant);
+  const mInitChips = buildInitialChipsForNpc(merchant, 'pt-BR');
+  assert.equal(mInitChips[0].action, 'open_trade');
+  assert.equal(pickProactiveTopic(merchant, w).topic, 'merchant_trade');
+
+  const tradeReply1 = generateInstantReply({ npc: merchant, world: w, playerText: 'trocar', locale: 'pt-BR' });
+  assert.equal(tradeReply1.action, 'open_trade');
+  assert.equal(tradeReply1.chips[0].action, 'open_trade');
+  assert.equal(tradeReply1.chips.some((c) => c.action === 'give_firewood'), false);
+
+  const tradeReply2 = generateInstantReply({ npc: merchant, world: w, playerText: 'vamos negociar?', locale: 'pt-BR' });
+  assert.equal(tradeReply2.action, 'open_trade');
+
+  // 2) Visitor outsider persona & human-friendly overhead badges (no 1/2 jargon)
+  const vis = spawnVisitor(w, { archetype: 'passerby' });
+  assert.equal(pickProactiveTopic(vis, w).topic, 'visitor_explore');
+  const visOpen = generateInstantReply({ npc: vis, world: w, playerText: 'oi', locale: 'pt-BR' });
+  assert.equal(visOpen.topic, 'visitor_explore');
+  assert.equal(visOpen.replyText.includes('sem lenha'), false);
+  assert.equal(getVisitorBadgeInfo(vis).text, '🧭 Visitante');
+  vis.stage = 2;
+  vis.targetStages = 3;
+  assert.equal(getVisitorBadgeInfo(vis).text, '🧭 Gostando');
+  vis.stage = 3;
+  assert.equal(getVisitorBadgeInfo(vis).text, '🏠 Quer morar');
+  const visChips = buildContextualChips({ npc: vis, world: w, locale: 'pt-BR' });
+  assert.equal(visChips.some((c) => c.action === 'give_firewood'), false);
+
+  // 3) Refugee welcome via chat, shelterRefugee clears REFUGIADO badge, and acceptVisitorAsResident
+  const ref = spawnVisitor(w, { archetype: 'refugee' });
+  assert.equal(getVisitorBadgeInfo(ref).text, '⛈️ Refugiado');
+  const refWelcome = generateInstantReply({ npc: ref, world: w, playerText: 'sim, bem vindo', locale: 'pt-BR' });
+  assert.equal(refWelcome.action, 'accept_visitor');
+  const sh = shelterRefugee(w, ref.id);
+  assert.equal(sh.ok, true);
+  assert.notEqual(getVisitorBadgeInfo(ref).text, '⛈️ Refugiado');
+
+  const hutX = w.wellX + 6;
+  const hutY = w.wellY;
+  w.struct[hutY * w.size + hutX] = 4; // STRUCT.HUT
+  const resProm = acceptVisitorAsResident(w, ref.id);
+  assert.equal(resProm.ok, true);
+  assert.equal(resProm.villager.isVisitor, false);
+
+  // 4) Qwen chatbot leak guard
+  assert.equal(isCoherentReply('Vou te fornecer um guia detalhado e útil para garantir o certo em seus esforços.'), false);
+  assert.equal(isCoherentReply('Ótimo! E você, Sidney, um prazer em ajudá-lo hoje.'), false);
+  assert.equal(isCoherentReply('Você gostaria de conversar sobre alguma coisa específica?'), false);
+
+  // 5) Director pacing: Day 1 simTime=0 caps visitors; storm refugee respects cooldown
+  const wPace = createWorld({ size: 64, seed: 777, startMode: 'oasis' });
+  wPace.day = 1;
+  wPace.simTime = 10;
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), false);
+  wPace.simTime = 100;
+  assert.equal(canDirectorAllowArrival(wPace, 'visitor'), true);
+  recordDirectorArrival(wPace, 'refugee', 'Sidney');
+  wPace.weather = 'sandstorm';
+  wPace.day = 2;
+  assert.equal(canDirectorAllowArrival(wPace, 'refugee'), false, 'Storm refugee must respect >=2 day cooldown');
+
+  // 6) Starter chicken + eggs & 10+ villagers cat gating
+  const wFauna = createWorld({ size: 64, seed: 911, startMode: 'oasis' });
+  wFauna.timeOfDay = 11;
+  stepFauna(wFauna, 0.5);
+  assert.equal(wFauna.fauna.filter((f) => f.kind === 'cat').length, 0, '0 cats before 10 villagers');
+  assert.equal(wFauna.fauna.filter((f) => f.kind === 'chicken').length, 1, '1 starter companion chicken on Day 1');
+  stepFauna(wFauna, 26); // Lay first egg
+  assert.ok((wFauna.eggDrops?.length || 0) >= 1, 'Starter chicken lays eggs on the ground');
+  const firstEgg = wFauna.eggDrops[0];
+  const foodBeforeEgg = wFauna.food || 0;
+  const collected = collectEggsNear(wFauna, firstEgg.x, firstEgg.y, 2.5);
+  assert.ok(collected.count >= 1);
+  assert.equal(wFauna.eggs, collected.count);
+  assert.equal(wFauna.food, foodBeforeEgg + collected.count);
+  for (let i = 0; i < 10; i++) {
+    wFauna.villagers.push({ id: i + 1, homeIdx: 0, x: 30, y: 30 });
+  }
+  stepFauna(wFauna, 0.5);
+  assert.ok(wFauna.fauna.filter((f) => f.kind === 'cat').length >= 1, 'Cats appear once 10+ villagers live in village');
+
+  // 7) Player hut lot rotation moves 2nd module across rot = 0..3
+  const wRot = createWorld({ size: 64, seed: 912, startMode: 'oasis' });
+  const gx = 32;
+  const gy = 32;
+  const lotsByRot = [0, 1, 2, 3].map((r) => registerPlayerHutLot(wRot, gx, gy, r));
+  const secondMods = lotsByRot.map((l) => `${l.modules[1].x},${l.modules[1].y}`);
+  assert.equal(new Set(secondMods).size, 4, 'Each hut rotation 0..3 places lot module 2 in a distinct direction');
+  assert.equal(lotsByRot[1].rot, 1);
 });

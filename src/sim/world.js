@@ -8,6 +8,7 @@ import { applyRemainsToWorld } from './remains.js';
 import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes.js';
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
 import { oasisLotOrigin, markStreetRingAroundRect, initOasisSocialPlaza } from './city-grid.js';
+import { DEFAULT_PLAYER_APPEARANCE } from './villager-catalog.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -139,7 +140,7 @@ export const MAP_SHAPE_LABELS = {
 };
 
 /**
- * Create a new Dewfall valley world with deterministic terrain, spring pool, and optional era remains.
+ * Create a new DewKeeper valley world with deterministic terrain, spring pool, and optional era remains.
  * @param {{ size?: number, seed?: number, remains?: object|null, pace?: string, shape?: string, startMode?: string, branchRiver?: boolean|null, dryLake?: boolean|null }} [options]
  * @returns {object}
  */
@@ -151,7 +152,8 @@ export function createWorld({
   shape = 'basin',
   startMode = 'legacy',
   branchRiver = null,
-  dryLake = null
+  dryLake = null,
+  playerAppearance = null
 } = {}) {
   const safeShape = MAP_SHAPES.includes(shape) ? shape : 'basin';
   const isOasisStart = startMode === 'oasis';
@@ -191,6 +193,7 @@ export function createWorld({
   const crops = new Float32Array(n); // crescimento de canteiros/roças (Bloco D1)
   const cropMulch = new Uint8Array(n); // cobertura morta de palha/feno nos canteiros
   const structRot = new Uint8Array(n); // para onde a construção está virada (0..3, a porta; GDD §7.15)
+  const hutLevel = new Uint8Array(n); // nível da casa (0=Tenda de Palha .. 4=Casa de Pedra)
   const pathMask = new Uint8Array(n);
   const networkScore = new Float32Array(n);
   const struct = new Uint8Array(n);
@@ -625,6 +628,7 @@ export function createWorld({
     shape: safeShape,
     wadiPts,
     startMode: isOasisStart ? 'oasis' : 'legacy',
+    oasisPhase: 1,
     oasisCells,
     oasisTreeIdx,
     quarryX,
@@ -653,10 +657,36 @@ export function createWorld({
     cookedFood: 0,
     straw: 0,
     charcoal: 0,
+    ore: 0,
     tools: 0,
+    eggs: 0,
+    eggDrops: [],
+    _eggSeq: 0,
+    director: null,
     villagers: [],
+    visitors: [],
+    returningVisitors: [],
+    alumniVisitors: [],
+    visitorSpawnCooldown: 120,
+    discoveredVillagers: [],
+    discoveredFauna: [],
     fauna: [],
     caravan: null,
+    merchantRelations: {},
+    recruitedMerchants: [],
+    discoveredCollectibles: [],
+    collectibleInventory: {},
+    socialArt: [],
+    hutUpgrades: [],
+    houseFurniture: {},
+    playerAppearance: {
+      ...DEFAULT_PLAYER_APPEARANCE,
+      ...(playerAppearance && typeof playerAppearance === 'object' ? playerAppearance : {})
+    },
+    playerProfession: null,
+    resourceReserves: {},
+    resourcePriority: null,
+    warehousePallets: ['wood', 'stone'],
     firesLit: true,
     fireBurnDebt: 0,
     stone: 8,
@@ -697,6 +727,7 @@ export function createWorld({
     crops,
     cropMulch,
     structRot,
+    hutLevel,
     pathMask,
     networkScore,
     struct,

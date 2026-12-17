@@ -1,5 +1,5 @@
 /**
- * Dewfall Entry Point — wires simulation, Canvas 2D renderer, adaptive Web Audio,
+ * DewKeeper Entry Point — wires simulation, Canvas 2D renderer, adaptive Web Audio,
  * mobile-first HUD, and local checkpoint/remains persistence.
  */
 
@@ -21,6 +21,12 @@ import {
 } from './sim/world.js';
 import { biomeAt, biomeAllows } from './sim/biomes.js';
 import { serializeRemains } from './sim/remains.js';
+import { getBiosphereEra } from './sim/flora.js';
+import { requestHutUpgrade, getHutLevel, findLotForHut, MAX_HOUSE_LEVEL } from './sim/house-upgrades.js';
+import { attemptVillagerResearch, teachTechToApprentice } from './sim/tech-tree.js';
+import { saveGuardianProfile } from './services/auth-service.js';
+import { canEnterStructure, isShopStruct } from './sim/interiors.js';
+import { createInteriorView } from './render/interior-view.js';
 import {
   applyTool,
   awakenSpring,
@@ -47,13 +53,41 @@ import {
   triggerCollapse,
   tryAutoRefillAt
 } from './sim/step.js';
-import { spawnVillagerForTest } from './sim/village.js';
+import { spawnVillagerForTest, collectEggsNear } from './sim/village.js';
 import { createEngine3dAdapter } from './render/engine3d-adapter.js';
-import { createDewfallAudio } from './audio/dewfall-audio.js';
+import { createDewKeeperAudio } from './audio/dewkeeper-audio.js';
 import { createHud } from './ui/hud.js';
 import { createLandingHub } from './ui/landing.js';
-import { createSaveStore } from './services/save-store.js';
+import { createCharEditorModal } from './ui/char-editor.js';
+import { createSaveStore, loadGuardianAppearancePreset, saveGuardianAppearancePreset } from './services/save-store.js';
 import { saveProfileSlot } from './services/cloud-saves.js';
+import { isProfessionUnlocked, setPlayerProfession } from './sim/player-profession.js';
+import { discoverFauna, faunaById } from './sim/fauna-catalog.js';
+import { getLocale, getLocalAiEnabled, onLocaleChange, t } from './i18n/locale.js';
+import {
+  ensureNpcDialogueState,
+  adjustNpcAffinity,
+  recordNpcMemory,
+  buildInitialChipsForNpc
+} from './sim/npc-dialogue.js';
+import {
+  acceptVisitorAsResident,
+  declineVisitorMoveIn,
+  applyVisitorChatProgress,
+  getVisitorBadgeInfo,
+  shelterRefugee
+} from './sim/visitors.js';
+import { createDialogueProvider } from './ai/dialogue-provider.js';
+import { createNpcChat } from './ui/npc-chat.js';
+import {
+  summonCaravanNow,
+  executeCaravanDeal,
+  applyMerchantChatGoodwill,
+  recruitMerchant,
+  ensureMerchantRelation
+} from './sim/commerce.js';
+import { placeSculptureAt, collectibleById } from './sim/collectibles.js';
+import { createCaravanModal } from './ui/caravan-modal.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -103,7 +137,14 @@ let world = store.loadCheckpoint();
 if (world && world.size !== WORLD_SIZE) world = null;
 if (!world) {
   const savedRemains = store.loadRemains();
-  world = createWorld({ size: WORLD_SIZE, seed: DEFAULT_SEED, remains: savedRemains, pace: DEFAULT_PACE, startMode: 'oasis' });
+  world = createWorld({
+    size: WORLD_SIZE,
+    seed: DEFAULT_SEED,
+    remains: savedRemains,
+    pace: DEFAULT_PACE,
+    startMode: 'oasis',
+    playerAppearance: loadGuardianAppearancePreset()
+  });
 } else {
   recomputeCoverFields(world);
   recomputeStats(world);
@@ -137,13 +178,14 @@ const uiState = {
   valleyShape: 'basin',
   panMode: false,
   speed: 1,
-  audioEnabled: false
+  audioEnabled: false,
+  placingSculptureId: null
 };
 
 const canvas = document.getElementById('viewport');
 const hudRoot = document.getElementById('hudRoot');
 
-const audio = createDewfallAudio();
+const audio = createDewKeeperAudio();
 
 function syncAudioButton() {
   const btnAudio = hudRoot?.querySelector('#btnAudio');
@@ -156,12 +198,13 @@ function buildHudSnapshot(w) {
   return {
     pace: w.pace,
     generation: w.generation,
+    biosphereEra: getBiosphereEra(w),
     day: w.day,
     timeOfDay: w.timeOfDay,
     weather: w.weather,
     windAngle: w.windAngle,
     windStrength: w.windStrength,
-    cameraTurn: window.__DEWFALL_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
+    cameraTurn: window.__DEWKEEPER_3D__?.getDebugSnapshot?.()?.turn ?? (Math.PI * 0.25),
     greenRatio: w.stats?.greenRatio ?? 0,
     sandRisk: w.stats?.sandRisk ?? 1,
     avgHumidity: w.stats?.avgMoisture ?? 0,
@@ -177,7 +220,18 @@ function buildHudSnapshot(w) {
     treeCount: w.stats?.treeCount ?? 0,
     bushCount: w.stats?.bushCount ?? 0,
     villagerCount: Array.isArray(w.villagers) ? w.villagers.length : 0,
-    caravan: w.caravan ? { active: Boolean(w.caravan.active), label: w.caravan.offer?.label || '' } : null,
+    villagers: Array.isArray(w.villagers) ? w.villagers : [],
+    discoveredVillagers: Array.isArray(w.discoveredVillagers) ? w.discoveredVillagers : [],
+    discoveredFauna: Array.isArray(w.discoveredFauna) ? w.discoveredFauna : [],
+    discoveredCollectibles: Array.isArray(w.discoveredCollectibles) ? w.discoveredCollectibles : [],
+    collectibleInventory: w.collectibleInventory || {},
+    socialArt: Array.isArray(w.socialArt) ? w.socialArt : [],
+    merchantRelations: w.merchantRelations || {},
+    recruitedMerchants: Array.isArray(w.recruitedMerchants) ? w.recruitedMerchants : [],
+    playerProfession: w.playerProfession || null,
+    professionUnlocked: isProfessionUnlocked(w),
+    caravan: w.caravan ? { ...w.caravan } : null,
+    caravanScreen: (typeof window !== 'undefined' && window.__DEWKEEPER_CARAVAN_SCREEN__) ? window.__DEWKEEPER_CARAVAN_SCREEN__ : null,
     resources: {
       bucketWater: w.bucketWater,
       bucketMax: w.bucketMax,
@@ -187,6 +241,7 @@ function buildHudSnapshot(w) {
       firesLit: w.firesLit !== false,
       stone: w.stone,
       food: w.food ?? 0,
+      eggs: w.eggs ?? 0,
       cookedFood: w.cookedFood ?? 0,
       straw: w.straw ?? 0,
       charcoal: w.charcoal ?? 0,
@@ -211,6 +266,49 @@ function buildHudSnapshot(w) {
 let hud = null;
 let renderer = null;
 let lastHoverCell = null;
+
+function findHutNearCell(w, gx, gy) {
+  if (!w || !w.struct) return -1;
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  if (x < 0 || y < 0 || x >= w.size || y >= w.size) return -1;
+  const idx = y * w.size + x;
+  if (w.struct[idx] === STRUCT.HUT) return idx;
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      if (ox === 0 && oy === 0) continue;
+      const nx = x + ox, ny = y + oy;
+      if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) continue;
+      const ni = ny * w.size + nx;
+      if (w.struct[ni] === STRUCT.HUT) return ni;
+    }
+  }
+  return -1;
+}
+
+function findEnterableNearCell(w, gx, gy, radius = 1) {
+  if (!w || !w.struct) return -1;
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let oy = -radius; oy <= radius; oy++) {
+    for (let ox = -radius; ox <= radius; ox++) {
+      const nx = x + ox, ny = y + oy;
+      if (nx < 0 || ny < 0 || nx >= w.size || ny >= w.size) continue;
+      const ni = ny * w.size + nx;
+      const st = w.struct[ni];
+      if (st === STRUCT.HUT || st === STRUCT.WAREHOUSE || isShopStruct(st)) {
+        const d = Math.hypot(ox, oy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = ni;
+        }
+      }
+    }
+  }
+  return bestIdx;
+}
 
 function canApplyToolPreview(w, tool, gx, gy) {
   if (!w || w.collapsed) return false;
@@ -409,7 +507,8 @@ function syncHud() {
     plantSpecies: uiState.plantSpecies,
     axeMode: uiState.axeMode,
     buildKind: uiState.buildKind,
-    buildRot: uiState.buildRot
+    buildRot: uiState.buildRot,
+    placingSculptureId: uiState.placingSculptureId
   });
 }
 
@@ -531,6 +630,20 @@ function findSparkTarget(w) {
   return null;
 }
 
+function isNightForSleep(w) {
+  const t = w?.timeOfDay ?? 12;
+  return t >= 18 || t < 6;
+}
+
+function findPlayerHutCell(w) {
+  if (!w || !Array.isArray(w.lots)) return null;
+  const lot = w.lots.find((l) => l && l.job === 'player_hut' && l.hutIdx >= 0);
+  if (!lot || w.struct?.[lot.hutIdx] !== STRUCT.HUT) return null;
+  return { idx: lot.hutIdx, x: lot.hutIdx % w.size, y: (lot.hutIdx / w.size) | 0 };
+}
+
+let sleepPromptDismissedNearHut = false;
+
 const handlers = {
   onSelectSpecies(key) {
     if (!speciesByKey(key)) return;
@@ -581,11 +694,26 @@ const handlers = {
   },
 
   onRestDawn() {
+    if (!isNightForSleep(world)) {
+      hud?.showToast('☀️ Só é possível dormir durante a noite (após 15h)!');
+      return;
+    }
     restUntilDawn(world);
+    hud?.hideSleepPrompt?.();
     audio.playSfx('dew');
+    renderer?.syncDirty?.(world);
     syncHud();
-    hud.showToast('Amanhecer no vale · orvalho condensando!');
+    hud.showToast('🛏️ Você descansou até o amanhecer (crescimento 2× na noite!).');
     store.saveCheckpoint(world);
+  },
+
+  onConfirmSleep() {
+    handlers.onRestDawn();
+  },
+
+  onDismissSleepPrompt() {
+    sleepPromptDismissedNearHut = true;
+    hud?.hideSleepPrompt?.();
   },
 
   async onToggleAudio() {
@@ -670,10 +798,69 @@ const handlers = {
   },
 
   onTradeCaravan() {
+    if (world?.caravan?.active) {
+      caravanModal.open(world);
+      return;
+    }
     const res = tradeWithCaravan(world);
     if (res.ok) audio.playSfx('build');
     syncHud();
     hud.showToast(res.message);
+  },
+
+  onClickCaravanPointer() {
+    const c = world?.caravan;
+    if (!c || !c.active) return;
+    if (c.merchantId) ensureMerchantRelation(world, c.merchantId);
+    const pCell = renderer?.getPlayerSimCell?.();
+    const dist = pCell ? Math.hypot(pCell.gx - c.x, pCell.gy - c.y) : 0;
+    if (!pCell || dist <= 7 || !renderer?.walkToCell) {
+      caravanModal.open(world);
+      return;
+    }
+    renderer.walkToCell(c.x, c.y, 4, {
+      onArrive: () => caravanModal.open(world)
+    });
+    hud.showToast('Indo até a caravana...');
+  },
+
+  onDebugSummonCaravan() {
+    const c = summonCaravanNow(world);
+    if (!c) return;
+    wasCaravanActive = true;
+    audio.playSfx('dew');
+    renderer?.syncStep(world, 0);
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(`${c.icon || '🐪'} Caravana de ${c.merchantName} (${c.title}) chegou ao vale!`);
+  },
+
+  onSelectSculpturePlacement(id) {
+    uiState.placingSculptureId = id || null;
+    syncHud();
+    if (id) {
+      hud.showToast('Clique em um Lote Social ou na Praça do Oásis para instalar a escultura (ESC cancela).');
+    }
+  },
+
+  onCancelSculpturePlacement() {
+    if (!uiState.placingSculptureId) return;
+    uiState.placingSculptureId = null;
+    syncHud();
+    hud.showToast('Instalação de escultura cancelada.');
+  },
+
+  onEquipCollectibleHat(hatStyle, name) {
+    if (!world) return;
+    world.playerAppearance = {
+      ...(world.playerAppearance || loadGuardianAppearancePreset()),
+      hat: hatStyle || 'none'
+    };
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
+    saveGuardianAppearancePreset(world.playerAppearance);
+    syncHud();
+    store.saveCheckpoint(world);
+    hud.showToast(`👒 Chapéu equipado: ${name || hatStyle}!`);
   },
 
   onSelectShape(shape) {
@@ -687,9 +874,14 @@ const handlers = {
       seed: Date.now() % 100000,
       pace: world.pace || DEFAULT_PACE,
       shape: uiState.valleyShape || 'basin',
-      startMode: 'oasis'
+      startMode: 'oasis',
+      playerAppearance: loadGuardianAppearancePreset()
     });
+    uiState.placingSculptureId = null;
+    caravanModal?.close?.();
+    wasCaravanActive = Boolean(world.caravan?.active);
     renderer?.syncFull(world);
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast('Novo vale gerado com Oásis central!');
@@ -698,8 +890,18 @@ const handlers = {
   onRestartRemains() {
     const remains = serializeRemains(world);
     store.saveRemains(remains);
-    world = createWorld({ size: WORLD_SIZE, seed: world.seed, remains, pace: world.pace || DEFAULT_PACE });
+    world = createWorld({
+      size: WORLD_SIZE,
+      seed: world.seed,
+      remains,
+      pace: world.pace || DEFAULT_PACE,
+      playerAppearance: world.playerAppearance || loadGuardianAppearancePreset()
+    });
+    uiState.placingSculptureId = null;
+    caravanModal?.close?.();
+    wasCaravanActive = Boolean(world.caravan?.active);
     renderer?.syncFull(world);
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
     store.saveCheckpoint(world);
     syncHud();
     hud.showToast('Era ' + world.generation + ' iniciada sobre os vestígios!');
@@ -724,22 +926,281 @@ const handlers = {
 
   onOpenHub() {
     persistActiveSlot();
+    activeSlotId = null;
+    activeSlotName = null;
     landingHub.show();
   },
 
+  onRequestHutUpgrade(hutIdx) {
+    const res = requestHutUpgrade(world, hutIdx);
+    if (res.ok) {
+      audio.playSfx('build');
+      hud.showToast(res.message);
+      renderer?.syncStep(world, 0);
+      syncHud();
+      store.saveCheckpoint(world);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+    }
+  },
+  onEnterStructure(idx) {
+    tryEnterStructure(idx);
+  },
+  onDebugUpgradeAllHouses() {
+    if (!world?.struct || !world?.hutLevel) return;
+    let upgraded = 0;
+    for (let i = 0; i < world.struct.length; i++) {
+      if (world.struct[i] === STRUCT.HUT && (world.hutLevel[i] || 0) < MAX_HOUSE_LEVEL) {
+        world.hutLevel[i] = (world.hutLevel[i] || 0) + 1;
+        upgraded++;
+      }
+    }
+    world.hutUpgrades = [];
+    renderer?.syncStep?.(world, 0);
+    syncHud();
+    scheduleSaveCheckpoint(world);
+    hud.showToast(upgraded > 0 ? `⬆️ ${upgraded} casa(s) evoluída(s) em +1 nível!` : 'Todas as casas já estão no Nv. 4.');
+  },
+  onDebugToggleInfiniteResources() {
+    if (!world) return false;
+    world.debugInfiniteResources = !world.debugInfiniteResources;
+    if (world.debugInfiniteResources) {
+      refillInfiniteResources(world);
+    }
+    syncHud();
+    scheduleSaveCheckpoint(world);
+    hud.showToast(world.debugInfiniteResources ? '♾️ Recursos infinitos ATIVADOS (9999)!' : '♾️ Recursos infinitos desativados.');
+    return world.debugInfiniteResources;
+  },
+  onDebugSpawnJob(job) {
+    const v = spawnVillagerForTest(world, job);
+    renderer?.syncStep?.(world, 0);
+    syncHud();
+    scheduleSaveCheckpoint(world);
+    hud.showToast(`🏠 ${v.name || job} (${job}) adicionado ao vale!`);
+  },
+  onAttemptResearch(villagerId, techId) {
+    const v = Array.isArray(world.villagers) ? world.villagers.find((x) => x && x.id === villagerId) : null;
+    const res = attemptVillagerResearch(world, v, techId);
+    if (res.ok) {
+      audio.playSfx(res.discovered ? 'dew' : 'build');
+      hud.showToast(res.message);
+      syncHud();
+      renderer?.syncStep(world, 0);
+      store.saveCheckpoint(world);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+    }
+  },
+  onTeachApprentice(masterId, apprenticeId, techId) {
+    const list = Array.isArray(world.villagers) ? world.villagers : [];
+    const master = list.find((x) => x && x.id === masterId);
+    const apprentice = list.find((x) => x && x.id === apprenticeId);
+    const res = teachTechToApprentice(world, master, apprentice, techId);
+    if (res.ok) {
+      audio.playSfx('dew');
+      hud.showToast(res.message);
+      syncHud();
+      renderer?.syncStep(world, 0);
+      store.saveCheckpoint(world);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+    }
+  },
+  onSelectPlayerProfession(profId) {
+    if (!world) return;
+    if (!isProfessionUnlocked(world)) {
+      hud?.showToast('Evolua para a Era 2, melhore a Tenda (Nv. 1+) ou chegue ao Dia 2 para escolher uma profissão!');
+      return;
+    }
+    const res = setPlayerProfession(world, profId);
+    if (res.ok && res.profession) {
+      audio.playSfx('dew');
+      syncHud();
+      store.saveCheckpoint(world);
+      hud?.showToast(`${res.profession.icon} Profissão ativa: ${res.profession.name}!`);
+    }
+  },
+  onOpenCharEditor() {
+    charEditorModal?.open(world?.playerAppearance || loadGuardianAppearancePreset());
+  },
   onTouchJump() {
     renderer?.triggerJump();
   }
 };
 
+const charEditorModal = createCharEditorModal({
+  onConfirm(appearance) {
+    const saved = saveGuardianAppearancePreset(appearance);
+    const user = landingHub?.getUser?.() || null;
+    if (user) {
+      saveGuardianProfile(user, { playerAppearance: saved }).catch(() => {});
+    }
+    if (world) {
+      world.playerAppearance = saved;
+      renderer?.setPlayerAppearance?.(saved);
+      if (activeSlotId) {
+        store.saveCheckpoint(world);
+      }
+      syncHud();
+      hud?.showToast(`🎨 Visual atualizado (${saved.name || 'Guardião'})!`);
+    }
+  }
+});
+
 hud = createHud(hudRoot, handlers);
 syncAudioButton();
+
+const caravanModal = createCaravanModal({
+  onTrade(offerIdx, mode) {
+    const res = executeCaravanDeal(world, offerIdx, mode);
+    if (res.ok) {
+      audio.playSfx(res.collectibleId ? 'dew' : 'build');
+      if (res.collectibleId) {
+        const spec = collectibleById(res.collectibleId);
+        hud.showToast(spec ? `✨ Colecionável obtido: ${spec.icon} ${spec.name}!` : res.message);
+      } else {
+        hud.showToast(res.message);
+      }
+      store.saveCheckpoint(world);
+    } else {
+      if (res.action === 'haggle_failed' || res.action === 'haggle_closed') {
+        audio.playSfx('collapse');
+        store.saveCheckpoint(world);
+      }
+      if (res.message) hud.showToast(res.message);
+    }
+    renderer?.syncStep(world, 0);
+    caravanModal.update(world);
+    syncHud();
+  },
+  onChat() {
+    const c = world?.caravan;
+    caravanModal.close();
+    if (!c || !c.active) return;
+    const pCell = renderer?.getPlayerSimCell?.();
+    const dist = pCell ? Math.hypot(pCell.gx - c.x, pCell.gy - c.y) : 0;
+    const openMerchantChat = () => {
+      const curCell = renderer?.getPlayerSimCell?.();
+      if (curCell) updateNearbyNpcChat(curCell);
+      npcChat?.setCollapsed?.(false);
+      npcChat?.focusInput?.();
+    };
+    if (pCell && dist > 5.2 && renderer?.walkToCell) {
+      renderer.walkToCell(c.x, c.y, 4, { onArrive: openMerchantChat });
+      hud.showToast(`Indo conversar com ${c.merchantName || 'o mercador'}...`);
+    } else {
+      openMerchantChat();
+    }
+  },
+  onRecruit() {
+    const res = recruitMerchant(world, world?.caravan?.merchantId);
+    if (res.ok) {
+      audio.playSfx('dew');
+      caravanModal.close();
+      renderer?.syncStep(world, 0);
+      syncHud();
+      store.saveCheckpoint(world);
+      hud.showToast(res.message);
+    } else if (res.reason) {
+      hud.showToast(res.reason);
+      caravanModal.update(world);
+    }
+  }
+});
+
+const interiorView = createInteriorView(document.body, {
+  onExit: () => {
+    audio.playSfx('dew');
+  },
+  onSleep: () => {
+    if (!isNightForSleep(world)) {
+      hud?.showToast('☀️ Só é possível dormir durante a noite (após 15h)!');
+      return;
+    }
+    handlers.onRestDawn?.();
+  },
+  onMutate: () => {
+    syncHud();
+    scheduleSaveCheckpoint(world);
+  }
+});
+
+function tryEnterStructure(idx) {
+  if (world?.struct?.[idx] === STRUCT.HUT && getHutLevel(world, idx) === 0) {
+    const lot = findLotForHut(world, idx);
+    if (lot?.job === 'player_hut') {
+      if (!isNightForSleep(world)) {
+        hud.showToast('☀️ Só é possível dormir na tenda durante a noite (após 15h)!');
+        return false;
+      }
+      sleepPromptDismissedNearHut = false;
+      hud.showSleepPrompt?.();
+      return true;
+    }
+  }
+  const check = canEnterStructure(world, idx);
+  if (!check.ok) {
+    if (check.reason) hud.showToast(check.reason);
+    return false;
+  }
+  hud.closeHouseInspector?.();
+  hud.closeDrawers?.();
+  if (interiorView.enter(world, idx)) {
+    audio.playSfx('build');
+    return true;
+  }
+  return false;
+}
 
 renderer = createEngine3dAdapter(canvas, () => world, {
   onCellTap(gx, gy) {
     if (uiState.panMode) return;
     if (uiState.audioEnabled) {
       audio.unlock();
+    }
+    if (uiState.placingSculptureId) {
+      const res = placeSculptureAt(world, uiState.placingSculptureId, gx, gy);
+      if (res.ok) {
+        uiState.placingSculptureId = null;
+        audio.playSfx('build');
+        renderer?.syncStep(world, 0);
+        syncHud();
+        store.saveCheckpoint(world);
+        hud.showToast(res.message);
+      } else {
+        if ((world.collectibleInventory?.[uiState.placingSculptureId] || 0) <= 0) {
+          uiState.placingSculptureId = null;
+          syncHud();
+        }
+        hud.showToast(res.reason || res.message || 'Não foi possível colocar a escultura aqui.');
+      }
+      return;
+    }
+    if (world.caravan?.active && Number.isFinite(world.caravan.x) && (
+      Math.hypot(gx - world.caravan.x, gy - world.caravan.y) <= 3.8 ||
+      Math.hypot(gx - world.caravan.x, gy - (world.caravan.y + 1.5)) <= 2.6
+    )) {
+      if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
+      const pCell = renderer?.getPlayerSimCell?.();
+      const dist = pCell ? Math.hypot(pCell.gx - world.caravan.x, pCell.gy - world.caravan.y) : 0;
+      if (!pCell || dist <= 7 || !renderer?.walkToCell) {
+        caravanModal.open(world);
+      } else {
+        renderer.walkToCell(world.caravan.x, world.caravan.y, 4, {
+          onArrive: () => caravanModal.open(world)
+        });
+        hud.showToast(`Indo até a caravana de ${world.caravan.merchantName || 'mercador'}...`);
+      }
+      return;
+    }
+    const pickedEggs = collectEggsNear(world, gx, gy, 1.8);
+    if (pickedEggs.count > 0) {
+      audio.playSfx('dew');
+      renderer?.syncStep(world, 0);
+      syncHud();
+      scheduleSaveCheckpoint(world);
+      hud.showToast(`🥚 Coletou ${pickedEggs.count} ovo(s) da galinha (+${pickedEggs.count} comida)!`);
     }
     const pickupR = uiState.activeTool === 'harvest' ? 28 : 18;
     const picked = renderer?.collectLogsNearCell?.(gx, gy, pickupR);
@@ -776,6 +1237,18 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       refreshHoverPreview();
       return;
     }
+    if (uiState.activeTool === 'gather') {
+      const hutIdx = findHutNearCell(world, gx, gy);
+      if (hutIdx >= 0) {
+        hud.openHouseInspector(world, hutIdx);
+        return;
+      }
+      const enterIdx = findEnterableNearCell(world, gx, gy, 1);
+      if (enterIdx >= 0) {
+        tryEnterStructure(enterIdx);
+        return;
+      }
+    }
     const res = applyTool(world, uiState.activeTool, gx, gy, { rot: uiState.buildRot });
     if (uiState.activeTool === 'gather' && !res.ok && res.action === 'empty') {
       if (renderer?.harvestPropNearCell?.(gx, gy, 2.0)) return;
@@ -795,7 +1268,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       syncHud();
       if (res.message) hud.showToast(res.message);
       renderer?.syncStep(world, 0);
-      store.saveCheckpoint(world);
+      scheduleSaveCheckpoint(world);
     }
   }
 });
@@ -806,10 +1279,11 @@ renderer.setOnPickupLog?.(({ amount = 1 } = {}) => {
   audio.playSfx('build');
   hud.showToast(gain === 1 ? '+1 🪵 Tronco coletado!' : `+${gain} 🪵 Troncos coletados!`);
   syncHud();
-  store.saveCheckpoint(world);
+  scheduleSaveCheckpoint(world);
 });
 
 renderer.syncFull(world);
+renderer.setPlayerAppearance?.(world.playerAppearance);
 syncHud();
 
 let lastTime = performance.now();
@@ -819,7 +1293,9 @@ const SIM_MAX_TICKS_PER_FRAME = 24;
 let lastTrampleCell = -1;
 let simAccum = 0;
 let wasCollapsed = Boolean(world.collapsed);
+let wasCaravanActive = Boolean(world.caravan?.active);
 let refillCheckAccum = 0;
+let hudSyncAccum = 0;
 
 function frame(now) {
   const realDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -848,6 +1324,7 @@ function frame(now) {
       let ticks = 0;
       while (simAccum >= SIM_TICK && ticks < SIM_MAX_TICKS_PER_FRAME) {
         stepWorld(world, SIM_TICK);
+        if (world.debugInfiniteResources) refillInfiniteResources(world);
         simAccum -= SIM_TICK;
         ticks++;
         if (world.collapsed) break;
@@ -864,11 +1341,49 @@ function frame(now) {
       wasCollapsed = false;
     }
 
+    if (world.lastUpgradeToast) {
+      hud.showToast(world.lastUpgradeToast);
+      world.lastUpgradeToast = null;
+      audio.playSfx('build');
+      scheduleSaveCheckpoint(world);
+    }
+
+    if (world.lastOasisToast) {
+      hud.showToast(world.lastOasisToast);
+      world.lastOasisToast = null;
+      audio.playSfx('dew');
+      renderer?.syncStep?.(world, 0);
+      scheduleSaveCheckpoint(world);
+    }
+
+    if (world.lastVillageToast) {
+      hud.showToast(world.lastVillageToast);
+      world.lastVillageToast = null;
+      audio.playSfx('dew');
+      scheduleSaveCheckpoint(world);
+    }
+
+    if (world.lastVisitorToast) {
+      hud.showToast(world.lastVisitorToast);
+      world.lastVisitorToast = null;
+      audio.playSfx('dew');
+      scheduleSaveCheckpoint(world);
+    }
+
     if (world.lastEvent === 'spring_awakened') {
       world.lastEvent = null;
       audio.playSfx('dew');
       hud.showToast("🌊 A nascente despertou! O lençol freático encheu os poços e conectou o rio de ponta a ponta!");
-      store.saveCheckpoint(world);
+      scheduleSaveCheckpoint(world);
+    }
+
+    const isCaravanActive = Boolean(world.caravan?.active);
+    if (isCaravanActive && !wasCaravanActive) {
+      wasCaravanActive = true;
+      hud.showToast(`🐪 Caravana de ${world.caravan.merchantName || 'Mercador'} chegou ao vale!`);
+      audio.playSfx('dew');
+    } else if (!isCaravanActive && wasCaravanActive) {
+      wasCaravanActive = false;
     }
 
     refillCheckAccum += realDt;
@@ -876,6 +1391,28 @@ function frame(now) {
       refillCheckAccum = 0;
       const pCell = renderer?.getPlayerSimCell?.();
       if (pCell) {
+        world._playerCell = pCell;
+        updateNearbyNpcChat(pCell);
+        const steppedEggs = collectEggsNear(world, pCell.gx, pCell.gy, 1.1);
+        if (steppedEggs.count > 0) {
+          audio.playSfx('dew');
+          syncHud();
+          scheduleSaveCheckpoint(world);
+          hud.showToast(`🥚 Coletou ${steppedEggs.count} ovo(s) da galinha (+${steppedEggs.count} comida)!`);
+        }
+        if (Array.isArray(world.fauna)) {
+          for (let fi = 0; fi < world.fauna.length; fi++) {
+            const critter = world.fauna[fi];
+            if (!critter) continue;
+            if (Math.hypot(critter.x - pCell.gx, critter.y - pCell.gy) <= 8) {
+              const kind = critter.kind || 'songbird';
+              if (discoverFauna(world, kind)) {
+                const meta = faunaById(kind);
+                if (meta) hud.showToast(`📖 Fauna descoberta: ${meta.icon} ${meta.name}!`);
+              }
+            }
+          }
+        }
         const wasEmpty = world.bucketWater <= 0;
         const refill = tryAutoRefillAt(world, pCell.gx, pCell.gy);
         if (refill.refilled) {
@@ -887,12 +1424,42 @@ function frame(now) {
           }
           syncHud();
         }
+        // Prompt automático "Deseja dormir?" ao encostar na própria cabana/tenda à noite
+        if (!interiorView.isActive()) {
+          const pHut = findPlayerHutCell(world);
+          if (pHut) {
+            const dHut = Math.hypot(pCell.gx - pHut.x, pCell.gy - pHut.y);
+            if (dHut <= 2.2) {
+              if (isNightForSleep(world) && !sleepPromptDismissedNearHut) {
+                hud.showSleepPrompt?.();
+              } else if (!isNightForSleep(world)) {
+                hud.hideSleepPrompt?.();
+              }
+            } else if (dHut > 3.2) {
+              sleepPromptDismissedNearHut = false;
+              hud.hideSleepPrompt?.();
+            }
+          }
+        } else {
+          hud.hideSleepPrompt?.();
+        }
       }
     }
 
     audio.update(world, realDt);
-    syncHud();
-    renderer.syncStep(world, realDt);
+    hudSyncAccum += realDt;
+    if (hudSyncAccum >= 0.18) {
+      hudSyncAccum = 0;
+      syncHud();
+      if (caravanModal.isOpen()) {
+        caravanModal.update(world);
+      }
+    }
+    if (interiorView.isActive()) {
+      interiorView.updateAndRender(realDt, now);
+    } else {
+      renderer.syncStep(world, realDt);
+    }
   }
 
   requestAnimationFrame(frame);
@@ -912,8 +1479,63 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target?.tagName || '';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  if (interiorView.isActive()) {
+    if (e.code === 'Escape') {
+      interiorView.exit();
+      return;
+    }
+    interiorView.setKey(e.code, true);
+    return;
+  }
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    e.preventDefault();
+    npcChat?.focusInput?.();
+    const pCell = renderer?.getPlayerSimCell?.();
+    if (pCell) updateNearbyNpcChat(pCell);
+    return;
+  }
+  if (e.code === 'KeyF') {
+    const pCell = renderer?.getPlayerSimCell?.();
+    if (pCell) {
+      if (
+        world.caravan?.active &&
+        (!world.caravan.phase || world.caravan.phase === 'camped') &&
+        Number.isFinite(world.caravan.x) &&
+        Math.hypot(pCell.gx - world.caravan.x, pCell.gy - world.caravan.y) <= 4.2
+      ) {
+        if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
+        caravanModal.open(world);
+        return;
+      }
+      const pickedEggs = collectEggsNear(world, pCell.gx, pCell.gy, 2.8);
+      if (pickedEggs.count > 0) {
+        audio.playSfx('dew');
+        renderer?.syncStep?.(world, 0);
+        syncHud();
+        scheduleSaveCheckpoint(world);
+        hud.showToast(`🥚 Coletou ${pickedEggs.count} ovo(s) da galinha (+${pickedEggs.count} comida)!`);
+        return;
+      }
+      const nearIdx = findEnterableNearCell(world, pCell.gx, pCell.gy, 2);
+      if (nearIdx >= 0) {
+        tryEnterStructure(nearIdx);
+        return;
+      }
+    }
+  }
   if (e.code === 'Escape') {
+    if (caravanModal?.isOpen?.()) {
+      caravanModal.close();
+      return;
+    }
+    if (uiState.placingSculptureId) {
+      uiState.placingSculptureId = null;
+      syncHud();
+      hud.showToast('Instalação de escultura cancelada.');
+      return;
+    }
     hud.closeDrawers();
+    hud.closeHouseInspector?.();
     return;
   }
   if (e.code === 'KeyR' && (uiState.activeTool === 'hut' || uiState.activeTool === 'windbreak') && !uiState.panMode) {
@@ -927,42 +1549,403 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+window.addEventListener('keyup', (e) => {
+  if (interiorView.isActive()) interiorView.setKey(e.code, false);
+});
+
+window.addEventListener('resize', () => {
+  interiorView.resize();
+});
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    store.saveCheckpoint(world);
+    if (activeSlotId) store.saveCheckpoint(world);
   } else {
     lastTime = performance.now();
   }
 });
 
-let activeSlotId = 'slot1';
-let activeSlotName = 'Vale #1';
+let activeSlotId = null;
+let activeSlotName = null;
 let landingHub = null;
+let saveCheckpointTimer = null;
+
+function scheduleSaveCheckpoint(w = world, delayMs = 1500) {
+  if (!w || !activeSlotId) return;
+  if (saveCheckpointTimer !== null) clearTimeout(saveCheckpointTimer);
+  saveCheckpointTimer = setTimeout(() => {
+    saveCheckpointTimer = null;
+    try {
+      store.saveCheckpoint(w);
+    } catch {}
+  }, delayMs);
+}
+
+const chatHistoryByNpc = new Map();
+const chatChipsSeeded = new Set();
+const chatGreetedNpcs = new Set();
+
+function pushNpcSpeechBubble(npcId, x, y, text, { isPlayer = false, durationMs = 4500 } = {}) {
+  if (!world || !text) return;
+  const nowMs = performance.now();
+  const list = Array.isArray(world.npcSpeeches) ? world.npcSpeeches : [];
+  const filtered = list.filter((s) => s && (!s.untilMs || s.untilMs > nowMs) && s.npcId !== npcId);
+  filtered.push({
+    npcId,
+    x,
+    y,
+    text: String(text).slice(0, 140),
+    isPlayer,
+    untilMs: nowMs + durationMs
+  });
+  world.npcSpeeches = filtered.slice(-6);
+}
+
+let npcChat = null;
+const dialogueProvider = createDialogueProvider({
+  onStatusChange: (state) => npcChat?.setAiState?.(state)
+});
+
+function allTalkableNpcs() {
+  if (!world) return [];
+  const vills = Array.isArray(world.villagers) ? world.villagers : [];
+  const vis = Array.isArray(world.visitors) ? world.visitors : [];
+  const list = [...vills, ...vis];
+  if (world.caravan && world.caravan.active && Number.isFinite(world.caravan.x)) {
+    list.push(world.caravan);
+  }
+  return list;
+}
+
+function freezeNpcForChat(npc, pCell, seconds = 12) {
+  if (!npc || !world) return;
+  npc.chatFreezeUntil = (world.simTime || 0) + seconds;
+  if (pCell && Number.isFinite(pCell.gx) && Number.isFinite(pCell.gy)) {
+    npc.lookAtX = pCell.gx;
+    npc.lookAtY = pCell.gy;
+  }
+}
+
+function welcomeVisitorOrRefugee(npc, pCell) {
+  if (!npc || !npc.isVisitor) return false;
+  const resAcc = acceptVisitorAsResident(world, npc.id);
+  if (resAcc.ok) {
+    audio.playSfx('dew');
+    renderer?.syncStep?.(world, 0);
+    syncHud();
+    hud?.showToast(`🏠 ${npc.name} se mudou para uma cabana da vila!`);
+    pushNpcSpeechBubble(resAcc.villager.id, resAcc.villager.x, resAcc.villager.y, 'Obrigado! Vou adorar morar aqui!', { durationMs: 4500 });
+    if (pCell) updateNearbyNpcChat(pCell);
+    scheduleSaveCheckpoint(world);
+    return true;
+  }
+  if (resAcc.reason === 'no_empty_hut' && npc.archetype === 'refugee' && !npc.sheltered) {
+    const shRes = shelterRefugee(world, npc.id);
+    if (shRes.ok) {
+      audio.playSfx('dew');
+      renderer?.syncStep?.(world, 0);
+      syncHud();
+      hud?.showToast(world.lastVisitorToast || `🔥 ${npc.name} foi acolhido junto à fogueira!`);
+      world.lastVisitorToast = null;
+      pushNpcSpeechBubble(npc.id, npc.x, npc.y, 'Obrigado pelo abrigo junto ao fogo!', { durationMs: 4500 });
+      if (pCell) updateNearbyNpcChat(pCell);
+      scheduleSaveCheckpoint(world);
+      return true;
+    }
+  }
+  hud?.showToast('Sem cabana vazia livre no momento — construa uma Tenda/Cabana!');
+  return false;
+}
+
+async function handleChatSend({ npcId, text }) {
+  const npcs = allTalkableNpcs();
+  const npc = npcs.find((v) => v && String(v.id) === String(npcId));
+  if (!npc) return;
+  ensureNpcDialogueState(npc);
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+
+  const pCell = renderer?.getPlayerSimCell?.();
+  freezeNpcForChat(npc, pCell, 12);
+  npcChat?.appendMessage({
+    npcId: npc.id,
+    senderName: world.playerAppearance?.name || t('chat.you'),
+    isPlayer: true,
+    text: cleanText
+  });
+  if (pCell) {
+    pushNpcSpeechBubble('player', pCell.gx, pCell.gy, cleanText, { isPlayer: true, durationMs: 3200 });
+  }
+
+  const history = chatHistoryByNpc.get(npc.id) || [];
+  const res = await dialogueProvider.askNpc({
+    npc,
+    world,
+    playerText: cleanText,
+    locale: getLocale(),
+    history,
+    playerProfile: world.playerAppearance
+  });
+
+  if (npc.isVisitor) {
+    const prog = applyVisitorChatProgress(npc, world, { playerText: cleanText, intentKind: res.intentKind || res.topic });
+    if (prog?.advanced) {
+      hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! (${prog.stage}/${npc.targetStages})`);
+    }
+  }
+  if (npc.isMerchant) {
+    applyMerchantChatGoodwill(world, npc.merchantId || npc.id, 4);
+    if (caravanModal?.isOpen?.()) caravanModal.update(world);
+  }
+
+  history.push({ role: 'user', content: cleanText });
+  history.push({ role: 'assistant', content: res.text });
+  chatHistoryByNpc.set(npc.id, history.slice(-6));
+  chatGreetedNpcs.add(npc.id);
+
+  npcChat?.appendMessage({
+    npcId: npc.id,
+    senderName: npc.name || npc.job || 'NPC',
+    isPlayer: false,
+    text: res.text,
+    source: res.source
+  });
+  npcChat?.setChips(npc.id, res.chips || []);
+  chatChipsSeeded.add(npc.id);
+  pushNpcSpeechBubble(npc.id, npc.x, npc.y, res.text, { isPlayer: false, durationMs: 5200 });
+
+  if (res.action === 'open_trade' && npc.isMerchant && world.caravan?.active) {
+    if (world.caravan.merchantId) ensureMerchantRelation(world, world.caravan.merchantId);
+    caravanModal.open(world);
+  } else if (res.action === 'accept_visitor' && npc.isVisitor) {
+    welcomeVisitorOrRefugee(npc, pCell);
+  }
+
+  if (pCell) updateNearbyNpcChat(pCell);
+  scheduleSaveCheckpoint(world);
+}
+
+async function handleChipAction({ npcId, chip }) {
+  const npcs = allTalkableNpcs();
+  const npc = npcs.find((v) => v && String(v.id) === String(npcId));
+  if (!npc || !chip) return;
+  ensureNpcDialogueState(npc);
+  const pCell = renderer?.getPlayerSimCell?.();
+  freezeNpcForChat(npc, pCell, 12);
+
+  if (chip.action === 'open_trade' && npc.isMerchant) {
+    await handleChatSend({ npcId, text: chip.text || chip.label || 'Vamos negociar!' });
+    return;
+  }
+  if (chip.action === 'accept_visitor' && npc.isVisitor) {
+    welcomeVisitorOrRefugee(npc, pCell);
+    return;
+  }
+  if (chip.action === 'decline_visitor' && npc.isVisitor) {
+    declineVisitorMoveIn(world, npc.id);
+    await handleChatSend({ npcId, text: chip.text || chip.label || '' });
+    return;
+  }
+
+  let gaveGift = false;
+  if (chip.action === 'give_firewood') {
+    if ((world.firewood || 0) > 0) {
+      world.firewood -= 1;
+      gaveGift = true;
+      adjustNpcAffinity(npc, 4);
+      recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe lenha.`, {
+        kind: 'gift',
+        day: world.day || 0,
+        weight: 2
+      });
+      audio.playSfx('build');
+      syncHud();
+      hud?.showToast(t('chat.feedback.gaveFirewood', { name: npc.name || 'NPC' }));
+    } else {
+      hud?.showToast(t('chat.feedback.noFirewood'));
+      return;
+    }
+  } else if (chip.action === 'give_food') {
+    if ((world.cookedFood || 0) > 0) {
+      world.cookedFood -= 1;
+      gaveGift = true;
+      adjustNpcAffinity(npc, 4);
+      recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe comida.`, {
+        kind: 'gift',
+        day: world.day || 0,
+        weight: 2
+      });
+      audio.playSfx('dew');
+      syncHud();
+      hud?.showToast(t('chat.feedback.gaveFood', { name: npc.name || 'NPC' }));
+    } else if ((world.food || 0) > 0) {
+      world.food -= 1;
+      gaveGift = true;
+      adjustNpcAffinity(npc, 4);
+      recordNpcMemory(npc, `${world.playerAppearance?.name || 'Guardião'} trouxe alimento.`, {
+        kind: 'gift',
+        day: world.day || 0,
+        weight: 2
+      });
+      audio.playSfx('dew');
+      syncHud();
+      hud?.showToast(t('chat.feedback.gaveFood', { name: npc.name || 'NPC' }));
+    } else {
+      hud?.showToast(t('chat.feedback.noFood'));
+      return;
+    }
+  }
+
+  if (gaveGift && npc.isVisitor) {
+    applyVisitorChatProgress(npc, world, { intentKind: chip.action, gaveGift: true });
+  }
+
+  await handleChatSend({ npcId, text: chip.text || chip.label || '' });
+}
+
+function updateNearbyNpcChat(pCell) {
+  if (!npcChat || !world || !pCell) return;
+  const all = allTalkableNpcs();
+  const near = [];
+  for (let i = 0; i < all.length; i++) {
+    const v = all[i];
+    if (!v) continue;
+    const dist = Math.hypot((v.x ?? 0) - pCell.gx, (v.y ?? 0) - pCell.gy);
+    if (dist <= 5.5) {
+      ensureNpcDialogueState(v);
+      near.push({ v, dist });
+      if (npcChat.isInputFocused?.() || (v.chatFreezeUntil && (world.simTime || 0) < v.chatFreezeUntil)) {
+        v.lookAtX = pCell.gx;
+        v.lookAtY = pCell.gy;
+      }
+      if (v.isVisitor && v.pendingProactivePrompt) {
+        v.pendingProactivePrompt = false;
+        freezeNpcForChat(v, pCell, 14);
+        chatGreetedNpcs.add(v.id);
+        dialogueProvider.askNpc({
+          npc: v,
+          world,
+          playerText: '',
+          locale: getLocale(),
+          playerProfile: world.playerAppearance
+        }).then((opRes) => {
+          npcChat?.appendMessage({
+            npcId: v.id,
+            senderName: v.name || 'Visitante',
+            isPlayer: false,
+            text: opRes.text,
+            source: opRes.source
+          });
+          npcChat?.setChips(v.id, opRes.chips || []);
+          chatChipsSeeded.add(v.id);
+          pushNpcSpeechBubble(v.id, v.x, v.y, opRes.text, { isPlayer: false, durationMs: 5600 });
+          npcChat?.setCollapsed?.(false);
+        }).catch(() => {});
+      }
+    } else if (v.chatFreezeUntil && dist > 6.2) {
+      v.chatFreezeUntil = 0;
+    }
+  }
+  near.sort((a, b) => a.dist - b.dist);
+  const nearNpcs = near.map(({ v }) => {
+    if (!chatGreetedNpcs.has(v.id) && !chatChipsSeeded.has(v.id)) {
+      npcChat.setChips(v.id, buildInitialChipsForNpc(v, getLocale()));
+      chatChipsSeeded.add(v.id);
+    }
+    const roleJob = v.isMerchant
+      ? (v.title || 'Mercador')
+      : (v.isVisitor ? getVisitorBadgeInfo(v).shortJob : (v.job || ''));
+    return {
+      id: v.id,
+      name: v.name || v.job || `NPC #${v.id}`,
+      title: v.title || '',
+      species: v.species || 'human',
+      job: roleJob,
+      affinity: v.affinity ?? 10
+    };
+  });
+  npcChat.setNearbyNpcs(nearNpcs);
+  if (npcChat.isInputFocused?.() && near.length > 0) {
+    const activeId = npcChat.getActiveNpcId?.();
+    const activeObj = near.find(({ v }) => String(v.id) === String(activeId))?.v || near[0].v;
+    freezeNpcForChat(activeObj, pCell, 10);
+  }
+}
+
+npcChat = createNpcChat({
+  onSendMessage: handleChatSend,
+  onChipAction: handleChipAction
+});
+npcChat.setAiState(dialogueProvider.getState());
+if (getLocalAiEnabled()) {
+  dialogueProvider.preload();
+}
+onLocaleChange(() => {
+  chatChipsSeeded.clear();
+  const pCell = renderer?.getPlayerSimCell?.();
+  if (pCell) updateNearbyNpcChat(pCell);
+});
 
 function persistActiveSlot() {
+  if (!activeSlotId) return;
   store.saveCheckpoint(world);
-  if (activeSlotId) {
-    saveProfileSlot(landingHub?.getUser?.() || null, store, activeSlotId, world, activeSlotName);
+  const user = landingHub?.getUser?.() || null;
+  saveProfileSlot(user, store, activeSlotId, world, activeSlotName);
+  if (user && Array.isArray(world?.discoveredVillagers) && world.discoveredVillagers.length > 0) {
+    const merged = new Set(world.discoveredVillagers);
+    if (Array.isArray(window.__DEWKEEPER_ACCOUNT_ALBUM__)) {
+      window.__DEWKEEPER_ACCOUNT_ALBUM__.forEach((id) => merged.add(id));
+    }
+    const list = [...merged];
+    window.__DEWKEEPER_ACCOUNT_ALBUM__ = list;
+    saveGuardianProfile(user, { unlockedVillagers: list }).catch(() => {});
   }
 }
 
 landingHub = createLandingHub({
   store,
-  onCreateNewWorld: (pace) => createWorld({
+  onOpenCharEditor: () => charEditorModal.open(world?.playerAppearance || loadGuardianAppearancePreset()),
+  onCustomizeForNewGame: (initialAppearance, onConfirmed) => {
+    const baseAppearance = initialAppearance || loadGuardianAppearancePreset();
+    charEditorModal.open(baseAppearance, {
+      title: '🎨 Crie seu Guardião',
+      confirmLabel: '🌱 Começar no Vale',
+      onComplete: (confirmed) => {
+        const saved = saveGuardianAppearancePreset(confirmed);
+        const user = landingHub?.getUser?.() || null;
+        if (user) {
+          saveGuardianProfile(user, { playerAppearance: saved }).catch(() => {});
+        }
+        onConfirmed?.(saved);
+      }
+    });
+  },
+  onCreateNewWorld: (pace, appearance) => createWorld({
     size: WORLD_SIZE,
     seed: Date.now() % 100000,
     pace: pace || DEFAULT_PACE,
     shape: uiState.valleyShape || 'basin',
-    startMode: 'oasis'
+    startMode: 'oasis',
+    playerAppearance: appearance || loadGuardianAppearancePreset()
   }),
   onEnterWorld: (loadedWorld, slotId, slotName) => {
     world = loadedWorld;
     activeSlotId = slotId || 'slot1';
     activeSlotName = slotName || 'Vale #1';
+    uiState.placingSculptureId = null;
+    caravanModal?.close?.();
+    wasCaravanActive = Boolean(world.caravan?.active);
+    chatHistoryByNpc.clear();
+    chatChipsSeeded.clear();
+    chatGreetedNpcs.clear();
     recomputeCoverFields(world);
     recomputeStats(world);
     renderer?.syncFull(world);
+    renderer?.setPlayerAppearance?.(world.playerAppearance);
     syncHud();
+    if (getLocalAiEnabled()) {
+      dialogueProvider.preload();
+    }
     hud?.showToast(`Entrou em ${activeSlotName}!`);
   }
 });
@@ -975,7 +1958,7 @@ setInterval(() => {
   persistActiveSlot();
 }, 60000);
 
-window.__DEWFALL__ = {
+window.__DEWKEEPER__ = {
   getWorld: () => world,
   getStats: () => ({
     ...world.stats,
@@ -1030,8 +2013,29 @@ window.__DEWFALL__ = {
   renderer
 };
 
-window.__DEWFALL_APP__ = {
+window.__DEWKEEPER_APP__ = {
   getWorld: () => world,
   renderer,
   handlers
 };
+
+function refillInfiniteResources(w) {
+  if (!w) return;
+  const CAP = 9999;
+  w.wood = CAP;
+  w.stone = CAP;
+  w.straw = CAP;
+  w.firewood = CAP;
+  w.food = CAP;
+  w.cookedFood = CAP;
+  w.charcoal = CAP;
+  w.ore = CAP;
+  w.tools = CAP;
+  w.seeds = CAP;
+  w.bucketWater = Math.max(w.bucketWater || 0, w.bucketMax || 6);
+  if (w.seedBank && typeof w.seedBank === 'object') {
+    for (const k of Object.keys(w.seedBank)) {
+      w.seedBank[k] = CAP;
+    }
+  }
+}

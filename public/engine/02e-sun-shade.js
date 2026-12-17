@@ -7,7 +7,7 @@
     // =========================================================================
     const sunOccH = new Int16Array(mw * mh).fill(-32768); // topo dos props que barram o sol (−32768 = nada)
     const sunOccA = new Uint8Array(mw * mh);              // quanto barram (255 = casa; copa de árvore deixa passar um pouco)
-    const SUN_MARCH_MAX = 128;   // células: sombra mais longa considerada
+    const SUN_MARCH_MAX = 180;   // células: sombra mais longa considerada
     const SUN_CAST_PCT = 46;     // escurecimento da sombra projetada plena (mesma escala do shadowMask)
     const SUN_SLOPE_PCT = 26;    // escurecimento máximo de encosta de costas para o sol
     let sunOccTop = 0;           // maior altura de oclusor (terreno ou prop): para a marcha parar cedo
@@ -60,17 +60,26 @@
       return { lx: dx / hd, ly: dy / hd, tanE: (sun.z - h) / hd };
     }
 
-    // Escurece uma cor já empacotada (pontas de grama) em pct %
+    // Escurece uma cor já empacotada (pontas de grama) em pct % com leve tom frio do céu
     function darkenPacked(col, pct) {
       if (pct <= 0) return col;
       const f = 1 - pct * 0.01;
+      const cool = Math.min(1, pct / 50);
+      const fr = f * (1 - 0.08 * cool);
+      const fg = f * (1 - 0.02 * cool);
+      const fb = f * (1 + 0.14 * cool);
+      const bLift = 6 * cool;
       const a = col >>> 24;
       if (IS_LE) {
-        const r = (col & 255) * f, g = ((col >>> 8) & 255) * f, b = ((col >>> 16) & 255) * f;
-        return ((a << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) | 0;
+        const r = Math.min(255, Math.max(0, Math.round((col & 255) * fr)));
+        const g = Math.min(255, Math.max(0, Math.round(((col >>> 8) & 255) * fg)));
+        const b = Math.min(255, Math.max(0, Math.round(((col >>> 16) & 255) * fb + bLift)));
+        return ((a << 24) | (b << 16) | (g << 8) | r) | 0;
       }
-      const r = ((col >>> 24) & 255) * f, g = ((col >>> 16) & 255) * f, b = ((col >>> 8) & 255) * f;
-      return ((Math.round(r) << 24) | (Math.round(g) << 16) | (Math.round(b) << 8) | (col & 255)) | 0;
+      const r = Math.min(255, Math.max(0, Math.round(((col >>> 24) & 255) * fr)));
+      const g = Math.min(255, Math.max(0, Math.round(((col >>> 16) & 255) * fg)));
+      const b = Math.min(255, Math.max(0, Math.round(((col >>> 8) & 255) * fb + bLift)));
+      return ((r << 24) | (g << 16) | (b << 8) | (col & 255)) | 0;
     }
 
     // Sol com que os blocos estão sendo assados (a página atualiza por quadro; o Worker recebe junto do pedido)

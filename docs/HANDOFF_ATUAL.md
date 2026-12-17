@@ -1,4 +1,4 @@
-# Dewfall — Ponto de Retomada (Handoff)
+# DewKeeper — Ponto de Retomada (Handoff)
 
 ## Estado Atual
 - **Site ao vivo:** https://play-dewfall.web.app (Hosting + Firestore `play-dewfall`)
@@ -19,13 +19,14 @@
      - `kiln` / `water` / `lumberjack` / `farmer` / `planter`: `1×2` (`[Casa / Fundo]`, fazendinha `5×5`).
      - `generalist` (3 primeiros moradores, prioridade Água → Comida) / `keeper` / `miner` / `forager` / `caretaker` / `builder` / `resident`: `1×1`.
    - **Lotes Sociais (`🪑`, `R` muda `1–4` módulos) & Armazém Geral externo (`🏚️`, `2×2`)** na aba `Moradia`, além de cerquinhas em `L` nos cantos dos lotes construídos.
-3. **Casas, Colisão & UX (`src/sim/step.js`, `src/sim/village.js`, `src/main.js`, `99-dewfall-bridge.js`):**
+3. **Casas, Colisão & UX (`src/sim/step.js`, `src/sim/village.js`, `src/main.js`, `99-dewkeeper-bridge.js`):**
    - Bloqueio de colisão (`canPlaceHutAt`) impede empilhar cabanas/estruturas.
    - Vaso d'água (`potWater`) no lado oposto à fogueira, irrigando `-5..+5` ao redor da cabana; casas dos aldeões giram pra rua (`nearestRoadRotation`) e nascem com fogueira + vaso.
    - Grid isométrico de alto contraste + ícone da ferramenta ao lado do cursor (`CURSOR_TOOL_TAG`).
    - Gaveta de construção limpa (sem `Carvoaria`/`Forno`/`Ferreiro` manuais).
 
 ## Próximos Passos (para retomar direto)
-1. **Upgrades das Casas (4 estágios) + Interiores Navegáveis:** `Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra` com o `Construtor (builder)` + interior das casas e do **Armazém Geral** (estantes visuais).
+1. **Upgrades das Casas (4 estágios) + Tendas/Lojinhas + Interiores Navegáveis:** `Tenda de Palha → Cabana de Palha → Casa de Madeira → Casa de Adobe → Casa de Pedra` com o `Construtor (builder)` + evolução das barraquinhas/oficinas (`tendinha simples → tendinha melhorada → lojinha entrável`) + interior das casas e do **Armazém Geral** (estantes visuais).
 2. **Evolução do Oásis + Pesquisas das Profissões:** expansão do Oásis + 3 estágios por ofício (ex.: Ferramenteiro: simples → fundição → têmpera, com `%` de avanço na falha) + Mestre/Aprendizes.
-3. **Diálogo / Chat & Eventos (`DialogueProvider` / `EventDirector`)** + **variedade visual por aldeão** + **Legado `remains` na nuvem** + **code-split do bundle Vite**.
+3. **Aldeões Colecionáveis + Diálogo / Chat & Eventos (`DialogueProvider` / `EventDirector`):** catálogo de **200 aldeões** (5 espécies, 16 personalidades MBTI, raridade, casais/trisais, álbum salvo no perfil) + diálogos/eventos + **Legado `remains` na nuvem** + **code-split do bundle Vite**.
+4. **Editor de Personagem do Jogador (Anotado):** tela/modal de criação e personalização do jogador usando `buildSpeciesChibiSliceSheet` e `window.__DEWKEEPER_3D__.setPlayerAppearance(app)` (escolha de espécie `human/wolf/pigkin/lizard/horned`, tom de pele, cabelo/chapéu, cor de cabelo, roupa e cor de detalhe com preview 360°), persistido no perfil/save; por enquanto o jogador usa o preset fixo `DEFAULT_PLAYER_APPEARANCE` (`human` + `straw_hat`).

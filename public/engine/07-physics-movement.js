@@ -423,8 +423,16 @@
       return camZoom;
     }
 
+    function getEffectiveDpr() {
+      const coarse = typeof window !== 'undefined' && (
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''))
+      );
+      return coarse ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    }
+
     function stepZoomByPixel(dir) {
-      const curDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const curDpr = getEffectiveDpr();
       const baseScale = Math.max(2, Math.min(4, Math.floor(Math.min(viewW, viewH) / 260) || 2));
       const minPhys = Math.max(1, Math.ceil(CAM_ZOOM_MIN * baseScale * curDpr));
       const maxPhys = Math.max(minPhys, Math.floor(3.0 * baseScale * curDpr));
@@ -438,7 +446,7 @@
     }
 
     function handleResize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = getEffectiveDpr();
       const host = canvas.parentElement;
       viewW = (host && host.clientWidth > 0) ? host.clientWidth : window.innerWidth;
       viewH = (host && host.clientHeight > 0) ? host.clientHeight : window.innerHeight;

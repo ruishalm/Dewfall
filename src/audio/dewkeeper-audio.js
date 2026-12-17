@@ -1,5 +1,5 @@
 /**
- * Adaptive modular Web Audio synthesizer & procedural SFX for Dewfall.
+ * Adaptive modular Web Audio synthesizer & procedural SFX for DewKeeper.
  * Pure ES Module — safe to import in Node.js (creates AudioContext lazily in unlock()).
  */
 
@@ -59,8 +59,8 @@ function buildScaleMidi(intervals) {
   return out;
 }
 
-/** Create the adaptive Dewfall audio controller (starts muted until unlock + unmute). */
-export function createDewfallAudio() {
+/** Create the adaptive DewKeeper audio controller (starts muted until unlock + unmute). */
+export function createDewKeeperAudio() {
   let ctx = null, masterLPF = null, masterGain = null, delaySend = null, noiseBuf = null;
   let muted = true, disposed = false;
 
@@ -186,7 +186,7 @@ export function createDewfallAudio() {
     if (stepDt <= 0) return;
 
     const green = world.stats?.greenRatio ?? 0, tod = world.timeOfDay ?? 12;
-    const isNight = tod >= 19.5 || tod < 5.0, isDew = (tod >= 5.0 && tod < 7.5) || Boolean(world.dewPulseActive);
+    const isNight = tod >= 18 || tod < 6, isDew = (tod >= 5.5 && tod < 7.5) || Boolean(world.dewPulseActive);
     const isStorm = world.weather === 'sandstorm', isRain = world.weather === 'rain', fires = world.stats?.activeFires ?? 0;
 
     const scaleKey = isNight ? 'dorian' : isDew ? 'lydian' : green >= 0.15 ? (isRain ? 'lydian' : 'maj_pent') : 'min_pent';

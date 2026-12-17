@@ -1,13 +1,13 @@
 /**
  * Biomas de destino (GDD §7.12): os pincéis do Studio (Floresta, Campina, Matagal, Pedregal,
- * Praia) mais a Mata ciliar do Dewfall. Cada tile do vale tem o bioma que ele *seria* se
+ * Praia) mais a Mata ciliar do DewKeeper. Cada tile do vale tem o bioma que ele *seria* se
  * estivesse vivo. Seco, é deserto; ao se recuperar, ganha a cobertura e as plantas do bioma.
  * O bioma decide quem nasce sozinho ali; o jogador planta qualquer espécie em qualquer lugar.
  * Pure ES Module — zero DOM, window, or Canvas dependencies.
  */
 import { fbm2d } from './rng.js';
 
-// ids iguais aos do "Gerar por zonas" do Studio (1..5); 6 é do Dewfall
+// ids iguais aos do "Gerar por zonas" do Studio (1..5); 6 é do DewKeeper
 export const BIOME = {
   NONE: 0,
   FLORESTA: 1,
@@ -157,21 +157,44 @@ export function wadiPoints(size, springX, springY, opts = {}) {
     [clampX(size * 0.50 + side * size * 0.06 + Math.sin(rPhase) * size * 0.07), size * 0.84]
   ];
 
-  const smooth = sampleCatmullRom(ctrl, 6);
-  const total = smooth.length - 1 || 1;
-  // Garante que nenhum ponto interpolado da spline invada o raio de folga ao redor do oásis
-  for (let i = 1; i < smooth.length; i++) {
-    const t = i / total;
-    const envelope = Math.sin(Math.min(1, t) * Math.PI);
-    smooth[i][0] = clampX(smooth[i][0] + Math.sin(t * Math.PI * 3.5 + rPhase) * size * 0.022 * envelope);
-
-    const dx = smooth[i][0] - wellX;
-    const dy = smooth[i][1] - wellY;
+  const pushOutsideClearance = (pt) => {
+    const dx = pt[0] - wellX;
+    const dy = pt[1] - wellY;
     const dist = Math.hypot(dx, dy);
     if (dist < minClearance) {
-      const push = minClearance - dist;
-      const dirX = Math.abs(dx) > 0.5 ? Math.sign(dx) : side;
-      smooth[i][0] = clampX(smooth[i][0] + dirX * push * 1.05);
+      if (dist > 0.25) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        pt[0] = clampX(wellX + nx * minClearance);
+        pt[1] = wellY + ny * minClearance;
+      } else {
+        pt[0] = clampX(wellX + side * minClearance);
+      }
+    }
+  };
+
+  // Empurra pontos intermediários de controle para fora de minClearance antes da spline
+  for (let i = 1; i < ctrl.length - 1; i++) {
+    pushOutsideClearance(ctrl[i]);
+  }
+
+  const smooth = sampleCatmullRom(ctrl, 8);
+  const total = smooth.length - 1 || 1;
+  // Aplica meandro suave e mantém folga radial em relação ao oásis
+  for (let i = 1; i < smooth.length - 1; i++) {
+    const t = i / total;
+    const envelope = Math.sin(Math.min(1, t) * Math.PI);
+    smooth[i][0] = clampX(smooth[i][0] + Math.sin(t * Math.PI * 3.5 + rPhase) * size * 0.025 * envelope);
+    pushOutsideClearance(smooth[i]);
+  }
+
+  // Média suavizadora em 2 passes para eliminar quinas em V re-assegurando minClearance
+  for (let pass = 0; pass < 2; pass++) {
+    const prev = smooth.map((p) => [p[0], p[1]]);
+    for (let i = 1; i < smooth.length - 1; i++) {
+      smooth[i][0] = clampX(0.25 * prev[i - 1][0] + 0.5 * prev[i][0] + 0.25 * prev[i + 1][0]);
+      smooth[i][1] = 0.25 * prev[i - 1][1] + 0.5 * prev[i][1] + 0.25 * prev[i + 1][1];
+      pushOutsideClearance(smooth[i]);
     }
   }
   return smooth;

@@ -16,6 +16,10 @@ import {
   recomputeCoverFields,
   recomputeStats
 } from './world.js';
+import { clearHutStateAt } from './house-upgrades.js';
+import { discountedCost } from './player-profession.js';
+import { stepOasisEvolution } from './oasis-evolution.js';
+import { stepNpcDirector } from './npc-director.js';
 import {
   SPECIES_LIST,
   TOOL_SPECIES,
@@ -33,8 +37,12 @@ import {
   fruitIntervalSeconds,
   FRUIT_CYCLE,
   SEED_MIN_DORMANCY_DAYS,
-  ECO_SECONDS_PER_DAY
+  ECO_SECONDS_PER_DAY,
+  BIOSPHERE_ERAS,
+  getBiosphereEra,
+  biosphereGrowthMul
 } from './flora.js';
+export { BIOSPHERE_ERAS, getBiosphereEra, biosphereGrowthMul } from './flora.js';
 import { biomeAllows } from './biomes.js';
 import {
   isTrodden,
@@ -84,10 +92,29 @@ export {
   stepCrops,
   stepVillagers,
   stepFauna,
+  collectEggsNear,
   stepCaravan,
   tradeWithCaravan,
   stepVillageSystems
 } from './village.js';
+export {
+  MERCHANT_CATALOG,
+  merchantById,
+  ensureMerchantRelation,
+  summonCaravanNow,
+  executeCaravanDeal,
+  applyMerchantChatGoodwill,
+  canRecruitMerchant,
+  recruitMerchant
+} from './commerce.js';
+export {
+  COLLECTIBLE_CATALOG,
+  COLLECTIBLE_CATEGORIES,
+  collectibleById,
+  grantCollectible,
+  placeSculptureAt,
+  computeVillagePrestige
+} from './collectibles.js';
 import {
   regionOf,
   wellRegion,
@@ -229,6 +256,7 @@ export function awakenSpring(world) {
   if (!world) return;
   const { size, springX, springY, hmap, water, moisture, veg, dryFuel, struct, fire, mat, fertility, ash } = world;
   const flora = world.flora;
+  const bioMul = biosphereGrowthMul(world) * (world._sleepGrowthMul || 1);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -343,7 +371,8 @@ function harvestTreeMessage(sp, seedsGot = sp.harvest.seeds) {
  */
 function harvestFruit(world, idx, fl) {
   const sp = speciesAt(world, idx);
-  const got = (world.plantFlags[idx] & 4) !== 0 ? 1 : 0;
+  const rawGot = (world.plantFlags[idx] & 4) !== 0 ? 1 : 0;
+  const got = rawGot > 0 && world.playerProfession === 'botanist' ? rawGot + 1 : rawGot;
   addSeeds(world, sp, got);
   const isOasisCoco = world.oasisTreeIdx === idx;
   const edible = isOasisCoco ? 2 : (sp.edibleYield || 0);
@@ -674,6 +703,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
   const idx = y * size + x;
   const { hmap, water, moisture, fertility, ash, veg, dryFuel, fire, struct, mat } = world;
   const flora = world.flora;
+  const bioMul = biosphereGrowthMul(world) * (world._sleepGrowthMul || 1);
 
   switch (tool) {
     case 'water': {
@@ -736,7 +766,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         applyPourToCell(idx, 1.0, 42);
       }
 
-      const remainingPour = Math.max(0, ECOLOGY_CONFIG.WATER_POUR_AMOUNT - 1.0);
+      const waterPourTotal = ECOLOGY_CONFIG.WATER_POUR_AMOUNT * (world.playerProfession === 'water_keeper' ? 1.35 : 1.0);
+      const remainingPour = Math.max(0, waterPourTotal - 1.0);
       const neighbors = [];
       let totalWeight = 0;
 
@@ -829,8 +860,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
     }
 
     case 'harvest': {
+      const artisanBonus = world.playerProfession === 'artisan' ? 1 : 0;
       if (struct[idx] === STRUCT.QUARRY) {
-        const stoneGain = (world.tools || 0) > 0 ? 6 : 4;
+        const stoneGain = ((world.tools || 0) > 0 ? 6 : 4) + artisanBonus;
         world.stone = (world.stone || 0) + stoneGain;
         world.charcoal = (world.charcoal || 0) + 1;
         recomputeStats(world);
@@ -868,10 +900,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (plantFlags) plantFlags[idx] = 0;
         if (world.plantAge) world.plantAge[idx] = 0;
         clearDormantSeed(world, idx);
-        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_TREE;
+        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_TREE + artisanBonus;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: `Árvore seca removida! +${FIREWOOD_CONFIG.DRY_TREE} lenha` };
+        return { ok: true, action: 'harvest', message: `Árvore seca removida! +${FIREWOOD_CONFIG.DRY_TREE + artisanBonus} lenha` };
       }
       if (fl === FLORA.DRY_BUSH) {
         flora[idx] = FLORA.NONE;
@@ -882,10 +914,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (plantFlags) plantFlags[idx] = 0;
         if (world.plantAge) world.plantAge[idx] = 0;
         clearDormantSeed(world, idx);
-        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_BUSH;
+        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.DRY_BUSH + artisanBonus;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: `Arbusto seco removido! +${FIREWOOD_CONFIG.DRY_BUSH} lenha` };
+        return { ok: true, action: 'harvest', message: `Arbusto seco removido! +${FIREWOOD_CONFIG.DRY_BUSH + artisanBonus} lenha` };
       }
       if (fl === FLORA.TREE) {
         const sp = speciesAt(world, idx);
@@ -904,7 +936,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           // os galhos viram lenha
           world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.FELL_BRANCHES;
           // derrubar dá de 1 a 3 sementes da espécie (+1 do fruto pendurado, se havia)
-          const seedsGot = cutTreeSeeds(world, idx, hadFruit);
+          const seedsGot = cutTreeSeeds(world, idx, hadFruit) + (world.playerProfession === 'botanist' ? 1 : 0);
           addSeeds(world, sp, seedsGot);
           recomputeCoverFields(world);
           recomputeStats(world);
@@ -930,10 +962,10 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (plantFlags) plantFlags[idx] = 0;
         if (world.plantAge) world.plantAge[idx] = 0;
         clearDormantSeed(world, idx);
-        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.STUMP;
+        world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.STUMP + artisanBonus;
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: `Toco removido! +${FIREWOOD_CONFIG.STUMP} lenha` };
+        return { ok: true, action: 'harvest', message: `Toco removido! +${FIREWOOD_CONFIG.STUMP + artisanBonus} lenha` };
       }
       if (fl === FLORA.BUSH) {
         flora[idx] = FLORA.NONE;
@@ -985,9 +1017,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       }
 
       if (mat[idx] === MAT.ROCK) {
-        world.stone += 1;
+        world.stone += 1 + artisanBonus;
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Pedra extraída da rocha! +1 🪨' };
+        return { ok: true, action: 'harvest', message: `Pedra extraída da rocha! +${1 + artisanBonus} 🪨` };
       }
       return {
         ok: false,
@@ -1056,19 +1088,20 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
 
     // Cabana: vira para opts.rot (0..3, a porta) e já vem com fogueira + vaso oposto
     case 'hut': {
-      if (world.wood < 3) {
-        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 3).' };
+      const hutCost = discountedCost(world, { wood: 3 });
+      if (world.wood < hutCost.wood) {
+        return { ok: false, action: 'no_wood', message: `Madeira insuficiente (precisa ${hutCost.wood}).` };
       }
       if (!canPlaceHutAt(world, x, y)) {
         return { ok: false, action: 'blocked', message: 'Terreno ocupado ou muito perto de outra estrutura.' };
       }
-      world.wood -= 3;
+      world.wood -= hutCost.wood;
       struct[idx] = STRUCT.HUT;
       const rot = clampStructRot(opts.rot);
       if (world.structRot) world.structRot[idx] = rot;
       const { firePos } = placeHutAmenities(world, x, y, rot);
       if ((world.lots || []).filter((l) => l.job === 'player_hut').length === 0) {
-        registerPlayerHutLot(world, x, y);
+        registerPlayerHutLot(world, x, y, rot);
       }
       veg[idx] = 0;
       if (flora) flora[idx] = FLORA.NONE;
@@ -1088,11 +1121,12 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
 
     // Poço de Pedra (Bloco C2): constrói poço em área distante ou sobre o Oásis para aumentar yield
     case 'well': {
-      if ((world.stone || 0) < WELL_COST.stone || (world.wood || 0) < WELL_COST.wood) {
+      const wellCost = discountedCost(world, WELL_COST);
+      if ((world.stone || 0) < wellCost.stone || (world.wood || 0) < wellCost.wood) {
         return {
           ok: false,
           action: 'no_resources',
-          message: `Precisa ${WELL_COST.stone} 🪨 e ${WELL_COST.wood} 🪵 para construir um Poço.`
+          message: `Precisa ${wellCost.stone} 🪨 e ${wellCost.wood} 🪵 para construir um Poço.`
         };
       }
       if (struct[idx] !== STRUCT.NONE || (mat[idx] === MAT.ROCK && hmap[idx] > 2.2)) {
@@ -1105,8 +1139,8 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (!nearOasis && water[idx] >= 0.25) {
         return { ok: false, action: 'blocked', message: 'Água funda demais para construir Poço.' };
       }
-      world.stone -= WELL_COST.stone;
-      world.wood -= WELL_COST.wood;
+      world.stone -= wellCost.stone;
+      world.wood -= wellCost.wood;
       struct[idx] = STRUCT.WELL;
       if (nearOasis) {
         world.wellBoosted = true;
@@ -1168,7 +1202,35 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       return res;
     }
 
-    // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos, canteiros e gravetos
+function collectDecorAt(world, idx) {
+  const dg = world.decorGather ? world.decorGather[idx] : 0;
+  if (!dg) return null;
+  world.decorGather[idx] = 0;
+  const artBonus = world.playerProfession === 'artisan' ? 1 : 0;
+  if (dg === 1) {
+    const stoneGot = 3 + artBonus;
+    world.stone = (world.stone || 0) + stoneGot;
+    return { ok: true, action: 'gather', decorCleared: idx, message: `Pedra coletada! +${stoneGot} 🪨` };
+  }
+  if (dg === 2) {
+    const cap = world.bucketMax || 6;
+    world.bucketWater = Math.min(cap, (world.bucketWater || 0) + 2 + artBonus);
+    world.food = (world.food || 0) + 1;
+    return { ok: true, action: 'gather', decorCleared: idx, message: `Cacto colhido! +${2 + artBonus} 💧 +1 🫐` };
+  }
+  if (dg === 3) {
+    world.firewood = (world.firewood || 0) + 1 + artBonus;
+    addSeeds(world, speciesByKey('arbusto') || SPECIES_LIST[0], 1);
+    return { ok: true, action: 'gather', decorCleared: idx, message: `Moita seca colhida! +${1 + artBonus} 🔥 +1 🌱` };
+  }
+  if (dg === 4) {
+    world.firewood = (world.firewood || 0) + 2 + artBonus;
+    return { ok: true, action: 'gather', decorCleared: idx, message: `Toco recolhido! +${2 + artBonus} 🔥` };
+  }
+  return null;
+}
+
+    // Ferramenta explícita de Coleta / Quebra (Bloco C5): pedra, plantas secas, tocos, ruínas, frutos, canteiros, decorações e gravetos
     case 'gather': {
       if (struct[idx] === STRUCT.QUARRY) {
         return applyTool(world, 'harvest', x, y, opts);
@@ -1188,6 +1250,11 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (fl === FLORA.DRY_TREE || fl === FLORA.DRY_BUSH || fl === FLORA.STUMP) {
         return applyTool(world, 'harvest', x, y, opts);
       }
+      const directDecor = collectDecorAt(world, idx);
+      if (directDecor) {
+        recomputeStats(world);
+        return directDecor;
+      }
       if (mat[idx] === MAT.ROCK) {
         world.stone += 4;
         if (hmap[idx] <= 2.2) {
@@ -1201,7 +1268,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if ((fl === FLORA.NONE || fl === FLORA.GRASS) && struct[idx] === STRUCT.NONE && fertility[idx] >= FIREWOOD_CONFIG.TWIG_MIN_FERTILITY) {
         return pruneAt(world, x, y);
       }
-      // Tolerância de 1 tile para clique isométrico na base de Pedreira/Toco
+      // Tolerância de 1 tile para clique isométrico na base de Pedreira/Toco/Decoração
       for (let oy = -1; oy <= 1; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
           if (ox === 0 && oy === 0) continue;
@@ -1212,6 +1279,11 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           const nfl = flora ? flora[ni] : FLORA.NONE;
           if (nfl === FLORA.DRY_TREE || nfl === FLORA.DRY_BUSH || nfl === FLORA.STUMP) {
             return applyTool(world, 'harvest', nx, ny, opts);
+          }
+          const nearDecor = collectDecorAt(world, ni);
+          if (nearDecor) {
+            recomputeStats(world);
+            return nearDecor;
           }
         }
       }
@@ -1238,6 +1310,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         if (st === STRUCT.CROP) {
           if (world.crops) world.crops[idx] = 0;
           if (world.cropMulch) world.cropMulch[idx] = 0;
+        }
+        if (st === STRUCT.HUT) {
+          clearHutStateAt(world, idx);
         }
         fire[idx] = 0;
         world.wood = (world.wood || 0) + back.wood;
@@ -2118,6 +2193,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
     shade, windShelter, struct, mat
   } = world;
   const flora = world.flora;
+  const bioMul = biosphereGrowthMul(world) * (world._sleepGrowthMul || 1);
 
   const windStride = 4;
   const gw = Math.ceil(size / windStride) + 1;
@@ -2630,7 +2706,8 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
             if (hp >= maxHp * 0.40 && hasWaterToGrow) {
               const growRate = (1 + 1.5 * fertility[i]) * (0.5 + 0.5 * Math.max(moisture[i], hp / maxHp));
               const prevV = veg[i];
-              const growth = sp.growSpeed * growRate * dt;
+              const botanistMul = (world.playerProfession === 'botanist' && moisture[i] >= 0.45) ? 1.25 : 1.0;
+              const growth = sp.growSpeed * growRate * bioMul * botanistMul * dt;
               veg[i] = Math.min(1, prevV + growth);
               fertility[i] = Math.max(0, fertility[i] - growth * 0.08);
 
@@ -2719,7 +2796,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
 
           if (baseSpeed > 0) {
             const prevV = veg[i];
-            const growth = baseSpeed * growRate * dt;
+            const growth = baseSpeed * growRate * bioMul * dt;
             veg[i] = Math.min(1, prevV + growth);
             fertility[i] = Math.max(0, fertility[i] - growth * 0.08);
             if (
@@ -2975,7 +3052,9 @@ function stepCore(world, dt, batchRest = false) {
   const n = size * size;
 
   world.simTime += dt;
-  world.timeOfDay += (dt * 24) / CLOCK_SECONDS_PER_DAY;
+  const isNightClock = world.timeOfDay >= 18 || world.timeOfDay < 6;
+  const clockMul = isNightClock ? 2.5 : 1.0;
+  world.timeOfDay += (dt * clockMul * 24) / CLOCK_SECONDS_PER_DAY;
   if (world.timeOfDay >= 24) {
     world.timeOfDay -= 24;
     world.day += 1;
@@ -3034,6 +3113,8 @@ function stepCore(world, dt, batchRest = false) {
     }
   }
   // Vasos d'água das cabanas: irrigam o lote todo (9x9 ao redor da cabana) + 1 tile de borda extra (11x11)
+  stepOasisEvolution(world, dt, ecoDt);
+  const potDrainMult = (world.oasisPhase || 1) >= 3 ? 0.5 : 1.0;
   if (world.potWater) {
     const S = world.size;
     for (let pi = 0; pi < world.struct.length; pi++) {
@@ -3066,7 +3147,7 @@ function stepCore(world, dt, batchRest = false) {
           if (world.moisture[ni] < 0.42) world.moisture[ni] = Math.min(0.42, world.moisture[ni] + 0.14 * ecoDt);
         }
       }
-      world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * dt);
+      world.potWater[pi] = Math.max(0, world.potWater[pi] - 0.0018 * potDrainMult * dt);
     }
   }
   stepMoistureDiffusion(world, ecoDt);
@@ -3138,6 +3219,7 @@ export function stepWorld(world, dt) {
   const clampedDt = Math.min(0.25, Math.max(0, dt));
   if (clampedDt === 0) return;
   stepCore(world, clampedDt, false);
+  stepNpcDirector(world, clampedDt);
 }
 
 /**
@@ -3148,29 +3230,29 @@ export function stepWorld(world, dt) {
 export function restUntilDawn(world) {
   if (world.collapsed) return;
 
-  const targetDay = world.timeOfDay < 5.75 ? world.day : world.day + 1;
-  const maxSteps = 16;
+  const targetDay = world.timeOfDay < 6.0 ? world.day : world.day + 1;
+  const remainingHours = Math.max(0.5, (targetDay - world.day) * 24 + (5.9 - world.timeOfDay));
+  const nightRealSec = Math.max(4, Math.min(180, remainingHours * (CLOCK_SECONDS_PER_DAY / (24 * 2.5))));
+  const nightSteps = 12;
+  const stepSec = nightRealSec / nightSteps;
 
-  // Run fixed 0.5s sub-steps up to budget, then jump night gap to pre-dawn and finish with 0.5s dawn dew steps
-  for (let s = 0; s < maxSteps; s++) {
-    if (world.collapsed) break;
-    if (world.day > targetDay || (world.day === targetDay && world.timeOfDay >= 5.8)) {
-      break;
+  world._sleepGrowthMul = 2.0;
+  try {
+    for (let s = 0; s < nightSteps; s++) {
+      if (world.collapsed) break;
+      if (world.day > targetDay || (world.day === targetDay && world.timeOfDay >= 5.9)) break;
+      stepCore(world, stepSec, true);
     }
-    stepCore(world, 0.5, true);
-  }
-
-  if (!world.collapsed && (world.day < targetDay || (world.day === targetDay && world.timeOfDay < 5.8))) {
-    const remainingHours = (targetDay - world.day) * 24 + (5.55 - world.timeOfDay);
-    if (remainingHours > 0) {
-      world.simTime += remainingHours * (CLOCK_SECONDS_PER_DAY / 24);
+    if (!world.collapsed && (world.day < targetDay || (world.day === targetDay && world.timeOfDay < 5.9))) {
       world.day = targetDay;
-      world.timeOfDay = 5.55;
+      world.timeOfDay = 5.9;
     }
-    for (let s = 0; s < 6; s++) {
-      if (world.collapsed || world.timeOfDay >= 5.8) break;
+    for (let s = 0; s < 2; s++) {
+      if (world.collapsed || world.timeOfDay >= 6.1) break;
       stepCore(world, 0.5, true);
     }
+  } finally {
+    world._sleepGrowthMul = 1;
   }
 
   const { size, mat, water, fertility, ash, moisture } = world;

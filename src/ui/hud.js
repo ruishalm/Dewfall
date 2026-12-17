@@ -1,7 +1,44 @@
 /**
- * Dewfall Mobile-First HUD & Collapse Modal Controller
+ * DewKeeper Mobile-First HUD & Collapse Modal Controller
  * Path: C:\github\Dewfall\src\ui\hud.js
  */
+import {
+  HOUSE_STAGES,
+  getHouseStage,
+  getHutLevel,
+  getHutUpgrade,
+  findLotForHut,
+  canRequestHutUpgrade,
+  formatUpgradeCost,
+  hasVillageBuilder
+} from '../sim/house-upgrades.js';
+import {
+  TECH_DEFINITIONS,
+  getTechsForJob,
+  villagerHasTech,
+  getNextResearchableTech,
+  formatTechCost,
+  canAttemptResearch,
+  findVillagerForHut
+} from '../sim/tech-tree.js';
+import {
+  VILLAGER_CATALOG,
+  TRAIT_META,
+  SPECIES_META,
+  RARITY_META,
+  getRequirementHint
+} from '../sim/villager-catalog.js';
+import { getVillagerPortraitUrl } from '../render/portrait-renderer.js';
+import { computeHouseComfort } from '../sim/furniture.js';
+import { PLAYER_PROFESSION_LIST, getPlayerProfessionMeta, discountedCost } from '../sim/player-profession.js';
+import { FAUNA_CATALOG, FAUNA_CATEGORIES } from '../sim/fauna-catalog.js';
+import {
+  COLLECTIBLE_CATALOG,
+  COLLECTIBLE_CATEGORIES,
+  collectibleById,
+  computeVillagePrestige,
+  hasCollectible
+} from '../sim/collectibles.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -65,9 +102,24 @@ export function createHud(rootEl, handlers = {}) {
 
   // Build structure inside rootEl matching styles.css 100%
   rootEl.innerHTML = `
-    <!-- Top Bar -->
+    <!-- Top Bar: Two Floating Cozy Wood Islands -->
     <div class="hud-top">
-      <div class="hud-top-row">
+      <div class="hud-mobile-bar" id="hudMobileBar">
+        <div class="hud-mob-stats">
+          <span class="mob-stat mob-clock" id="mobClock">☀️ 06:00</span>
+          <span class="mob-stat mob-water" id="mobWater">💧 0%</span>
+          <span class="mob-stat">🪵<span id="mobWood">0</span></span>
+          <span class="mob-stat">🪨<span id="mobStone">0</span></span>
+          <span class="mob-stat">🫐<span id="mobFood">0</span></span>
+          <span class="mob-stat">👥<span id="mobPop">0</span></span>
+        </div>
+        <div class="hud-mob-btns">
+          <button class="btn-icon mob-btn" id="btnMobInventory" type="button" title="Estoque" aria-label="Estoque">🎒</button>
+          <button class="btn-icon mob-btn" id="btnMobProf" type="button" title="Ofícios & Coleção" aria-label="Ofícios e Coleção">📜</button>
+          <button class="btn-icon mob-btn" id="btnMobExpand" type="button" title="Expandir / recolher barra" aria-expanded="false" aria-label="Expandir menu superior">☰</button>
+        </div>
+      </div>
+      <div class="hud-island hud-island-left">
         <div class="hud-pills">
           <span class="pill pill-era" id="pillEra">Era 1 · Dia 1</span>
           <span class="pill pill-clock" id="pillClock">☀️ 06:00</span>
@@ -79,41 +131,83 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-green" id="pillGreen">🌿 0%</span>
           <span class="pill pill-aquifer" id="pillAquifer" title="HP do Lençol Freático">💧 Poço 30%</span>
         </div>
+        <div class="hud-resources" id="hudResources">
+          <div class="bucket-widget" id="bucketWidget" title="Balde d'Água">
+            <div class="bucket-cutaway" aria-hidden="true">
+              <span class="bucket-handle"></span>
+              <span class="bucket-rim"></span>
+              <span class="bucket-cavity">
+                <span class="bucket-fill" id="bucketWaterFill" style="height: 0%">
+                  <span class="bucket-wave"></span>
+                </span>
+              </span>
+            </div>
+            <div class="bucket-meta">
+              <span class="bucket-pct" id="bucketPct">0%</span>
+              <span class="bucket-cap" id="resWater">0/100</span>
+            </div>
+          </div>
+          <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
+          <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
+          <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
+          <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
+          <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
+          <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
+          <button class="link-pill" id="btnPlayerProf" title="Escolher especialidade do Guardião (Botânico, Arquiteto, Artesão ou Aguadeiro)">🎭 Profissão</button>
+        </div>
+      </div>
+      <div class="hud-island hud-island-right">
         <div class="hud-actions">
           <button class="btn-icon" id="btnRotL" title="Girar Câmera 45° Esquerda" aria-label="Girar Câmera Esquerda">⟲</button>
           <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
-          <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
+          <button class="link-pill" id="btnMirror" title="Personalizar aparência do Guardião">🪞 Visual</button>
           <button class="link-pill" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
-          <a class="link-pill" href="/music-lab.html" target="_blank" rel="noopener">🎵 Lab</a>
+          <button class="btn-icon" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
+          <a class="btn-icon btn-icon-link" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
         </div>
       </div>
-      <div class="hud-resources" id="hudResources">
-        <span class="res-chip"><span class="res-icon">💧</span><span id="resWater">0/100</span></span>
-        <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
-        <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
-        <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
-        <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
-        <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, carvão, ferramentas)">🎒 Estoque</button>
-        <button class="link-pill hidden" id="btnCaravanTrade" title="Caravana acampada: clique para fazer escambo">🐪 Trocar</button>
-      </div>
       <div class="debug-drawer hidden" id="inventoryPopover" style="left:12px; right:auto; width:auto; min-width:210px;">
-        <div style="font-size: 12px; font-weight: 700; color: #E8C07D; margin-bottom: 6px;">Estoque da Vila</div>
+        <div style="font-size: 12px; font-weight: 700; color: #FDE68A; margin-bottom: 6px;">Estoque da Vila</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
-          <span class="res-chip" id="chipFirewood" title="Lenha: as fogueiras gastam 1 por dia cada"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
+          <span class="res-chip" id="chipFirewood" title="Lenha: fogueiras, forno e forja"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
           <span class="res-chip" title="Pão cozido no Forno"><span class="res-icon">🍞</span><span id="resBread">0</span></span>
           <span class="res-chip" title="Palha / cobertura morta"><span class="res-icon">🌾</span><span id="resStraw">0</span></span>
-          <span class="res-chip" title="Carvão da Carvoaria / Pedreira"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
+          <span class="res-chip" title="Minério extraído pelo Mineiro"><span class="res-icon">⛓️</span><span id="resOre">0</span></span>
+          <span class="res-chip" title="Carvão da Carvoaria"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
           <span class="res-chip" title="Ferramentas do Ferreiro"><span class="res-icon">⚒️</span><span id="resTools">0</span></span>
         </div>
       </div>
+      <div class="debug-drawer hidden prof-popover" id="professionsPopover">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:12.5px; font-weight:700; color:#FDE68A;">📜 Ofícios & Álbum</span>
+          <button class="hi-close" id="btnProfClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="build-tabs" id="profTabs" style="margin-bottom:8px;">
+          <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
+          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/200)</span></button>
+          <button class="build-tab" data-prof-tab="fauna">🦋 Fauna <span id="faunaCountLabel">(0/${FAUNA_CATALOG.length})</span></button>
+          <button class="build-tab" data-prof-tab="collection">🖼️ Coleção <span id="collectionCountLabel">(0/${COLLECTIBLE_CATALOG.length})</span></button>
+        </div>
+        <div class="prof-list" id="profList"></div>
+      </div>
     </div>
+
+    <!-- Discreet Caravan Edge Arrow -->
+    <button class="caravan-pointer hidden" id="caravanPointer" type="button" title="Ir / abrir caravana acampada">
+      <span class="caravan-ptr-icon" id="caravanPtrIcon">🏕️</span>
+      <span class="caravan-ptr-label" id="caravanPtrLabel">Caravana</span>
+      <span class="caravan-ptr-arrow" id="caravanPtrArrow">▸</span>
+    </button>
 
     <!-- Collapsible Debug Drawer -->
     <div class="debug-drawer hidden" id="debugDrawer">
-      <div style="font-size: 12px; font-weight: 700; color: #E8C07D; margin-bottom: 2px;">Painel de Depuração & Testes</div>
+      <div class="debug-drawer-head">
+        <span class="debug-drawer-title">🛠️ Depuração & Testes</span>
+        <button class="hi-close debug-close-btn" id="btnDebugClose" type="button" aria-label="Fechar painel de depuração">✕</button>
+      </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-bottom: 4px;">Clima:</div>
       <div class="debug-row" id="debugWeatherRow">
         <button class="debug-btn" data-weather="null">Auto</button>
@@ -133,6 +227,27 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnSparkTest">🔥 Faísca</button>
         <button class="debug-btn" id="btnSimCollapse">💀 Colapso</button>
         <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
+        <button class="debug-btn" id="btnDebugCaravan">🐪 +Caravana</button>
+        <button class="debug-btn" id="btnDebugUpgradeAll" title="Sobe todas as casas em +1 nível instantaneamente">⬆️ Upar Casas +1</button>
+        <button class="debug-btn" id="btnDebugInfiniteRes" title="Ativa/desativa recursos infinitos (9999) para testar construções e móveis">♾️ Recursos: OFF</button>
+      </div>
+      <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">+Construção por Profissão (Teste):</div>
+      <div class="debug-row" id="debugSpawnJobs">
+        <button class="debug-btn" data-spawn-job="smith">⚒️ Ferreiro</button>
+        <button class="debug-btn" data-spawn-job="oven">🍞 Cozinheiro</button>
+        <button class="debug-btn" data-spawn-job="kiln">⚫ Carvoeiro</button>
+        <button class="debug-btn" data-spawn-job="mason">🧱 Pedreiro</button>
+        <button class="debug-btn" data-spawn-job="carpenter">🪚 Carpinteiro</button>
+        <button class="debug-btn" data-spawn-job="farmer">🌱 Fazendeiro</button>
+        <button class="debug-btn" data-spawn-job="water">💧 Aguadeiro</button>
+        <button class="debug-btn" data-spawn-job="lumberjack">🪓 Lenhador</button>
+        <button class="debug-btn" data-spawn-job="builder">🏗️ Construtor</button>
+        <button class="debug-btn" data-spawn-job="miner">⛏️ Mineiro</button>
+        <button class="debug-btn" data-spawn-job="keeper">🕯️ Lampeiro</button>
+        <button class="debug-btn" data-spawn-job="planter">🌿 Viveirista</button>
+        <button class="debug-btn" data-spawn-job="caretaker">📦 Zelador</button>
+        <button class="debug-btn" data-spawn-job="resident">🏠 Morador</button>
+        <button class="debug-btn" data-spawn-job="generalist">🧑‍🌾 Generalista</button>
       </div>
       <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">Formato do Novo Vale:</div>
       <div class="debug-row" id="debugShapeRow">
@@ -157,21 +272,50 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Center Toast -->
     <div class="hud-center-toast" id="hudToast"></div>
 
-    <!-- Mobile Touch D-Pad + Jump Overlay -->
+    <!-- Night Sleep Confirmation Prompt -->
+    <div class="sleep-prompt hidden" id="sleepPrompt" role="dialog" aria-label="Confirmação para dormir">
+      <span class="sleep-prompt-text">🛏️ Deseja dormir até o amanhecer? <small>(crescimento 2× na noite)</small></span>
+      <div class="sleep-prompt-actions">
+        <button class="btn-primary" id="btnSleepConfirm" type="button">✓ Sim, dormir</button>
+        <button class="btn-secondary" id="btnSleepCancel" type="button">✕ Não</button>
+      </div>
+    </div>
+
+    <!-- Mobile Virtual Joystick + Jump Overlay -->
     <div class="touch-pad" id="touchPad">
-      <div class="touch-dpad">
-        <div></div>
-        <button class="touch-key" data-key="KeyW" aria-label="Andar Norte">▲</button>
-        <div></div>
-        <button class="touch-key" data-key="KeyA" aria-label="Andar Oeste">◀</button>
-        <button class="touch-key" data-key="KeyS" aria-label="Andar Sul">▼</button>
-        <button class="touch-key" data-key="KeyD" aria-label="Andar Leste">▶</button>
+      <div class="touch-joystick" id="touchJoystick" role="application" aria-label="Joystick de movimento">
+        <div class="touch-joy-ring"></div>
+        <div class="touch-joy-knob" id="touchJoyKnob"></div>
       </div>
       <button class="touch-jump" id="btnTouchJump" aria-label="Pular">PULAR</button>
     </div>
 
     <!-- Bottom Thumb Toolbar -->
     <div class="hud-bottom">
+      <div class="seed-drawer house-inspector hidden" id="houseInspector">
+        <div class="seed-drawer-head">
+          <span class="seed-drawer-title" id="hiTitle">⛺ Tenda de Palha</span>
+          <button class="hi-close" id="btnHiClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="hi-meta" id="hiMeta">Moradia · Nv. 0/4</div>
+        <div class="hi-progress-wrap hidden" id="hiProgressWrap">
+          <div class="hi-progress-bar"><div class="hi-progress-fill" id="hiProgressFill"></div></div>
+          <div class="hi-progress-text" id="hiProgressText">Em obra... 0%</div>
+        </div>
+        <div class="hi-upgrade-box" id="hiUpgradeBox">
+          <div class="hi-next-row">
+            <span class="hi-next-label" id="hiNextLabel">Próximo: 🛖 Cabana de Palha</span>
+            <span class="hi-cost" id="hiCost">3 🪵  4 🌾</span>
+          </div>
+          <div class="hi-req" id="hiReq"></div>
+          <div class="hi-actions">
+            <button class="btn-secondary hi-enter-btn" id="btnHiEnter">🚪 Entrar</button>
+            <button class="btn-secondary hi-enter-btn hidden" id="btnHiSleep">🛏️ Dormir</button>
+            <button class="btn-secondary hi-enter-btn hidden" id="btnHiMirror">🪞 Visual</button>
+            <button class="btn-primary hi-upgrade-btn" id="btnHiUpgrade">Melhorar Casa</button>
+          </div>
+        </div>
+      </div>
       <div class="seed-drawer hidden" id="seedDrawer">
         <div class="seed-drawer-head">
           <span class="seed-drawer-title">Plantar</span>
@@ -250,10 +394,32 @@ export function createHud(rootEl, handlers = {}) {
         </div>
       </div>
     </div>
+
+    <!-- Modal de Escolha de Profissão do Guardião (Bloco E.2) -->
+    <div class="prof-modal-backdrop hidden" id="playerProfModal">
+      <div class="prof-modal-card">
+        <div class="prof-modal-head">
+          <span>🎭 Profissão do Guardião</span>
+          <button class="hi-close" id="btnPlayerProfClose" aria-label="Fechar">✕</button>
+        </div>
+        <div class="prof-sub" id="playerProfSubtitle">Escolha uma especialidade ativa (você pode trocar a qualquer momento).</div>
+        <div class="prof-modal-grid" id="playerProfGrid"></div>
+      </div>
+    </div>
   `;
 
   // Cached DOM references for high-performance updates
   const refs = {
+    hudTop: rootEl.querySelector('.hud-top'),
+    mobClock: rootEl.querySelector('#mobClock'),
+    mobWater: rootEl.querySelector('#mobWater'),
+    mobWood: rootEl.querySelector('#mobWood'),
+    mobStone: rootEl.querySelector('#mobStone'),
+    mobFood: rootEl.querySelector('#mobFood'),
+    mobPop: rootEl.querySelector('#mobPop'),
+    btnMobInventory: rootEl.querySelector('#btnMobInventory'),
+    btnMobProf: rootEl.querySelector('#btnMobProf'),
+    btnMobExpand: rootEl.querySelector('#btnMobExpand'),
     pillEra: rootEl.querySelector('#pillEra'),
     pillClock: rootEl.querySelector('#pillClock'),
     pillWeather: rootEl.querySelector('#pillWeather'),
@@ -262,6 +428,9 @@ export function createHud(rootEl, handlers = {}) {
     windLabel: rootEl.querySelector('#windLabel'),
     pillGreen: rootEl.querySelector('#pillGreen'),
     pillAquifer: rootEl.querySelector('#pillAquifer'),
+    bucketWidget: rootEl.querySelector('#bucketWidget'),
+    bucketWaterFill: rootEl.querySelector('#bucketWaterFill'),
+    bucketPct: rootEl.querySelector('#bucketPct'),
     resWater: rootEl.querySelector('#resWater'),
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
@@ -269,20 +438,42 @@ export function createHud(rootEl, handlers = {}) {
     resBread: rootEl.querySelector('#resBread'),
     resStraw: rootEl.querySelector('#resStraw'),
     resCharcoal: rootEl.querySelector('#resCharcoal'),
+    resOre: rootEl.querySelector('#resOre'),
     resTools: rootEl.querySelector('#resTools'),
     resPop: rootEl.querySelector('#resPop'),
     btnInventory: rootEl.querySelector('#btnInventory'),
     inventoryPopover: rootEl.querySelector('#inventoryPopover'),
-    btnCaravanTrade: rootEl.querySelector('#btnCaravanTrade'),
+    btnProfessions: rootEl.querySelector('#btnProfessions'),
+    professionsPopover: rootEl.querySelector('#professionsPopover'),
+    btnProfClose: rootEl.querySelector('#btnProfClose'),
+    profTabs: rootEl.querySelector('#profTabs'),
+    albumCountLabel: rootEl.querySelector('#albumCountLabel'),
+    faunaCountLabel: rootEl.querySelector('#faunaCountLabel'),
+    collectionCountLabel: rootEl.querySelector('#collectionCountLabel'),
+    profList: rootEl.querySelector('#profList'),
+    btnPlayerProf: rootEl.querySelector('#btnPlayerProf'),
+    playerProfModal: rootEl.querySelector('#playerProfModal'),
+    playerProfSubtitle: rootEl.querySelector('#playerProfSubtitle'),
+    playerProfGrid: rootEl.querySelector('#playerProfGrid'),
+    btnPlayerProfClose: rootEl.querySelector('#btnPlayerProfClose'),
+    btnMirror: rootEl.querySelector('#btnMirror'),
+    caravanPointer: rootEl.querySelector('#caravanPointer'),
+    caravanPtrIcon: rootEl.querySelector('#caravanPtrIcon'),
+    caravanPtrLabel: rootEl.querySelector('#caravanPtrLabel'),
+    caravanPtrArrow: rootEl.querySelector('#caravanPtrArrow'),
     btnAudio: rootEl.querySelector('#btnAudio'),
     btnPace: rootEl.querySelector('#btnPace'),
     btnRotL: rootEl.querySelector('#btnRotL'),
     btnRotR: rootEl.querySelector('#btnRotR'),
     btnCenterCam: rootEl.querySelector('#btnCenterCam'),
     btnDebug: rootEl.querySelector('#btnDebug'),
+    btnDebugClose: rootEl.querySelector('#btnDebugClose'),
     btnHub: rootEl.querySelector('#btnHub'),
     debugDrawer: rootEl.querySelector('#debugDrawer'),
     hudToast: rootEl.querySelector('#hudToast'),
+    sleepPrompt: rootEl.querySelector('#sleepPrompt'),
+    btnSleepConfirm: rootEl.querySelector('#btnSleepConfirm'),
+    btnSleepCancel: rootEl.querySelector('#btnSleepCancel'),
     toolBar: rootEl.querySelector('#toolBar'),
     plantBadge: rootEl.querySelector('#plantBadge'),
     seedDrawer: rootEl.querySelector('#seedDrawer'),
@@ -293,6 +484,21 @@ export function createHud(rootEl, handlers = {}) {
     chipFirewood: rootEl.querySelector('#chipFirewood'),
     axeDrawer: rootEl.querySelector('#axeDrawer'),
     axeList: rootEl.querySelector('#axeList'),
+    houseInspector: rootEl.querySelector('#houseInspector'),
+    hiTitle: rootEl.querySelector('#hiTitle'),
+    hiMeta: rootEl.querySelector('#hiMeta'),
+    hiProgressWrap: rootEl.querySelector('#hiProgressWrap'),
+    hiProgressFill: rootEl.querySelector('#hiProgressFill'),
+    hiProgressText: rootEl.querySelector('#hiProgressText'),
+    hiUpgradeBox: rootEl.querySelector('#hiUpgradeBox'),
+    hiNextLabel: rootEl.querySelector('#hiNextLabel'),
+    hiCost: rootEl.querySelector('#hiCost'),
+    hiReq: rootEl.querySelector('#hiReq'),
+    btnHiEnter: rootEl.querySelector('#btnHiEnter'),
+    btnHiSleep: rootEl.querySelector('#btnHiSleep'),
+    btnHiMirror: rootEl.querySelector('#btnHiMirror'),
+    btnHiUpgrade: rootEl.querySelector('#btnHiUpgrade'),
+    btnHiClose: rootEl.querySelector('#btnHiClose'),
     axeLabel: rootEl.querySelector('#axeLabel'),
     buildDrawer: rootEl.querySelector('#buildDrawer'),
     buildTabs: rootEl.querySelector('#buildTabs'),
@@ -317,6 +523,7 @@ export function createHud(rootEl, handlers = {}) {
     btnAwakenSpring: rootEl.querySelector('#btnAwakenSpring'),
     btnSimCollapse: rootEl.querySelector('#btnSimCollapse'),
     btnSpawnVillager: rootEl.querySelector('#btnSpawnVillager'),
+    btnDebugCaravan: rootEl.querySelector('#btnDebugCaravan'),
     btnSaveNow: rootEl.querySelector('#btnSaveNow'),
     btnResetNewDebug: rootEl.querySelector('#btnResetNewDebug'),
     debugShapeRow: rootEl.querySelector('#debugShapeRow'),
@@ -329,7 +536,18 @@ export function createHud(rootEl, handlers = {}) {
   let isPanActive = false;
   let isDebugOpen = false;
   let isInventoryOpen = false;
+  let isMobileTopExpanded = false;
   let toastTimer = null;
+
+  function setMobileTopExpanded(next) {
+    isMobileTopExpanded = Boolean(next);
+    refs.hudTop?.classList.toggle('mobile-expanded', isMobileTopExpanded);
+    if (refs.btnMobExpand) {
+      refs.btnMobExpand.textContent = isMobileTopExpanded ? '✕' : '☰';
+      refs.btnMobExpand.setAttribute('aria-expanded', String(isMobileTopExpanded));
+      refs.btnMobExpand.classList.toggle('active', isMobileTopExpanded);
+    }
+  }
   let isDrawerOpen = false;
   let seedEntries = [];
   let seedListKey = '';
@@ -524,8 +742,354 @@ export function createHud(rootEl, handlers = {}) {
       isInventoryOpen = !isInventoryOpen;
       refs.inventoryPopover.classList.toggle('hidden', !isInventoryOpen);
       refs.btnInventory.classList.toggle('active', isInventoryOpen);
+      refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
     });
   }
+  refs.btnMobExpand?.addEventListener('click', () => setMobileTopExpanded(!isMobileTopExpanded));
+  refs.btnMobInventory?.addEventListener('click', () => refs.btnInventory?.click());
+  refs.btnMobProf?.addEventListener('click', () => refs.btnProfessions?.click());
+
+  let isProfessionsOpen = false;
+  let profTab = 'workers';
+  let albumRarityFilter = 'all';
+  let collectionCatFilter = 'all';
+  let lastWorldForProf = null;
+  let lastUiStateForProf = {};
+  function getAlbumSets(world) {
+    const currentSet = new Set(Array.isArray(world?.discoveredVillagers) ? world.discoveredVillagers : []);
+    for (const v of world?.villagers || []) {
+      if (v?.catalogId) currentSet.add(v.catalogId);
+    }
+    const accountSet = new Set(currentSet);
+    if (Array.isArray(window.__DEWKEEPER_ACCOUNT_ALBUM__)) {
+      window.__DEWKEEPER_ACCOUNT_ALBUM__.forEach((id) => accountSet.add(id));
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('dewfall_album_v1') || '[]');
+      if (Array.isArray(saved)) saved.forEach((id) => accountSet.add(id));
+      localStorage.setItem('dewfall_album_v1', JSON.stringify([...accountSet]));
+    } catch {}
+    return { currentSet, accountSet };
+  }
+
+  function renderProfessionsList(world) {
+    if (!refs.profList || !world) return;
+    lastWorldForProf = world;
+    const { currentSet, accountSet } = getAlbumSets(world);
+    if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${accountSet.size}/${VILLAGER_CATALOG.length})`;
+    const faunaSet = new Set(Array.isArray(world.discoveredFauna) ? world.discoveredFauna : []);
+    if (refs.faunaCountLabel) refs.faunaCountLabel.textContent = `(${faunaSet.size}/${FAUNA_CATALOG.length})`;
+    const discoveredCol = Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles : [];
+    const discoveredColSet = new Set(discoveredCol);
+    if (refs.collectionCountLabel) refs.collectionCountLabel.textContent = `(${discoveredColSet.size}/${COLLECTIBLE_CATALOG.length})`;
+
+    if (profTab === 'collection') {
+      const prestige = computeVillagePrestige(world);
+      const artCount = Array.isArray(world.socialArt) ? world.socialArt.length : 0;
+      const placingId = lastUiStateForProf?.placingSculptureId || null;
+      const placingSpec = placingId ? collectibleById(placingId) : null;
+      const prestigeBanner = `
+        <div class="cm-prestige-banner">
+          <span>🏛️ Prestígio da Vila: <strong>${prestige}</strong> · Obras na praça: <strong>${artCount}</strong></span>
+          ${placingSpec ? `
+            <div class="cm-placing-hint">
+              <span>📍 Clique na Praça do Oásis ou Lote Social para instalar <strong>${placingSpec.icon} ${placingSpec.name}</strong></span>
+              <button class="debug-btn" type="button" data-cancel-sculpture="1">Cancelar</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+      const catFilterBar = `
+        <div class="album-filters">
+          <button class="debug-btn${collectionCatFilter === 'all' ? ' active' : ''}" data-collect-cat="all">Todos</button>
+          ${COLLECTIBLE_CATEGORIES.map((cat) => `
+            <button class="debug-btn${collectionCatFilter === cat.id ? ' active' : ''}" data-collect-cat="${cat.id}">${cat.icon} ${cat.label}</button>
+          `).join('')}
+        </div>
+      `;
+      const filteredCol = COLLECTIBLE_CATALOG.filter((item) => collectionCatFilter === 'all' || item.category === collectionCatFilter);
+      const catMap = Object.fromEntries(COLLECTIBLE_CATEGORIES.map((c) => [c.id, c]));
+      refs.profList.innerHTML = prestigeBanner + catFilterBar + `<div class="album-grid">${filteredCol.map((item) => {
+        const unlocked = discoveredColSet.has(item.id);
+        const cat = catMap[item.category] || { label: item.category, icon: '📦' };
+        const rar = RARITY_META[item.rarity] || RARITY_META.uncommon;
+        if (!unlocked) {
+          return `
+            <div class="album-card locked" title="Encontrado com mercadores">
+              <div class="album-species-icon">❔</div>
+              <div class="album-name">???</div>
+              <div class="album-sub">${rar.icon} ${rar.label} · ${cat.icon} ${cat.label}</div>
+              <div class="album-hint">Encontrado com mercadores</div>
+            </div>
+          `;
+        }
+        let actionHtml = '';
+        if (item.category === 'sculpture') {
+          const invCount = world.collectibleInventory?.[item.id] || 0;
+          if (hasCollectible(world, item.id) && invCount > 0) {
+            actionHtml = `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${item.id}">🗿 Colocar na Praça (${invCount})</button>`;
+          } else {
+            actionHtml = '<span class="album-tag current">✓ Exposta na praça</span>';
+          }
+        } else if (item.category === 'craft' || item.category === 'painting') {
+          actionHtml = '<span class="album-tag current">🛋️ Disponível em Mobiliar Casa</span>';
+        } else if (item.category === 'hat') {
+          actionHtml = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${item.hatStyle || ''}" data-equip-hat-name="${item.name}">👒 Usar no Guardião</button>`;
+        }
+        return `
+          <div class="album-card" title="${item.desc || item.name}">
+            <div class="album-species-icon">${item.icon}</div>
+            <div class="album-name">${item.name}</div>
+            <div class="album-sub">${cat.icon} ${cat.label} · ${rar.icon} ${rar.label}</div>
+            <div class="album-hint">${item.desc || ''}</div>
+            ${actionHtml}
+          </div>
+        `;
+      }).join('')}</div>`;
+      return;
+    }
+
+    if (profTab === 'fauna') {
+      refs.profList.innerHTML = `<div class="album-grid">${FAUNA_CATALOG.map((f) => {
+        const unlocked = faunaSet.has(f.id);
+        const cat = FAUNA_CATEGORIES[f.category] || { name: f.category, icon: '🐾' };
+        if (!unlocked) {
+          return `
+            <div class="album-card locked" title="Era ${f.minEra}+ · ${f.habitat}">
+              <div class="album-species-icon">❔</div>
+              <div class="album-name">???</div>
+              <div class="album-sub">${cat.icon} Era ${f.minEra}+</div>
+              <div class="album-hint">${f.habitat}</div>
+            </div>
+          `;
+        }
+        return `
+          <div class="album-card" title="${f.role}">
+            <div class="album-species-icon">${f.icon}</div>
+            <div class="album-name">${f.name}</div>
+            <span class="fauna-cat-badge">${cat.name}</span>
+            <div class="album-sub">${f.habitat}</div>
+            <div class="album-trait">${f.role}</div>
+          </div>
+        `;
+      }).join('')}</div>`;
+      return;
+    }
+
+    if (profTab === 'album') {
+      const filterBar = `
+        <div class="album-filters">
+          <button class="debug-btn${albumRarityFilter === 'all' ? ' active' : ''}" data-rarity-filter="all">Todos</button>
+          <button class="debug-btn${albumRarityFilter === 'common' ? ' active' : ''}" data-rarity-filter="common">⚪</button>
+          <button class="debug-btn${albumRarityFilter === 'uncommon' ? ' active' : ''}" data-rarity-filter="uncommon">🟢</button>
+          <button class="debug-btn${albumRarityFilter === 'rare' ? ' active' : ''}" data-rarity-filter="rare">🔵</button>
+          <button class="debug-btn${albumRarityFilter === 'legendary' ? ' active' : ''}" data-rarity-filter="legendary">🟡</button>
+        </div>
+      `;
+      const filtered = VILLAGER_CATALOG.filter((c) => albumRarityFilter === 'all' || c.rarity === albumRarityFilter);
+      refs.profList.innerHTML = filterBar + `<div class="album-grid">${filtered.map((c) => {
+        const inCurrent = currentSet.has(c.id);
+        const unlocked = inCurrent || accountSet.has(c.id);
+        const sp = SPECIES_META[c.species] || SPECIES_META.human;
+        const rar = RARITY_META[c.rarity] || RARITY_META.common;
+        const trait = c.trait ? TRAIT_META[c.trait] : null;
+        if (!unlocked) {
+          return `
+            <div class="album-card locked" title="${getRequirementHint(c)}">
+              <div class="album-species-icon">${sp.icon}</div>
+              <div class="album-name">${rar.icon} ???</div>
+              <div class="album-sub">${sp.name} · ${rar.label}</div>
+              <div class="album-hint">${getRequirementHint(c)}</div>
+            </div>
+          `;
+        }
+        const imgUrl = getVillagerPortraitUrl(c);
+        const sessionTag = inCurrent
+          ? '<span class="album-tag current">🟢 Neste vale</span>'
+          : '<span class="album-tag other">🟡 Outra sessão</span>';
+        return `
+          <div class="album-card" title="${c.quote}">
+            ${imgUrl ? `<img class="album-portrait" src="${imgUrl}" alt="${c.name}" />` : `<div class="album-species-icon">${sp.icon}</div>`}
+            <div class="album-name">${rar.icon} ${c.name}</div>
+            <div class="album-sub">${sp.icon} ${c.title}</div>
+            <div class="album-mbti">${c.personality}</div>
+            ${trait ? `<div class="album-trait">${trait.icon} ${trait.label}</div>` : ''}
+            ${sessionTag}
+          </div>
+        `;
+      }).join('')}</div>`;
+      return;
+    }
+
+    const villagers = Array.isArray(world.villagers) ? world.villagers : [];
+    const specialists = villagers.filter((v) => v && getTechsForJob(v.job).length > 0);
+    if (specialists.length === 0) {
+      refs.profList.innerHTML = '<div class="prof-empty">Nenhum especialista com pesquisa ainda. Os 3 primeiros moradores são generalistas!</div>';
+      return;
+    }
+    refs.profList.innerHTML = specialists.map((v) => {
+      const known = Array.isArray(v.knownTechs) ? v.knownTechs : [];
+      const stars = known.length > 0 ? `<span class="prof-stars">${'★'.repeat(known.length)}</span>` : '';
+      const jobTitle = JOB_LABELS[v.job] || v.job;
+      const displayName = v.name ? `${v.name} (${jobTitle})` : `${jobTitle} #${v.id}`;
+      const trait = v.trait ? TRAIT_META[v.trait] : null;
+      const nextTech = getNextResearchableTech(v);
+      const check = nextTech ? canAttemptResearch(world, v, nextTech.id) : null;
+      const prog = nextTech && v.researchProgress?.[nextTech.id]
+        ? ` (${Math.round(v.researchProgress[nextTech.id] * 100)}% avanço)`
+        : '';
+      // Verifica se há aprendiz da mesma profissão que possa receber ensino de alguma técnica deste mestre
+      const apprentice = villagers.find((o) =>
+        o && o.id !== v.id && o.job === v.job &&
+        known.some((tid) => !villagerHasTech(o, tid) && (!TECH_DEFINITIONS[tid]?.requires || villagerHasTech(o, TECH_DEFINITIONS[tid].requires)))
+      );
+      const teachableId = apprentice
+        ? known.find((tid) => !villagerHasTech(apprentice, tid) && (!TECH_DEFINITIONS[tid]?.requires || villagerHasTech(apprentice, TECH_DEFINITIONS[tid].requires)))
+        : null;
+
+      return `
+        <div class="prof-card">
+          <div class="prof-card-head">
+            <span>${displayName}</span>
+            ${stars}
+          </div>
+          ${v.personality ? `<div class="prof-sub">${v.title || ''} · ${v.personality}${trait ? ` · ${trait.icon} ${trait.label}` : ''}</div>` : ''}
+          ${known.length > 0 ? `<div class="prof-known">Domina: ${known.map((id) => TECH_DEFINITIONS[id]?.name || id).join(', ')}</div>` : ''}
+          ${nextTech ? `
+            <div class="prof-next">
+              <div><strong>${nextTech.name}</strong>${prog} — <span class="prof-cost">${formatTechCost(nextTech.cost)}</span></div>
+              <div class="prof-desc">${nextTech.desc}</div>
+              <button class="btn-primary prof-btn" data-research-vid="${v.id}" data-research-tid="${nextTech.id}" ${check?.ok ? '' : 'disabled'} title="${check?.ok ? 'Tentar descobrir técnica' : check?.reason}">🔬 Pesquisar</button>
+            </div>
+          ` : '<div class="prof-mastered">✨ Maestria completa!</div>'}
+          ${teachableId ? `
+            <button class="btn-secondary prof-btn" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${TECH_DEFINITIONS[teachableId]?.name} p/ ${apprentice.name || ('#' + apprentice.id)}</button>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  refs.profTabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.build-tab[data-prof-tab]');
+    if (!btn) return;
+    profTab = btn.dataset.profTab || 'workers';
+    refs.profTabs.querySelectorAll('.build-tab').forEach((b) => b.classList.toggle('active', b === btn));
+    if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
+  });
+
+  refs.btnProfessions?.addEventListener('click', () => {
+    isProfessionsOpen = !isProfessionsOpen;
+    refs.professionsPopover?.classList.toggle('hidden', !isProfessionsOpen);
+    refs.btnProfessions?.classList.toggle('active', isProfessionsOpen);
+    refs.btnMobProf?.classList.toggle('active', isProfessionsOpen);
+    if (isProfessionsOpen && lastWorldForProf) renderProfessionsList(lastWorldForProf);
+  });
+  refs.btnProfClose?.addEventListener('click', () => {
+    isProfessionsOpen = false;
+    refs.professionsPopover?.classList.add('hidden');
+    refs.btnProfessions?.classList.remove('active');
+    refs.btnMobProf?.classList.remove('active');
+  });
+  refs.profList?.addEventListener('click', (e) => {
+    const rBtn = e.target.closest('button[data-research-vid]');
+    if (rBtn) {
+      handlers.onAttemptResearch?.(Number(rBtn.dataset.researchVid), rBtn.dataset.researchTid);
+      return;
+    }
+    const fBtn = e.target.closest('button[data-rarity-filter]');
+    if (fBtn) {
+      albumRarityFilter = fBtn.dataset.rarityFilter || 'all';
+      if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
+      return;
+    }
+    const cBtn = e.target.closest('button[data-collect-cat]');
+    if (cBtn) {
+      collectionCatFilter = cBtn.dataset.collectCat || 'all';
+      if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
+      return;
+    }
+    const placeBtn = e.target.closest('button[data-place-sculpture]');
+    if (placeBtn) {
+      const id = placeBtn.dataset.placeSculpture;
+      isProfessionsOpen = false;
+      refs.professionsPopover?.classList.add('hidden');
+      refs.btnProfessions?.classList.remove('active');
+      handlers.onSelectSculpturePlacement?.(id);
+      return;
+    }
+    const cancelSculptBtn = e.target.closest('button[data-cancel-sculpture]');
+    if (cancelSculptBtn) {
+      handlers.onCancelSculpturePlacement?.();
+      return;
+    }
+    const hatBtn = e.target.closest('button[data-equip-hat]');
+    if (hatBtn) {
+      handlers.onEquipCollectibleHat?.(hatBtn.dataset.equipHat || '', hatBtn.dataset.equipHatName || '');
+      return;
+    }
+    const tBtn = e.target.closest('button[data-teach-mid]');
+    if (tBtn) {
+      handlers.onTeachApprentice?.(Number(tBtn.dataset.teachMid), Number(tBtn.dataset.teachAid), tBtn.dataset.teachTid);
+    }
+  });
+
+  function renderPlayerProfModal(world) {
+    if (!refs.playerProfGrid) return;
+    const unlocked = Boolean(world?.professionUnlocked);
+    const activeProf = world?.playerProfession || null;
+    if (refs.playerProfSubtitle) {
+      refs.playerProfSubtitle.textContent = unlocked
+        ? 'Escolha sua especialidade ativa (trocável a qualquer momento):'
+        : 'Evolua o vale para a Era 2, melhore sua tenda (Nv. 1+) ou chegue ao Dia 2 para desbloquear.';
+    }
+    refs.playerProfGrid.innerHTML = PLAYER_PROFESSION_LIST.map((p) => {
+      const isActive = activeProf === p.id;
+      return `
+        <div class="prof-choice-card${isActive ? ' active' : ''}">
+          <div class="prof-choice-title">${p.icon} ${p.name}</div>
+          <div class="prof-choice-perk">${p.perk}</div>
+          <button class="btn-primary prof-btn" data-select-pprof="${p.id}" ${unlocked ? '' : 'disabled'}>
+            ${isActive ? '✓ Ativa' : (unlocked ? 'Escolher' : '🔒 Bloqueada')}
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  refs.btnPlayerProf?.addEventListener('click', () => {
+    if (!refs.playerProfModal) return;
+    renderPlayerProfModal(lastWorldForProf);
+    refs.playerProfModal.classList.remove('hidden');
+  });
+  refs.btnPlayerProfClose?.addEventListener('click', () => {
+    refs.playerProfModal?.classList.add('hidden');
+  });
+  refs.playerProfModal?.addEventListener('click', (e) => {
+    if (e.target === refs.playerProfModal) {
+      refs.playerProfModal.classList.add('hidden');
+      return;
+    }
+    const btn = e.target.closest('button[data-select-pprof]');
+    if (btn && !btn.disabled) {
+      handlers.onSelectPlayerProfession?.(btn.dataset.selectPprof);
+      refs.playerProfModal.classList.add('hidden');
+    }
+  });
+
+  refs.btnMirror?.addEventListener('click', () => {
+    setMobileTopExpanded(false);
+    handlers.onOpenCharEditor?.();
+  });
+  refs.btnHiMirror?.addEventListener('click', () => {
+    handlers.onOpenCharEditor?.();
+  });
+  refs.btnSleepConfirm?.addEventListener('click', () => {
+    handlers.onConfirmSleep?.();
+  });
+  refs.btnSleepCancel?.addEventListener('click', () => {
+    handlers.onDismissSleepPrompt?.();
+  });
 
   // 2. Pan Toggle Button
   refs.btnPan.addEventListener('click', () => {
@@ -576,25 +1140,88 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
-  // Touch Pad D-Pad & Jump wire
+  // Touch Pad Virtual Joystick & Jump wire
   const touchPadEl = rootEl.querySelector('#touchPad');
+  let resetJoystickFn = null;
   if (touchPadEl) {
-    touchPadEl.querySelectorAll('.touch-key[data-key]').forEach(keyBtn => {
-      const key = keyBtn.getAttribute('data-key');
-      keyBtn.addEventListener('pointerdown', (e) => {
+    const joystickEl = touchPadEl.querySelector('#touchJoystick');
+    const knobEl = touchPadEl.querySelector('#touchJoyKnob');
+    if (joystickEl && knobEl) {
+      const MAX_R = 34;
+      const DEAD_R = 9;
+      const AXIS_TH = 11;
+      let joyPointerId = null;
+      let joyOriginX = 0;
+      let joyOriginY = 0;
+      const activeKeys = { KeyW: false, KeyA: false, KeyS: false, KeyD: false };
+
+      function setJoyKeys(w, a, s, d) {
+        const next = { KeyW: w, KeyA: a, KeyS: s, KeyD: d };
+        for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
+          if (activeKeys[k] !== next[k]) {
+            activeKeys[k] = next[k];
+            handlers.onTouchKey?.(k, next[k]);
+          }
+        }
+      }
+
+      function updateJoyFromPoint(clientX, clientY) {
+        const dx = clientX - joyOriginX;
+        const dy = clientY - joyOriginY;
+        const dist = Math.hypot(dx, dy);
+        let cx = dx;
+        let cy = dy;
+        if (dist > MAX_R) {
+          const scale = MAX_R / dist;
+          cx *= scale;
+          cy *= scale;
+        }
+        knobEl.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+        if (dist < DEAD_R) {
+          setJoyKeys(false, false, false, false);
+        } else {
+          setJoyKeys(dy < -AXIS_TH, dx < -AXIS_TH, dy > AXIS_TH, dx > AXIS_TH);
+        }
+      }
+
+      function resetJoystick() {
+        joyPointerId = null;
+        joystickEl.classList.remove('active');
+        knobEl.style.transform = 'translate3d(0px, 0px, 0)';
+        setJoyKeys(false, false, false, false);
+      }
+      resetJoystickFn = resetJoystick;
+
+      joystickEl.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        if (handlers.onTouchKey) handlers.onTouchKey(key, true);
+        joyPointerId = e.pointerId;
+        try {
+          joystickEl.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore environments without pointer capture
+        }
+        const rect = joystickEl.getBoundingClientRect();
+        joyOriginX = rect.left + rect.width / 2;
+        joyOriginY = rect.top + rect.height / 2;
+        joystickEl.classList.add('active');
+        updateJoyFromPoint(e.clientX, e.clientY);
       });
-      keyBtn.addEventListener('pointerup', (e) => {
-        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
+
+      joystickEl.addEventListener('pointermove', (e) => {
+        if (joyPointerId === null || e.pointerId !== joyPointerId) return;
+        updateJoyFromPoint(e.clientX, e.clientY);
       });
-      keyBtn.addEventListener('pointercancel', (e) => {
-        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
-      });
-      keyBtn.addEventListener('pointerleave', (e) => {
-        if (handlers.onTouchKey) handlers.onTouchKey(key, false);
-      });
-    });
+
+      const handleJoyEnd = (e) => {
+        if (joyPointerId !== null && e.pointerId === joyPointerId) {
+          resetJoystick();
+        }
+      };
+      joystickEl.addEventListener('pointerup', handleJoyEnd);
+      joystickEl.addEventListener('pointercancel', handleJoyEnd);
+      joystickEl.addEventListener('lostpointercapture', handleJoyEnd);
+      window.addEventListener('blur', resetJoystick);
+    }
 
     const btnTouchJump = touchPadEl.querySelector('#btnTouchJump');
     if (btnTouchJump) {
@@ -605,18 +1232,191 @@ export function createHud(rootEl, handlers = {}) {
     }
   }
 
+  function closeDebugDrawer() {
+    isDebugOpen = false;
+    refs.debugDrawer?.classList.add('hidden');
+    refs.btnDebug?.classList.remove('active');
+  }
+
+  function handleHudKeydown(e) {
+    if (e.key === 'Escape') {
+      if (isDebugOpen) closeDebugDrawer();
+      if (isMobileTopExpanded) setMobileTopExpanded(false);
+    }
+  }
+  window.addEventListener('keydown', handleHudKeydown);
+
   // 5. Debug Drawer Toggle Button
   refs.btnDebug.addEventListener('click', () => {
     isDebugOpen = !isDebugOpen;
     refs.debugDrawer.classList.toggle('hidden', !isDebugOpen);
     refs.btnDebug.classList.toggle('active', isDebugOpen);
+    setMobileTopExpanded(false);
   });
+  refs.btnDebugClose?.addEventListener('click', closeDebugDrawer);
 
   if (refs.btnHub) {
     refs.btnHub.addEventListener('click', () => {
+      setMobileTopExpanded(false);
       handlers.onOpenHub?.();
     });
   }
+
+  let inspectedHutIdx = -1;
+  const JOB_LABELS = {
+    player_hut: 'Casa do Jogador',
+    generalist: 'Aldeão Lato Sensu',
+    builder: 'Construtor',
+    smith: 'Ferramenteiro',
+    oven: 'Cozinheiro',
+    kiln: 'Carvoeiro',
+    mason: 'Pedreiro',
+    carpenter: 'Carpinteiro',
+    lumberjack: 'Lenhador',
+    farmer: 'Fazendeiro',
+    planter: 'Plantador',
+    water: 'Aguadeiro',
+    miner: 'Mineiro',
+    keeper: 'Lampeiro',
+    forager: 'Coletor',
+    caretaker: 'Zelador',
+    resident: 'Morador',
+    homemaker: 'Dono(a) de Casa'
+  };
+
+  function renderHouseInspector(world) {
+    if (!refs.houseInspector || inspectedHutIdx < 0 || !world) return;
+    if (!world.struct || world.struct[inspectedHutIdx] !== 4) {
+      inspectedHutIdx = -1;
+      refs.houseInspector.classList.add('hidden');
+      return;
+    }
+    const level = getHutLevel(world, inspectedHutIdx);
+    const curStage = getHouseStage(level);
+    const lot = findLotForHut(world, inspectedHutIdx);
+    const jobLabel = lot?.job ? (JOB_LABELS[lot.job] || lot.job) : 'Moradia';
+    const hasWorkshop = lot && ['smith', 'oven', 'kiln', 'mason', 'carpenter'].includes(lot.job);
+
+    if (refs.hiTitle) refs.hiTitle.textContent = `${curStage.icon} ${curStage.name} (Nv. ${level}/4)`;
+    if (refs.hiMeta) {
+      refs.hiMeta.textContent = hasWorkshop
+        ? `${jobLabel} · ${curStage.stallName}`
+        : `${jobLabel}${curStage.enterable ? ' · Entrável' : ' · Abrigo básico'}`;
+    }
+    if (refs.btnHiEnter) {
+      refs.btnHiEnter.disabled = !curStage.enterable;
+      refs.btnHiEnter.title = curStage.enterable
+        ? 'Entrar no interior da casa (ou aperte E perto da porta)'
+        : 'Tenda de Palha (Nv. 0) não possui interior';
+    }
+    const hutOwner = findVillagerForHut(world, inspectedHutIdx);
+    const stars = Array.isArray(hutOwner?.knownTechs) ? hutOwner.knownTechs.length : 0;
+    if (refs.hiMeta && hutOwner?.name) {
+      refs.hiMeta.textContent = `${hutOwner.name}, ${hutOwner.title} (${jobLabel}) · ${hutOwner.personality}`;
+    }
+    if (refs.hiMeta && stars > 0) {
+      refs.hiMeta.textContent += ` · ${'★'.repeat(stars)}`;
+    }
+    if (level >= 1 && refs.hiMeta) {
+      const cStats = computeHouseComfort(world, inspectedHutIdx);
+      refs.hiMeta.textContent += ` · 🛋️ Conforto ${cStats.comfort}`;
+    }
+    if (refs.btnHiSleep) {
+      const isPlayer = lot?.job === 'player_hut';
+      const canTentSleep = isPlayer && level === 0;
+      const tod = world.timeOfDay ?? 12;
+      const isNight = tod >= 18 || tod < 6;
+      refs.btnHiSleep.classList.toggle('hidden', !canTentSleep);
+      refs.btnHiSleep.disabled = !isNight;
+      refs.btnHiSleep.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Dormir (só à noite)';
+      if (refs.btnHiEnter) {
+        refs.btnHiEnter.classList.toggle('hidden', canTentSleep);
+      }
+      if (refs.btnHiMirror) {
+        refs.btnHiMirror.classList.toggle('hidden', !isPlayer);
+      }
+    }
+
+    const active = getHutUpgrade(world, inspectedHutIdx);
+    if (active) {
+      const targetStage = getHouseStage(active.targetLevel);
+      const pct = Math.max(0, Math.min(100, Math.round(((active.progress || 0) / Math.max(1, active.workNeeded || 1)) * 100)));
+      refs.hiProgressWrap?.classList.remove('hidden');
+      if (refs.hiProgressFill) refs.hiProgressFill.style.width = `${pct}%`;
+      if (refs.hiProgressText) {
+        const needsBuilder = targetStage.requiresBuilder && !hasVillageBuilder(world);
+        refs.hiProgressText.textContent = needsBuilder
+          ? `Aguardando Construtor (${pct}%)`
+          : `Em construção: ${targetStage.name} (${pct}%)`;
+      }
+      refs.hiUpgradeBox?.classList.add('hidden');
+      return;
+    }
+
+    refs.hiProgressWrap?.classList.add('hidden');
+    if (level >= HOUSE_STAGES.length - 1) {
+      refs.hiUpgradeBox?.classList.remove('hidden');
+      if (refs.hiNextLabel) refs.hiNextLabel.textContent = '✨ Nível máximo alcançado!';
+      if (refs.hiCost) refs.hiCost.textContent = '';
+      if (refs.hiReq) refs.hiReq.textContent = hasWorkshop ? 'Oficina evoluída para Lojinha Entrável.' : 'Proteção máxima contra frio e vento.';
+      if (refs.btnHiUpgrade) refs.btnHiUpgrade.classList.add('hidden');
+      return;
+    }
+
+    const check = canRequestHutUpgrade(world, inspectedHutIdx);
+    const nextStage = HOUSE_STAGES[level + 1];
+    refs.hiUpgradeBox?.classList.remove('hidden');
+    if (refs.hiNextLabel) refs.hiNextLabel.textContent = `Próximo: ${nextStage.icon} ${nextStage.name}`;
+    if (refs.hiCost) refs.hiCost.textContent = formatUpgradeCost(discountedCost(world, nextStage.cost || {}));
+    if (refs.hiReq) {
+      if (check.ok) {
+        refs.hiReq.textContent = nextStage.requiresBuilder
+          ? '👷 Construtor pronto para a obra.'
+          : 'Qualquer aldeão livre pode construir.';
+        refs.hiReq.classList.remove('warn');
+      } else {
+        refs.hiReq.textContent = check.reason;
+        refs.hiReq.classList.add('warn');
+      }
+    }
+    if (refs.btnHiUpgrade) {
+      refs.btnHiUpgrade.classList.remove('hidden');
+      refs.btnHiUpgrade.disabled = !check.ok;
+    }
+  }
+
+  refs.btnHiClose?.addEventListener('click', () => {
+    inspectedHutIdx = -1;
+    refs.houseInspector?.classList.add('hidden');
+  });
+
+  refs.btnHiEnter?.addEventListener('click', () => {
+    if (inspectedHutIdx >= 0) handlers.onEnterStructure?.(inspectedHutIdx);
+  });
+
+  refs.btnHiSleep?.addEventListener('click', () => {
+    handlers.onRestDawn?.();
+  });
+
+  rootEl.querySelector('#btnDebugUpgradeAll')?.addEventListener('click', () => {
+    handlers.onDebugUpgradeAllHouses?.();
+  });
+
+  const btnInfRes = rootEl.querySelector('#btnDebugInfiniteRes');
+  btnInfRes?.addEventListener('click', () => {
+    const active = handlers.onDebugToggleInfiniteResources?.();
+    btnInfRes.classList.toggle('active', Boolean(active));
+    btnInfRes.textContent = active ? '♾️ Recursos: ON' : '♾️ Recursos: OFF';
+  });
+
+  rootEl.querySelector('#debugSpawnJobs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-spawn-job]');
+    if (btn) handlers.onDebugSpawnJob?.(btn.dataset.spawnJob);
+  });
+
+  refs.btnHiUpgrade?.addEventListener('click', () => {
+    if (inspectedHutIdx >= 0) handlers.onRequestHutUpgrade?.(inspectedHutIdx);
+  });
 
   // 6. Debug Drawer Weather overrides
   refs.debugWeatherRow.addEventListener('click', (e) => {
@@ -655,11 +1455,9 @@ export function createHud(rootEl, handlers = {}) {
     });
   }
 
-  if (refs.btnCaravanTrade) {
-    refs.btnCaravanTrade.addEventListener('click', () => {
-      if (handlers.onTradeCaravan) handlers.onTradeCaravan();
-    });
-  }
+  refs.caravanPointer?.addEventListener('click', () => {
+    handlers.onClickCaravanPointer?.();
+  });
 
   // 8. Debug Action Buttons
   refs.btnSparkTest.addEventListener('click', () => {
@@ -676,6 +1474,9 @@ export function createHud(rootEl, handlers = {}) {
       if (handlers.onSpawnVillager) handlers.onSpawnVillager();
     });
   }
+  refs.btnDebugCaravan?.addEventListener('click', () => {
+    handlers.onDebugSummonCaravan?.();
+  });
   refs.btnSaveNow.addEventListener('click', () => {
     if (handlers.onSaveNow) handlers.onSaveNow();
   });
@@ -741,12 +1542,12 @@ export function createHud(rootEl, handlers = {}) {
       }
     }
 
-    // relógio de 20 h (GDD §7.17): o sol nasce às 5h e se põe às 15h
+    // relógio de 20 h (GDD §7.17): o sol nasce às 5h (6 solar) e se põe às 15h (18 solar)
     const solar = hours + minutes / 60;
     const game = (solar * 20) / 24;
-    if (solar >= 5 && solar < 8) icon = '🌅';
-    else if (solar >= 8 && solar < 17) icon = '☀️';
-    else if (solar >= 17 && solar < 19) icon = '🌇';
+    if (solar >= 5.5 && solar < 7.5) icon = '🌅';
+    else if (solar >= 7.5 && solar < 16.5) icon = '☀️';
+    else if (solar >= 16.5 && solar < 18.0) icon = '🌇';
     else icon = '🌙';
     hours = Math.floor(game);
     minutes = Math.floor((game % 1) * 60);
@@ -764,12 +1565,18 @@ export function createHud(rootEl, handlers = {}) {
       // 1. Top Pills
       const generation = world.generation ?? 1;
       const day = world.day ?? 1;
+      const era = world.biosphereEra || { era: generation, name: 'Semente no Pó', growthMul: 10 };
       if (refs.pillEra) {
-        refs.pillEra.textContent = `Era ${generation} · Dia ${day}`;
+        refs.pillEra.textContent = `Era ${era.era}/6 · Dia ${day}`;
+        refs.pillEra.title = `${era.name} · Crescimento ${era.growthMul}×`;
       }
 
+      const clockText = formatClock(world.timeOfDay ?? 0.25);
       if (refs.pillClock) {
-        refs.pillClock.textContent = formatClock(world.timeOfDay ?? 0.25);
+        refs.pillClock.textContent = clockText;
+      }
+      if (refs.mobClock) {
+        refs.mobClock.textContent = clockText;
       }
 
       if (refs.pillWeather) {
@@ -823,6 +1630,10 @@ export function createHud(rootEl, handlers = {}) {
         } else if (aquiferRatio >= 0.32) {
           aquiferLabel = `💧 Poços ${pct}%`;
         }
+        const op = world.oasisPhase || 1;
+        if (world.startMode === 'oasis') {
+          aquiferLabel += ` · Oásis F${op}`;
+        }
         refs.pillAquifer.textContent = aquiferLabel;
         refs.pillAquifer.classList.toggle('awakened', Boolean(world.springAwakened || aquiferRatio >= 0.72));
         refs.pillAquifer.classList.toggle('critical', aquiferRatio < 0.32);
@@ -835,23 +1646,56 @@ export function createHud(rootEl, handlers = {}) {
       const wood = res.wood ?? 0;
       const stone = res.stone ?? 0;
 
-      if (refs.resWater) refs.resWater.textContent = `${bucketWater}/${bucketMax}`;
+      if (refs.resWater) refs.resWater.textContent = `${Math.round(bucketWater)}/${Math.round(bucketMax)}`;
+      const waterPct = Math.max(0, Math.min(100, Math.round((bucketWater / Math.max(1, bucketMax)) * 100)));
+      if (refs.bucketWaterFill) refs.bucketWaterFill.style.height = `${waterPct}%`;
+      if (refs.bucketPct) refs.bucketPct.textContent = `${waterPct}%`;
+      if (refs.bucketWidget) {
+        refs.bucketWidget.classList.toggle('low', waterPct <= 20);
+        refs.bucketWidget.title = `Balde d'Água: ${Math.round(bucketWater)}/${Math.round(bucketMax)} (${waterPct}%)`;
+      }
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
       if (refs.resFirewood) refs.resFirewood.textContent = `${Math.floor(res.firewood ?? 0)}`;
       // fogueiras apagadas por falta de lenha: o chip avisa
       if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
-      if (refs.resFood) refs.resFood.textContent = `${Math.floor(res.food ?? 0)}`;
+      const foodVal = Math.floor(res.food ?? 0);
+      const popVal = world.villagerCount ?? 0;
+      if (refs.resFood) refs.resFood.textContent = `${foodVal}`;
       if (refs.resBread) refs.resBread.textContent = `${Math.floor(res.cookedFood ?? 0)}`;
       if (refs.resStraw) refs.resStraw.textContent = `${Math.floor(res.straw ?? 0)}`;
       if (refs.resCharcoal) refs.resCharcoal.textContent = `${Math.floor(res.charcoal ?? 0)}`;
+      if (refs.resOre) refs.resOre.textContent = `${Math.floor(world.ore ?? 0)}`;
       if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
-      if (refs.resPop) refs.resPop.textContent = `${world.villagerCount ?? 0}`;
-      if (refs.btnCaravanTrade) {
+      if (refs.resPop) refs.resPop.textContent = `${popVal}`;
+      if (refs.mobWater) refs.mobWater.textContent = `💧 ${waterPct}%`;
+      if (refs.mobWood) refs.mobWood.textContent = `${wood}`;
+      if (refs.mobStone) refs.mobStone.textContent = `${stone}`;
+      if (refs.mobFood) refs.mobFood.textContent = `${foodVal}`;
+      if (refs.mobPop) refs.mobPop.textContent = `${popVal}`;
+      refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
+      refs.btnMobProf?.classList.toggle('active', isProfessionsOpen);
+      if (refs.caravanPointer) {
         const activeCar = Boolean(world.caravan && world.caravan.active);
-        refs.btnCaravanTrade.classList.toggle('hidden', !activeCar);
-        if (activeCar && world.caravan.label) {
-          refs.btnCaravanTrade.title = `Caravana: ${world.caravan.label} (clique para trocar)`;
+        refs.caravanPointer.classList.toggle('hidden', !activeCar);
+        if (activeCar) {
+          const scr = world.caravanScreen || (typeof window !== 'undefined' ? window.__DEWKEEPER_CARAVAN_SCREEN__ : null);
+          if (refs.caravanPtrIcon) {
+            refs.caravanPtrIcon.textContent = world.caravan.visualStyle === 'desert' ? '🏕️' : '🛒';
+          }
+          if (refs.caravanPtrLabel) {
+            refs.caravanPtrLabel.textContent = world.caravan.merchantName || world.caravan.name || 'Caravana';
+          }
+          if (refs.caravanPtrArrow) {
+            if (scr?.active && !scr.onScreen && Number.isFinite(scr.angleRad)) {
+              const deg = Math.round((scr.angleRad * 180) / Math.PI);
+              refs.caravanPtrArrow.textContent = '▸';
+              refs.caravanPtrArrow.style.transform = `rotate(${deg}deg)`;
+            } else {
+              refs.caravanPtrArrow.textContent = '●';
+              refs.caravanPtrArrow.style.transform = 'none';
+            }
+          }
         }
       }
 
@@ -905,6 +1749,21 @@ export function createHud(rootEl, handlers = {}) {
         }
       }
 
+      // 4b. House Inspector, Professions & Player Profession live refresh
+      lastWorldForProf = world;
+      lastUiStateForProf = uiState || {};
+      if (refs.btnPlayerProf) {
+        const meta = getPlayerProfessionMeta(world.playerProfession);
+        refs.btnPlayerProf.textContent = meta
+          ? `🎭 ${meta.icon} ${meta.name}`
+          : (world.professionUnlocked ? '🎭 Profissão' : '🔒 Profissão (Era 2)');
+        refs.btnPlayerProf.classList.toggle('active', Boolean(meta));
+      }
+      if (isProfessionsOpen) renderProfessionsList(world);
+      if (inspectedHutIdx >= 0 && refs.houseInspector && !refs.houseInspector.classList.contains('hidden')) {
+        renderHouseInspector(world);
+      }
+
       // 5. Collapse Modal
       const isCollapsed = Boolean(world.collapsed);
       if (refs.collapseOverlay) {
@@ -936,6 +1795,18 @@ export function createHud(rootEl, handlers = {}) {
       setDrawerOpen(true);
     },
 
+    openHouseInspector(world, hutIdx) {
+      inspectedHutIdx = hutIdx;
+      setOpenDrawer(null);
+      refs.houseInspector?.classList.remove('hidden');
+      renderHouseInspector(world);
+    },
+
+    closeHouseInspector() {
+      inspectedHutIdx = -1;
+      refs.houseInspector?.classList.add('hidden');
+    },
+
     showToast(msg) {
       if (!refs.hudToast) return;
       refs.hudToast.textContent = msg;
@@ -947,8 +1818,18 @@ export function createHud(rootEl, handlers = {}) {
       }, 2600);
     },
 
+    showSleepPrompt() {
+      refs.sleepPrompt?.classList.remove('hidden');
+    },
+
+    hideSleepPrompt() {
+      refs.sleepPrompt?.classList.add('hidden');
+    },
+
     destroy() {
       if (toastTimer) clearTimeout(toastTimer);
+      window.removeEventListener('keydown', handleHudKeydown);
+      if (resetJoystickFn) window.removeEventListener('blur', resetJoystickFn);
       rootEl.innerHTML = '';
     }
   };

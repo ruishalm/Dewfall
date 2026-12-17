@@ -1,9 +1,10 @@
     // =========================================================================
-    // ENGINE: MINIMAPA TOPOGRÁFICO (grade inteira -> 120×120), opcional (#minimapCanvas)
+    // ENGINE: MINIMAPA TOPOGRÁFICO (grade inteira -> 144×144), opcional (#minimapCanvas)
     // =========================================================================
     const mmCanvas = document.getElementById('minimapCanvas');
     const mmCtx = mmCanvas ? mmCanvas.getContext('2d') : null;
-    const MM_RES = 120;
+    const mmCompassEl = typeof document !== 'undefined' ? document.getElementById('minimapCompass') : null;
+    const MM_RES = 144;
     const mmBase = document.createElement('canvas');
     mmBase.width = MM_RES;
     mmBase.height = MM_RES;
@@ -16,6 +17,9 @@
       const mmStepY = mh / MM_RES;
       const mmDx = Math.max(1, Math.round(mmStepX));
       const mmDy = Math.max(1, Math.round(mmStepY));
+      const mmMeta = (typeof window !== 'undefined' && window.__DEWKEEPER_MINIMAP_META__) ? window.__DEWKEEPER_MINIMAP_META__ : null;
+      const wadiBed = mmMeta && mmMeta.wadiBedMask ? mmMeta.wadiBedMask : null;
+
       for (let gy = 0; gy < MM_RES; gy++) {
         const my = Math.min(mh - 1, Math.floor(gy * mmStepY));
         for (let gx = 0; gx < MM_RES; gx++) {
@@ -25,26 +29,38 @@
           const mat = matMap[idx];
           const hL = mx >= mmDx ? hmap[my * mw + (mx - mmDx)] : h;
           const hU = my >= mmDy ? hmap[(my - mmDy) * mw + mx] : h;
-          const isContour = !isWetMat(mat) && mat !== MAT_BRIDGE &&
-            (Math.floor(h / 10) !== Math.floor(hL / 10) || Math.floor(h / 10) !== Math.floor(hU / 10));
+          const isWater = isWetMat(mat);
+          const isContour = !isWater && mat !== MAT_BRIDGE &&
+            (Math.floor(h / 8) !== Math.floor(hL / 8) || Math.floor(h / 8) !== Math.floor(hU / 8));
 
           let rgb;
-          if (voidMask[idx]) rgb = [15, 12, 31];
-          else if (mat === MAT_WATER) rgb = [56, 189, 248];
-          else if (mat === MAT_SHALLOW) rgb = [103, 232, 249];
-          else if (mat === MAT_LILYPAD) rgb = [34, 197, 94];
-          else if (mat === MAT_BRIDGE) rgb = [185, 122, 74];
-          else if (mat === MAT_SAND) rgb = [243, 221, 169];
-          else if (mat === MAT_PEAK || h >= 62) rgb = [244, 114, 182];
-          else if (h >= 46) rgb = [156, 163, 175];
-          else if (h >= 28) rgb = [148, 163, 184];
-          else if (h >= 14) rgb = [78, 169, 76];
-          else if (mat === MAT_PATH) rgb = [223, 182, 132];
-          else rgb = [101, 196, 102];
+          if (voidMask[idx]) rgb = [24, 18, 16];
+          else if (mat === MAT_WATER) rgb = [42, 146, 192];
+          else if (mat === MAT_SHALLOW) rgb = [92, 206, 224];
+          else if (mat === MAT_LILYPAD) rgb = [54, 178, 96];
+          else if (mat === MAT_BRIDGE) rgb = [168, 108, 62];
+          else if (mat === MAT_STONE) {
+            rgb = h >= 34 ? [188, 178, 166] : (h >= 22 ? [138, 126, 118] : [166, 146, 124]);
+          } else if (mat === MAT_GRASS) {
+            rgb = h >= 14 ? [76, 152, 72] : [92, 174, 82];
+          } else if (wadiBed && wadiBed[idx]) {
+            rgb = [188, 152, 108];
+          } else if (mat === MAT_PATH) {
+            rgb = [204, 166, 116];
+          } else {
+            rgb = h >= 12 ? [224, 192, 134] : [238, 214, 162];
+          }
 
-          buf[gy * MM_RES + gx] = isContour
-            ? packRGBA(Math.round(rgb[0] * 0.78), Math.round(rgb[1] * 0.78), Math.round(rgb[2] * 0.78))
-            : packRGBA(rgb[0], rgb[1], rgb[2]);
+          if (!isWater && !voidMask[idx]) {
+            const slope = Math.max(-6, Math.min(6, (h - hL) * 0.55 + (h - hU) * 0.55));
+            const shade = (1 + slope * 0.032) * (isContour ? 0.86 : 1);
+            const r = Math.max(0, Math.min(255, Math.round(rgb[0] * shade)));
+            const g = Math.max(0, Math.min(255, Math.round(rgb[1] * shade)));
+            const b = Math.max(0, Math.min(255, Math.round(rgb[2] * shade)));
+            buf[gy * MM_RES + gx] = packRGBA(r, g, b);
+          } else {
+            buf[gy * MM_RES + gx] = packRGBA(rgb[0], rgb[1], rgb[2]);
+          }
         }
       }
       mmBaseCtx.putImageData(img, 0, 0);
@@ -58,12 +74,45 @@
         mmBaseCtx.fillRect(x0, y0, bw, bh);
       }
     }
+    let mmDrawSkip = 0;
     function drawMinimap() {
-      if (!mmCtx) return;
+      if (!mmCtx || !mmCanvas || mmCanvas.offsetParent === null) return;
+      if ((++mmDrawSkip % 3) !== 0) return;
+      const mmSize = mmCanvas.width || MM_RES;
       mmCtx.imageSmoothingEnabled = false;
-      mmCtx.drawImage(mmBase, 0, 0, 120, 120);
+      mmCtx.drawImage(mmBase, 0, 0, mmSize, mmSize);
 
-      const toMm = (w) => (w / VOX + HALF_GRID) * (120 / mw);
+      const toMm = (w) => (w / VOX + HALF_GRID) * (mmSize / mw);
+      const mmMeta = (typeof window !== 'undefined' && window.__DEWKEEPER_MINIMAP_META__) ? window.__DEWKEEPER_MINIMAP_META__ : null;
+
+      if (mmMeta && Number.isFinite(mmMeta.wellWx) && Number.isFinite(mmMeta.wellWy)) {
+        const wx = toMm(mmMeta.wellWx);
+        const wy = toMm(mmMeta.wellWy);
+        mmCtx.fillStyle = '#5CE1E6';
+        mmCtx.beginPath();
+        mmCtx.arc(wx, wy, 3.2, 0, Math.PI * 2);
+        mmCtx.fill();
+        mmCtx.strokeStyle = '#FFF4D2';
+        mmCtx.lineWidth = 1;
+        mmCtx.stroke();
+      }
+
+      if (typeof props !== 'undefined' && Array.isArray(props)) {
+        for (let i = 0; i < props.length; i++) {
+          const p = props[i];
+          if (!p || p.destroyed || !p.modelKey) continue;
+          const k = p.modelKey;
+          const isHouse = k.startsWith('hut_') || k === 'desert_hut';
+          const isTrade = k === 'warehouse_ext' || k.startsWith('prof_station_') || k.startsWith('stall_');
+          if (!isHouse && !isTrade) continue;
+          const bx = Math.round(toMm(p.wx));
+          const by = Math.round(toMm(p.wy));
+          mmCtx.fillStyle = '#2B1B14';
+          mmCtx.fillRect(bx - 2, by - 2, 5, 5);
+          mmCtx.fillStyle = isTrade ? '#EAB054' : '#D96B43';
+          mmCtx.fillRect(bx - 1, by - 1, 3, 3);
+        }
+      }
 
       for (const f of collectibles) {
         if (f.collected) continue;
@@ -73,17 +122,28 @@
 
       for (const npc of npcs) {
         mmCtx.fillStyle = '#FDBA74';
-        mmCtx.fillRect(Math.round(toMm(npc.x)) - 1, Math.round(toMm(npc.y)) - 1, 3, 3);
+        mmCtx.fillRect(Math.round(toMm(npc.x)) - 1, Math.round(toMm(npc.y)) - 1, 2, 2);
       }
 
       const cx = toMm(player.x);
       const cy = toMm(player.y);
-      mmCtx.fillStyle = '#EF4444';
+      const camAng = typeof turn === 'number' ? turn : 0;
+      const coneAng = -camAng - Math.PI * 0.5;
+      mmCtx.save();
+      mmCtx.fillStyle = 'rgba(253, 230, 138, 0.16)';
       mmCtx.beginPath();
-      mmCtx.arc(cx, cy, 3, 0, Math.PI * 2);
+      mmCtx.moveTo(cx, cy);
+      mmCtx.arc(cx, cy, 16, coneAng - 0.42, coneAng + 0.42);
+      mmCtx.closePath();
       mmCtx.fill();
-      mmCtx.strokeStyle = '#FFFFFF';
-      mmCtx.lineWidth = 1;
+      mmCtx.restore();
+
+      mmCtx.fillStyle = '#F45B4B';
+      mmCtx.beginPath();
+      mmCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      mmCtx.fill();
+      mmCtx.strokeStyle = '#FFF6E5';
+      mmCtx.lineWidth = 1.1;
       mmCtx.stroke();
 
       const fx = -Math.sin(player.selfAngle);
@@ -91,9 +151,13 @@
       mmCtx.beginPath();
       mmCtx.moveTo(cx, cy);
       mmCtx.lineTo(cx + fx * 6, cy + fy * 6);
-      mmCtx.strokeStyle = '#7F1D1D';
-      mmCtx.lineWidth = 1.5;
+      mmCtx.strokeStyle = '#FFF6E5';
+      mmCtx.lineWidth = 1.4;
       mmCtx.stroke();
+
+      if (mmCompassEl) {
+        mmCompassEl.style.transform = `rotate(${((-camAng * 180) / Math.PI).toFixed(1)}deg)`;
+      }
     }
 
     // =========================================================================
