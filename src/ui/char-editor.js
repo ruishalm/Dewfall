@@ -14,7 +14,6 @@ import {
   HAT_COLORS,
   PLAYER_HAIR_STYLES,
   DEFAULT_PLAYER_APPEARANCE,
-  DONA_FLOR_PRESET,
   MBTI_TYPES,
   normalizeAppearance
 } from '../sim/villager-catalog.js';
@@ -58,9 +57,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   let draft = { ...DEFAULT_PLAYER_APPEARANCE };
   let activeTab = 'species';
   let angleRad = 0.55;
-  let isWalking = false;
   let walkPhase = 0;
-  let idlePhase = 0;
   let rafId = 0;
   let lastFrameTs = 0;
   let isDragging = false;
@@ -93,9 +90,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
           </div>
           <div class="ce-stage-meta">
             <div class="ce-stage-actions">
-              <button type="button" id="ceBtnWalk" class="lbtn lbtn-mini ce-stage-btn">🚶 Andar</button>
               <button type="button" id="ceBtnRandom" class="lbtn lbtn-mini ce-stage-btn">🎲 Aleatório</button>
-              <button type="button" id="ceBtnFlor" class="lbtn lbtn-mini ce-stage-btn">🌸 Dona Flor</button>
             </div>
             <label class="ce-name-field">
               <span class="ce-name-label">Nome</span>
@@ -126,9 +121,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   const canvas = modal.querySelector('#cePreviewCanvas');
   const modalTitleEl = modal.querySelector('#ceModalTitle');
   const btnClose = modal.querySelector('#ceBtnClose');
-  const btnWalk = modal.querySelector('#ceBtnWalk');
   const btnRandom = modal.querySelector('#ceBtnRandom');
-  const btnFlor = modal.querySelector('#ceBtnFlor');
   const nameInput = modal.querySelector('#ceNameInput');
   const mbtiPreview = modal.querySelector('#ceMbtiPreview');
   const tabButtons = Array.from(modal.querySelectorAll('.ce-tab-btn'));
@@ -136,13 +129,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   const btnCancel = modal.querySelector('#ceBtnCancel');
   const btnConfirm = modal.querySelector('#ceBtnConfirm');
 
-  function syncWalkButton() {
-    btnWalk.textContent = isWalking ? '🧍 Parar' : '🚶 Andar';
-    btnWalk.classList.toggle('active', isWalking);
-    btnWalk.setAttribute('aria-pressed', String(isWalking));
-  }
-
-  function renderSwatches(title, colors, selectedHex, onSelect) {
+  function renderSwatches(title, colors, selectedHex, onSelect, { allowCustom = false, customActive = false, onCustomSelect = null } = {}) {
     const section = document.createElement('div');
     section.className = 'ce-section';
 
@@ -171,6 +158,36 @@ export function createCharEditorModal({ onConfirm } = {}) {
         renderControls();
       });
       grid.appendChild(btn);
+    }
+
+    if (allowCustom && onCustomSelect) {
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.className = 'ce-swatch ce-swatch-custom';
+      const current = /^#[0-9A-F]{6}$/.test(selectedNorm) ? selectedNorm : normalizeColor(colors[0]);
+      picker.value = current;
+      picker.title = `${title}: cor personalizada`;
+      picker.setAttribute('aria-label', `${title}: escolher cor personalizada`);
+      if (customActive) {
+        picker.classList.add('active');
+        picker.style.backgroundColor = current;
+      }
+      picker.addEventListener('input', () => {
+        const hex = normalizeColor(picker.value);
+        picker.style.backgroundColor = hex;
+        picker.classList.add('active');
+        for (const swatch of grid.querySelectorAll('.ce-swatch:not(.ce-swatch-custom)')) {
+          swatch.classList.remove('active');
+          swatch.setAttribute('aria-pressed', 'false');
+        }
+        onCustomSelect(hex);
+        drawPreview();
+      });
+      picker.addEventListener('change', () => {
+        onCustomSelect(normalizeColor(picker.value));
+        renderControls();
+      });
+      grid.appendChild(picker);
     }
 
     section.appendChild(grid);
@@ -210,11 +227,11 @@ export function createCharEditorModal({ onConfirm } = {}) {
         const nextSpecies = sp.id;
         draft.species = nextSpecies;
         const validSkins = SKIN_BY_SPECIES[nextSpecies] || SKIN_BY_SPECIES.human;
-        if (!validSkins.some((c) => normalizeColor(c) === normalizeColor(draft.skin))) {
+        if (!draft.skinCustom && !validSkins.some((c) => normalizeColor(c) === normalizeColor(draft.skin))) {
           draft.skin = validSkins[0];
         }
         const validAccents = ACCENT_BY_SPECIES[nextSpecies] || ACCENT_BY_SPECIES.human;
-        if (!validAccents.some((c) => normalizeColor(c) === normalizeColor(draft.accent))) {
+        if (!draft.accentCustom && !validAccents.some((c) => normalizeColor(c) === normalizeColor(draft.accent))) {
           draft.accent = validAccents[0];
         }
         renderControls();
@@ -230,11 +247,27 @@ export function createCharEditorModal({ onConfirm } = {}) {
     tabContent.appendChild(
       renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
         draft.skin = hex;
+        draft.skinCustom = false;
+      }, {
+        allowCustom: true,
+        customActive: Boolean(draft.skinCustom),
+        onCustomSelect: (hex) => {
+          draft.skin = hex;
+          draft.skinCustom = true;
+        }
       })
     );
     tabContent.appendChild(
       renderSwatches('Detalhes / Chifres / Cauda', speciesAccents, draft.accent, (hex) => {
         draft.accent = hex;
+        draft.accentCustom = false;
+      }, {
+        allowCustom: true,
+        customActive: Boolean(draft.accentCustom),
+        onCustomSelect: (hex) => {
+          draft.accent = hex;
+          draft.accentCustom = true;
+        }
       })
     );
   }
@@ -350,11 +383,27 @@ export function createCharEditorModal({ onConfirm } = {}) {
     tabContent.appendChild(
       renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
         draft.skin = hex;
+        draft.skinCustom = false;
+      }, {
+        allowCustom: true,
+        customActive: Boolean(draft.skinCustom),
+        onCustomSelect: (hex) => {
+          draft.skin = hex;
+          draft.skinCustom = true;
+        }
       })
     );
     tabContent.appendChild(
       renderSwatches('Detalhes / Chifres / Cauda', speciesAccents, draft.accent, (hex) => {
         draft.accent = hex;
+        draft.accentCustom = false;
+      }, {
+        allowCustom: true,
+        customActive: Boolean(draft.accentCustom),
+        onCustomSelect: (hex) => {
+          draft.accent = hex;
+          draft.accentCustom = true;
+        }
       })
     );
   }
@@ -399,15 +448,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   }
 
   function drawPreview() {
-    const displayAngle = !isDragging && !isWalking
-      ? angleRad + Math.sin(idlePhase) * 0.05
-      : angleRad;
-    renderChibiTurntableToCanvas(
-      canvas,
-      draft,
-      displayAngle,
-      isWalking ? walkPhase : 0
-    );
+    renderChibiTurntableToCanvas(canvas, draft, angleRad, walkPhase);
   }
 
   function tick(ts) {
@@ -419,11 +460,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
     const dt = Math.min(0.1, Math.max(0, (ts - lastFrameTs) / 1000));
     lastFrameTs = ts;
 
-    if (isWalking) {
-      walkPhase += dt * 7.5;
-    } else {
-      idlePhase += dt * 2.1;
-    }
+    walkPhase += dt * 7.5;
 
     drawPreview();
     rafId = requestAnimationFrame(tick);
@@ -464,13 +501,10 @@ export function createCharEditorModal({ onConfirm } = {}) {
       draft.mbti = DEFAULT_PLAYER_APPEARANCE.mbti;
     }
     angleRad = 0.55;
-    isWalking = false;
     walkPhase = 0;
-    idlePhase = 0;
     activeTab = 'species';
 
     nameInput.value = draft.name || '';
-    syncWalkButton();
     renderControls();
 
     modal.classList.remove('hidden');
@@ -530,21 +564,16 @@ export function createCharEditorModal({ onConfirm } = {}) {
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
-  // Botões do palco
-  btnWalk.addEventListener('click', () => {
-    isWalking = !isWalking;
-    if (!isWalking) walkPhase = 0;
-    syncWalkButton();
-    drawPreview();
-  });
-
+  // Botão do palco
   btnRandom.addEventListener('click', () => {
     const species = pickRandom(Object.keys(SPECIES_META));
     draft = {
       ...draft,
       species,
       skin: pickRandom(SKIN_BY_SPECIES[species]),
+      skinCustom: false,
       accent: pickRandom(ACCENT_BY_SPECIES[species]),
+      accentCustom: false,
       hat: pickRandom(HAT_STYLES),
       hatColor: pickRandom(HAT_COLORS),
       hairStyle: pickRandom(PLAYER_HAIR_STYLES),
@@ -553,13 +582,6 @@ export function createCharEditorModal({ onConfirm } = {}) {
       pantsColor: pickRandom(PANTS_COLORS),
       mbti: pickRandom(MBTI_TYPES).code
     };
-    renderControls();
-    drawPreview();
-  });
-
-  btnFlor.addEventListener('click', () => {
-    draft = { ...DONA_FLOR_PRESET };
-    nameInput.value = draft.name || '';
     renderControls();
     drawPreview();
   });
