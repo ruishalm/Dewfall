@@ -251,6 +251,10 @@ function buildHudSnapshot(w) {
     merchantRelations: w.merchantRelations || {},
     recruitedMerchants: Array.isArray(w.recruitedMerchants) ? w.recruitedMerchants : [],
     playerProfession: w.playerProfession || null,
+    // recursos no topo p/ o HUD conferir custo de pesquisa e estoque
+    wood: w.wood ?? 0, stone: w.stone ?? 0, food: w.food ?? 0,
+    firewood: w.firewood ?? 0, straw: w.straw ?? 0, ore: w.ore ?? 0,
+    seeds: totalSeeds(w), bucketWater: w.bucketWater ?? 0,
     professionUnlocked: isProfessionUnlocked(w),
     caravan: w.caravan ? { ...w.caravan } : null,
     caravanScreen: (typeof window !== 'undefined' && window.__DEWKEEPER_CARAVAN_SCREEN__) ? window.__DEWKEEPER_CARAVAN_SCREEN__ : null,
@@ -1322,7 +1326,7 @@ const caravanModal = createCaravanModal({
       audio.playSfx(res.collectibleId ? 'dew' : 'build');
       if (res.collectibleId) {
         const spec = collectibleById(res.collectibleId);
-        hud.showToast(spec ? `✨ Colecionável obtido: ${spec.icon} ${spec.name}!` : res.message);
+        hud.showToast(spec ? `✨ Colecionável obtido: ${spec.icon} ${spec.name}!` : res.message, spec ? { panel: 'diario', tab: 'colecao' } : null);
       } else {
         hud.showToast(res.message);
       }
@@ -1760,7 +1764,7 @@ function frame(now) {
               const kind = critter.kind || 'songbird';
               if (discoverFauna(world, kind)) {
                 const meta = faunaById(kind);
-                if (meta) hud.showToast(`📖 Fauna descoberta: ${meta.icon} ${meta.name}!`);
+                if (meta) hud.showToast(`📖 Fauna descoberta: ${meta.icon} ${meta.name}!`, { panel: 'diario', tab: 'fauna' });
               }
             }
           }
