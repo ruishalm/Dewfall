@@ -78,8 +78,11 @@ import {
   declineVisitorMoveIn,
   applyVisitorChatProgress,
   getVisitorBadgeInfo,
-  shelterRefugee
+  shelterRefugee,
+  spawnTutorialRui
 } from './sim/visitors.js';
+import { notifyTutorial, skipTutorial, skipEpilogue } from './sim/tutorial.js';
+import { createTutorialCard } from './ui/tutorial-card.js';
 import { createDialogueProvider } from './ai/dialogue-provider.js';
 import { createNpcChat } from './ui/npc-chat.js';
 import {
@@ -154,6 +157,7 @@ if (!world) {
     remains: savedRemains,
     pace: DEFAULT_PACE,
     startMode: 'oasis',
+    tutorial: true,
     playerAppearance: loadGuardianAppearancePreset()
   });
 } else {
@@ -283,6 +287,18 @@ function buildHudSnapshot(w) {
 
 let hud = null;
 let renderer = null;
+let tutorialCard = null;
+
+function handleTutorialEvents(events) {
+  for (const ev of events || []) {
+    if (ev.message) hud?.showToast(ev.message);
+    if (ev.type === 'mission_done' || ev.type === 'tutorial_complete') audio.playSfx('dew');
+  }
+  if (events?.length) {
+    syncHud();
+    scheduleSaveCheckpoint(world);
+  }
+}
 let lastHoverCell = null;
 
 function findHutNearCell(w, gx, gy) {
@@ -557,6 +573,7 @@ function syncHud() {
     playerMoving: uiState.playerMoving
   });
   if (canvas) canvas.dataset.tool = uiState.panMode ? 'cursor' : (uiState.activeTool || 'cursor');
+  tutorialCard?.render(world, { playerMoving: uiState.playerMoving });
 }
 
 function isWithinReach(gx, gy) {
@@ -567,6 +584,7 @@ function isWithinReach(gx, gy) {
 
 // Apply a tool result: effects, sound, HUD and toast (shared by taps and walk-then-plant)
 function reportToolResult(res, gx, gy, tool, pickedLogs = 0) {
+  if (res.ok) handleTutorialEvents(notifyTutorial(world, { kind: 'tool', action: res.action || tool }));
   if (res.ok) {
     renderer?.triggerToolFx(gx, gy, res.action || tool);
     renderer?.syncStep(world, 0);
@@ -889,6 +907,7 @@ const handlers = {
       return;
     }
     restUntilDawn(world);
+    handleTutorialEvents(notifyTutorial(world, { kind: 'rest' }));
     hud?.hideSleepPrompt?.();
     audio.playSfx('dew');
     renderer?.syncDirty?.(world);
@@ -1073,6 +1092,7 @@ const handlers = {
       pace: world.pace || DEFAULT_PACE,
       shape: uiState.valleyShape || 'basin',
       startMode: 'oasis',
+      tutorial: true,
       playerAppearance: loadGuardianAppearancePreset()
     });
     uiState.placingSculptureId = null;
@@ -1259,6 +1279,40 @@ const charEditorModal = createCharEditorModal({
 });
 
 hud = createHud(hudRoot, handlers);
+tutorialCard = createTutorialCard({
+  onSkip() {
+    skipTutorial(world);
+    hud?.showToast('Tutorial pulado. O vale é seu, sem sussurros.');
+    syncHud();
+    scheduleSaveCheckpoint(world);
+  },
+  onSummonRui() {
+    const rui = spawnTutorialRui(world);
+    if (!rui) {
+      hud?.showToast('Já há um estrangeiro no vale. O Rui espera a vez dele.');
+      return;
+    }
+    world.tutorial.epilogue = 'summoned';
+    world.tutorial.ruiId = rui.id;
+    if (world.lastVisitorToast) {
+      hud?.showToast(world.lastVisitorToast);
+      world.lastVisitorToast = null;
+    }
+    audio.playSfx('dew');
+    renderer?.syncStep?.(world, 0);
+    syncHud();
+    scheduleSaveCheckpoint(world);
+  },
+  onSkipEpilogue() {
+    if (world.tutorial?.epilogue === 'summoned') {
+      world.tutorial.epilogue = 'done';
+    } else {
+      skipEpilogue(world);
+    }
+    syncHud();
+    scheduleSaveCheckpoint(world);
+  }
+});
 syncAudioButton();
 
 const caravanModal = createCaravanModal({
@@ -1590,6 +1644,9 @@ function frame(now) {
         lastPlayerMoveAt = now;
       }
       uiState.playerMoving = now - lastPlayerMoveAt < 650;
+      if (world.tutorial?.active && !world.tutorial.done?.walk) {
+        handleTutorialEvents(notifyTutorial(world, { kind: 'move', x: focusCell.gx, y: focusCell.gy }));
+      }
       world.focusX = focusCell.gx;
       world.focusY = focusCell.gy;
       // pisoteio: cada tile em que o jogador entra ganha uma marca (GDD §7.14)
@@ -1934,6 +1991,10 @@ function freezeNpcForChat(npc, pCell, seconds = 12) {
 
 function welcomeVisitorOrRefugee(npc, pCell) {
   if (!npc || !npc.isVisitor) return false;
+  if (npc.neverSettles) {
+    hud?.showToast('O Rui é só de passagem — ele não fica nem entra pra vila.');
+    return false;
+  }
   const resAcc = acceptVisitorAsResident(world, npc.id);
   if (resAcc.ok) {
     audio.playSfx('dew');
@@ -1993,7 +2054,7 @@ async function handleChatSend({ npcId, text }) {
     playerProfile: world.playerAppearance
   });
 
-  if (npc.isVisitor) {
+  if (npc.isVisitor && !npc.neverSettles) {
     const prog = applyVisitorChatProgress(npc, world, { playerText: cleanText, intentKind: res.intentKind || res.topic });
     if (prog?.advanced) {
       hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! (${prog.stage}/${npc.targetStages})`);
@@ -2241,6 +2302,7 @@ landingHub = createLandingHub({
     pace: pace || DEFAULT_PACE,
     shape: uiState.valleyShape || 'basin',
     startMode: 'oasis',
+    tutorial: true,
     playerAppearance: appearance || loadGuardianAppearancePreset()
   }),
   onEnterWorld: (loadedWorld, slotId, slotName) => {
