@@ -118,11 +118,12 @@ export function createHud(rootEl, handlers = {}) {
           <span class="mob-stat">🫐<span id="mobFood">0</span></span>
           <span class="mob-stat">👥<span id="mobPop">0</span></span>
         </div>
-        <div class="hud-mob-btns">
-          <button class="btn-icon mob-btn" id="btnMobInventory" type="button" title="Estoque" aria-label="Estoque">🎒</button>
-          <button class="btn-icon mob-btn" id="btnMobProf" type="button" title="Ofícios & Coleção" aria-label="Ofícios e Coleção">📜</button>
-          <button class="btn-icon mob-btn hud-all-btn" id="btnMobExpand" type="button" title="Tudo: Hub, Visual, Mochila, Diário e configurações" aria-expanded="false" aria-label="Abrir gaveta com tudo">☰<span class="hud-all-label">Tudo</span></button>
-        </div>
+        <button class="btn-icon mob-btn hud-all-btn" id="btnMobExpand" type="button" title="Tudo: Hub e configurações" aria-expanded="false" aria-label="Abrir gaveta com tudo">☰<span class="hud-all-label">Tudo</span><span class="ux-dot hidden" data-dot="tudo" aria-hidden="true"></span></button>
+        <nav class="hud-mob-nav" aria-label="Sistemas do vale">
+          <button class="mob-nav-btn" id="btnMobDiario" type="button" aria-label="Abrir Diário do Vale: Moradores, Fauna e Coleção">📖<span>Diário</span><span class="ux-dot hidden" data-dot="diario" aria-hidden="true"></span></button>
+          <button class="mob-nav-btn" id="btnMobVila" type="button" aria-label="Abrir Vila: Especialistas, Estoque e Prestígio">🏠<span>Vila</span><span class="ux-dot hidden" data-dot="vila" aria-hidden="true"></span></button>
+          <button class="mob-nav-btn" id="btnMobGuardiao" type="button" aria-label="Abrir Guardião: Profissão e Visual">🎭<span>Guardião</span><span class="ux-dot hidden" data-dot="guardiao" aria-hidden="true"></span></button>
+        </nav>
       </div>
       <div class="hud-island hud-island-left">
         <div class="hud-pills">
@@ -161,9 +162,9 @@ export function createHud(rootEl, handlers = {}) {
           <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
           <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
           <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
-          <button class="link-pill" id="btnInventory" title="Ver estoque secundário da vila (lenha, pão, palha, minério, ferramentas)">🎒 Estoque</button>
-          <button class="link-pill" id="btnProfessions" title="Ofícios, técnicas aprendidas (★) e pesquisas da vila">📜 Ofícios</button>
-          <button class="link-pill" id="btnPlayerProf" title="Escolher especialidade do Guardião (Botânico, Arquiteto, Artesão ou Aguadeiro)">🎭 Profissão</button>
+          <button class="link-pill ux-entry" id="btnDiario" title="Diário do Vale: Moradores, Fauna e Coleção">📖<span>Diário do Vale</span><span class="ux-dot hidden" data-dot="diario" aria-hidden="true"></span></button>
+          <button class="link-pill ux-entry" id="btnVila" title="Vila: Especialistas e técnicas, Estoque e Prestígio">🏠<span>Vila</span><span class="ux-dot hidden" data-dot="vila" aria-hidden="true"></span></button>
+          <button class="link-pill ux-entry" id="btnGuardiao" title="Guardião: Profissão e Visual">🎭<span id="guardiaoBtnLabel">Guardião</span><span class="ux-dot hidden" data-dot="guardiao" aria-hidden="true"></span></button>
         </div>
       </div>
       <div class="hud-island hud-island-right">
@@ -172,37 +173,38 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
-          <button class="link-pill" id="btnMirror" title="Personalizar aparência do Guardião">🪞 Visual</button>
           <button class="link-pill dev-only" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
           <button class="btn-icon dev-only" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <a class="btn-icon btn-icon-link dev-only" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
         </div>
       </div>
-      <div class="debug-drawer hidden" id="inventoryPopover" style="left:12px; right:auto; width:auto; min-width:210px;">
-        <div style="font-size: 12px; font-weight: 700; color: #FDE68A; margin-bottom: 6px;">Estoque da Vila</div>
-        <div style="display:flex; flex-wrap:wrap; gap:6px;">
-          <span class="res-chip" id="chipFirewood" title="Lenha: fogueiras, forno e forja"><span class="res-icon">🔥</span><span id="resFirewood">0</span></span>
-          <span class="res-chip" title="Pão cozido no Forno"><span class="res-icon">🍞</span><span id="resBread">0</span></span>
-          <span class="res-chip" title="Palha / cobertura morta"><span class="res-icon">🌾</span><span id="resStraw">0</span></span>
-          <span class="res-chip" title="Minério extraído pelo Mineiro"><span class="res-icon">⛓️</span><span id="resOre">0</span></span>
-          <span class="res-chip" title="Carvão da Carvoaria"><span class="res-icon">⚫</span><span id="resCharcoal">0</span></span>
-          <span class="res-chip" title="Ferramentas do Ferreiro"><span class="res-icon">⚒️</span><span id="resTools">0</span></span>
+      <div class="ux-backdrop hidden" id="uxBackdrop"></div>
+      <section class="ux-panel hidden" id="diarioPanel" role="dialog" aria-modal="false" aria-label="Diário do Vale">
+        <div class="ux-panel-head">
+          <span class="ux-panel-title">📖 Diário do Vale</span>
+          <button class="hi-close" id="btnDiarioClose" type="button" aria-label="Fechar Diário do Vale">✕</button>
         </div>
-      </div>
-      <div class="debug-drawer hidden prof-popover" id="professionsPopover">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span style="font-size:12.5px; font-weight:700; color:#FDE68A;">📜 Ofícios & Álbum</span>
-          <button class="hi-close" id="btnProfClose" aria-label="Fechar">✕</button>
+        <div class="ux-tabs" id="diarioTabs" role="tablist">
+          <button class="ux-tab active" type="button" role="tab" data-diario-tab="moradores">👥<span>Moradores</span><small id="albumCountLabel">0/200</small><span class="ux-dot hidden" data-dot="moradores" aria-hidden="true"></span></button>
+          <button class="ux-tab" type="button" role="tab" data-diario-tab="fauna">🦋<span>Fauna</span><small id="faunaCountLabel">0/${FAUNA_CATALOG.length}</small><span class="ux-dot hidden" data-dot="fauna" aria-hidden="true"></span></button>
+          <button class="ux-tab" type="button" role="tab" data-diario-tab="colecao">🖼️<span>Coleção</span><small id="collectionCountLabel">0/${COLLECTIBLE_CATALOG.length}</small><span class="ux-dot hidden" data-dot="colecao" aria-hidden="true"></span></button>
         </div>
-        <div class="build-tabs" id="profTabs" style="margin-bottom:8px;">
-          <button class="build-tab active" data-prof-tab="workers">📜 Especialistas</button>
-          <button class="build-tab" data-prof-tab="album">📖 Álbum <span id="albumCountLabel">(0/200)</span></button>
-          <button class="build-tab" data-prof-tab="fauna">🦋 Fauna <span id="faunaCountLabel">(0/${FAUNA_CATALOG.length})</span></button>
-          <button class="build-tab" data-prof-tab="collection">🖼️ Coleção <span id="collectionCountLabel">(0/${COLLECTIBLE_CATALOG.length})</span></button>
+        <div class="ux-progress" aria-hidden="true"><div class="ux-progress-fill" id="diarioProgressFill"></div></div>
+        <div class="ux-list" id="diarioList"></div>
+      </section>
+      <section class="ux-panel hidden" id="vilaPanel" role="dialog" aria-modal="false" aria-label="Vila">
+        <div class="ux-panel-head">
+          <span class="ux-panel-title">🏠 Vila</span>
+          <button class="hi-close" id="btnVilaClose" type="button" aria-label="Fechar Vila">✕</button>
         </div>
-        <div class="prof-list" id="profList"></div>
-      </div>
+        <div class="ux-tabs" id="vilaTabs" role="tablist">
+          <button class="ux-tab active" type="button" role="tab" data-vila-tab="especialistas">📜<span>Especialistas</span><small>técnicas</small><span class="ux-dot hidden" data-dot="pesquisa" aria-hidden="true"></span></button>
+          <button class="ux-tab" type="button" role="tab" data-vila-tab="estoque">🎒<span>Estoque</span><small>recursos</small></button>
+          <button class="ux-tab" type="button" role="tab" data-vila-tab="prestigio">🏛️<span>Prestígio</span><small id="prestigeTabLabel">0</small></button>
+        </div>
+        <div class="ux-list" id="vilaList"></div>
+      </section>
     </div>
 
     <!-- Discreet Caravan Edge Arrow -->
@@ -416,11 +418,15 @@ export function createHud(rootEl, handlers = {}) {
     <div class="prof-modal-backdrop hidden" id="playerProfModal">
       <div class="prof-modal-card">
         <div class="prof-modal-head">
-          <span>🎭 Profissão do Guardião</span>
+          <span>🎭 Guardião</span>
           <button class="hi-close" id="btnPlayerProfClose" aria-label="Fechar">✕</button>
         </div>
+        <div class="ux-section-title">Profissão do Guardião</div>
         <div class="prof-sub" id="playerProfSubtitle">Escolha uma especialidade ativa (você pode trocar a qualquer momento).</div>
         <div class="prof-modal-grid" id="playerProfGrid"></div>
+        <div class="ux-section-title">Visual</div>
+        <div class="prof-sub">Aparência do Guardião: espécie, cabelo, roupa e chapéu.</div>
+        <button class="btn-secondary prof-btn" id="btnGuardiaoVisual" type="button">🪞 Mudar visual do Guardião</button>
       </div>
     </div>
   `;
@@ -434,8 +440,9 @@ export function createHud(rootEl, handlers = {}) {
     mobStone: rootEl.querySelector('#mobStone'),
     mobFood: rootEl.querySelector('#mobFood'),
     mobPop: rootEl.querySelector('#mobPop'),
-    btnMobInventory: rootEl.querySelector('#btnMobInventory'),
-    btnMobProf: rootEl.querySelector('#btnMobProf'),
+    btnMobDiario: rootEl.querySelector('#btnMobDiario'),
+    btnMobVila: rootEl.querySelector('#btnMobVila'),
+    btnMobGuardiao: rootEl.querySelector('#btnMobGuardiao'),
     btnMobExpand: rootEl.querySelector('#btnMobExpand'),
     timeBtns: [...rootEl.querySelectorAll('[data-time-mode]')],
     pillEra: rootEl.querySelector('#pillEra'),
@@ -453,28 +460,30 @@ export function createHud(rootEl, handlers = {}) {
     resWood: rootEl.querySelector('#resWood'),
     resStone: rootEl.querySelector('#resStone'),
     resFood: rootEl.querySelector('#resFood'),
-    resBread: rootEl.querySelector('#resBread'),
-    resStraw: rootEl.querySelector('#resStraw'),
-    resCharcoal: rootEl.querySelector('#resCharcoal'),
-    resOre: rootEl.querySelector('#resOre'),
-    resTools: rootEl.querySelector('#resTools'),
     resPop: rootEl.querySelector('#resPop'),
-    btnInventory: rootEl.querySelector('#btnInventory'),
-    inventoryPopover: rootEl.querySelector('#inventoryPopover'),
-    btnProfessions: rootEl.querySelector('#btnProfessions'),
-    professionsPopover: rootEl.querySelector('#professionsPopover'),
-    btnProfClose: rootEl.querySelector('#btnProfClose'),
-    profTabs: rootEl.querySelector('#profTabs'),
+    btnDiario: rootEl.querySelector('#btnDiario'),
+    btnVila: rootEl.querySelector('#btnVila'),
+    btnGuardiao: rootEl.querySelector('#btnGuardiao'),
+    guardiaoBtnLabel: rootEl.querySelector('#guardiaoBtnLabel'),
+    uxBackdrop: rootEl.querySelector('#uxBackdrop'),
+    diarioPanel: rootEl.querySelector('#diarioPanel'),
+    vilaPanel: rootEl.querySelector('#vilaPanel'),
+    btnDiarioClose: rootEl.querySelector('#btnDiarioClose'),
+    btnVilaClose: rootEl.querySelector('#btnVilaClose'),
+    diarioTabs: rootEl.querySelector('#diarioTabs'),
+    vilaTabs: rootEl.querySelector('#vilaTabs'),
     albumCountLabel: rootEl.querySelector('#albumCountLabel'),
     faunaCountLabel: rootEl.querySelector('#faunaCountLabel'),
     collectionCountLabel: rootEl.querySelector('#collectionCountLabel'),
-    profList: rootEl.querySelector('#profList'),
-    btnPlayerProf: rootEl.querySelector('#btnPlayerProf'),
+    prestigeTabLabel: rootEl.querySelector('#prestigeTabLabel'),
+    diarioProgressFill: rootEl.querySelector('#diarioProgressFill'),
+    diarioList: rootEl.querySelector('#diarioList'),
+    vilaList: rootEl.querySelector('#vilaList'),
+    btnGuardiaoVisual: rootEl.querySelector('#btnGuardiaoVisual'),
     playerProfModal: rootEl.querySelector('#playerProfModal'),
     playerProfSubtitle: rootEl.querySelector('#playerProfSubtitle'),
     playerProfGrid: rootEl.querySelector('#playerProfGrid'),
     btnPlayerProfClose: rootEl.querySelector('#btnPlayerProfClose'),
-    btnMirror: rootEl.querySelector('#btnMirror'),
     caravanPointer: rootEl.querySelector('#caravanPointer'),
     caravanPtrIcon: rootEl.querySelector('#caravanPtrIcon'),
     caravanPtrLabel: rootEl.querySelector('#caravanPtrLabel'),
@@ -498,8 +507,6 @@ export function createHud(rootEl, handlers = {}) {
     seedTabs: rootEl.querySelector('#seedTabs'),
     seedList: rootEl.querySelector('#seedList'),
     seedBlurb: rootEl.querySelector('#seedBlurb'),
-    resFirewood: rootEl.querySelector('#resFirewood'),
-    chipFirewood: rootEl.querySelector('#chipFirewood'),
     axeDrawer: rootEl.querySelector('#axeDrawer'),
     axeList: rootEl.querySelector('#axeList'),
     houseInspector: rootEl.querySelector('#houseInspector'),
@@ -558,7 +565,6 @@ export function createHud(rootEl, handlers = {}) {
   let activeTool = null;
   let isPanActive = false;
   let isDebugOpen = false;
-  let isInventoryOpen = false;
   let isMobileTopExpanded = false;
   let toastTimer = null;
 
@@ -566,7 +572,9 @@ export function createHud(rootEl, handlers = {}) {
     isMobileTopExpanded = Boolean(next);
     refs.hudTop?.classList.toggle('mobile-expanded', isMobileTopExpanded);
     if (refs.btnMobExpand) {
-      refs.btnMobExpand.innerHTML = isMobileTopExpanded ? '✕<span class="hud-all-label">Fechar</span>' : '☰<span class="hud-all-label">Tudo</span>';
+      refs.btnMobExpand.innerHTML = (isMobileTopExpanded ? '✕<span class="hud-all-label">Fechar</span>' : '☰<span class="hud-all-label">Tudo</span>')
+        + '<span class="ux-dot hidden" data-dot="tudo" aria-hidden="true"></span>';
+      refreshDots();
       refs.btnMobExpand.setAttribute('aria-expanded', String(isMobileTopExpanded));
       refs.btnMobExpand.classList.toggle('active', isMobileTopExpanded);
     }
@@ -774,18 +782,10 @@ export function createHud(rootEl, handlers = {}) {
       renderSeedList(true);
     });
   }
-  if (refs.btnInventory && refs.inventoryPopover) {
-    refs.btnInventory.addEventListener('click', () => {
-      isInventoryOpen = !isInventoryOpen;
-      refs.inventoryPopover.classList.toggle('hidden', !isInventoryOpen);
-      refs.btnInventory.classList.toggle('active', isInventoryOpen);
-      refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
-    });
-  }
   try {
     if (refs.btnMobExpand && !localStorage.getItem('dewkeeper_hud_drawer_hint_seen')) {
       refs.btnMobExpand.classList.add('hint-pulse');
-      refs.btnMobExpand.title = 'Tudo fica aqui: Hub, Visual, Mochila, Diário e configurações';
+      refs.btnMobExpand.title = 'Tudo fica aqui: Hub e configurações';
     }
   } catch {}
   refs.btnMobExpand?.addEventListener('click', () => {
@@ -796,15 +796,115 @@ export function createHud(rootEl, handlers = {}) {
   for (const btn of refs.timeBtns || []) {
     btn.addEventListener('click', () => handlers.onSetTimeMode?.(btn.dataset.timeMode));
   }
-  refs.btnMobInventory?.addEventListener('click', () => refs.btnInventory?.click());
-  refs.btnMobProf?.addEventListener('click', () => refs.btnProfessions?.click());
 
-  let isProfessionsOpen = false;
-  let profTab = 'workers';
+  // ===== Diário do Vale / Vila / Guardião (UX colecionáveis & profissões) =====
+  // Uma casa para cada sistema: Diário = consulta (Moradores/Fauna/Coleção),
+  // Vila = ação (Especialistas/Estoque/Prestígio), Guardião = Profissão+Visual.
+  let openPanel = null; // 'diario' | 'vila' | null
+  let diarioTab = 'moradores';
+  let vilaTab = 'especialistas';
   let albumRarityFilter = 'all';
   let collectionCatFilter = 'all';
+  let selectedDetail = null; // { kind: 'moradores'|'fauna'|'colecao', id }
   let lastWorldForProf = null;
   let lastUiStateForProf = {};
+  let lastDiarioSig = '';
+  let lastVilaSig = '';
+  let prevProfessionUnlocked = null;
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Dot de novidade persistente: só apaga ao abrir a aba certa.
+  const SEEN_KEY = 'dewkeeper_ux_seen_v1';
+  const seen = (() => {
+    const base = { moradores: [], fauna: [], colecao: [], pesquisa: [], profissao: false };
+    try {
+      const raw = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        for (const k of ['moradores', 'fauna', 'colecao', 'pesquisa']) {
+          if (Array.isArray(raw[k])) base[k] = raw[k].filter((x) => typeof x === 'string');
+        }
+        base.profissao = Boolean(raw.profissao);
+      }
+    } catch {}
+    return base;
+  })();
+  function saveSeen() {
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {}
+  }
+  let novelty = { moradores: false, fauna: false, colecao: false, pesquisa: false, profissao: false };
+  let noveltySig = '';
+
+  function researchAvailableSigs(world) {
+    const sigs = [];
+    for (const v of world?.villagers || []) {
+      if (!v || getTechsForJob(v.job).length === 0) continue;
+      const next = getNextResearchableTech(v);
+      if (next && canAttemptResearch(world, v, next.id).ok) sigs.push(`${v.id}:${next.id}`);
+    }
+    return sigs;
+  }
+
+  function computeNovelty(world) {
+    if (!world) return;
+    const moradores = new Set(Array.isArray(world.discoveredVillagers) ? world.discoveredVillagers : []);
+    for (const v of world.villagers || []) if (v?.catalogId) moradores.add(v.catalogId);
+    const fauna = Array.isArray(world.discoveredFauna) ? world.discoveredFauna : [];
+    const colecao = Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles : [];
+    const pesquisa = researchAvailableSigs(world);
+    const sig = [moradores.size, fauna.length, colecao.length, pesquisa.join(','),
+      Boolean(world.professionUnlocked), world.playerProfession || '',
+      seen.moradores.length, seen.fauna.length, seen.colecao.length,
+      seen.pesquisa.length, seen.profissao].join('|');
+    if (sig === noveltySig) return;
+    noveltySig = sig;
+    novelty = {
+      moradores: [...moradores].some((id) => !seen.moradores.includes(id)),
+      fauna: fauna.some((id) => !seen.fauna.includes(id)),
+      colecao: colecao.some((id) => !seen.colecao.includes(id)),
+      pesquisa: pesquisa.some((id) => !seen.pesquisa.includes(id)),
+      profissao: Boolean(world.professionUnlocked) && !world.playerProfession && !seen.profissao
+    };
+    refreshDots();
+  }
+
+  function refreshDots() {
+    const map = {
+      diario: novelty.moradores || novelty.fauna || novelty.colecao,
+      vila: novelty.pesquisa,
+      guardiao: novelty.profissao,
+      tudo: novelty.profissao,
+      moradores: novelty.moradores,
+      fauna: novelty.fauna,
+      colecao: novelty.colecao,
+      pesquisa: novelty.pesquisa
+    };
+    rootEl.querySelectorAll('[data-dot]').forEach((el) => {
+      el.classList.toggle('hidden', !map[el.dataset.dot]);
+    });
+  }
+
+  function markSeen(kind, world) {
+    if (!world) return;
+    if (kind === 'moradores') {
+      const ids = new Set(Array.isArray(world.discoveredVillagers) ? world.discoveredVillagers : []);
+      for (const v of world.villagers || []) if (v?.catalogId) ids.add(v.catalogId);
+      seen.moradores = [...new Set([...seen.moradores, ...ids])];
+    } else if (kind === 'fauna') {
+      seen.fauna = [...new Set([...seen.fauna, ...(world.discoveredFauna || [])])];
+    } else if (kind === 'colecao') {
+      seen.colecao = [...new Set([...seen.colecao, ...(world.discoveredCollectibles || [])])];
+    } else if (kind === 'pesquisa') {
+      seen.pesquisa = [...new Set([...seen.pesquisa, ...researchAvailableSigs(world)])];
+    } else if (kind === 'profissao') {
+      seen.profissao = true;
+    } else return;
+    saveSeen();
+    noveltySig = '';
+    computeNovelty(world);
+  }
+
   function getAlbumSets(world) {
     const currentSet = new Set(Array.isArray(world?.discoveredVillagers) ? world.discoveredVillagers : []);
     for (const v of world?.villagers || []) {
@@ -822,173 +922,329 @@ export function createHud(rootEl, handlers = {}) {
     return { currentSet, accountSet };
   }
 
-  function renderProfessionsList(world) {
-    if (!refs.profList || !world) return;
-    lastWorldForProf = world;
-    const { currentSet, accountSet } = getAlbumSets(world);
-    if (refs.albumCountLabel) refs.albumCountLabel.textContent = `(${accountSet.size}/${VILLAGER_CATALOG.length})`;
-    const faunaSet = new Set(Array.isArray(world.discoveredFauna) ? world.discoveredFauna : []);
-    if (refs.faunaCountLabel) refs.faunaCountLabel.textContent = `(${faunaSet.size}/${FAUNA_CATALOG.length})`;
-    const discoveredCol = Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles : [];
-    const discoveredColSet = new Set(discoveredCol);
-    if (refs.collectionCountLabel) refs.collectionCountLabel.textContent = `(${discoveredColSet.size}/${COLLECTIBLE_CATALOG.length})`;
+  function syncPanelChrome() {
+    refs.diarioPanel?.classList.toggle('hidden', openPanel !== 'diario');
+    refs.vilaPanel?.classList.toggle('hidden', openPanel !== 'vila');
+    refs.uxBackdrop?.classList.toggle('hidden', !openPanel);
+    refs.btnDiario?.classList.toggle('active', openPanel === 'diario');
+    refs.btnMobDiario?.classList.toggle('active', openPanel === 'diario');
+    refs.btnVila?.classList.toggle('active', openPanel === 'vila');
+    refs.btnMobVila?.classList.toggle('active', openPanel === 'vila');
+    refs.diarioTabs?.querySelectorAll('[data-diario-tab]').forEach((b) => {
+      const active = b.dataset.diarioTab === diarioTab;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    refs.vilaTabs?.querySelectorAll('[data-vila-tab]').forEach((b) => {
+      const active = b.dataset.vilaTab === vilaTab;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+  }
 
-    if (profTab === 'collection') {
-      const prestige = computeVillagePrestige(world);
-      const artCount = Array.isArray(world.socialArt) ? world.socialArt.length : 0;
+  function openUxPanel(panel, tab) {
+    if (panel === 'diario' && tab) diarioTab = tab;
+    if (panel === 'vila' && tab) vilaTab = tab;
+    openPanel = panel;
+    setMobileTopExpanded(false);
+    syncPanelChrome();
+    if (lastWorldForProf) {
+      if (panel === 'diario') { markSeen(diarioTab, lastWorldForProf); renderDiario(lastWorldForProf, true); }
+      else { if (vilaTab === 'especialistas') markSeen('pesquisa', lastWorldForProf); renderVila(lastWorldForProf, true); }
+    }
+  }
+
+  function closeUxPanels() {
+    openPanel = null;
+    syncPanelChrome();
+  }
+
+  function toggleUxPanel(panel) {
+    if (openPanel === panel) closeUxPanels();
+    else openUxPanel(panel);
+  }
+
+  refs.btnDiario?.addEventListener('click', () => toggleUxPanel('diario'));
+  refs.btnMobDiario?.addEventListener('click', () => toggleUxPanel('diario'));
+  refs.btnVila?.addEventListener('click', () => toggleUxPanel('vila'));
+  refs.btnMobVila?.addEventListener('click', () => toggleUxPanel('vila'));
+  refs.btnDiarioClose?.addEventListener('click', closeUxPanels);
+  refs.btnVilaClose?.addEventListener('click', closeUxPanels);
+  refs.uxBackdrop?.addEventListener('click', closeUxPanels);
+  refs.diarioTabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-diario-tab]');
+    if (btn) openUxPanel('diario', btn.dataset.diarioTab);
+  });
+  refs.vilaTabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-vila-tab]');
+    if (btn) openUxPanel('vila', btn.dataset.vilaTab);
+  });
+
+  // ---------- Diário do Vale ----------
+  function uxCard({ kind, id, iconHtml, name, sub, locked }) {
+    const selected = selectedDetail?.kind === kind && selectedDetail?.id === id;
+    return `<button type="button" class="ux-card${locked ? ' locked' : ''}${selected ? ' selected' : ''}"
+      data-detail-kind="${kind}" data-detail-id="${esc(id)}" aria-pressed="${selected}">
+      <span class="ux-card-icon">${iconHtml}</span>
+      <span class="ux-card-name">${esc(name)}</span>
+      <span class="ux-card-sub">${esc(sub)}</span>
+    </button>`;
+  }
+
+  function renderDiario(world, force = false) {
+    if (!refs.diarioList || !world) return;
+    const { currentSet, accountSet } = getAlbumSets(world);
+    const faunaSet = new Set(Array.isArray(world.discoveredFauna) ? world.discoveredFauna : []);
+    const colSet = new Set(Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles : []);
+    if (refs.albumCountLabel) refs.albumCountLabel.textContent = `${accountSet.size}/${VILLAGER_CATALOG.length}`;
+    if (refs.faunaCountLabel) refs.faunaCountLabel.textContent = `${faunaSet.size}/${FAUNA_CATALOG.length}`;
+    if (refs.collectionCountLabel) refs.collectionCountLabel.textContent = `${colSet.size}/${COLLECTIBLE_CATALOG.length}`;
+    const totals = {
+      moradores: [accountSet.size, VILLAGER_CATALOG.length],
+      fauna: [faunaSet.size, FAUNA_CATALOG.length],
+      colecao: [colSet.size, COLLECTIBLE_CATALOG.length]
+    };
+    const [done, total] = totals[diarioTab] || [0, 1];
+    if (refs.diarioProgressFill) refs.diarioProgressFill.style.width = `${Math.round((done / Math.max(1, total)) * 100)}%`;
+
+    const sig = [diarioTab, albumRarityFilter, collectionCatFilter,
+      selectedDetail ? `${selectedDetail.kind}:${selectedDetail.id}` : '',
+      accountSet.size, currentSet.size, faunaSet.size, colSet.size,
+      lastUiStateForProf?.placingSculptureId || '',
+      JSON.stringify(world.collectibleInventory || {})].join('|');
+    if (!force && sig === lastDiarioSig) return;
+    lastDiarioSig = sig;
+
+    if (diarioTab === 'colecao') {
       const placingId = lastUiStateForProf?.placingSculptureId || null;
       const placingSpec = placingId ? collectibleById(placingId) : null;
-      const prestigeBanner = `
-        <div class="cm-prestige-banner">
-          <span>🏛️ Prestígio da Vila: <strong>${prestige}</strong> · Obras na praça: <strong>${artCount}</strong></span>
-          ${placingSpec ? `
-            <div class="cm-placing-hint">
-              <span>📍 Clique na Praça do Oásis ou Lote Social para instalar <strong>${placingSpec.icon} ${placingSpec.name}</strong></span>
-              <button class="debug-btn" type="button" data-cancel-sculpture="1">Cancelar</button>
-            </div>
-          ` : ''}
-        </div>
-      `;
-      const catFilterBar = `
-        <div class="album-filters">
-          <button class="debug-btn${collectionCatFilter === 'all' ? ' active' : ''}" data-collect-cat="all">Todos</button>
-          ${COLLECTIBLE_CATEGORIES.map((cat) => `
-            <button class="debug-btn${collectionCatFilter === cat.id ? ' active' : ''}" data-collect-cat="${cat.id}">${cat.icon} ${cat.label}</button>
-          `).join('')}
-        </div>
-      `;
-      const filteredCol = COLLECTIBLE_CATALOG.filter((item) => collectionCatFilter === 'all' || item.category === collectionCatFilter);
       const catMap = Object.fromEntries(COLLECTIBLE_CATEGORIES.map((c) => [c.id, c]));
-      refs.profList.innerHTML = prestigeBanner + catFilterBar + `<div class="album-grid">${filteredCol.map((item) => {
-        const unlocked = discoveredColSet.has(item.id);
-        const cat = catMap[item.category] || { label: item.category, icon: '📦' };
-        const rar = RARITY_META[item.rarity] || RARITY_META.uncommon;
+      const filtered = COLLECTIBLE_CATALOG.filter((i) => collectionCatFilter === 'all' || i.category === collectionCatFilter);
+      let detail = '';
+      const sel = selectedDetail?.kind === 'colecao' ? collectibleById(selectedDetail.id) : null;
+      if (sel) {
+        const unlocked = colSet.has(sel.id);
+        const cat = catMap[sel.category] || { label: sel.category, icon: '📦' };
+        const rar = RARITY_META[sel.rarity] || RARITY_META.uncommon;
+        let action = '';
         if (!unlocked) {
-          return `
-            <div class="album-card locked" title="Encontrado com mercadores">
-              <div class="album-species-icon">❔</div>
-              <div class="album-name">???</div>
-              <div class="album-sub">${rar.icon} ${rar.label} · ${cat.icon} ${cat.label}</div>
-              <div class="album-hint">Encontrado com mercadores</div>
-            </div>
-          `;
+          action = '<div class="ux-detail-note">Ainda não descoberto. Colecionáveis aparecem com os mercadores da caravana — quando ela acampar, vale espiar a banca.</div>';
+        } else if (sel.category === 'sculpture') {
+          const invCount = world.collectibleInventory?.[sel.id] || 0;
+          action = hasCollectible(world, sel.id) && invCount > 0
+            ? `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${sel.id}">🗿 Colocar na Praça (${invCount})</button>`
+            : '<span class="album-tag current">✓ Exposta na praça</span>';
+        } else if (sel.category === 'hat') {
+          action = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${esc(sel.hatStyle || '')}" data-equip-hat-name="${esc(sel.name)}">👒 Usar no Guardião</button>`;
+        } else {
+          action = '<div class="ux-detail-note">🛋️ Para usar: entre numa casa e abra <strong>Mobiliar</strong> — ele aparece entre os móveis.</div>';
         }
-        let actionHtml = '';
-        if (item.category === 'sculpture') {
-          const invCount = world.collectibleInventory?.[item.id] || 0;
-          if (hasCollectible(world, item.id) && invCount > 0) {
-            actionHtml = `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${item.id}">🗿 Colocar na Praça (${invCount})</button>`;
-          } else {
-            actionHtml = '<span class="album-tag current">✓ Exposta na praça</span>';
-          }
-        } else if (item.category === 'craft' || item.category === 'painting') {
-          actionHtml = '<span class="album-tag current">🛋️ Disponível em Mobiliar Casa</span>';
-        } else if (item.category === 'hat') {
-          actionHtml = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${item.hatStyle || ''}" data-equip-hat-name="${item.name}">👒 Usar no Guardião</button>`;
-        }
-        return `
-          <div class="album-card" title="${item.desc || item.name}">
-            <div class="album-species-icon">${item.icon}</div>
-            <div class="album-name">${item.name}</div>
-            <div class="album-sub">${cat.icon} ${cat.label} · ${rar.icon} ${rar.label}</div>
-            <div class="album-hint">${item.desc || ''}</div>
-            ${actionHtml}
-          </div>
-        `;
-      }).join('')}</div>`;
-      return;
-    }
-
-    if (profTab === 'fauna') {
-      refs.profList.innerHTML = `<div class="album-grid">${FAUNA_CATALOG.map((f) => {
-        const unlocked = faunaSet.has(f.id);
-        const cat = FAUNA_CATEGORIES[f.category] || { name: f.category, icon: '🐾' };
-        if (!unlocked) {
-          return `
-            <div class="album-card locked" title="Era ${f.minEra}+ · ${f.habitat}">
-              <div class="album-species-icon">❔</div>
-              <div class="album-name">???</div>
-              <div class="album-sub">${cat.icon} Era ${f.minEra}+</div>
-              <div class="album-hint">${f.habitat}</div>
-            </div>
-          `;
-        }
-        return `
-          <div class="album-card" title="${f.role}">
-            <div class="album-species-icon">${f.icon}</div>
-            <div class="album-name">${f.name}</div>
-            <span class="fauna-cat-badge">${cat.name}</span>
-            <div class="album-sub">${f.habitat}</div>
-            <div class="album-trait">${f.role}</div>
-          </div>
-        `;
-      }).join('')}</div>`;
-      return;
-    }
-
-    if (profTab === 'album') {
-      const filterBar = `
-        <div class="album-filters">
-          <button class="debug-btn${albumRarityFilter === 'all' ? ' active' : ''}" data-rarity-filter="all">Todos</button>
-          <button class="debug-btn${albumRarityFilter === 'common' ? ' active' : ''}" data-rarity-filter="common">⚪</button>
-          <button class="debug-btn${albumRarityFilter === 'uncommon' ? ' active' : ''}" data-rarity-filter="uncommon">🟢</button>
-          <button class="debug-btn${albumRarityFilter === 'rare' ? ' active' : ''}" data-rarity-filter="rare">🔵</button>
-          <button class="debug-btn${albumRarityFilter === 'legendary' ? ' active' : ''}" data-rarity-filter="legendary">🟡</button>
+        detail = `<div class="ux-detail">
+          <div class="ux-detail-head"><span class="ux-detail-icon">${unlocked ? sel.icon : cat.icon}</span>
+          <div><div class="ux-detail-name">${unlocked ? esc(sel.name) : '???'}</div>
+          <div class="ux-detail-sub">${cat.icon} ${esc(cat.label)} · ${rar.icon} ${esc(rar.label)}${sel.prestige ? ` · Prestígio +${sel.prestige} na praça` : ''}${sel.comfort ? ` · Conforto +${sel.comfort}` : ''}</div></div></div>
+          ${unlocked ? `<div class="ux-detail-desc">${esc(sel.desc || '')}</div>` : ''}
+          ${action}</div>`;
+      }
+      refs.diarioList.innerHTML = `
+        ${placingSpec ? `<div class="ux-banner"><span>📍 Toque na Praça do Oásis ou num Lote Social para instalar <strong>${placingSpec.icon} ${esc(placingSpec.name)}</strong></span>
+          <button class="debug-btn" type="button" data-cancel-sculpture="1">Cancelar</button></div>` : ''}
+        ${colSet.size === 0 ? '<div class="ux-empty">Nenhum colecionável ainda. <strong>Próximo passo:</strong> quando a caravana acampar no vale, compre com o mercador — esculturas vão para a praça, chapéus para o Guardião e o resto mobília as casas.</div>' : ''}
+        <div class="ux-filters">
+          <button class="ux-chip${collectionCatFilter === 'all' ? ' active' : ''}" type="button" data-collect-cat="all">Todos</button>
+          ${COLLECTIBLE_CATEGORIES.map((cat) => `<button class="ux-chip${collectionCatFilter === cat.id ? ' active' : ''}" type="button" data-collect-cat="${cat.id}">${cat.icon} ${esc(cat.label)}</button>`).join('')}
         </div>
-      `;
-      const filtered = VILLAGER_CATALOG.filter((c) => albumRarityFilter === 'all' || c.rarity === albumRarityFilter);
-      refs.profList.innerHTML = filterBar + `<div class="album-grid">${filtered.map((c) => {
+        ${detail || '<div class="ux-hint">Toque num cartão para ver detalhes e ações.</div>'}
+        <div class="ux-grid">${filtered.map((item) => {
+          const unlocked = colSet.has(item.id);
+          const cat = catMap[item.category] || { label: item.category, icon: '📦' };
+          const rar = RARITY_META[item.rarity] || RARITY_META.uncommon;
+          return uxCard({
+            kind: 'colecao', id: item.id, locked: !unlocked,
+            iconHtml: unlocked ? item.icon : `<span class="ux-silhouette">${cat.icon}</span>`,
+            name: unlocked ? item.name : '???',
+            sub: `${rar.label} · ${cat.label}`
+          });
+        }).join('')}</div>`;
+      return;
+    }
+
+    if (diarioTab === 'fauna') {
+      let detail = '';
+      const sel = selectedDetail?.kind === 'fauna' ? FAUNA_CATALOG.find((f) => f.id === selectedDetail.id) : null;
+      if (sel) {
+        const unlocked = faunaSet.has(sel.id);
+        const cat = FAUNA_CATEGORIES[sel.category] || { name: sel.category, icon: '🐾' };
+        detail = `<div class="ux-detail">
+          <div class="ux-detail-head"><span class="ux-detail-icon">${unlocked ? sel.icon : '<span class="ux-silhouette">🐾</span>'}</span>
+          <div><div class="ux-detail-name">${unlocked ? esc(sel.name) : '???'}</div>
+          <div class="ux-detail-sub">${cat.icon} ${esc(cat.name)} · Era ${sel.minEra}+</div></div></div>
+          <div class="ux-detail-desc">${unlocked ? esc(sel.role) : 'Ainda não avistado neste vale.'}</div>
+          <div class="ux-detail-note">Onde vive: ${esc(sel.habitat)}</div></div>`;
+      }
+      refs.diarioList.innerHTML = `
+        ${faunaSet.size === 0 ? '<div class="ux-empty">Nenhuma fauna registrada ainda. <strong>Próximo passo:</strong> regue e plante — conforme o verde volta, os bichos aparecem sozinhos e entram aqui.</div>' : ''}
+        ${detail || '<div class="ux-hint">Toque num cartão para ver detalhes. Silhueta com patinha = ainda não avistado.</div>'}
+        <div class="ux-grid">${FAUNA_CATALOG.map((f) => {
+          const unlocked = faunaSet.has(f.id);
+          const cat = FAUNA_CATEGORIES[f.category] || { name: f.category, icon: '🐾' };
+          return uxCard({
+            kind: 'fauna', id: f.id, locked: !unlocked,
+            iconHtml: unlocked ? f.icon : '<span class="ux-silhouette">🐾</span>',
+            name: unlocked ? f.name : '???',
+            sub: unlocked ? cat.name : `Era ${f.minEra}+`
+          });
+        }).join('')}</div>`;
+      return;
+    }
+
+    // Moradores
+    const rarityChips = ['all', 'common', 'uncommon', 'rare', 'legendary'].map((r) => {
+      const label = r === 'all' ? 'Todos' : `${RARITY_META[r].icon} ${RARITY_META[r].label}`;
+      return `<button class="ux-chip${albumRarityFilter === r ? ' active' : ''}" type="button" data-rarity-filter="${r}">${label}</button>`;
+    }).join('');
+    let detail = '';
+    const sel = selectedDetail?.kind === 'moradores' ? VILLAGER_CATALOG.find((c) => c.id === selectedDetail.id) : null;
+    if (sel) {
+      const inCurrent = currentSet.has(sel.id);
+      const unlocked = inCurrent || accountSet.has(sel.id);
+      const sp = SPECIES_META[sel.species] || SPECIES_META.human;
+      const rar = RARITY_META[sel.rarity] || RARITY_META.common;
+      const trait = sel.trait ? TRAIT_META[sel.trait] : null;
+      const imgUrl = unlocked ? getVillagerPortraitUrl(sel) : null;
+      detail = `<div class="ux-detail">
+        <div class="ux-detail-head">${imgUrl ? `<img class="album-portrait" src="${imgUrl}" alt="" />` : `<span class="ux-detail-icon">${unlocked ? sp.icon : `<span class="ux-silhouette">${sp.icon}</span>`}</span>`}
+        <div><div class="ux-detail-name">${unlocked ? esc(sel.name) : '???'}</div>
+        <div class="ux-detail-sub">${sp.icon} ${esc(sp.name)} · ${rar.icon} ${esc(rar.label)}${unlocked ? ` · ${esc(sel.title)}` : ''}</div></div></div>
+        ${unlocked ? `<div class="ux-detail-desc">“${esc(sel.quote)}”</div>
+          <div class="ux-detail-note">${esc(sel.personality)}${trait ? ` · ${trait.icon} ${esc(trait.label)}` : ''}</div>
+          ${inCurrent ? '<span class="album-tag current">🟢 Mora neste vale</span>' : '<span class="album-tag other">🟡 Conhecido em outra sessão</span>'}`
+        : `<div class="ux-detail-note">Como atrair: ${esc(getRequirementHint(sel))}</div>`}
+      </div>`;
+    }
+    const filtered = VILLAGER_CATALOG.filter((c) => albumRarityFilter === 'all' || c.rarity === albumRarityFilter);
+    refs.diarioList.innerHTML = `
+      ${accountSet.size === 0 ? '<div class="ux-empty">Nenhum morador conhecido ainda. <strong>Próximo passo:</strong> faça o vale verdejar e construa uma cabana — moradores chegam atraídos pela água e pelo verde.</div>' : ''}
+      <div class="ux-filters">${rarityChips}</div>
+      ${detail || '<div class="ux-hint">Toque num cartão para ver detalhes. 🟢 neste vale · 🟡 outra sessão.</div>'}
+      <div class="ux-grid">${filtered.map((c) => {
         const inCurrent = currentSet.has(c.id);
         const unlocked = inCurrent || accountSet.has(c.id);
         const sp = SPECIES_META[c.species] || SPECIES_META.human;
         const rar = RARITY_META[c.rarity] || RARITY_META.common;
-        const trait = c.trait ? TRAIT_META[c.trait] : null;
-        if (!unlocked) {
-          return `
-            <div class="album-card locked" title="${getRequirementHint(c)}">
-              <div class="album-species-icon">${sp.icon}</div>
-              <div class="album-name">${rar.icon} ???</div>
-              <div class="album-sub">${sp.name} · ${rar.label}</div>
-              <div class="album-hint">${getRequirementHint(c)}</div>
-            </div>
-          `;
-        }
-        const imgUrl = getVillagerPortraitUrl(c);
-        const sessionTag = inCurrent
-          ? '<span class="album-tag current">🟢 Neste vale</span>'
-          : '<span class="album-tag other">🟡 Outra sessão</span>';
-        return `
-          <div class="album-card" title="${c.quote}">
-            ${imgUrl ? `<img class="album-portrait" src="${imgUrl}" alt="${c.name}" />` : `<div class="album-species-icon">${sp.icon}</div>`}
-            <div class="album-name">${rar.icon} ${c.name}</div>
-            <div class="album-sub">${sp.icon} ${c.title}</div>
-            <div class="album-mbti">${c.personality}</div>
-            ${trait ? `<div class="album-trait">${trait.icon} ${trait.label}</div>` : ''}
-            ${sessionTag}
-          </div>
-        `;
+        const imgUrl = unlocked ? getVillagerPortraitUrl(c) : null;
+        return uxCard({
+          kind: 'moradores', id: c.id, locked: !unlocked,
+          iconHtml: imgUrl ? `<img class="ux-card-portrait" src="${imgUrl}" alt="" />` : (unlocked ? sp.icon : `<span class="ux-silhouette">${sp.icon}</span>`),
+          name: unlocked ? c.name : '???',
+          sub: `${rar.label}${inCurrent ? ' · neste vale' : ''}`
+        });
       }).join('')}</div>`;
+  }
+
+  // ---------- Vila ----------
+  const PILLARS = ['Água & Terra', 'Vila & Obra', 'Forja & Despensa'];
+
+  function techChainHtml(world, v) {
+    const techs = getTechsForJob(v.job);
+    const nextTech = getNextResearchableTech(v);
+    const nodes = techs.map((t) => {
+      const known = villagerHasTech(v, t.id);
+      const isNext = nextTech?.id === t.id;
+      const check = isNext ? canAttemptResearch(world, v, t.id) : null;
+      const prog = isNext && v.researchProgress?.[t.id]
+        ? ` · ${Math.round(v.researchProgress[t.id] * 100)}% de avanço` : '';
+      const state = known ? 'Dominada'
+        : isNext ? (check?.ok ? 'Próxima pesquisa — pode tentar agora' : `Bloqueada: ${check?.reason || 'indisponível'}`)
+        : `Requer antes: ${TECH_DEFINITIONS[t.requires]?.name || t.requires}`;
+      return `<li class="tech-node ${known ? 'done' : isNext ? 'next' : 'locked'}">
+        <span class="tech-dot">${known ? '✓' : isNext ? '★' : '🔒'}</span>
+        <div class="tech-body">
+          <div class="tech-name">${esc(t.name)} <span class="prof-cost">${esc(formatTechCost(t.cost))}</span>
+            <span class="tech-chance">chance ${Math.round((t.baseChance || 0) * 100)}%${prog}</span></div>
+          <div class="prof-desc">${esc(t.desc)}</div>
+          <div class="tech-state">${esc(state)}</div>
+          ${isNext ? `<button class="btn-primary prof-btn" type="button" data-research-vid="${v.id}" data-research-tid="${t.id}" ${check?.ok ? '' : 'disabled'}>🔬 Pesquisar ${esc(t.name)}</button>` : ''}
+        </div>
+      </li>`;
+    }).join('');
+    return `<div class="tech-pillar">Pilar: ${esc(techs[0]?.pillar || '')}</div><ol class="tech-chain">${nodes}</ol>`;
+  }
+
+  function renderVila(world, force = false) {
+    if (!refs.vilaList || !world) return;
+    const prestige = computeVillagePrestige(world);
+    if (refs.prestigeTabLabel) refs.prestigeTabLabel.textContent = `${prestige}`;
+    const res = world.resources || {};
+    const sig = [vilaTab, prestige,
+      (world.villagers || []).map((v) => `${v.id}:${v.job}:${(v.knownTechs || []).join(',')}`).join(';'),
+      researchAvailableSigs(world).join(','),
+      [res.wood, res.stone, res.food, res.firewood, res.cookedFood, res.straw, world.ore, res.charcoal, res.tools].join(','),
+      Array.isArray(world.socialArt) ? world.socialArt.length : 0,
+      Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles.length : 0].join('|');
+    if (!force && sig === lastVilaSig) return;
+    lastVilaSig = sig;
+
+    if (vilaTab === 'estoque') {
+      const items = [
+        { icon: '🪵', name: 'Tora', count: res.wood ?? 0, use: 'Madeira de construir (derrubar árvore adulta)' },
+        { icon: '🪨', name: 'Pedra', count: res.stone ?? 0, use: 'Poços, calçamento e obras' },
+        { icon: '🫐', name: 'Comida', count: Math.floor(res.food ?? 0), use: 'Bagas, cocos e colheitas dos moradores' },
+        { icon: '🔥', name: 'Lenha', count: Math.floor(res.firewood ?? 0), use: 'Fogueiras, forno e forja — sem lenha, o fogo apaga' },
+        { icon: '🍞', name: 'Pão', count: Math.floor(res.cookedFood ?? 0), use: 'Cozido no Forno pelo Cozinheiro' },
+        { icon: '🌾', name: 'Palha', count: Math.floor(res.straw ?? 0), use: 'Cobertura morta, telhados e pesquisas' },
+        { icon: '⛏️', name: 'Minério', count: Math.floor(world.ore ?? 0), use: 'Extraído pelo Mineiro; vira ferramenta na forja' },
+        { icon: '⚫', name: 'Carvão', count: Math.floor(res.charcoal ?? 0), use: 'Feito na Carvoaria pelo Carvoeiro' },
+        { icon: '⚒️', name: 'Ferramentas', count: Math.floor(res.tools ?? 0), use: 'Forjadas pelo Ferramenteiro' }
+      ];
+      const allZero = items.every((i) => !i.count);
+      refs.vilaList.innerHTML = `
+        ${allZero ? '<div class="ux-empty">Estoque vazio. <strong>Próximo passo:</strong> derrube uma árvore adulta para toras e colha bagas para comida — o resto nasce com os especialistas.</div>' : ''}
+        <div class="estoque-list">${items.map((i) => `
+          <div class="estoque-row${i.count ? '' : ' zero'}">
+            <span class="estoque-icon">${i.icon}</span>
+            <span class="estoque-main"><span class="estoque-name">${i.name}</span>
+            <span class="estoque-use">${i.use}</span></span>
+            <span class="estoque-count">${i.count}${i.count ? '' : ' <small>ainda nada</small>'}</span>
+          </div>`).join('')}</div>`;
       return;
     }
 
-    const villagers = Array.isArray(world.villagers) ? world.villagers : [];
-    const specialists = villagers.filter((v) => v && getTechsForJob(v.job).length > 0);
-    if (specialists.length === 0) {
-      refs.profList.innerHTML = '<div class="prof-empty">Nenhum especialista com pesquisa ainda. Os 3 primeiros moradores são generalistas!</div>';
+    if (vilaTab === 'prestigio') {
+      const artCount = Array.isArray(world.socialArt) ? world.socialArt.length : 0;
+      const colCount = Array.isArray(world.discoveredCollectibles) ? world.discoveredCollectibles.length : 0;
+      refs.vilaList.innerHTML = `
+        <div class="prestige-hero">
+          <div class="prestige-number">🏛️ ${prestige}</div>
+          <div class="prestige-label">Prestígio da Vila</div>
+        </div>
+        <div class="ux-detail">
+          <div class="ux-detail-desc">O Prestígio é o placar de prosperidade da vila: cada colecionável descoberto vale <strong>+1</strong> e cada escultura exposta na praça vale <strong>+4 a +10</strong>, conforme a raridade. Não se gasta — é a medida do quanto o vale floresceu.</div>
+          <div class="ux-detail-note">Colecionáveis descobertos: <strong>${colCount}</strong> · Obras na praça: <strong>${artCount}</strong></div>
+          <div class="ux-detail-note"><strong>Próximo passo:</strong> compre uma escultura com o mercador da caravana e coloque na praça pelo Diário do Vale &gt; Coleção.</div>
+          <button class="btn-secondary prof-btn" type="button" data-open-diario="colecao">🖼️ Ver a Coleção</button>
+        </div>`;
       return;
     }
-    refs.profList.innerHTML = specialists.map((v) => {
+
+    // Especialistas + mini-árvore por pilar
+    const villagers = Array.isArray(world.villagers) ? world.villagers : [];
+    const specialists = villagers.filter((v) => v && getTechsForJob(v.job).length > 0);
+    const pillarChips = `<div class="ux-filters">${PILLARS.map((p) => `<span class="ux-chip static">${esc(p)}</span>`).join('')}</div>`;
+    if (specialists.length === 0) {
+      refs.vilaList.innerHTML = pillarChips + `
+        <div class="ux-empty">
+          <strong>Nenhum especialista ainda.</strong> Os 3 primeiros moradores são generalistas — fazem de tudo um pouco, sem técnicas para pesquisar.
+          <br><strong>Próximo passo:</strong> continue regando, plantando e construindo cabanas. A partir do <strong>4º morador</strong> chegam especialistas (Coletor, Fazendeiro, Aguadeiro, Lenhador, Construtor…), cada um com sua mini-árvore de técnicas num dos três pilares acima.
+        </div>`;
+      return;
+    }
+    refs.vilaList.innerHTML = pillarChips + specialists.map((v) => {
       const known = Array.isArray(v.knownTechs) ? v.knownTechs : [];
       const stars = known.length > 0 ? `<span class="prof-stars">${'★'.repeat(known.length)}</span>` : '';
       const jobTitle = JOB_LABELS[v.job] || v.job;
       const displayName = v.name ? `${v.name} (${jobTitle})` : `${jobTitle} #${v.id}`;
       const trait = v.trait ? TRAIT_META[v.trait] : null;
-      const nextTech = getNextResearchableTech(v);
-      const check = nextTech ? canAttemptResearch(world, v, nextTech.id) : null;
-      const prog = nextTech && v.researchProgress?.[nextTech.id]
-        ? ` (${Math.round(v.researchProgress[nextTech.id] * 100)}% avanço)`
-        : '';
-      // Verifica se há aprendiz da mesma profissão que possa receber ensino de alguma técnica deste mestre
       const apprentice = villagers.find((o) =>
         o && o.id !== v.id && o.job === v.job &&
         known.some((tid) => !villagerHasTech(o, tid) && (!TECH_DEFINITIONS[tid]?.requires || villagerHasTech(o, TECH_DEFINITIONS[tid].requires)))
@@ -996,93 +1252,43 @@ export function createHud(rootEl, handlers = {}) {
       const teachableId = apprentice
         ? known.find((tid) => !villagerHasTech(apprentice, tid) && (!TECH_DEFINITIONS[tid]?.requires || villagerHasTech(apprentice, TECH_DEFINITIONS[tid].requires)))
         : null;
-
       return `
         <div class="prof-card">
-          <div class="prof-card-head">
-            <span>${displayName}</span>
-            ${stars}
-          </div>
-          ${v.personality ? `<div class="prof-sub">${v.title || ''} · ${v.personality}${trait ? ` · ${trait.icon} ${trait.label}` : ''}</div>` : ''}
-          ${known.length > 0 ? `<div class="prof-known">Domina: ${known.map((id) => TECH_DEFINITIONS[id]?.name || id).join(', ')}</div>` : ''}
-          ${nextTech ? `
-            <div class="prof-next">
-              <div><strong>${nextTech.name}</strong>${prog} — <span class="prof-cost">${formatTechCost(nextTech.cost)}</span></div>
-              <div class="prof-desc">${nextTech.desc}</div>
-              <button class="btn-primary prof-btn" data-research-vid="${v.id}" data-research-tid="${nextTech.id}" ${check?.ok ? '' : 'disabled'} title="${check?.ok ? 'Tentar descobrir técnica' : check?.reason}">🔬 Pesquisar</button>
-            </div>
-          ` : '<div class="prof-mastered">✨ Maestria completa!</div>'}
-          ${teachableId ? `
-            <button class="btn-secondary prof-btn" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${TECH_DEFINITIONS[teachableId]?.name} p/ ${apprentice.name || ('#' + apprentice.id)}</button>
-          ` : ''}
-        </div>
-      `;
+          <div class="prof-card-head"><span>${esc(displayName)}</span>${stars}</div>
+          ${v.personality ? `<div class="prof-sub">${esc(v.title || '')} · ${esc(v.personality)}${trait ? ` · ${trait.icon} ${esc(trait.label)}` : ''}</div>` : ''}
+          ${techChainHtml(world, v)}
+          ${teachableId ? `<button class="btn-secondary prof-btn" type="button" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${esc(TECH_DEFINITIONS[teachableId]?.name)} p/ ${esc(apprentice.name || ('#' + apprentice.id))}</button>` : ''}
+        </div>`;
     }).join('');
   }
 
-  refs.profTabs?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.build-tab[data-prof-tab]');
-    if (!btn) return;
-    profTab = btn.dataset.profTab || 'workers';
-    refs.profTabs.querySelectorAll('.build-tab').forEach((b) => b.classList.toggle('active', b === btn));
-    if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
-  });
-
-  refs.btnProfessions?.addEventListener('click', () => {
-    isProfessionsOpen = !isProfessionsOpen;
-    refs.professionsPopover?.classList.toggle('hidden', !isProfessionsOpen);
-    refs.btnProfessions?.classList.toggle('active', isProfessionsOpen);
-    refs.btnMobProf?.classList.toggle('active', isProfessionsOpen);
-    if (isProfessionsOpen && lastWorldForProf) renderProfessionsList(lastWorldForProf);
-  });
-  refs.btnProfClose?.addEventListener('click', () => {
-    isProfessionsOpen = false;
-    refs.professionsPopover?.classList.add('hidden');
-    refs.btnProfessions?.classList.remove('active');
-    refs.btnMobProf?.classList.remove('active');
-  });
-  refs.profList?.addEventListener('click', (e) => {
+  function onUxListClick(e) {
+    const card = e.target.closest('[data-detail-kind]');
+    if (card) {
+      const kind = card.dataset.detailKind;
+      const id = card.dataset.detailId;
+      selectedDetail = (selectedDetail?.kind === kind && selectedDetail?.id === id) ? null : { kind, id };
+      if (lastWorldForProf) renderDiario(lastWorldForProf, true);
+      return;
+    }
     const rBtn = e.target.closest('button[data-research-vid]');
-    if (rBtn) {
-      handlers.onAttemptResearch?.(Number(rBtn.dataset.researchVid), rBtn.dataset.researchTid);
-      return;
-    }
+    if (rBtn) { handlers.onAttemptResearch?.(Number(rBtn.dataset.researchVid), rBtn.dataset.researchTid); return; }
     const fBtn = e.target.closest('button[data-rarity-filter]');
-    if (fBtn) {
-      albumRarityFilter = fBtn.dataset.rarityFilter || 'all';
-      if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
-      return;
-    }
+    if (fBtn) { albumRarityFilter = fBtn.dataset.rarityFilter || 'all'; if (lastWorldForProf) renderDiario(lastWorldForProf, true); return; }
     const cBtn = e.target.closest('button[data-collect-cat]');
-    if (cBtn) {
-      collectionCatFilter = cBtn.dataset.collectCat || 'all';
-      if (lastWorldForProf) renderProfessionsList(lastWorldForProf);
-      return;
-    }
+    if (cBtn) { collectionCatFilter = cBtn.dataset.collectCat || 'all'; if (lastWorldForProf) renderDiario(lastWorldForProf, true); return; }
     const placeBtn = e.target.closest('button[data-place-sculpture]');
-    if (placeBtn) {
-      const id = placeBtn.dataset.placeSculpture;
-      isProfessionsOpen = false;
-      refs.professionsPopover?.classList.add('hidden');
-      refs.btnProfessions?.classList.remove('active');
-      handlers.onSelectSculpturePlacement?.(id);
-      return;
-    }
-    const cancelSculptBtn = e.target.closest('button[data-cancel-sculpture]');
-    if (cancelSculptBtn) {
-      handlers.onCancelSculpturePlacement?.();
-      return;
-    }
+    if (placeBtn) { closeUxPanels(); handlers.onSelectSculpturePlacement?.(placeBtn.dataset.placeSculpture); return; }
+    if (e.target.closest('button[data-cancel-sculpture]')) { handlers.onCancelSculpturePlacement?.(); return; }
     const hatBtn = e.target.closest('button[data-equip-hat]');
-    if (hatBtn) {
-      handlers.onEquipCollectibleHat?.(hatBtn.dataset.equipHat || '', hatBtn.dataset.equipHatName || '');
-      return;
-    }
+    if (hatBtn) { handlers.onEquipCollectibleHat?.(hatBtn.dataset.equipHat || '', hatBtn.dataset.equipHatName || ''); return; }
+    const openBtn = e.target.closest('button[data-open-diario]');
+    if (openBtn) { openUxPanel('diario', openBtn.dataset.openDiario); return; }
     const tBtn = e.target.closest('button[data-teach-mid]');
-    if (tBtn) {
-      handlers.onTeachApprentice?.(Number(tBtn.dataset.teachMid), Number(tBtn.dataset.teachAid), tBtn.dataset.teachTid);
-    }
-  });
+    if (tBtn) handlers.onTeachApprentice?.(Number(tBtn.dataset.teachMid), Number(tBtn.dataset.teachAid), tBtn.dataset.teachTid);
+  }
+  refs.diarioList?.addEventListener('click', onUxListClick);
+  refs.vilaList?.addEventListener('click', onUxListClick);
 
   function renderPlayerProfModal(world) {
     if (!refs.playerProfGrid) return;
@@ -1107,10 +1313,19 @@ export function createHud(rootEl, handlers = {}) {
     }).join('');
   }
 
-  refs.btnPlayerProf?.addEventListener('click', () => {
+  function openGuardiao() {
     if (!refs.playerProfModal) return;
+    closeUxPanels();
+    setMobileTopExpanded(false);
     renderPlayerProfModal(lastWorldForProf);
     refs.playerProfModal.classList.remove('hidden');
+    if (lastWorldForProf) markSeen('profissao', lastWorldForProf);
+  }
+  refs.btnGuardiao?.addEventListener('click', openGuardiao);
+  refs.btnMobGuardiao?.addEventListener('click', openGuardiao);
+  refs.btnGuardiaoVisual?.addEventListener('click', () => {
+    refs.playerProfModal?.classList.add('hidden');
+    handlers.onOpenCharEditor?.();
   });
   refs.btnPlayerProfClose?.addEventListener('click', () => {
     refs.playerProfModal?.classList.add('hidden');
@@ -1127,10 +1342,6 @@ export function createHud(rootEl, handlers = {}) {
     }
   });
 
-  refs.btnMirror?.addEventListener('click', () => {
-    setMobileTopExpanded(false);
-    handlers.onOpenCharEditor?.();
-  });
   refs.btnHiMirror?.addEventListener('click', () => {
     handlers.onOpenCharEditor?.();
   });
@@ -1291,6 +1502,8 @@ export function createHud(rootEl, handlers = {}) {
   function handleHudKeydown(e) {
     if (e.key === 'Escape') {
       if (isDebugOpen) closeDebugDrawer();
+      if (openPanel) closeUxPanels();
+      refs.playerProfModal?.classList.add('hidden');
       if (isMobileTopExpanded) setMobileTopExpanded(false);
     }
   }
@@ -1607,6 +1820,34 @@ export function createHud(rootEl, handlers = {}) {
     return `${icon} ${hh}:${mm}`;
   }
 
+  let toastAction = null;
+  function showToastInternal(msg, action = null) {
+    if (!refs.hudToast) return;
+    toastAction = action;
+    refs.hudToast.textContent = msg;
+    if (action) {
+      const hint = document.createElement('span');
+      hint.className = 'toast-hint';
+      hint.textContent = ' Toque para ver ›';
+      refs.hudToast.append(hint);
+    }
+    refs.hudToast.classList.toggle('clickable', Boolean(action));
+    refs.hudToast.classList.add('visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      refs.hudToast.classList.remove('visible');
+      toastAction = null;
+    }, action ? 4500 : 2600);
+  }
+  refs.hudToast?.addEventListener('click', () => {
+    if (!toastAction) return;
+    const action = toastAction;
+    toastAction = null;
+    refs.hudToast.classList.remove('visible');
+    if (action.guardiao) openGuardiao();
+    else if (action.panel) openUxPanel(action.panel, action.tab);
+  });
+
   // Public HUD Controller API
   return {
     update(world = {}, uiState = {}) {
@@ -1705,26 +1946,16 @@ export function createHud(rootEl, handlers = {}) {
         refs.bucketWidget.title = `Balde d'Água: ${Math.round(bucketWater)}/${Math.round(bucketMax)} (${waterPct}%)`;
       }
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
-      if (refs.resFirewood) refs.resFirewood.textContent = `${Math.floor(res.firewood ?? 0)}`;
-      // fogueiras apagadas por falta de lenha: o chip avisa
-      if (refs.chipFirewood) refs.chipFirewood.classList.toggle('out', res.firesLit === false);
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
       const foodVal = Math.floor(res.food ?? 0);
       const popVal = world.villagerCount ?? 0;
       if (refs.resFood) refs.resFood.textContent = `${foodVal}`;
-      if (refs.resBread) refs.resBread.textContent = `${Math.floor(res.cookedFood ?? 0)}`;
-      if (refs.resStraw) refs.resStraw.textContent = `${Math.floor(res.straw ?? 0)}`;
-      if (refs.resCharcoal) refs.resCharcoal.textContent = `${Math.floor(res.charcoal ?? 0)}`;
-      if (refs.resOre) refs.resOre.textContent = `${Math.floor(world.ore ?? 0)}`;
-      if (refs.resTools) refs.resTools.textContent = `${Math.floor(res.tools ?? 0)}`;
       if (refs.resPop) refs.resPop.textContent = `${popVal}`;
       if (refs.mobWater) refs.mobWater.textContent = `💧 ${waterPct}%`;
       if (refs.mobWood) refs.mobWood.textContent = `${wood}`;
       if (refs.mobStone) refs.mobStone.textContent = `${stone}`;
       if (refs.mobFood) refs.mobFood.textContent = `${foodVal}`;
       if (refs.mobPop) refs.mobPop.textContent = `${popVal}`;
-      refs.btnMobInventory?.classList.toggle('active', isInventoryOpen);
-      refs.btnMobProf?.classList.toggle('active', isProfessionsOpen);
       if (refs.caravanPointer) {
         const activeCar = Boolean(world.caravan && world.caravan.active);
         refs.caravanPointer.classList.toggle('hidden', !activeCar);
@@ -1832,14 +2063,20 @@ export function createHud(rootEl, handlers = {}) {
       // 4b. House Inspector, Professions & Player Profession live refresh
       lastWorldForProf = world;
       lastUiStateForProf = uiState || {};
-      if (refs.btnPlayerProf) {
+      if (refs.guardiaoBtnLabel) {
         const meta = getPlayerProfessionMeta(world.playerProfession);
-        refs.btnPlayerProf.textContent = meta
-          ? `🎭 ${meta.icon} ${meta.name}`
-          : (world.professionUnlocked ? '🎭 Profissão' : '🔒 Profissão (Era 2)');
-        refs.btnPlayerProf.classList.toggle('active', Boolean(meta));
+        refs.guardiaoBtnLabel.textContent = meta
+          ? `Guardião · ${meta.name}`
+          : (world.professionUnlocked ? 'Guardião · Profissão' : 'Guardião (Era 2)');
+        refs.btnGuardiao?.classList.toggle('active', Boolean(meta));
       }
-      if (isProfessionsOpen) renderProfessionsList(world);
+      computeNovelty(world);
+      if (prevProfessionUnlocked === false && world.professionUnlocked && !world.playerProfession) {
+        showToastInternal('🎭 Profissão do Guardião desbloqueada! Escolha sua especialidade.', { guardiao: true });
+      }
+      prevProfessionUnlocked = Boolean(world.professionUnlocked);
+      if (openPanel === 'diario') renderDiario(world);
+      if (openPanel === 'vila') renderVila(world);
       if (inspectedHutIdx >= 0 && refs.houseInspector && !refs.houseInspector.classList.contains('hidden')) {
         renderHouseInspector(world);
       }
@@ -1887,15 +2124,8 @@ export function createHud(rootEl, handlers = {}) {
       refs.houseInspector?.classList.add('hidden');
     },
 
-    showToast(msg) {
-      if (!refs.hudToast) return;
-      refs.hudToast.textContent = msg;
-      refs.hudToast.classList.add('visible');
-
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        refs.hudToast.classList.remove('visible');
-      }, 2600);
+    showToast(msg, action = null) {
+      showToastInternal(msg, action);
     },
 
     showSleepPrompt() {
