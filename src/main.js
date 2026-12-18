@@ -501,6 +501,8 @@ function refreshHoverPreview() {
     }
     const valid = canApplyToolPreview(world, tool, gx, gy);
     if (uiState.placingBuild) uiState.placementValid = valid;
+    const inReach = tool === 'plant' ? isWithinReach(gx, gy) : true;
+    renderer?.setTouchAimValid?.(valid && inReach);
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
@@ -530,7 +532,7 @@ function refreshHoverPreview() {
       // espécie e bioma de destino do tile (🌿 = a espécie nasce sozinha ali)
       label: [speciesLabel, groundName].filter(Boolean).join(' · '),
       reach: tool === 'plant' ? PLANT_REACH : 0,
-      inReach: tool === 'plant' ? isWithinReach(gx, gy) : true
+      inReach
     });
   }
 }
@@ -831,6 +833,15 @@ const handlers = {
     renderer?.setPanMode(false);
     refreshHoverPreview();
     syncHud();
+    // Tutorial mobile: encher o balde são 2 toques (Água, depois poço/poça).
+    if (tool === 'water' && window.matchMedia?.('(pointer: coarse)').matches) {
+      let seen = false;
+      try { seen = Boolean(localStorage.getItem('dewkeeper_bucket_hint_seen')); } catch {}
+      if (!seen) {
+        try { localStorage.setItem('dewkeeper_bucket_hint_seen', '1'); } catch {}
+        hud?.showToast('Encher o balde são 2 toques: 1) ferramenta Água, 2) toque no poço ou numa poça.');
+      }
+    }
   },
 
   onSelectAxeMode(mode) {
