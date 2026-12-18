@@ -496,6 +496,8 @@ function refreshHoverPreview() {
     }
     const valid = canApplyToolPreview(world, tool, gx, gy);
     if (uiState.placingBuild) uiState.placementValid = valid;
+    const inReach = tool === 'plant' ? isWithinReach(gx, gy) : true;
+    renderer?.setTouchAimValid?.(valid && inReach);
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
@@ -525,7 +527,7 @@ function refreshHoverPreview() {
       // espécie e bioma de destino do tile (🌿 = a espécie nasce sozinha ali)
       label: [speciesLabel, groundName].filter(Boolean).join(' · '),
       reach: tool === 'plant' ? PLANT_REACH : 0,
-      inReach: tool === 'plant' ? isWithinReach(gx, gy) : true
+      inReach
     });
   }
 }

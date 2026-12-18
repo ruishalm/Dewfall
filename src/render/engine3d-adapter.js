@@ -37,6 +37,84 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     return bridge.pickSimCellAtScreen(e.clientX, y, world.size);
   }
 
+
+  // Mira do toque (bolinha + seta): o alvo já fica 52px acima do dedo;
+  // este indicador só desenha a ligação para a pessoa ver onde está mirando.
+  // Não muda mecânica nenhuma de alvo — é desenho por cima do canvas.
+  let touchAim = null; // { pointerId, x, y, valid }
+  let aimSvg = null;
+  let aimEls = null;
+  const AIM_COLORS = { valid: '#4ade80', invalid: '#f87171' };
+
+  function ensureAimOverlay() {
+    if (aimSvg || typeof document === 'undefined' || !canvas?.parentNode) return aimSvg;
+    const NS = 'http://www.w3.org/2000/svg';
+    aimSvg = document.createElementNS(NS, 'svg');
+    aimSvg.setAttribute('aria-hidden', 'true');
+    aimSvg.dataset.touchAim = '1';
+    Object.assign(aimSvg.style, {
+      position: 'fixed', inset: '0', width: '100%', height: '100%',
+      pointerEvents: 'none', zIndex: '8', display: 'none'
+    });
+    const mk = (tag, attrs) => {
+      const el = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      aimSvg.appendChild(el);
+      return el;
+    };
+    aimEls = {
+      shaft: mk('line', { 'stroke-width': '3', 'stroke-linecap': 'round' }),
+      head: mk('polygon', { stroke: 'rgba(0,0,0,0.55)', 'stroke-width': '1.5', 'stroke-linejoin': 'round' }),
+      box: mk('rect', { width: '24', height: '24', rx: '3', 'stroke-width': '2.5' }),
+      finger: mk('circle', { r: '18', fill: 'rgba(255,255,255,0.16)', 'stroke-width': '2.5' }),
+      fingerDot: mk('circle', { r: '3.5' })
+    };
+    canvas.parentNode.appendChild(aimSvg);
+    return aimSvg;
+  }
+
+  function drawTouchAim() {
+    if (!touchAim) { if (aimSvg) aimSvg.style.display = 'none'; return; }
+    if (!ensureAimOverlay()) return;
+    const color = touchAim.valid ? AIM_COLORS.valid : AIM_COLORS.invalid;
+    const { x, y } = touchAim;
+    const ty = y - TOUCH_TARGET_OFFSET_Y; // ponta da seta = ponto do alvo
+    aimSvg.style.display = 'block';
+    // haste da borda da bolinha até a base da ponta
+    aimEls.shaft.setAttribute('x1', x); aimEls.shaft.setAttribute('y1', y - 18);
+    aimEls.shaft.setAttribute('x2', x); aimEls.shaft.setAttribute('y2', ty + 10);
+    aimEls.shaft.setAttribute('stroke', color);
+    // ponta da seta apontando para o alvo
+    aimEls.head.setAttribute('points', `${x},${ty - 4} ${x - 8},${ty + 11} ${x + 8},${ty + 11}`);
+    aimEls.head.setAttribute('fill', color);
+    // caixinha do tile alvo
+    aimEls.box.setAttribute('x', x - 12); aimEls.box.setAttribute('y', ty - 12);
+    aimEls.box.setAttribute('stroke', color);
+    aimEls.box.setAttribute('fill', touchAim.valid ? 'rgba(74,222,128,0.18)' : 'rgba(248,113,113,0.18)');
+    // bolinha sob o dedão
+    aimEls.finger.setAttribute('cx', x); aimEls.finger.setAttribute('cy', y);
+    aimEls.finger.setAttribute('stroke', color);
+    aimEls.fingerDot.setAttribute('cx', x); aimEls.fingerDot.setAttribute('cy', y);
+    aimEls.fingerDot.setAttribute('fill', color);
+  }
+
+  function showTouchAim(e) {
+    touchAim = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, valid: touchAim?.valid ?? true };
+    drawTouchAim();
+  }
+
+  function hideTouchAim(pointerId) {
+    if (touchAim && (pointerId === undefined || touchAim.pointerId === pointerId)) {
+      touchAim = null;
+      drawTouchAim();
+    }
+  }
+
+  // O jogo (main) diz se o alvo atual é válido/alcançável; a mira só pinta.
+  function setTouchAimValid(valid) {
+    if (touchAim) { touchAim.valid = Boolean(valid); drawTouchAim(); }
+  }
+
   function onContextMenu(e) {
     // Botão direito no jogo cancela a ferramenta; menu do navegador, nunca.
     e.preventDefault();
@@ -67,8 +145,12 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       multi: isMulti
     });
     if (!isMulti && !panMode && e.pointerType === 'touch') {
+      showTouchAim(e);
       const hit = pickAt(e);
       if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'down', shiftKey: Boolean(e.shiftKey) });
+      else setTouchAimValid(false);
+    } else if (isMulti) {
+      hideTouchAim();
     }
   }
 
@@ -80,8 +162,10 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
         entry.maxDist = dist;
       }
       if (!entry.multi && !panMode && e.pointerType === 'touch') {
+        showTouchAim(e);
         const hit = pickAt(e);
         if (hit) onCellHover?.(hit.gx, hit.gy, { pointerType: e.pointerType, phase: 'drag', shiftKey: Boolean(e.shiftKey) });
+        else setTouchAimValid(false);
       }
       return;
     }
@@ -100,6 +184,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   }
 
   function onPointerUp(e) {
+    hideTouchAim(e.pointerId);
     const entry = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (!entry || entry.multi || panMode) return;
@@ -117,6 +202,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   }
 
   function onPointerCancel(e) {
+    hideTouchAim(e.pointerId);
     pointers.delete(e.pointerId);
   }
 
@@ -168,6 +254,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
 
   function setPanMode(flag) {
     panMode = Boolean(flag);
+    if (panMode) hideTouchAim();
   }
 
   function rotateCamera(deltaRad) {
@@ -257,6 +344,10 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     getBridge()?.setOnPickupLog?.(null);
     pickupLogCb = null;
     pointers.clear();
+    hideTouchAim();
+    aimSvg?.remove();
+    aimSvg = null;
+    aimEls = null;
   }
 
   return {
@@ -270,6 +361,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     triggerJump,
     setHoverPreview,
     clearHoverPreview,
+    setTouchAimValid,
     setOnPickupLog,
     collectLogsNearCell,
     harvestPropNearCell,
