@@ -5933,20 +5933,26 @@
         const netRadius = network?.radius ?? (tool === 'tree' ? 6 : 3.5);
         const noSpreadRadius = network?.noSpreadRadius ?? (tool === 'tree' ? 4 : 2.5);
         const stable = Boolean(network?.stable);
+        // Pode/não pode plantar manda na cor do círculo inteiro:
+        // verde = pode, vermelho = não pode (nada de amarelo ambíguo).
+        const canPlantHere = valid && hoverPreview.inReach !== false;
         drawRadiusHalo(
           gx,
           gy,
           netRadius,
-          stable ? 'rgba(52, 211, 153, 0.13)' : 'rgba(251, 191, 36, 0.12)',
-          stable ? '#34D399' : '#FBBF24'
+          canPlantHere
+            ? (stable ? 'rgba(74, 222, 128, 0.18)' : 'rgba(74, 222, 128, 0.10)')
+            : 'rgba(248, 113, 113, 0.16)',
+          canPlantHere ? '#4ADE80' : '#F87171',
+          { lineWidth: 3 }
         );
         drawRadiusHalo(
           gx,
           gy,
           noSpreadRadius,
           null,
-          'rgba(226, 232, 240, 0.60)',
-          { lineWidth: 1.5, lineDash: [4, 4] }
+          canPlantHere ? 'rgba(187, 247, 208, 0.85)' : 'rgba(254, 202, 202, 0.85)',
+          { lineWidth: 2, lineDash: [4, 4] }
         );
       } else if (tool === 'hut') {
         drawRadiusHalo(gx, gy, 3, 'rgba(245, 158, 11, 0.13)', 'rgba(245, 158, 11, 0.85)');
@@ -6081,7 +6087,8 @@
         ctx.save();
         ctx.setLineDash([5, 4]);
         ctx.lineCap = 'round';
-        ctx.strokeStyle = network.stable ? 'rgba(52, 211, 153, 0.92)' : 'rgba(251, 191, 36, 0.88)';
+        ctx.strokeStyle = (valid && hoverPreview.inReach !== false)
+          ? 'rgba(74, 222, 128, 0.92)' : 'rgba(248, 113, 113, 0.88)';
         ctx.lineWidth = 2;
         for (let k = 0; k < network.links.length; k++) {
           const nb = network.links[k];
@@ -6093,7 +6100,7 @@
           ctx.lineTo(nx, ny);
           ctx.stroke();
 
-          ctx.fillStyle = network.stable ? '#6EE7B7' : '#FDE68A';
+          ctx.fillStyle = (valid && hoverPreview.inReach !== false) ? '#86EFAC' : '#FCA5A5';
           ctx.beginPath();
           ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
           ctx.fill();

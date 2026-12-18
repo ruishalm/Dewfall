@@ -365,7 +365,7 @@ export function createHud(rootEl, handlers = {}) {
         <button class="placement-btn" id="btnPlacementCancel" type="button">✕ Cancelar</button>
       </div>
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="water" title="Rega 1 tile (3 de água) com dispersão por solo vivo; reabastece no Poço ou em água natural">
+        <button class="tool-btn" data-tool="water" title="Água: rega 1 tile. Encher o balde são 2 toques: 1) esta ferramenta, 2) o poço ou uma poça natural">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>

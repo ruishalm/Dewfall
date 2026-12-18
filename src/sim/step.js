@@ -732,7 +732,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         };
       }
       if (world.bucketWater <= 0) {
-        return { ok: false, action: 'empty_bucket', message: 'Balde vazio! Encha no poço ou em uma poça natural.' };
+        return { ok: false, action: 'empty_bucket', message: 'Balde vazio! São 2 toques: ferramenta Água e depois o poço ou uma poça natural.' };
       }
       if (struct[idx] === STRUCT.WATER_POT) {
         world.bucketWater -= 1;
