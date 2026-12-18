@@ -3798,3 +3798,55 @@ body.dev-mode .tool-bar { --tool-count: 7; }
   .hud-mob-stats .mob-stat:nth-child(5) { display: none; }
   .hud-all-btn .hud-all-label { display: none; }
 }
+
+/* Tutorial diegético: cartão de missão discreto, teto de largura no desktop */
+.tutorial-card {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(24, 34, 28, 0.88);
+  border: 1px solid rgba(163, 230, 53, 0.35);
+  color: #ecfdf5;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.tutorial-card.hidden { display: none; }
+.tutorial-card.collapsed { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-8px) scale(.96); }
+.tutorial-icon { width: 34px; height: 34px; image-rendering: pixelated; flex: none; }
+.tutorial-body { flex: 1; min-width: 0; }
+.tutorial-text { margin: 0; font-size: 14px; line-height: 1.35; }
+.tutorial-drops { display: flex; gap: 3px; margin-top: 5px; }
+.tutorial-drop { width: 13px; height: 13px; opacity: .22; filter: grayscale(1); image-rendering: pixelated; }
+.tutorial-drop.on { opacity: 1; filter: none; }
+.tutorial-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.tutorial-skip, .tutorial-summon {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(236, 253, 245, 0.35);
+  background: transparent;
+  color: #ecfdf5;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tutorial-summon { background: #365314; border-color: rgba(163, 230, 53, 0.6); }
+.tutorial-skip:focus-visible, .tutorial-summon:focus-visible { outline: 3px solid #a3e635; outline-offset: 2px; }
+@media (max-width: 767px) {
+  .tutorial-card { top: calc(env(safe-area-inset-top, 0px) + 54px); }
+  .tutorial-text { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-card { transition: none; }
+}

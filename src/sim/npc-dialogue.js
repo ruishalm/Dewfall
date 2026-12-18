@@ -65,6 +65,38 @@ export function buildGreetingChips(locale) {
   ];
 }
 
+/**
+ * Micro-RAG do Rui (epílogo do tutorial): fatos do jogo que ele ensina.
+ * Recuperação por palavra-chave; alimenta a resposta determinística e o
+ * prompt do LLM local. Ele sempre fecha oferecendo a próxima pergunta.
+ */
+export const TUTORIAL_GUIDE_KNOWLEDGE = [
+  { keys: ['balde', 'encher', 'agua', 'poco', 'bucket', 'water', 'well'], fact: 'Encher o balde são 2 toques: ferramenta Água, depois o poço ou uma poça. Regar perto do poço mantém a umidade e ajuda tudo a brotar.' },
+  { keys: ['plantar', 'semente', 'anel', 'verde', 'vermelho', 'plant', 'seed'], fact: 'Plante onde o anel ficar verde: verde pode, vermelho não pode. Plantas vizinhas formam rede e protegem umas às outras do vento e da seca.' },
+  { keys: ['cabana', 'construir', 'madeira', 'hut', 'build', 'wood'], fact: 'Cabana custa 3 de madeira e já vem com fogueirinha na porta. Madeira vem podando ou colhendo árvores e arbustos maduros.' },
+  { keys: ['dormir', 'noite', 'amanhecer', 'descansar', 'sleep', 'night'], fact: 'Dormir até o amanhecer faz a natureza crescer 2× durante a noite e o orvalho da manhã molha a terra.' },
+  { keys: ['visitante', 'morador', 'vila', 'gente', 'visitor', 'villager'], fact: 'Visitante só aparece com oásis mínimo e nunca no primeiro dia: o começo é solidão. Um estrangeiro por vez, e quem fica constrói a própria cabana.' },
+  { keys: ['mercador', 'caravana', 'trocar', 'merchant', 'caravan'], fact: 'Mercador só depois do dia 10, com vila mínima de 3 moradores e 3 cabanas. Antes disso, o vale se vira sozinho.' },
+  { keys: ['comida', 'fome', 'colher', 'fruto', 'food', 'harvest'], fact: 'Comida vem de frutos maduros, canteiros e ovos. Colher arbusto maduro também rende sementes e madeira.' },
+  { keys: ['lenha', 'fogueira', 'fogo', 'firewood', 'fire'], fact: 'Lenha vem podando árvores adultas ou juntando gravetos. Fogueira aquece brotos à noite e a cinza vira terra fértil.' },
+  { keys: ['nascente', 'fonte', 'aquifero', 'spring', 'aquifer'], fact: 'Cuidando da água e do verde, o lençol freático sobe e um dia a nascente desperta, conectando o rio.' },
+  { keys: ['tempo', 'pausar', 'rapido', 'velocidade', 'pause', 'speed'], fact: 'Dá pra pausar e acelerar até 2× nos botões do relógio. Visita, caravana ou fogo voltam o tempo ao normal sozinhos.' },
+  { keys: ['objetivo', 'ganhar', 'jogo', 'fazer', 'goal', 'win'], fact: 'Não tem pressa nem derrota rápida: transformar a bacia árida num ecossistema vivo, no seu ritmo. O vale responde ao cuidado.' }
+];
+
+export function retrieveGuideFacts(query = '', limit = 3) {
+  const tokens = tokenize(query);
+  const scored = TUTORIAL_GUIDE_KNOWLEDGE
+    .map((entry, idx) => ({
+      fact: entry.fact,
+      idx,
+      score: entry.keys.filter((k) => tokens.includes(k)).length
+    }))
+    .filter((e) => e.score > 0)
+    .sort((a, b) => b.score - a.score || a.idx - b.idx);
+  return scored.slice(0, Math.max(0, limit)).map((e) => e.fact);
+}
+
 const SPECIES_LABELS = {
   'pt-BR': { human: 'humano', wolf: 'lobinho', pigkin: 'porquinho', lizard: 'lagarto', horned: 'chifrudo' },
   en: { human: 'human', wolf: 'wolfkin', pigkin: 'pigkin', lizard: 'lizardfolk', horned: 'horned kin' },
@@ -290,6 +322,7 @@ export function isGreetingText(text) {
 }
 
 export function getNpcRole(npc) {
+  if (npc?.tutorialGuide) return 'guide';
   if (npc?.isMerchant) return 'merchant';
   if (npc?.isVisitor && npc?.archetype === 'refugee' && !npc?.sheltered) return 'refugee';
   if (npc?.isVisitor) return 'visitor';
@@ -299,6 +332,9 @@ export function getNpcRole(npc) {
 export function pickProactiveTopic(npc, world) {
   const role = getNpcRole(npc);
 
+  if (role === 'guide') {
+    return { topic: 'tutorial_guide', urgent: false };
+  }
   if (role === 'merchant') {
     return { topic: 'merchant_trade', urgent: false };
   }
@@ -424,6 +460,10 @@ export function retrieveMicroRagFacts(npc, world, query = '', limit = 3) {
   const snap = readWorldSnapshot(world);
   const worldFacts = buildLiveWorldFacts(snap, world?.locale);
 
+  if (npc?.tutorialGuide) {
+    const guideFacts = retrieveGuideFacts(query, maxMemories);
+    return [...guideFacts, ...topMemories, ...worldFacts];
+  }
   return [...topMemories, ...worldFacts];
 }
 
@@ -499,6 +539,13 @@ export function buildInitialChipsForNpc(npc, locale) {
   const greet = buildGreetingChips(loc);
   const role = getNpcRole(npc);
 
+  if (role === 'guide') {
+    return [
+      { id: 'guide_water', label: 'E a água?', text: 'Como cuido da água e do balde?' },
+      { id: 'guide_plant', label: 'E plantar?', text: 'Como planto do jeito certo?' },
+      { id: 'guide_goal', label: 'Qual o objetivo?', text: 'Qual é o objetivo do jogo?' }
+    ];
+  }
   if (role === 'merchant') {
     return [{ ...copy.open_trade }, { ...greet[0] }, { ...copy.ask_rarities }];
   }
@@ -516,6 +563,13 @@ export function buildContextualChips({ npc, world, topic, locale } = {}) {
   const copy = CHIP_COPY[loc] || CHIP_COPY['pt-BR'];
   const role = getNpcRole(npc);
 
+  if (role === 'guide') {
+    return [
+      { id: 'guide_visitor', label: 'E os visitantes?', text: 'Quando aparecem visitantes e moradores?' },
+      { id: 'guide_food', label: 'E a comida?', text: 'Como consigo comida?' },
+      { id: 'guide_more', label: 'Mais uma pergunta', text: 'Tem mais alguma pergunta sobre o jogo?' }
+    ];
+  }
   let keys;
   if (role === 'merchant') {
     keys = ['open_trade', 'ask_rarities', 'ask_routes'];
@@ -967,7 +1021,17 @@ export function generateInstantReply({ npc, world, playerText = '', locale, play
   const flavor = getPersonalityFlavor(safeNpc, loc);
 
   let replyText;
-  if (intent.kind === 'greeting') {
+  if (role === 'guide') {
+    const facts = retrieveGuideFacts(rawText, 2);
+    const intro = greeting || !rawText
+      ? 'Oi! Sou o Rui, jacarezinho de roupa preta, só de passagem. Você fechou o tutorial direitinho. '
+      : '';
+    const body = facts.length
+      ? facts.join(' ')
+      : 'Boa pergunta. O resumo é: água no balde, verde onde o anel ficar verde, cabana antes da noite e sem pressa — o vale responde ao cuidado.';
+    replyText = `${intro}${body} Tem mais alguma pergunta sobre o jogo?`;
+    adjustNpcAffinity(safeNpc, 1);
+  } else if (intent.kind === 'greeting') {
     replyText = buildGreetingReply({ npc: safeNpc, snap, topic, locale: loc, flavor });
     adjustNpcAffinity(safeNpc, 1);
   } else {
@@ -1025,7 +1089,9 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
   const playerPart = playerProfile?.name ? ` Talking to ${playerProfile.name}.` : '';
 
   const roleDesc =
-    role === 'merchant'
+    role === 'guide'
+      ? 'little alligator in black clothes, a passing tutorial guide in DewKeeper who teaches the game, never settles in the village, and always ends by asking if there is another question about the game'
+      : role === 'merchant'
       ? 'traveling caravan merchant visiting the oasis village DewKeeper'
       : role === 'refugee'
         ? 'storm refugee seeking shelter in the oasis village DewKeeper'
@@ -1034,7 +1100,9 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
           : `${job} village resident living in the oasis village DewKeeper`;
 
   const personaStyle =
-    role === 'merchant'
+    role === 'guide'
+      ? 'a friendly passing guide who teaches the game from the facts given and never invents rules'
+      : role === 'merchant'
       ? 'a warm traveling desert merchant'
       : role === 'refugee'
         ? 'a grateful traveler escaping a sandstorm'

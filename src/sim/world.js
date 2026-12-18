@@ -9,6 +9,7 @@ import { computeDestinationBiomes, wadiPoints, sampleCatmullRom } from './biomes
 import { initRegions, updateRegionSleep, syncExternalAquifer, REGION_CONFIG, SAND_STORM_CONFIG } from './regions.js';
 import { oasisLotOrigin, markStreetRingAroundRect, initOasisSocialPlaza } from './city-grid.js';
 import { DEFAULT_PLAYER_APPEARANCE } from './villager-catalog.js';
+import { createTutorialState, legacyTutorialState, zeroTutorialResources } from './tutorial.js';
 import {
   FLORA,
   ECOLOGY_CONFIG,
@@ -153,7 +154,8 @@ export function createWorld({
   startMode = 'legacy',
   branchRiver = null,
   dryLake = null,
-  playerAppearance = null
+  playerAppearance = null,
+  tutorial = false
 } = {}) {
   const safeShape = MAP_SHAPES.includes(shape) ? shape : 'basin';
   const isOasisStart = startMode === 'oasis';
@@ -780,6 +782,15 @@ export function createWorld({
   }
   recomputeCoverFields(world);
   recomputeStats(world);
+
+  // Tutorial só em vale novo pedido explicitamente: começa zerado e as
+  // quests abastecem. Vestígios/era nova e mundos de teste não veem missões.
+  if (tutorial && !remains) {
+    world.tutorial = createTutorialState();
+    zeroTutorialResources(world);
+  } else {
+    world.tutorial = legacyTutorialState();
+  }
 
   return world;
 }

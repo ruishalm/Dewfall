@@ -7,6 +7,7 @@
 import { FLORA, MAT, STRUCT, STARTING_SEED_BANK, computeWaterTableH, recomputeCoverFields, recomputeStats, computeDestinationBiomes } from '../sim/world.js';
 import { DEFAULT_PLAYER_APPEARANCE } from '../sim/villager-catalog.js';
 import { initRegions, refreshRegionTables } from '../sim/regions.js';
+import { normalizeTutorialState } from '../sim/tutorial.js';
 
 export const CHECKPOINT_KEY = 'dewfall_checkpoint_v1';
 export const REMAINS_KEY = 'dewfall_remains_v1';
@@ -219,6 +220,8 @@ function serializeWorld(world) {
     collapsed: Boolean(world.collapsed),
     collapseReason: world.collapseReason ?? null,
     stats: world.stats ? { ...world.stats } : {},
+    tutorial: world.tutorial && typeof world.tutorial === 'object'
+      ? JSON.parse(JSON.stringify(world.tutorial)) : null,
     worldFacts: Array.isArray(world.worldFacts) ? [...world.worldFacts] : []
   };
 
@@ -384,6 +387,8 @@ function rehydrateWorld(data) {
       ...(data.stats && typeof data.stats === 'object' ? data.stats : {})
     },
     worldFacts: Array.isArray(data.worldFacts) ? [...data.worldFacts] : [],
+    // save antigo sem tutorial: concluído, nunca incomoda
+    tutorial: normalizeTutorialState(data.tutorial),
     _stepCount: 0,
     _waterDelta: new Float32Array(n),
     _moistDelta: new Float32Array(n),

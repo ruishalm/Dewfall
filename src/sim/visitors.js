@@ -541,6 +541,83 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
 }
 
 /**
+ * Epílogo do tutorial: invoca o Rui, jacarezinho de roupa preta.
+ * Exceção única ao ARRIVAL_PACING — só quando o jogador chama depois de
+ * fechar as 6 missões. Ele é de passagem: nunca pede moradia, nunca é
+ * convidável pra vila e não promete voltar como morador.
+ */
+export function spawnTutorialRui(world) {
+  if (!world || typeof world !== 'object') return null;
+  ensureVisitorArrays(world);
+  const existing = world.visitors.find((v) => v?.tutorialGuide);
+  if (existing) return existing;
+  if (world.visitors.length > 0 || world.caravan?.active) return null;
+
+  const id = allocateVisitorId(world);
+  const seq = world._visitorSeq;
+  const campPos = pickCampTile(world, seq);
+  const spawnPos = pickSpawnPosition(world, seq, campPos);
+
+  const rui = {
+    id,
+    catalogId: 'rui_tutorial',
+    name: 'Rui',
+    title: 'o jacarezinho de passagem',
+    gender: 'M',
+    species: 'lizard',
+    appearance: {
+      species: 'lizard',
+      skin: '#4A8E6E',
+      accent: '#1C1917',
+      hairStyle: 'bald',
+      hairColor: '#1C1917',
+      hat: 'none',
+      hatColor: '#1C1917',
+      outfitColor: '#111111',
+      pantsColor: '#111111'
+    },
+    mbti: 'INTP',
+    personality: 'INTP · o curioso da estrada',
+    rarity: 'legendary',
+    trait: 'research_bonus',
+    quote: 'Tem mais alguma pergunta sobre o jogo?',
+    job: 'generalist',
+    archetype: 'passerby',
+    stage: 1,
+    targetStages: 99,
+    interests: ['village', 'water', 'work'],
+    memories: [],
+    affinity: 50,
+    boostedTopics: [],
+    stayTimer: 900,
+    askedForHouse: true,
+    askingForHouse: false,
+    declinedMoveIn: true,
+    pendingProactivePrompt: false,
+    hasCampTent: true,
+    campBuilt: false,
+    campX: campPos.x,
+    campY: campPos.y,
+    x: spawnPos.x,
+    y: spawnPos.y,
+    targetX: campPos.x,
+    targetY: campPos.y,
+    path: [],
+    stepTimer: 0,
+    isVisitor: true,
+    tutorialGuide: true,
+    neverSettles: true
+  };
+  ensureNpcDialogueState(rui);
+  recordNpcMemory(rui, 'Sou o Rui, jacarezinho de roupa preta, só de passagem pra ensinar o jogo.', {
+    kind: 'tutorial', day: world.day || 1, weight: 2
+  });
+  world.visitors.push(rui);
+  world.lastVisitorToast = 'Um jacarezinho de roupa preta chegou ao vale: é o Rui, só de passagem.';
+  return rui;
+}
+
+/**
  * Advances a visitor's recruitment stage when conversation matches their interests or includes a gift.
  * @param {object} visitor
  * @param {object} world
@@ -548,8 +625,8 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
  * @returns {{ advanced: boolean, stage: number, readyToSettle: boolean }}
  */
 export function applyVisitorChatProgress(visitor, world, { playerText = '', intentKind = '', gaveGift = false } = {}) {
-  if (!visitor || typeof visitor !== 'object') {
-    return { advanced: false, stage: 0, readyToSettle: false };
+  if (!visitor || typeof visitor !== 'object' || visitor.neverSettles) {
+    return { advanced: false, stage: visitor?.stage || 0, readyToSettle: false };
   }
 
   ensureNpcDialogueState(visitor);
@@ -623,6 +700,7 @@ export function acceptVisitorAsResident(world, visitorId) {
 
   const idx = world.visitors.findIndex((v) => v && String(v.id) === String(visitorId));
   if (idx < 0) return { ok: false, reason: 'not_found' };
+  if (world.visitors[idx].neverSettles) return { ok: false, reason: 'never_settles' };
 
   const size = world.size || 64;
   let hutIdx = findEmptyHutIdx(world);
@@ -799,7 +877,8 @@ export function stepVisitors(world, dt) {
     const emptyHut = findEmptyHutIdx(world);
     v.hasCampTent = emptyHut < 0;
 
-    const wantsToAsk = !v.declinedMoveIn
+    const wantsToAsk = !v.neverSettles
+      && !v.declinedMoveIn
       && !v.askedForHouse
       && (v.stage >= v.targetStages || v.archetype === 'refugee' || (v.affinity ?? 10) >= 30);
 
@@ -867,7 +946,7 @@ export function stepVisitors(world, dt) {
       if (v.stayTimer <= 0) {
         world.visitors.splice(i, 1);
 
-        if ((v.affinity ?? 10) >= 12 || v.archetype !== 'refugee') {
+        if (!v.neverSettles && ((v.affinity ?? 10) >= 12 || v.archetype !== 'refugee')) {
           recordNpcMemory(v, 'Fui viajar mas prometi voltar ao vale!', {
             kind: 'promise',
             day: currentDay,
@@ -926,6 +1005,9 @@ export function stepVisitors(world, dt) {
  * @returns {{ text: string, color: string, shortJob: string }}
  */
 export function getVisitorBadgeInfo(visitor) {
+  if (visitor?.tutorialGuide) {
+    return { text: 'Guia de passagem', color: '#A3E635', shortJob: 'Guia · só de passagem' };
+  }
   if (visitor?.archetype === 'refugee' && !visitor?.sheltered) {
     return { text: '⛈️ Refugiado', color: '#F87171', shortJob: 'Refugiado' };
   }
