@@ -329,6 +329,18 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     getBridge()?.rotateCamera(deltaRad);
   }
 
+  function setOpeningCamera(zoom, turnRad) {
+    getBridge()?.setOpeningCamera?.(zoom, turnRad);
+  }
+
+  function wakeGuardian(text) {
+    getBridge()?.wakeGuardian?.(text);
+  }
+
+  function getOpeningMapImageUrl(world) {
+    return getBridge()?.getOpeningMapImageUrl?.(world) || '';
+  }
+
   function resetCamera() {
     const world = typeof getWorld === 'function' ? getWorld() : null;
     getBridge()?.resetCamera(world);
@@ -431,6 +443,9 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     triggerToolFx,
     setPanMode,
     rotateCamera,
+    setOpeningCamera,
+    wakeGuardian,
+    getOpeningMapImageUrl,
     resetCamera,
     setTouchKey,
     triggerJump,
