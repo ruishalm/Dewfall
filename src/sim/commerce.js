@@ -10,6 +10,11 @@ import { hash2i } from './rng.js';
 import { ensureNpcDialogueState, recordNpcMemory, adjustNpcAffinity } from './npc-dialogue.js';
 import { canDirectorAllowArrival, recordDirectorArrival } from './npc-director.js';
 import {
+  NPC_CAMP_MIN_OASIS_DISTANCE,
+  NPC_CAMP_MIN_SEPARATION,
+  npcDistanceFromOasis
+} from './city-grid.js';
+import {
   COLLECTIBLE_CATALOG,
   collectibleById,
   ensureCollectiblesState,
@@ -412,41 +417,69 @@ function findCaravanCampTile(world) {
   const size = world?.size || 64;
   const wx = world?.wellX ?? Math.floor(size * 0.48);
   const wy = world?.wellY ?? Math.floor(size * 0.46);
-  const minDist = Math.min(10, Math.max(5, Math.floor(size * 0.14)));
-  const maxDist = Math.min(15, Math.max(8, Math.floor(size * 0.22)));
+  // Caravana também acampa fora da praça + rua do oásis, no anel da
+  // expansão — perto o bastante pra negociar, sem montar banca na água.
+  const minDist = NPC_CAMP_MIN_OASIS_DISTANCE;
+  const maxDist = Math.max(18, Math.min(24, Math.floor(size * 0.34)));
 
   const visitorCamps = (Array.isArray(world?.visitors) ? world.visitors : [])
     .filter((v) => Number.isFinite(v?.campX) && Number.isFinite(v?.campY))
     .map((v) => ({ x: v.campX, y: v.campY }));
+  const separation = (x, y) => visitorCamps.reduce(
+    (min, camp) => Math.min(min, Math.hypot(x - camp.x, y - camp.y)),
+    Infinity
+  );
 
-  const dyOrder = [0];
-  for (let d = 1; d <= maxDist; d++) {
-    dyOrder.push(d, -d);
-  }
-
-  let fallbackTile = null;
-  for (let r = minDist; r <= maxDist; r++) {
-    for (let i = 0; i < dyOrder.length; i++) {
-      const dy = dyOrder[i];
-      for (const sign of [1, -1]) {
-        const dx = sign * Math.max(0, Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))));
-        const dWell = Math.hypot(dx, dy);
-        if (dWell < minDist || dWell > maxDist) continue;
-        const x = wx + dx;
-        const y = wy + dy;
-        if (!isCaravanCampTileSafe(world, x, y)) continue;
-        if (!fallbackTile) fallbackTile = { x, y };
-        const clearOfVisitors = visitorCamps.every((vc) => Math.hypot(x - vc.x, y - vc.y) >= 5);
-        if (clearOfVisitors) return { x, y };
+  const candidates = [];
+  for (let y = 2; y <= size - 3; y++) {
+    for (let x = 2; x <= size - 3; x++) {
+      const dist = npcDistanceFromOasis(world, x, y);
+      if (dist < minDist || dist > maxDist) continue;
+      if (!isCaravanCampTileSafe(world, x, y)) continue;
+      const idx = y * size + x;
+      const onRoad = world.suggestedPath?.[idx] === 1 || world.paved?.[idx] === 1 || (world.wear?.[idx] || 0) >= 3;
+      let nearRoad = false;
+      for (let oy = -3; oy <= 3 && !nearRoad; oy++) {
+        for (let ox = -3; ox <= 3; ox++) {
+          const nx = x + ox;
+          const ny = y + oy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const ni = ny * size + nx;
+          if (world.suggestedPath?.[ni] === 1 || world.paved?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8) {
+            nearRoad = true;
+            break;
+          }
+        }
       }
+      candidates.push({
+        x,
+        y,
+        separation: separation(x, y),
+        score: (nearRoad ? 10 : 0) - (onRoad ? 20 : 0) - Math.abs(dist - (minDist + 2))
+      });
     }
   }
+  const separated = candidates.filter((c) => c.separation >= NPC_CAMP_MIN_SEPARATION);
+  const pool = separated.length > 0 ? separated : candidates;
+  if (pool.length > 0) {
+    pool.sort((a, b) => (b.score + Math.min(14, b.separation)) - (a.score + Math.min(14, a.separation)));
+    return { x: pool[0].x, y: pool[0].y };
+  }
 
-  if (fallbackTile) return fallbackTile;
+  let best = null;
+  for (let y = 2; y <= size - 3; y++) {
+    for (let x = 2; x <= size - 3; x++) {
+      const dist = npcDistanceFromOasis(world, x, y);
+      if (dist < minDist || !isCaravanCampTileSafe(world, x, y)) continue;
+      const score = separation(x, y) * 2 - dist;
+      if (!best || score > best.score) best = { x, y, score };
+    }
+  }
+  if (best) return { x: best.x, y: best.y };
 
   return {
     x: Math.max(2, Math.min(size - 3, wx + minDist)),
-    y: Math.max(2, Math.min(size - 3, wy + 3))
+    y: Math.max(2, Math.min(size - 3, wy))
   };
 }
 

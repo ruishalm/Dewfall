@@ -3,6 +3,7 @@
  * Path: src/ui/npc-chat.js
  */
 import { t, getLocale, onLocaleChange, getLocalAiEnabled } from '../i18n/locale.js';
+import { registerBackHandler, syncBackNavigation } from './back-navigation.js';
 
 const MAX_LOG_MESSAGES = 30;
 const MAX_CHIPS = 3;
@@ -571,6 +572,7 @@ export function createNpcChat({
     }
     renderCollapsedState();
     renderTargets();
+    syncBackNavigation();
   }
 
   function submitCurrentInput() {
@@ -912,6 +914,7 @@ export function createNpcChat({
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    unregisterBackHandler();
     clearIdleTimer();
     resizeDrag = null;
     unsubscribeLocale();
@@ -946,6 +949,13 @@ export function createNpcChat({
     chipsByNpc.clear();
     unreadByNpc.clear();
   }
+
+  // Voltar do Android recolhe o chat expandido em vez de sair.
+  const unregisterBackHandler = registerBackHandler('npc-chat', {
+    priority: 20,
+    isOpen: () => !destroyed && !isCollapsed,
+    close: () => setCollapsed(true)
+  });
 
   // Initial render
   restoreSavedSize();

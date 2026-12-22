@@ -18,6 +18,7 @@ import {
   normalizeAppearance
 } from '../sim/villager-catalog.js';
 import { renderChibiTurntableToCanvas } from '../render/portrait-renderer.js';
+import { registerBackHandler, syncBackNavigation } from './back-navigation.js';
 
 const HAIR_STYLE_LABELS = {
   short: 'Curto',
@@ -509,6 +510,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
     modal.classList.remove('hidden');
     window.addEventListener('keydown', handleKeyDown);
+    syncBackNavigation();
     startLoop();
   }
 
@@ -523,6 +525,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
     activePointerId = null;
     window.removeEventListener('keydown', handleKeyDown);
     modal.classList.add('hidden');
+    syncBackNavigation();
   }
 
   // Interação de arraste 360° no palco
@@ -617,6 +620,13 @@ export function createCharEditorModal({ onConfirm } = {}) {
       onConfirm?.(confirmed);
     }
     close();
+  });
+
+  // Voltar do Android cancela/fecha o editor em vez de sair do jogo.
+  registerBackHandler('char-editor', {
+    priority: 90,
+    isOpen: () => !modal.classList.contains('hidden'),
+    close
   });
 
   return { open, close, el: modal };

@@ -474,7 +474,7 @@ export function createDialogueProvider({ onStatusChange } = {}) {
       intentKind: instant.intentKind || null
     };
 
-    if (instant.action === 'open_trade' || instant.action === 'accept_visitor') {
+    if (instant.action === 'open_trade' || instant.action === 'accept_visitor' || instant.action === 'shelter_refugee') {
       return instantResponse;
     }
 

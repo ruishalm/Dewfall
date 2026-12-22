@@ -5947,16 +5947,17 @@
         const netRadius = network?.radius ?? (tool === 'tree' ? 6 : 3.5);
         const noSpreadRadius = network?.noSpreadRadius ?? (tool === 'tree' ? 4 : 2.5);
         const stable = Boolean(network?.stable);
-        // A cor do círculo é o contrato com o toque:
-        // verde = planta agora; âmbar = lugar válido fora do alcance
-        // (tocar anda até lá e planta na chegada); vermelho = inválido e
-        // bloqueia de verdade. Antes fora-do-alcance também era vermelho,
-        // então a pessoa via vermelho e mesmo assim plantava.
+        // A cor do círculo é o contrato com o toque e com o tutorial
+        // ("plante onde o anel ficar verde"): verde = lugar válido,
+        // tracejado quando está fora do alcance (tocar anda até lá e
+        // planta na chegada); vermelho = inválido e bloqueia de verdade.
+        // Âmbar aqui fazia o anel "nunca ficar verde" no uso normal,
+        // porque quase todo alvo válido começa longe do personagem.
         const plantState = !valid ? 'invalid' : hoverPreview.inReach === false ? 'reach' : 'valid';
-        const ringFill = plantState === 'valid'
-          ? (stable ? 'rgba(74, 222, 128, 0.18)' : 'rgba(74, 222, 128, 0.10)')
-          : plantState === 'reach' ? 'rgba(251, 191, 36, 0.14)' : 'rgba(248, 113, 113, 0.16)';
-        const ringStroke = plantState === 'valid' ? '#4ADE80' : plantState === 'reach' ? '#FBBF24' : '#F87171';
+        const ringFill = plantState === 'invalid'
+          ? 'rgba(248, 113, 113, 0.16)'
+          : (stable ? 'rgba(74, 222, 128, 0.18)' : 'rgba(74, 222, 128, 0.12)');
+        const ringStroke = plantState === 'invalid' ? '#F87171' : '#4ADE80';
         drawRadiusHalo(gx, gy, netRadius, ringFill, ringStroke,
           { lineWidth: 3, lineDash: plantState === 'reach' ? [7, 5] : [] });
         drawRadiusHalo(
@@ -5964,8 +5965,7 @@
           gy,
           noSpreadRadius,
           null,
-          plantState === 'valid' ? 'rgba(187, 247, 208, 0.85)'
-            : plantState === 'reach' ? 'rgba(253, 230, 138, 0.85)' : 'rgba(254, 202, 202, 0.85)',
+          plantState === 'invalid' ? 'rgba(254, 202, 202, 0.85)' : 'rgba(187, 247, 208, 0.85)',
           { lineWidth: 2, lineDash: [4, 4] }
         );
       } else if (tool === 'hut') {
@@ -6101,8 +6101,7 @@
         ctx.save();
         ctx.setLineDash([5, 4]);
         ctx.lineCap = 'round';
-        ctx.strokeStyle = !valid ? 'rgba(248, 113, 113, 0.88)'
-          : hoverPreview.inReach === false ? 'rgba(251, 191, 36, 0.92)' : 'rgba(74, 222, 128, 0.92)';
+        ctx.strokeStyle = !valid ? 'rgba(248, 113, 113, 0.88)' : 'rgba(74, 222, 128, 0.92)';
         ctx.lineWidth = 2;
         for (let k = 0; k < network.links.length; k++) {
           const nb = network.links[k];
@@ -6114,7 +6113,7 @@
           ctx.lineTo(nx, ny);
           ctx.stroke();
 
-          ctx.fillStyle = !valid ? '#FCA5A5' : hoverPreview.inReach === false ? '#FDE68A' : '#86EFAC';
+          ctx.fillStyle = !valid ? '#FCA5A5' : '#86EFAC';
           ctx.beginPath();
           ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
           ctx.fill();

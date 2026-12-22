@@ -9,6 +9,7 @@ import {
   canRecruitMerchant
 } from '../sim/commerce.js';
 import { collectibleById } from '../sim/collectibles.js';
+import { registerBackHandler, syncBackNavigation } from './back-navigation.js';
 
 const RESOURCE_META = {
   wood: { icon: '🪵', label: 'Madeira' },
@@ -251,6 +252,7 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
     opened = true;
     render(world);
     backdrop.classList.remove('hidden');
+    syncBackNavigation();
   }
 
   function update(world) {
@@ -262,6 +264,7 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
     if (!opened) return;
     opened = false;
     backdrop.classList.add('hidden');
+    syncBackNavigation();
   }
 
   function isOpen() {
@@ -303,12 +306,19 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
   }
   window.addEventListener('keydown', onKeydown);
 
+  const unregisterBackHandler = registerBackHandler('caravan-modal', {
+    priority: 80,
+    isOpen: () => opened,
+    close
+  });
+
   return {
     open,
     update,
     close,
     isOpen,
     destroy() {
+      unregisterBackHandler();
       window.removeEventListener('keydown', onKeydown);
       backdrop.remove();
     }
