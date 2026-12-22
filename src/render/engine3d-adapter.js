@@ -99,7 +99,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   let touchAim = null; // { pointerId, x, y, state: 'valid'|'reach'|'invalid' }
   let aimSvg = null;
   let aimEls = null;
-  const AIM_COLORS = { valid: '#4ade80', reach: '#fbbf24', invalid: '#f87171' };
+  const AIM_COLORS = { valid: '#4ade80', reach: '#4ade80', invalid: '#f87171' };
 
   function ensureAimOverlay() {
     if (aimSvg || typeof document === 'undefined' || !canvas?.parentNode) return aimSvg;
@@ -140,13 +140,17 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     aimEls.shaft.setAttribute('x1', x); aimEls.shaft.setAttribute('y1', y - 18);
     aimEls.shaft.setAttribute('x2', x); aimEls.shaft.setAttribute('y2', ty + 10);
     aimEls.shaft.setAttribute('stroke', color);
+    // Válido longe continua verde (contrato do tutorial); o tracejado
+    // é que avisa "anda até lá".
+    aimEls.shaft.setAttribute('stroke-dasharray', touchAim.state === 'reach' ? '5 4' : 'none');
     // ponta da seta apontando para o alvo
     aimEls.head.setAttribute('points', `${x},${ty - 4} ${x - 8},${ty + 11} ${x + 8},${ty + 11}`);
     aimEls.head.setAttribute('fill', color);
     // caixinha do tile alvo
     aimEls.box.setAttribute('x', x - 12); aimEls.box.setAttribute('y', ty - 12);
     aimEls.box.setAttribute('stroke', color);
-    aimEls.box.setAttribute('fill', touchAim.state === 'valid' ? 'rgba(74,222,128,0.18)' : touchAim.state === 'reach' ? 'rgba(251,191,36,0.20)' : 'rgba(248,113,113,0.18)');
+    aimEls.box.setAttribute('stroke-dasharray', touchAim.state === 'reach' ? '5 4' : 'none');
+    aimEls.box.setAttribute('fill', touchAim.state === 'invalid' ? 'rgba(248,113,113,0.18)' : 'rgba(74,222,128,0.18)');
     // bolinha sob o dedão
     aimEls.finger.setAttribute('cx', x); aimEls.finger.setAttribute('cy', y);
     aimEls.finger.setAttribute('stroke', color);
@@ -167,8 +171,8 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   }
 
   // O jogo (main) diz o estado do alvo; a mira só pinta. Vermelho é só
-  // lugar inválido (bloqueia). Válido fora do alcance é âmbar: tocar anda
-  // até lá e planta na chegada, então não pode parecer proibido.
+  // lugar inválido (bloqueia). Válido é verde mesmo fora do alcance
+  // (tracejado): tocar anda até lá e planta na chegada.
   function setTouchAimState(state) {
     if (touchAim) {
       touchAim.state = ['valid', 'reach', 'invalid'].includes(state) ? state : 'invalid';

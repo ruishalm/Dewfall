@@ -22,6 +22,7 @@ import {
   getWarehouseShelfModel,
   getFallbackChibiModel
 } from './interior-voxel-models.js';
+import { registerBackHandler, syncBackNavigation } from '../ui/back-navigation.js';
 
 export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = {}) {
   const wrap = document.createElement('div');
@@ -140,12 +141,17 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     `;
   }
 
+  function setFurnishMode(next) {
+    furnishMode = Boolean(next);
+    furnishBtn?.classList.toggle('active', furnishMode);
+    furnishBar?.classList.toggle('hidden', !furnishMode);
+    if (furnishMode) renderFurnishBar();
+    syncBackNavigation();
+  }
+
   furnishBtn?.addEventListener('click', () => {
     if (!isEditableInterior()) return;
-    furnishMode = !furnishMode;
-    furnishBtn.classList.toggle('active', furnishMode);
-    furnishBar.classList.toggle('hidden', !furnishMode);
-    if (furnishMode) renderFurnishBar();
+    setFurnishMode(!furnishMode);
   });
 
   sleepBtn?.addEventListener('click', () => {
@@ -220,15 +226,18 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
 
   function renderWarehouseCard(station, force = false) {
     if (!warehouseCard) return;
+    const wasHidden = warehouseCard.classList.contains('hidden');
     if (!station || layout?.kind !== 'warehouse' || !worldRef) {
       activeStationId = null;
       lastWhCardSig = '';
       warehouseCard.classList.add('hidden');
+      if (!wasHidden) syncBackNavigation();
       return;
     }
 
     activeStationId = station.stationId;
     warehouseCard.classList.remove('hidden');
+    if (wasHidden) syncBackNavigation();
 
     if (station.kind === 'shelf') {
       const s = station.data;
@@ -313,13 +322,18 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     `;
   }
 
+  function closeWarehouseCard() {
+    dismissedStationId = activeStationId;
+    selectedStationId = null;
+    selectedLastDist = Infinity;
+    renderWarehouseCard(null);
+    syncBackNavigation();
+  }
+
   warehouseCard?.addEventListener('click', (e) => {
     const closeBtn = e.target.closest('[data-wh-close]');
     if (closeBtn) {
-      dismissedStationId = activeStationId;
-      selectedStationId = null;
-      selectedLastDist = Infinity;
-      renderWarehouseCard(null);
+      closeWarehouseCard();
       return;
     }
     if (!worldRef || layout?.kind !== 'warehouse') return;
@@ -403,6 +417,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     active = true;
     wrap.classList.remove('hidden');
     resize();
+    syncBackNavigation();
     return true;
   }
 
@@ -421,6 +436,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     if (warehouseCard) warehouseCard.innerHTML = '';
     keys.clear();
     wrap.classList.add('hidden');
+    syncBackNavigation();
     onExit?.();
   }
 
@@ -1325,6 +1341,23 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       ctx.fillText(sl.text, sx, sy + 1);
     }
   }
+
+  // Voltar do Android: fecha card/barra do interior antes de sair dele.
+  registerBackHandler('interior-warehouse-card', {
+    priority: 37,
+    isOpen: () => active && Boolean(warehouseCard && !warehouseCard.classList.contains('hidden')),
+    close: closeWarehouseCard
+  });
+  registerBackHandler('interior-furnish', {
+    priority: 36,
+    isOpen: () => active && furnishMode,
+    close: () => setFurnishMode(false)
+  });
+  registerBackHandler('interior', {
+    priority: 10,
+    isOpen: () => active,
+    close: exit
+  });
 
   return {
     enter,

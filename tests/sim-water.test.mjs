@@ -325,6 +325,7 @@ test('10. Regar satura o tile e o excesso escorre em anéis previsíveis', () =>
     assert.equal(world.moisture[at(x, y)], 0, 'diagonal só recebe depois dos retos saturarem');
   }
   assert.equal(resSand.runoffTiles, 4);
+  assert.equal(resSand.message, '', 'regar não mostra popup explicativo de solo saturado');
   assert.ok(Math.abs(resSand.absorbed - 3) < 1e-6);
   assert.ok(resSand.excessLost < 1e-6);
 

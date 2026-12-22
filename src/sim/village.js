@@ -8,7 +8,7 @@ import { pruneAt, FIREWOOD_CONFIG } from './firewood.js';
 import { tramplePass, wakeTileRegion, wearStage, WEAR_STAGE, BRIDGE_CONFIG } from './trample.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
-import { findNextModularLot, findOrganicModularSpot, claimModularLot, nearestRoadRotation } from './city-grid.js';
+import { claimModularLot, findNextModularLot, findOrganicModularSpot, isNpcBuildSpotClearOfOasis, nearestRoadRotation, NPC_OASIS_MIN_BUILD_DISTANCE } from './city-grid.js';
 import { placeHutAmenities } from './step.js';
 import { advanceHutUpgrade, hasVillageBuilder } from './house-upgrades.js';
 import { villagerHasTech } from './tech-tree.js';
@@ -174,10 +174,14 @@ function collectStructCells(world, targetStruct) {
 }
 
 function findSelfBuildHutSpot(world, job = 'keeper') {
-  const org = findOrganicModularSpot(world, job);
-  if (org) return org;
-  const mod = findNextModularLot(world, job);
-  if (mod) return mod;
+  // Aldeão escolhe o lugar orgânico pelo score (anel do oásis, vizinhos,
+  // lote encostado, trilha, terreno e ofício), sempre com recuo mínimo.
+  // A grade de quarteirões vira reserva se nenhum lugar orgânico passar
+  // nas travas duras; visitante/refugiado continuam na expansão modular.
+  const organic = findOrganicModularSpot(world, job);
+  if (organic) return organic;
+  const expansion = findNextModularLot(world, job);
+  if (expansion) return expansion;
   const { size, struct, mat, water, flora } = world;
   const cx = world.wellX ?? Math.floor(size * 0.48);
   const cy = world.wellY ?? Math.floor(size * 0.46);
@@ -190,20 +194,33 @@ function findSelfBuildHutSpot(world, job = 'keeper') {
       if (world.suggestedPath?.[idx] === 1 || world.paved?.[idx] === 1 || (world.wear?.[idx] || 0) >= 3) continue;
       if (flora && flora[idx] !== FLORA.NONE && flora[idx] !== FLORA.GRASS) continue;
       const distWell = Math.hypot(x - cx, y - cy);
-      if (distWell < 9 || distWell > 24) continue;
+      // Reserva também respeita o recuo: nada de cabana colada no oásis
+      // só porque a grade modular não encaixou.
+      if (!isNpcBuildSpotClearOfOasis(world, x, y) || distWell > 42) continue;
+      let insideLot = false;
+      if (Array.isArray(world.lots)) {
+        for (const lot of world.lots) {
+          if (!Array.isArray(lot?.modules)) continue;
+          if (lot.modules.some((mod) => x >= mod.x && x < mod.x + 7 && y >= mod.y && y < mod.y + 7)) {
+            insideLot = true;
+            break;
+          }
+        }
+      }
+      if (insideLot) continue;
       let nearHut = false;
       let onRoad = false;
       let nearRoad = false;
       let alignedLot = false;
-      for (let oy = -9; oy <= 9; oy++) {
-        for (let ox = -9; ox <= 9; ox++) {
+      for (let oy = -21; oy <= 21; oy++) {
+        for (let ox = -21; ox <= 21; ox++) {
           const nx = x + ox, ny = y + oy;
           if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
           const ni = ny * size + nx;
           const d = Math.hypot(ox, oy);
           if (struct[ni] === STRUCT.HUT) {
-            if (d < 8.0) nearHut = true;
-            else if (d <= 9.5 && (Math.abs(ox) <= 1 || Math.abs(oy) <= 1)) alignedLot = true;
+            if (d < 7.0) nearHut = true;
+            else if ((Math.abs(ox) % 7 === 0 && oy === 0) || (Math.abs(oy) % 7 === 0 && ox === 0)) alignedLot = true;
           }
           const isRoadTile = world.suggestedPath?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8 || world.paved?.[ni] === 1;
           if (isRoadTile && d <= 3.2) onRoad = true;
@@ -211,7 +228,8 @@ function findSelfBuildHutSpot(world, job = 'keeper') {
         }
       }
       if (nearHut || onRoad) continue;
-      const score = (nearRoad ? 14 : 0) + (alignedLot ? 6 : 0) - Math.abs(distWell - 12);
+      const score = (nearRoad ? 14 : 0) + (alignedLot ? 10 : 0)
+        - Math.abs(distWell - (NPC_OASIS_MIN_BUILD_DISTANCE + 3));
       if (score > bestScore) {
         bestScore = score;
         best = { x, y, idx };

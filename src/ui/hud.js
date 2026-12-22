@@ -39,6 +39,7 @@ import {
   computeVillagePrestige,
   hasCollectible
 } from '../sim/collectibles.js';
+import { registerBackHandler, syncBackNavigation } from './back-navigation.js';
 
 // ferramentas com gaveta
 const DRAWER_TOOLS = ['plant', 'axe', 'build', 'dismantle', 'pave'];
@@ -581,6 +582,7 @@ export function createHud(rootEl, handlers = {}) {
       refs.btnMobExpand.setAttribute('aria-expanded', String(isMobileTopExpanded));
       refs.btnMobExpand.classList.toggle('active', isMobileTopExpanded);
     }
+    syncBackNavigation();
   }
   let isDrawerOpen = false;
   let seedEntries = [];
@@ -644,6 +646,7 @@ export function createHud(rootEl, handlers = {}) {
     if (name === 'plant') showBlurb(selectedSpecies);
     if (name === 'axe') renderAxeList();
     if (name === 'build') renderBuildList();
+    syncBackNavigation();
   }
 
   // 1c. Machado: Podar ou Derrubar
@@ -943,6 +946,7 @@ export function createHud(rootEl, handlers = {}) {
       b.classList.toggle('active', active);
       b.setAttribute('aria-selected', String(active));
     });
+    syncBackNavigation();
   }
 
   function openUxPanel(panel, tab) {
@@ -1316,32 +1320,36 @@ export function createHud(rootEl, handlers = {}) {
     }).join('');
   }
 
+  function closeGuardiao() {
+    refs.playerProfModal?.classList.add('hidden');
+    syncBackNavigation();
+  }
+
   function openGuardiao() {
     if (!refs.playerProfModal) return;
     closeUxPanels();
     setMobileTopExpanded(false);
     renderPlayerProfModal(lastWorldForProf);
     refs.playerProfModal.classList.remove('hidden');
+    syncBackNavigation();
     if (lastWorldForProf) markSeen('profissao', lastWorldForProf);
   }
   refs.btnGuardiao?.addEventListener('click', openGuardiao);
   refs.btnMobGuardiao?.addEventListener('click', openGuardiao);
   refs.btnGuardiaoVisual?.addEventListener('click', () => {
-    refs.playerProfModal?.classList.add('hidden');
+    closeGuardiao();
     handlers.onOpenCharEditor?.();
   });
-  refs.btnPlayerProfClose?.addEventListener('click', () => {
-    refs.playerProfModal?.classList.add('hidden');
-  });
+  refs.btnPlayerProfClose?.addEventListener('click', closeGuardiao);
   refs.playerProfModal?.addEventListener('click', (e) => {
     if (e.target === refs.playerProfModal) {
-      refs.playerProfModal.classList.add('hidden');
+      closeGuardiao();
       return;
     }
     const btn = e.target.closest('button[data-select-pprof]');
     if (btn && !btn.disabled) {
       handlers.onSelectPlayerProfession?.(btn.dataset.selectPprof);
-      refs.playerProfModal.classList.add('hidden');
+      closeGuardiao();
     }
   });
 
@@ -1509,13 +1517,14 @@ export function createHud(rootEl, handlers = {}) {
     isDebugOpen = false;
     refs.debugDrawer?.classList.add('hidden');
     refs.btnDebug?.classList.remove('active');
+    syncBackNavigation();
   }
 
   function handleHudKeydown(e) {
     if (e.key === 'Escape') {
       if (isDebugOpen) closeDebugDrawer();
       if (openPanel) closeUxPanels();
-      refs.playerProfModal?.classList.add('hidden');
+      closeGuardiao();
       if (isMobileTopExpanded) setMobileTopExpanded(false);
     }
   }
@@ -1527,6 +1536,7 @@ export function createHud(rootEl, handlers = {}) {
     refs.debugDrawer.classList.toggle('hidden', !isDebugOpen);
     refs.btnDebug.classList.toggle('active', isDebugOpen);
     setMobileTopExpanded(false);
+    syncBackNavigation();
   });
   refs.btnDebugClose?.addEventListener('click', closeDebugDrawer);
 
@@ -1564,6 +1574,7 @@ export function createHud(rootEl, handlers = {}) {
     if (!world.struct || world.struct[inspectedHutIdx] !== 4) {
       inspectedHutIdx = -1;
       refs.houseInspector.classList.add('hidden');
+      syncBackNavigation();
       return;
     }
     const level = getHutLevel(world, inspectedHutIdx);
@@ -1660,10 +1671,13 @@ export function createHud(rootEl, handlers = {}) {
     }
   }
 
-  refs.btnHiClose?.addEventListener('click', () => {
+  function closeHouseInspector() {
     inspectedHutIdx = -1;
     refs.houseInspector?.classList.add('hidden');
-  });
+    syncBackNavigation();
+  }
+
+  refs.btnHiClose?.addEventListener('click', closeHouseInspector);
 
   refs.btnHiEnter?.addEventListener('click', () => {
     if (inspectedHutIdx >= 0) handlers.onEnterStructure?.(inspectedHutIdx);
@@ -1859,6 +1873,43 @@ export function createHud(rootEl, handlers = {}) {
     if (action.guardiao) openGuardiao();
     else if (action.panel) openUxPanel(action.panel, action.tab);
   });
+
+  // Voltar do Android fecha o menu do HUD que estiver aberto, um por
+  // vez, em vez de sair do jogo. Prioridade = ordem visual (modal por
+  // cima de painel, painel por cima de gaveta).
+  const unregisterBackHandlers = [
+    registerBackHandler('hud-guardiao', {
+      priority: 70,
+      isOpen: () => Boolean(refs.playerProfModal && !refs.playerProfModal.classList.contains('hidden')),
+      close: closeGuardiao
+    }),
+    registerBackHandler('hud-panel', {
+      priority: 60,
+      isOpen: () => Boolean(openPanel),
+      close: closeUxPanels
+    }),
+    registerBackHandler('hud-house-inspector', {
+      priority: 50,
+      isOpen: () => inspectedHutIdx >= 0
+        && Boolean(refs.houseInspector && !refs.houseInspector.classList.contains('hidden')),
+      close: closeHouseInspector
+    }),
+    registerBackHandler('hud-debug', {
+      priority: 45,
+      isOpen: () => isDebugOpen,
+      close: closeDebugDrawer
+    }),
+    registerBackHandler('hud-drawer', {
+      priority: 40,
+      isOpen: () => Boolean(openDrawer),
+      close: () => setOpenDrawer(null)
+    }),
+    registerBackHandler('hud-mobile-top', {
+      priority: 30,
+      isOpen: () => isMobileTopExpanded,
+      close: () => setMobileTopExpanded(false)
+    })
+  ];
 
   // Public HUD Controller API
   return {
@@ -2129,12 +2180,10 @@ export function createHud(rootEl, handlers = {}) {
       setOpenDrawer(null);
       refs.houseInspector?.classList.remove('hidden');
       renderHouseInspector(world);
+      syncBackNavigation();
     },
 
-    closeHouseInspector() {
-      inspectedHutIdx = -1;
-      refs.houseInspector?.classList.add('hidden');
-    },
+    closeHouseInspector,
 
     showToast(msg, action = null) {
       showToastInternal(msg, action);
@@ -2150,6 +2199,7 @@ export function createHud(rootEl, handlers = {}) {
 
     destroy() {
       if (toastTimer) clearTimeout(toastTimer);
+      for (const unregister of unregisterBackHandlers) unregister();
       window.removeEventListener('keydown', handleHudKeydown);
       if (resetJoystickFn) window.removeEventListener('blur', resetJoystickFn);
       rootEl.innerHTML = '';

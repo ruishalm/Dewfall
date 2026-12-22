@@ -2217,12 +2217,23 @@ test('v0.9.10 — NPC Orchestrator, Director pacing, starter chicken + eggs, cat
   assert.equal(sh.ok, true);
   assert.notEqual(getVisitorBadgeInfo(ref).text, '⛈️ Refugiado');
 
-  const hutX = w.wellX + 6;
-  const hutY = w.wellY;
-  w.struct[hutY * w.size + hutX] = 4; // STRUCT.HUT
+  // Abrigo não é moradia: sem comida boa + produção ativa, não fica.
+  assert.equal(acceptVisitorAsResident(w, ref.id).reason, 'refugee_conditions');
+  w.food = 12;
+  let cropsPlaced = 0;
+  for (let i = 0; i < w.struct.length && cropsPlaced < 2; i++) {
+    const cx = i % w.size;
+    const cy = Math.floor(i / w.size);
+    if (w.struct[i] === STRUCT.NONE && Math.hypot(cx - w.wellX, cy - w.wellY) >= 13) {
+      w.struct[i] = STRUCT.CROP;
+      w.crops[i] = 0.5;
+      cropsPlaced += 1;
+    }
+  }
   const resProm = acceptVisitorAsResident(w, ref.id);
   assert.equal(resProm.ok, true);
   assert.equal(resProm.villager.isVisitor, false);
+  assert.ok(Math.hypot((resProm.hutIdx % w.size) - w.wellX, Math.floor(resProm.hutIdx / w.size) - w.wellY) >= 13);
 
   // 4) Qwen chatbot leak guard
   assert.equal(isCoherentReply('Vou te fornecer um guia detalhado e útil para garantir o certo em seus esforços.'), false);

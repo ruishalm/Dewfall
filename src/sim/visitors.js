@@ -9,6 +9,16 @@ import { ensureNpcDialogueState, recordNpcMemory, adjustNpcAffinity } from './np
 import { canDirectorAllowArrival, recordDirectorArrival } from './npc-director.js';
 import { findPath } from './pathfind.js';
 import { hash2i } from './rng.js';
+import {
+  NPC_CAMP_MIN_OASIS_DISTANCE,
+  NPC_CAMP_MIN_SEPARATION,
+  claimModularLot,
+  findNpcExpansionLot,
+  isNpcBuildSpotClearOfOasis,
+  nearestRoadRotation,
+  npcDistanceFromOasis
+} from './city-grid.js';
+import { assessRefugeeStay, isStormRefugee } from './refugee-stay.js';
 
 export const VISITOR_ARCHETYPES = {
   refugee: {
@@ -301,23 +311,28 @@ export function findEmptyHutIdx(world) {
 }
 
 /**
- * Picks a safe, flat, non-rock, non-water empty tile outside the oasis plaza for a visitor camp tent,
- * separated from existing visitor and caravan camps.
+ * Picks a temporary camp outside the oasis plaza + street ring.
+ * Preference is the centre of the next organised expansion lot (the same
+ * lot the NPC would build on if they stayed); otherwise a ring at least
+ * NPC_CAMP_MIN_OASIS_DISTANCE tiles from the oasis centre, separated from
+ * other camps. The minimum distance is never relaxed as a fallback.
  * @param {object} world
  * @param {number} [seedNum=0]
+ * @param {{ job?: string|null, ignoreCampId?: string|number|null }} [options]
  * @returns {{ x: number, y: number }}
  */
-export function pickCampTile(world, seedNum = 0) {
+export function pickCampTile(world, seedNum = 0, { job = null, ignoreCampId = null } = {}) {
   const size = world?.size || 64;
   const wellX = Number.isFinite(world?.wellX) ? world.wellX : Math.floor(size * 0.36);
   const wellY = Number.isFinite(world?.wellY) ? world.wellY : Math.floor(size * 0.5);
-  const minR = Math.min(8, Math.max(5, Math.floor(size * 0.12)));
-  const maxR = Math.min(14, Math.max(7, Math.floor(size * 0.22)));
+  const minR = NPC_CAMP_MIN_OASIS_DISTANCE;
+  const maxR = Math.max(18, Math.min(24, Math.floor(size * 0.34)));
 
   const existingCamps = [];
   if (Array.isArray(world?.visitors)) {
     for (let i = 0; i < world.visitors.length; i++) {
       const v = world.visitors[i];
+      if (String(v?.id) === String(ignoreCampId)) continue;
       if (Number.isFinite(v?.campX) && Number.isFinite(v?.campY)) {
         existingCamps.push({ x: v.campX, y: v.campY });
       }
@@ -330,66 +345,83 @@ export function pickCampTile(world, seedNum = 0) {
       existingCamps.push({ x: cx, y: cy });
     }
   }
+  const campSeparation = (x, y) => existingCamps.reduce(
+    (min, camp) => Math.min(min, Math.hypot(x - camp.x, y - camp.y)),
+    Infinity
+  );
 
+  if (job) {
+    const lotSpot = findNpcExpansionLot(world, job, { ignoreCampId });
+    if (
+      lotSpot
+      && isSafeCampTile(world, lotSpot.x, lotSpot.y)
+      && isNpcBuildSpotClearOfOasis(world, lotSpot.x, lotSpot.y, minR)
+      && campSeparation(lotSpot.x, lotSpot.y) >= NPC_CAMP_MIN_SEPARATION
+    ) {
+      return { x: lotSpot.x, y: lotSpot.y };
+    }
+  }
+
+  const seed = (world?.seed || 1337) + Math.floor(seedNum || 0) * 31;
   const candidates = [];
-  const nearCandidates = [];
-  for (let dy = -maxR; dy <= maxR; dy++) {
-    for (let dx = -maxR; dx <= maxR; dx++) {
-      const dist = Math.hypot(dx, dy);
+  for (let y = 2; y <= size - 3; y++) {
+    for (let x = 2; x <= size - 3; x++) {
+      const dist = npcDistanceFromOasis(world, x, y);
       if (dist < minR || dist > maxR) continue;
-      const tx = wellX + dx;
-      const ty = wellY + dy;
-      if (!isSafeCampTile(world, tx, ty)) continue;
-
-      let tooClose = false;
-      let exactOverlap = false;
-      for (let i = 0; i < existingCamps.length; i++) {
-        const d = Math.hypot(tx - existingCamps[i].x, ty - existingCamps[i].y);
-        if (d < 5) {
-          tooClose = true;
-          if (d < 1) exactOverlap = true;
-          break;
+      if (!isSafeCampTile(world, x, y)) continue;
+      const idx = y * size + x;
+      const onRoad = world.suggestedPath?.[idx] === 1 || world.paved?.[idx] === 1 || (world.wear?.[idx] || 0) >= 3;
+      const onFlora = world.flora && world.flora[idx] !== FLORA.NONE && world.flora[idx] !== FLORA.GRASS;
+      let nearRoad = false;
+      for (let oy = -3; oy <= 3 && !nearRoad; oy++) {
+        for (let ox = -3; ox <= 3; ox++) {
+          const nx = x + ox;
+          const ny = y + oy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const ni = ny * size + nx;
+          if (world.suggestedPath?.[ni] === 1 || world.paved?.[ni] === 1 || (world.wear?.[ni] || 0) >= 8) {
+            nearRoad = true;
+            break;
+          }
         }
       }
-      if (!tooClose) {
-        candidates.push({ x: tx, y: ty });
-      } else if (!exactOverlap) {
-        nearCandidates.push({ x: tx, y: ty });
-      }
+      candidates.push({
+        x,
+        y,
+        dist,
+        separation: campSeparation(x, y),
+        score: hash2i(x, y, seed) * 4
+          + (nearRoad ? 8 : 0)
+          - (onRoad ? 20 : 0)
+          - (onFlora ? 6 : 0)
+          - Math.abs(dist - (minR + 2)) * 0.7
+      });
     }
   }
 
-  const pool = candidates.length > 0 ? candidates : nearCandidates;
+  const separated = candidates.filter((c) => c.separation >= NPC_CAMP_MIN_SEPARATION);
+  const pool = separated.length > 0 ? separated : candidates;
   if (pool.length > 0) {
-    const seed = (world?.seed || 1337) + Math.floor(seedNum || 0) * 31;
-    let best = pool[0];
-    let bestScore = -1;
-    for (let i = 0; i < pool.length; i++) {
-      const c = pool[i];
-      const score = hash2i(c.x, c.y, seed);
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
-      }
-    }
-    return best;
+    pool.sort((a, b) => (b.score + Math.min(14, b.separation)) - (a.score + Math.min(14, a.separation)));
+    return { x: pool[0].x, y: pool[0].y };
   }
 
-  for (let dy = -maxR - 2; dy <= maxR + 2; dy++) {
-    for (let dx = -maxR - 2; dx <= maxR + 2; dx++) {
-      const dist = Math.hypot(dx, dy);
-      if (dist < 4 || dist > maxR + 2) continue;
-      const tx = wellX + dx;
-      const ty = wellY + dy;
-      if (isSafeCampTile(world, tx, ty)) {
-        return { x: tx, y: ty };
-      }
+  // Mapa apertado/cheio: procura o tile seguro mais perto do anel, mas
+  // nunca volta para cima do oásis só porque o anel preferido falhou.
+  let best = null;
+  for (let y = 2; y <= size - 3; y++) {
+    for (let x = 2; x <= size - 3; x++) {
+      const dist = npcDistanceFromOasis(world, x, y);
+      if (dist < minR || !isSafeCampTile(world, x, y)) continue;
+      const score = campSeparation(x, y) * 2 - dist;
+      if (!best || score > best.score) best = { x, y, score };
     }
   }
+  if (best) return { x: best.x, y: best.y };
 
   return {
     x: clampCoord(wellX + minR, size),
-    y: clampCoord(wellY + 3, size)
+    y: clampCoord(wellY, size)
   };
 }
 
@@ -405,7 +437,8 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
 
   const id = allocateVisitorId(world);
   const seq = world._visitorSeq;
-  const campPos = pickCampTile(world, seq);
+  const campJob = fromReturning?.job || 'keeper';
+  const campPos = pickCampTile(world, seq, { job: campJob });
   const spawnPos = pickSpawnPosition(world, seq, campPos);
   const hasCampTent = findEmptyHutIdx(world) < 0;
 
@@ -445,6 +478,8 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
       promiseText: fromReturning.promiseText || '',
       giftKind: fromReturning.giftKind || null,
       returnedFromPromise: true,
+      stormRefugee: Boolean(fromReturning.stormRefugee || archetypeKey === 'refugee'),
+      sheltered: Boolean(fromReturning.sheltered),
       stayTimer: arch.staySeconds || 240,
       askedForHouse: false,
       askingForHouse: false,
@@ -512,6 +547,8 @@ export function spawnVisitor(world, { archetype, fromReturning } = {}) {
       memories: [],
       affinity: 10,
       boostedTopics: [],
+      stormRefugee: archetypeKey === 'refugee',
+      sheltered: false,
       stayTimer: arch.staySeconds,
       askedForHouse: false,
       askingForHouse: false,
@@ -606,7 +643,9 @@ export function spawnTutorialRui(world) {
     stepTimer: 0,
     isVisitor: true,
     tutorialGuide: true,
-    neverSettles: true
+    neverSettles: true,
+    stormRefugee: false,
+    sheltered: false
   };
   ensureNpcDialogueState(rui);
   recordNpcMemory(rui, 'Sou o Rui, jacarezinho de roupa preta, só de passagem pra ensinar o jogo.', {
@@ -647,7 +686,7 @@ export function applyVisitorChatProgress(visitor, world, { playerText = '', inte
     };
   }
 
-  const isRefugeeMatch = visitor.archetype === 'refugee'
+  const isRefugeeMatch = isStormRefugee(visitor)
     && (topicKey === 'asylum' || topicKey === 'village' || topicKey === 'firewood' || topicKey === 'water');
   const matches = Boolean(gaveGift)
     || visitor.interests.includes(topicKey)
@@ -688,7 +727,10 @@ export function applyVisitorChatProgress(visitor, world, { playerText = '', inte
 
 /**
  * Promotes a visitor to a permanent resident: uses a welcome hut if one
- * is free, otherwise the resident builds their own hut on their camp lot.
+ * is free, otherwise the resident builds their own hut on the next
+ * organised expansion lot, clear of the oasis plaza and street ring.
+ * A storm refugee only becomes permanent with good food stock AND
+ * active food production; temporary shelter is handled separately.
  * @param {object} world
  * @param {string|number} visitorId
  * @returns {{ ok: boolean, reason?: string, villager?: object, hutIdx?: number }}
@@ -702,24 +744,32 @@ export function acceptVisitorAsResident(world, visitorId) {
   if (idx < 0) return { ok: false, reason: 'not_found' };
   if (world.visitors[idx].neverSettles) return { ok: false, reason: 'never_settles' };
 
+  const visitor0 = world.visitors[idx];
+  const refugeeStay = isStormRefugee(visitor0) ? assessRefugeeStay(world) : null;
+  if (refugeeStay && !refugeeStay.canStay) {
+    return { ok: false, reason: 'refugee_conditions', assessment: refugeeStay };
+  }
+
   const size = world.size || 64;
   let hutIdx = findEmptyHutIdx(world);
   let selfBuilt = false;
+  let lot = null;
   if (hutIdx < 0) {
-    // Morador constrói a própria casa: sem cabana de acolhida vaga, ele
-    // ergue a cabana no lote do acampamento. O Guardião prepara o vale
-    // (água, verde, material), não a casa dos outros.
-    const visitor0 = world.visitors[idx];
-    const camp = (Number.isFinite(visitor0?.campX) && Number.isFinite(visitor0?.campY)
-      && isSafeCampTile(world, visitor0.campX, visitor0.campY))
-      ? { x: visitor0.campX, y: visitor0.campY }
-      : pickCampTile(world, idx + 7);
-    if (!isSafeCampTile(world, camp.x, camp.y)) return { ok: false, reason: 'no_lot' };
-    hutIdx = camp.y * size + camp.x;
+    // Morador constrói a própria casa, mas não colado no oásis: o lote é
+    // o próximo da expansão organizada (praça + rua livres, centro da
+    // cabana a pelo menos 13 tiles do centro do oásis). Sem lote livre,
+    // ele continua visitante/abrigado em vez de erguer barraca na praça.
+    const spot = findNpcExpansionLot(world, visitor0.job || 'keeper', { ignoreCampId: visitor0.id });
+    if (!spot || !isNpcBuildSpotClearOfOasis(world, spot.x, spot.y)) {
+      return { ok: false, reason: 'no_lot' };
+    }
+    hutIdx = spot.idx;
     world.struct[hutIdx] = STRUCT.HUT;
     if (world.flora) world.flora[hutIdx] = FLORA.NONE;
     if (world.veg) world.veg[hutIdx] = 0;
     if (world.hutLevel) world.hutLevel[hutIdx] = Math.max(1, world.hutLevel[hutIdx] || 0);
+    lot = claimModularLot(world, spot, visitor0.job || 'keeper');
+    if (world.structRot) world.structRot[hutIdx] = nearestRoadRotation(world, spot.x, spot.y);
     selfBuilt = true;
   }
 
@@ -778,10 +828,10 @@ export function acceptVisitorAsResident(world, visitorId) {
   }
 
   world.lastVisitorToast = selfBuilt
-    ? `🏠 ${villager.name} ergueu a própria cabana e agora mora no vale!`
+    ? `🏠 ${villager.name} ergueu a própria cabana num lote da expansão e agora mora no vale!`
     : `🏠 ${villager.name} agora é morador permanente!`;
 
-  return { ok: true, villager, hutIdx, selfBuilt };
+  return { ok: true, villager, hutIdx, selfBuilt, lot, assessment: refugeeStay };
 }
 
 /**
@@ -877,10 +927,23 @@ export function stepVisitors(world, dt) {
     const emptyHut = findEmptyHutIdx(world);
     v.hasCampTent = emptyHut < 0;
 
+    const refugee = isStormRefugee(v);
+    const refugeeStay = refugee ? assessRefugeeStay(world) : null;
+    if (refugee && v.sheltered && refugeeStay.canStay && !v.declinedMoveIn && !v._refugeeStayAnnounced) {
+      // As condições fecharam enquanto ele estava abrigado: agora sim
+      // ele pode pedir para ficar de vez, uma vez, sem spam.
+      v._refugeeStayAnnounced = true;
+      v.askedForHouse = true;
+      v.askingForHouse = true;
+      v.pendingProactivePrompt = true;
+      world.lastVisitorToast = `🏠 ${v.name} viu comida e produção no vale e quer ficar de vez!`;
+    }
     const wantsToAsk = !v.neverSettles
       && !v.declinedMoveIn
       && !v.askedForHouse
-      && (v.stage >= v.targetStages || v.archetype === 'refugee' || (v.affinity ?? 10) >= 30);
+      && (refugee
+        ? (!v.sheltered || refugeeStay.canStay)
+        : (v.stage >= v.targetStages || (v.affinity ?? 10) >= 30));
 
     if (wantsToAsk && hasPlayer) {
       const distToPlayer = Math.hypot(playerX - v.x, playerY - v.y);
@@ -943,10 +1006,16 @@ export function stepVisitors(world, dt) {
     if (!v.hasCampTent || v.campBuilt !== false) {
       const fallbackStay = VISITOR_ARCHETYPES[v.archetype]?.staySeconds || 240;
       v.stayTimer = (Number.isFinite(v.stayTimer) ? v.stayTimer : fallbackStay) - stepDt;
+      const stormNow = world.weather === 'sandstorm' || world.weather === 'storm';
+      if (isStormRefugee(v) && stormNow && v.stayTimer < 30) {
+        // Ninguém é posto para fora no meio da tempestade: o relógio da
+        // partida só anda depois que o tempo abre.
+        v.stayTimer = 30;
+      }
       if (v.stayTimer <= 0) {
         world.visitors.splice(i, 1);
 
-        if (!v.neverSettles && ((v.affinity ?? 10) >= 12 || v.archetype !== 'refugee')) {
+        if (!v.neverSettles && ((v.affinity ?? 10) >= 12 || !isStormRefugee(v))) {
           recordNpcMemory(v, 'Fui viajar mas prometi voltar ao vale!', {
             kind: 'promise',
             day: currentDay,
@@ -967,7 +1036,11 @@ export function stepVisitors(world, dt) {
             trait: v.trait || null,
             quote: v.quote || '',
             job: v.job || 'generalist',
-            archetype: v.archetype,
+            // Quem foi abrigado volta como visitante conhecido, mas a
+            // regra de permanência continua valendo na volta.
+            archetype: isStormRefugee(v) ? 'passerby' : v.archetype,
+            stormRefugee: isStormRefugee(v),
+            sheltered: Boolean(v.sheltered),
             stage: Math.min(v.targetStages || 1, (v.stage || 1) + 1),
             targetStages: v.targetStages || 1,
             interests: Array.isArray(v.interests) ? [...v.interests] : [],
@@ -975,9 +1048,16 @@ export function stepVisitors(world, dt) {
             affinity: v.affinity ?? 10,
             boostedTopics: Array.isArray(v.boostedTopics) ? [...v.boostedTopics] : [],
             returnDay,
-            promiseText: 'Volto em alguns dias trazendo sementes!',
+            promiseText: isStormRefugee(v)
+              ? 'Volto quando a despensa e a produção aguentarem mais um morador!'
+              : 'Volto em alguns dias trazendo sementes!',
             giftKind: 'seeds'
           });
+        }
+        if (isStormRefugee(v)) {
+          world.lastVisitorToast = v.sheltered
+            ? `⛺ ${v.name} agradeceu o abrigo e seguiu viagem depois da tempestade.`
+            : `⛈️ ${v.name} seguiu viagem depois da tempestade.`;
         }
 
         world.alumniVisitors.push({
@@ -1004,12 +1084,18 @@ export function stepVisitors(world, dt) {
  * @param {object} visitor
  * @returns {{ text: string, color: string, shortJob: string }}
  */
-export function getVisitorBadgeInfo(visitor) {
+export function getVisitorBadgeInfo(visitor, world = null) {
   if (visitor?.tutorialGuide) {
     return { text: 'Guia de passagem', color: '#A3E635', shortJob: 'Guia · só de passagem' };
   }
-  if (visitor?.archetype === 'refugee' && !visitor?.sheltered) {
-    return { text: '⛈️ Refugiado', color: '#F87171', shortJob: 'Refugiado' };
+  if (isStormRefugee(visitor) && !visitor?.sheltered) {
+    return { text: '⛈️ Refugiado', color: '#F87171', shortJob: 'Refugiado · busca abrigo' };
+  }
+  if (isStormRefugee(visitor) && visitor?.sheltered) {
+    const canStay = world ? assessRefugeeStay(world).canStay : false;
+    return canStay
+      ? { text: '🏠 Quer morar', color: '#4ADE80', shortJob: 'Abrigado · quer ficar' }
+      : { text: '⛺ Abrigado', color: '#FBBF24', shortJob: 'Abrigado da tempestade' };
   }
   if (visitor?.askingForHouse || ((visitor?.stage || 1) >= (visitor?.targetStages || 1))) {
     return { text: '🏠 Quer morar', color: '#4ADE80', shortJob: 'Quer morar aqui' };
@@ -1021,29 +1107,49 @@ export function getVisitorBadgeInfo(visitor) {
 }
 
 /**
- * Shelters a storm refugee at the village campfire, converting them to a friendly guest waiting for a hut.
+ * Shelters a storm refugee temporarily. Shelter is always allowed;
+ * permanent residence still depends on food stock + active production.
+ * The refugee identity is kept so chat/badge/mechanics stay coherent.
  * @param {object} world
  * @param {string|number} visitorId
- * @returns {{ ok: boolean, reason?: string, visitor?: object }}
+ * @returns {{ ok: boolean, reason?: string, visitor?: object, assessment?: object }}
  */
 export function shelterRefugee(world, visitorId) {
   if (!world || typeof world !== 'object') return { ok: false, reason: 'invalid_world' };
   ensureVisitorArrays(world);
   const v = world.visitors.find((item) => item && String(item.id) === String(visitorId));
   if (!v) return { ok: false, reason: 'not_found' };
+  if (!isStormRefugee(v)) return { ok: false, reason: 'not_refugee' };
 
+  const alreadySheltered = Boolean(v.sheltered);
+  v.stormRefugee = true;
   v.sheltered = true;
-  v.archetype = 'passerby';
-  v.stage = 1;
+  v.stage = Math.max(1, v.stage || 1);
   v.targetStages = 1;
-  v.affinity = Math.min(100, (v.affinity || 10) + 20);
+  if (!alreadySheltered) {
+    v.affinity = Math.min(100, (v.affinity || 10) + 20);
+    recordNpcMemory(v, 'Fui acolhido na fogueira durante a tempestade!', {
+      kind: 'asylum',
+      day: world.day || 1,
+      weight: 2
+    });
+  }
   v.pendingProactivePrompt = false;
+  v.askingForHouse = false;
+  // Abrigo cobre a tempestade e dá tempo de a vila fechar as condições.
+  v.stayTimer = Math.max(Number.isFinite(v.stayTimer) ? v.stayTimer : 0, 240);
 
-  recordNpcMemory(v, 'Fui acolhido na fogueira durante a tempestade!', {
-    kind: 'asylum',
-    day: world.day || 1,
-    weight: 2
-  });
-  world.lastVisitorToast = `🔥 ${v.name} foi acolhido junto à fogueira! Construa uma cabana para ele morar.`;
-  return { ok: true, visitor: v };
+  const assessment = assessRefugeeStay(world);
+  if (assessment.canStay) {
+    v._refugeeStayAnnounced = true;
+    v.askedForHouse = true;
+    v.askingForHouse = true;
+    world.lastVisitorToast = `🔥 ${v.name} foi abrigado da tempestade — e o vale já aguenta ele ficar de vez!`;
+  } else {
+    const missing = [];
+    if (!assessment.foodGood) missing.push(`estoque de comida (${Math.floor(assessment.foodStock)}/${assessment.foodNeeded})`);
+    if (!assessment.productionActive) missing.push('produção de comida ativa');
+    world.lastVisitorToast = `🔥 ${v.name} foi abrigado da tempestade. Pra ficar de vez, falta ${missing.join(' e ')}.`;
+  }
+  return { ok: true, visitor: v, assessment };
 }

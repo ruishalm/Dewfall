@@ -10,6 +10,7 @@
  */
 
 import { getLocale, getLocaleLanguageName } from '../i18n/locale.js';
+import { assessRefugeeStay, isStormRefugee } from './refugee-stay.js';
 
 export const MAX_NPC_MEMORIES = 10;
 const MAX_MEMORY_CHARS = 90;
@@ -75,7 +76,7 @@ export const TUTORIAL_GUIDE_KNOWLEDGE = [
   { keys: ['plantar', 'semente', 'anel', 'verde', 'vermelho', 'plant', 'seed'], fact: 'Plante onde o anel ficar verde: verde pode, vermelho não pode. Plantas vizinhas formam rede e protegem umas às outras do vento e da seca.' },
   { keys: ['cabana', 'construir', 'madeira', 'hut', 'build', 'wood'], fact: 'Cabana custa 3 de madeira e já vem com fogueirinha na porta. Madeira vem podando ou colhendo árvores e arbustos maduros.' },
   { keys: ['dormir', 'noite', 'amanhecer', 'descansar', 'sleep', 'night'], fact: 'Dormir até o amanhecer faz a natureza crescer 2× durante a noite e o orvalho da manhã molha a terra.' },
-  { keys: ['visitante', 'morador', 'vila', 'gente', 'visitor', 'villager'], fact: 'Visitante só aparece com oásis mínimo e nunca no primeiro dia: o começo é solidão. Um estrangeiro por vez, e quem fica constrói a própria cabana.' },
+  { keys: ['visitante', 'morador', 'vila', 'gente', 'visitor', 'villager'], fact: 'Visitante só aparece com oásis mínimo e nunca no primeiro dia: o começo é solidão. Um estrangeiro por vez. Refugiado de tempestade sempre pode se abrigar, mas só fica de vez com estoque de comida bom e produção ativa; quem fica constrói num lote organizado, longe da praça do oásis.' },
   { keys: ['mercador', 'caravana', 'trocar', 'merchant', 'caravan'], fact: 'Mercador só depois do dia 10, com vila mínima de 3 moradores e 3 cabanas. Antes disso, o vale se vira sozinho.' },
   { keys: ['comida', 'fome', 'colher', 'fruto', 'food', 'harvest'], fact: 'Comida vem de frutos maduros, canteiros e ovos. Colher arbusto maduro também rende sementes e madeira.' },
   { keys: ['lenha', 'fogueira', 'fogo', 'firewood', 'fire'], fact: 'Lenha vem podando árvores adultas ou juntando gravetos. Fogueira aquece brotos à noite e a cinza vira terra fértil.' },
@@ -324,7 +325,7 @@ export function isGreetingText(text) {
 export function getNpcRole(npc) {
   if (npc?.tutorialGuide) return 'guide';
   if (npc?.isMerchant) return 'merchant';
-  if (npc?.isVisitor && npc?.archetype === 'refugee' && !npc?.sheltered) return 'refugee';
+  if (npc?.isVisitor && isStormRefugee(npc)) return 'refugee';
   if (npc?.isVisitor) return 'visitor';
   return 'villager';
 }
@@ -339,7 +340,10 @@ export function pickProactiveTopic(npc, world) {
     return { topic: 'merchant_trade', urgent: false };
   }
   if (role === 'refugee') {
-    return { topic: npc?.askingForHouse ? 'visitor_ask_house' : 'visitor_asylum', urgent: true };
+    if (!npc?.sheltered) return { topic: 'visitor_asylum', urgent: true };
+    return assessRefugeeStay(world).canStay
+      ? { topic: 'visitor_ask_house', urgent: true }
+      : { topic: 'visitor_sheltered_waiting', urgent: false };
   }
   if (role === 'visitor') {
     if (npc?.askingForHouse) {
@@ -426,6 +430,25 @@ function buildLiveWorldFacts(snap, locale) {
   return facts.slice(0, 2);
 }
 
+function refugeeStayFact(world, locale) {
+  const loc = resolveSafeLocale(locale);
+  const a = assessRefugeeStay(world);
+  const food = `${Math.floor(a.foodStock)}/${a.foodNeeded}`;
+  if (loc === 'en') {
+    return a.canStay
+      ? `Refugee stay rule: temporary shelter is always allowed, and this village can support a permanent stay now (food ${food}, active food production).`
+      : `Refugee stay rule: temporary storm shelter is always allowed, but permanent stay is not possible yet (food ${food}, production ${a.productionActive ? 'active' : 'not active'}). Do not promise to move in permanently.`;
+  }
+  if (loc === 'es') {
+    return a.canStay
+      ? `Regla del refugiado: el refugio temporal siempre se permite y la aldea ya puede sostener una estadía permanente (comida ${food}, producción activa).`
+      : `Regla del refugiado: el refugio temporal siempre se permite, pero quedarse a vivir aún no es posible (comida ${food}, producción ${a.productionActive ? 'activa' : 'inactiva'}). No prometas mudarte de forma permanente.`;
+  }
+  return a.canStay
+    ? `Regra do refugiado: abrigo temporário sempre pode, e o vale já aguenta ele ficar de vez (comida ${food}, produção ativa).`
+    : `Regra do refugiado: abrigo temporário sempre pode, mas ficar de vez ainda não dá (comida ${food}, produção ${a.productionActive ? 'ativa' : 'inativa'}). Não prometa morar de vez.`;
+}
+
 export function retrieveMicroRagFacts(npc, world, query = '', limit = 3) {
   const maxMemories = Math.max(0, Number.isFinite(limit) ? Math.floor(limit) : 3);
   const memories = Array.isArray(npc?.memories) ? npc.memories : [];
@@ -464,6 +487,9 @@ export function retrieveMicroRagFacts(npc, world, query = '', limit = 3) {
     const guideFacts = retrieveGuideFacts(query, maxMemories);
     return [...guideFacts, ...topMemories, ...worldFacts];
   }
+  if (isStormRefugee(npc)) {
+    return [refugeeStayFact(world, world?.locale), ...topMemories, ...worldFacts];
+  }
   return [...topMemories, ...worldFacts];
 }
 
@@ -482,7 +508,9 @@ const CHIP_COPY = {
     open_trade: { id: 'open_trade', label: '🐪 Abrir Banca', text: 'Vamos negociar! Quero ver sua banca.', action: 'open_trade' },
     ask_rarities: { id: 'ask_rarities', label: '🏺 Raridades?', text: 'Que raridades você trouxe dessa vez?' },
     ask_routes: { id: 'ask_routes', label: '🗺️ Rotas?', text: 'Como andam as rotas lá fora?' },
-    welcome_refugee: { id: 'welcome_refugee', label: '🏠 Pode ficar!', text: 'Seja bem-vindo, pode se abrigar aqui!', action: 'accept_visitor' },
+    welcome_refugee: { id: 'welcome_refugee', label: '🏠 Pode ficar de vez!', text: 'Pode ficar de vez e morar aqui no vale!', action: 'accept_visitor' },
+    shelter_refugee: { id: 'shelter_refugee', label: '🔥 Abrigar da tempestade', text: 'Pode se abrigar da tempestade aqui perto do fogo.', action: 'shelter_refugee' },
+    ask_stay_conditions: { id: 'ask_stay_conditions', label: 'O que falta pra ficar?', text: 'O que falta para você poder ficar de vez?' },
     warm_fire: { id: 'warm_fire', label: '🔥 Fogueira', text: 'Pode se aquecer perto da fogueira!' },
     ask_storm: { id: 'ask_storm', label: '⛈️ Lá fora?', text: 'Como está a tempestade lá fora?' },
     ask_impressions: { id: 'ask_impressions', label: '🧭 Gostou daqui?', text: 'O que você está achando do vale?' },
@@ -503,7 +531,9 @@ const CHIP_COPY = {
     open_trade: { id: 'open_trade', label: '🐪 Open Stall', text: 'Let us trade! Show me your stall.', action: 'open_trade' },
     ask_rarities: { id: 'ask_rarities', label: '🏺 Rarities?', text: 'What rarities did you bring this time?' },
     ask_routes: { id: 'ask_routes', label: '🗺️ Routes?', text: 'How are the desert roads out there?' },
-    welcome_refugee: { id: 'welcome_refugee', label: '🏠 Stay safe!', text: 'Welcome, you can take shelter here!', action: 'accept_visitor' },
+    welcome_refugee: { id: 'welcome_refugee', label: '🏠 Stay for good!', text: 'You can stay for good and live here in the valley!', action: 'accept_visitor' },
+    shelter_refugee: { id: 'shelter_refugee', label: '🔥 Shelter from storm', text: 'You can shelter from the storm here by the fire.', action: 'shelter_refugee' },
+    ask_stay_conditions: { id: 'ask_stay_conditions', label: 'What is missing?', text: 'What is missing for you to stay for good?' },
     warm_fire: { id: 'warm_fire', label: '🔥 Warm up', text: 'Feel free to warm up by the fire!' },
     ask_storm: { id: 'ask_storm', label: '⛈️ Outside?', text: 'How is the storm outside?' },
     ask_impressions: { id: 'ask_impressions', label: '🧭 Like it here?', text: 'What are your impressions of the valley?' },
@@ -524,7 +554,9 @@ const CHIP_COPY = {
     open_trade: { id: 'open_trade', label: '🐪 Abrir Puesto', text: '¡Vamos a comerciar! Quiero ver tu puesto.', action: 'open_trade' },
     ask_rarities: { id: 'ask_rarities', label: '🏺 ¿Rarezas?', text: '¿Qué rarezas trajiste esta vez?' },
     ask_routes: { id: 'ask_routes', label: '🗺️ ¿Rutas?', text: '¿Cómo siguen las rutas del desierto?' },
-    welcome_refugee: { id: 'welcome_refugee', label: '🏠 ¡Quédate!', text: '¡Bienvenido, puedes refugiarte aquí!', action: 'accept_visitor' },
+    welcome_refugee: { id: 'welcome_refugee', label: '🏠 ¡Quédate a vivir!', text: '¡Puedes quedarte a vivir aquí en el valle!', action: 'accept_visitor' },
+    shelter_refugee: { id: 'shelter_refugee', label: '🔥 Refugio de la tormenta', text: 'Puedes refugiarte de la tormenta aquí junto al fuego.', action: 'shelter_refugee' },
+    ask_stay_conditions: { id: 'ask_stay_conditions', label: '¿Qué falta?', text: '¿Qué falta para que puedas quedarte a vivir?' },
     warm_fire: { id: 'warm_fire', label: '🔥 Hoguera', text: '¡Puedes calentarte junto al fuego!' },
     ask_storm: { id: 'ask_storm', label: '⛈️ ¿Afuera?', text: '¿Cómo está la tormenta afuera?' },
     ask_impressions: { id: 'ask_impressions', label: '🧭 ¿Te gusta?', text: '¿Qué te parece el valle?' },
@@ -533,7 +565,7 @@ const CHIP_COPY = {
   }
 };
 
-export function buildInitialChipsForNpc(npc, locale) {
+export function buildInitialChipsForNpc(npc, locale, world = null) {
   const loc = resolveSafeLocale(locale);
   const copy = CHIP_COPY[loc] || CHIP_COPY['pt-BR'];
   const greet = buildGreetingChips(loc);
@@ -550,7 +582,13 @@ export function buildInitialChipsForNpc(npc, locale) {
     return [{ ...copy.open_trade }, { ...greet[0] }, { ...copy.ask_rarities }];
   }
   if (role === 'refugee') {
-    return [{ ...greet[0] }, { ...copy.welcome_refugee }, { ...copy.ask_storm }];
+    const canStay = world ? assessRefugeeStay(world).canStay : false;
+    if (!npc?.sheltered) {
+      return [{ ...greet[0] }, { ...copy.shelter_refugee }, { ...copy.ask_stay_conditions }];
+    }
+    return canStay
+      ? [{ ...greet[0] }, { ...copy.welcome_refugee }, { ...copy.ask_storm }]
+      : [{ ...greet[0] }, { ...copy.ask_stay_conditions }, { ...copy.ask_storm }];
   }
   if (role === 'visitor') {
     return [{ ...greet[0] }, { ...copy.ask_impressions }, { ...copy.ask_origin }];
@@ -574,7 +612,12 @@ export function buildContextualChips({ npc, world, topic, locale } = {}) {
   if (role === 'merchant') {
     keys = ['open_trade', 'ask_rarities', 'ask_routes'];
   } else if (role === 'refugee') {
-    keys = ['welcome_refugee', 'warm_fire', 'ask_storm'];
+    const canStay = assessRefugeeStay(world).canStay;
+    keys = !npc?.sheltered
+      ? ['shelter_refugee', 'ask_stay_conditions', 'ask_storm']
+      : (canStay
+        ? ['welcome_refugee', 'ask_stay_conditions', 'ask_storm']
+        : ['ask_stay_conditions', 'warm_fire', 'ask_storm']);
   } else if (role === 'visitor') {
     keys = npc?.askingForHouse
       ? ['accept_visitor', 'decline_visitor', 'ask_impressions']
@@ -704,6 +747,22 @@ function detectPlayerIntent(playerText, isGreeting, role = 'villager') {
     }
   }
 
+  if (role === 'refugee') {
+    if (
+      spaced.includes('o que falta') || spaced.includes('what is missing')
+      || spaced.includes('que falta') || clean === 'ask_stay_conditions'
+    ) {
+      return { kind: 'refugee_conditions' };
+    }
+    const shelterPhrases = [
+      'abrigar da tempestade', 'abrigo da tempestade', 'se abrigar', 'pode abrigar',
+      'shelter from the storm', 'take shelter', 'refugiarte de la tormenta', 'refugio de la tormenta'
+    ];
+    if (clean === 'shelter_refugee' || shelterPhrases.some((phrase) => spaced.includes(phrase))) {
+      return { kind: 'shelter_refugee', action: 'shelter_refugee' };
+    }
+  }
+
   if (role === 'refugee' || role === 'visitor') {
     const isDecline =
       clean === 'decline_visitor' ||
@@ -712,11 +771,11 @@ function detectPlayerIntent(playerText, isGreeting, role = 'villager') {
       spaced.includes('just visit');
     const acceptPhrases = [
       'bem vindo', 'bem vido', 'bemvido', 'pode ficar', 'pode entrar',
-      'fica aqui', 'mora aqui', 'ficar morando', 'venha morar', 'move in',
+      'fica aqui', 'mora aqui', 'ficar morando', 'ficar de vez', 'venha morar', 'move in', 'stay for good', 'quedarte a vivir',
       'accept visitor'
     ];
     const acceptTokens = [
-      'sim', 'claro', 'acolho', 'mude', 'abrigo', 'abrigar', 'cabana',
+      'sim', 'claro', 'acolho', 'mude', 'cabana',
       'yes', 'welcome', 'stay',
       'si', 'bienvenido', 'quedate', 'quedarte', 'refugiarte'
     ];
@@ -795,7 +854,20 @@ function deriveTone(npc, topic, intentKind) {
   return 'thoughtful';
 }
 
-function buildGreetingReply({ npc, snap, topic, locale, flavor }) {
+function refugeeMissingText(assessment, locale) {
+  const loc = resolveSafeLocale(locale);
+  const parts = [];
+  if (!assessment.foodGood) {
+    const food = `${Math.floor(assessment.foodStock)}/${assessment.foodNeeded}`;
+    parts.push(loc === 'en' ? `a good food stock (${food})` : loc === 'es' ? `una buena reserva de comida (${food})` : `estoque de comida bom (${food})`);
+  }
+  if (!assessment.productionActive) {
+    parts.push(loc === 'en' ? 'active food production' : loc === 'es' ? 'producción de comida activa' : 'produção de comida ativa');
+  }
+  return parts.join(loc === 'en' ? ' and ' : loc === 'es' ? ' y ' : ' e ');
+}
+
+function buildGreetingReply({ npc, snap, topic, locale, flavor, refugeeStay = null }) {
   const loc = resolveSafeLocale(locale);
   const jobLabel = getJobLabel(npc, loc);
   const pop = snap.villagerCount;
@@ -812,14 +884,25 @@ function buildGreetingReply({ npc, snap, topic, locale, flavor }) {
     return `Olá! Tô só de passagem pela estrada—encontrar um oásis verde assim depois de tanta areia renova o ânimo.${tail}`;
   }
   if (topic === 'visitor_ask_house') {
+    if (isStormRefugee(npc)) {
+      if (loc === 'en') return `Hi! With this food stock and production running, I could stay for good without burdening anyone. May I? I will build on an organised lot away from the oasis plaza.${tail}`;
+      if (loc === 'es') return `¡Hola! Con esta reserva y la producción en marcha, podría quedarme a vivir sin pesarle a nadie. ¿Puedo? Construiré en un lote organizado, lejos de la plaza del oasis.${tail}`;
+      return `Oi! Com esse estoque e a produção andando, dá pra eu ficar de vez sem pesar pra ninguém. Posso? Ergo minha cabana num lote organizado, longe da praça do oásis.${tail}`;
+    }
     if (loc === 'en') return `Hi! I saw an empty cabin nearby and loved the oasis. Mind if I move in for good?${tail}`;
     if (loc === 'es') return `¡Hola! Vi una cabaña libre cerca y me encantó este oasis. ¿Puedo quedarme a vivir?${tail}`;
     return `Oi! Adorei o clima do vale e queria ficar de vez — ergo minha própria cabana no meu lote, sem dar trabalho.${tail}`;
   }
   if (topic === 'visitor_asylum') {
-    if (loc === 'en') return `The sandstorm nearly caught me! Mind if I warm up by your fire and take shelter here?${tail}`;
-    if (loc === 'es') return `¡Casi me atrapa la tormenta de arena! ¿Puedo calentarme junto al fuego y refugiarme aquí?${tail}`;
-    return `A tempestade de areia quase me pegou! Posso encostar perto do fogo pra me abrigar por aqui?${tail}`;
+    if (loc === 'en') return `The sandstorm nearly caught me! Mind if I shelter by your fire until it passes? I will not burden the pantry.${tail}`;
+    if (loc === 'es') return `¡Casi me atrapa la tormenta de arena! ¿Puedo refugiarme junto al fuego hasta que pase? No quiero pesar en la despensa.${tail}`;
+    return `A tempestade de areia quase me pegou! Posso me abrigar perto do fogo até passar? Não quero pesar na despensa de vocês.${tail}`;
+  }
+  if (topic === 'visitor_sheltered_waiting') {
+    const missing = refugeeStay ? refugeeMissingText(refugeeStay, loc) : '';
+    if (loc === 'en') return `Thanks again for the shelter. I would love to stay, but the valley still needs ${missing} before it can support another resident.${tail}`;
+    if (loc === 'es') return `Gracias otra vez por el refugio. Me encantaría quedarme, pero al valle todavía le falta ${missing} para sostener a otro residente.${tail}`;
+    return `Obrigado de novo pelo abrigo. Eu adoraria ficar, mas ainda falta ${missing} pro vale aguentar mais um morador.${tail}`;
   }
   if (topic === 'visitor_return') {
     const promiseNote = npc?.promiseText ? ` ${npc.promiseText}` : '';
@@ -867,7 +950,7 @@ function buildGreetingReply({ npc, snap, topic, locale, flavor }) {
   return `Oi! O clima tá bem gostoso ${popTxt} hoje.${tail}`;
 }
 
-function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, playerProfile, role = 'villager' }) {
+function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, playerProfile, role = 'villager', refugeeStay = null }) {
   const loc = resolveSafeLocale(locale);
   const jobLabel = getJobLabel(npc, loc);
   const playerName = playerProfile?.name ? String(playerProfile.name).trim() : '';
@@ -888,11 +971,39 @@ function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, pla
     if (loc === 'es') return `Las dunas cambian todo el tiempo entre oasis, pero nuestras caravanas siempre hallan senderos seguros.`;
     return `As dunas mudam o tempo todo entre um oásis e outro, mas as caravanas sempre acham boas trilhas pelo deserto.`;
   }
+  if (intentKind === 'refugee_conditions') {
+    if (refugeeStay?.canStay) {
+      if (loc === 'en') return `Nothing is missing now${nameSuffix}: food is ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded} and production is active, so I can stay for good if you invite me.`;
+      if (loc === 'es') return `Ya no falta nada${nameSuffix}: la comida está en ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded} y la producción está activa, así que puedo quedarme a vivir si me invitas.`;
+      return `Não falta nada agora${nameSuffix}: comida em ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded} e produção ativa. Posso ficar de vez se você me convidar.`;
+    }
+    const missing = refugeeStay ? refugeeMissingText(refugeeStay, loc) : '';
+    if (loc === 'en') return `For now I can only shelter from the storm${nameSuffix}. To stay for good, the valley still needs ${missing}.`;
+    if (loc === 'es') return `Por ahora solo puedo refugiarme de la tormenta${nameSuffix}. Para quedarme a vivir, al valle todavía le falta ${missing}.`;
+    return `Por enquanto só posso me abrigar da tempestade${nameSuffix}. Pra ficar de vez, ainda falta ${missing}.`;
+  }
+  if (intentKind === 'shelter_refugee') {
+    if (refugeeStay?.canStay) {
+      if (loc === 'en') return `Thank you${nameSuffix}! I will shelter by the fire — and if you want, the valley can already support me staying for good.`;
+      if (loc === 'es') return `¡Gracias${nameSuffix}! Me refugiaré junto al fuego — y si quieres, la aldea ya puede sostenerme a vivir aquí.`;
+      return `Obrigado${nameSuffix}! Vou me abrigar perto do fogo — e, se você quiser, o vale já aguenta eu ficar de vez.`;
+    }
+    const missing = refugeeStay ? refugeeMissingText(refugeeStay, loc) : '';
+    if (loc === 'en') return `Thank you${nameSuffix}! I will shelter here until the storm passes. Staying for good still needs ${missing}, so I will not promise that yet.`;
+    if (loc === 'es') return `¡Gracias${nameSuffix}! Me refugiaré aquí hasta que pase la tormenta. Quedarme a vivir todavía necesita ${missing}, así que aún no lo prometo.`;
+    return `Obrigado${nameSuffix}! Fico abrigado aqui até a tempestade passar. Pra ficar de vez ainda falta ${missing}, então não vou prometer isso ainda.`;
+  }
   if (intentKind === 'accept_visitor') {
     if (role === 'refugee') {
-      if (loc === 'en') return `Thank you so much${nameSuffix}! Just staying warm by the fire out of the sandstorm already feels like home.`;
-      if (loc === 'es') return `¡Muchas gracias${nameSuffix}! Poder quedarme junto al fuego lejos de la tormenta ya me da paz.`;
-      return `Muito obrigado${nameSuffix}! Só de poder ficar aqui perto da fogueira longe da tempestade já me sinto acolhido.`;
+      if (refugeeStay && !refugeeStay.canStay) {
+        const missing = refugeeMissingText(refugeeStay, loc);
+        if (loc === 'en') return `I would love to${nameSuffix}, but I cannot move in for good yet: the valley still needs ${missing}. Shelter until the storm passes is already a huge help.`;
+        if (loc === 'es') return `Me encantaría${nameSuffix}, pero aún no puedo quedarme a vivir: al valle todavía le falta ${missing}. El refugio hasta que pase la tormenta ya ayuda muchísimo.`;
+        return `Eu adoraria${nameSuffix}, mas ainda não dá pra ficar de vez: falta ${missing}. O abrigo até a tempestade passar já ajuda demais.`;
+      }
+      if (loc === 'en') return `Thank you so much${nameSuffix}! With food stored and production running, I can stay for good and build on an organised lot away from the oasis plaza.`;
+      if (loc === 'es') return `¡Muchas gracias${nameSuffix}! Con comida guardada y producción en marcha, puedo quedarme a vivir y construir en un lote organizado, lejos de la plaza del oasis.`;
+      return `Muito obrigado${nameSuffix}! Com comida guardada e produção andando, posso ficar de vez e erguer minha cabana num lote organizado, longe da praça do oásis.`;
     }
     if (loc === 'en') return `Really${nameSuffix}?! That makes me so happy! I will gather my pack and move into the cabin right away!`;
     if (loc === 'es') return `¿En serio${nameSuffix}?! ¡Qué alegría! ¡Tomo mis cosas y me mudo a la cabaña ahora mismo!`;
@@ -904,9 +1015,9 @@ function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, pla
     return `Vim de terras distantes além das dunas, e ver água limpa e brotos verdes neste oásis enche qualquer viajante de esperança.`;
   }
   if (intentKind === 'refugee_storm') {
-    if (loc === 'en') return `The sandstorm outside is roaring over the ridges... sitting here by the warmth of the hearth makes all the difference.`;
-    if (loc === 'es') return `La tormenta de arena ruge afuera sobre las dunas... estar aquí junto al calor de la hoguera lo cambia todo.`;
-    return `A tempestade de areia lá fora tá rugindo forte... ficar aqui no quentinho da fogueira faz toda a diferença.`;
+    if (loc === 'en') return `The sandstorm outside is roaring over the ridges... shelter by the hearth is enough for now; staying for good depends on food stock and production.`;
+    if (loc === 'es') return `La tormenta de arena ruge afuera sobre las dunas... el refugio junto al fuego basta por ahora; quedarme a vivir depende de la comida y la producción.`;
+    return `A tempestade de areia lá fora tá rugindo forte... o abrigo perto do fogo já resolve por agora; ficar de vez depende do estoque e da produção.`;
   }
 
   if (intentKind === 'give_firewood') {
@@ -930,6 +1041,18 @@ function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, pla
     return `Que bênção${nameSuffix}! Todo mundo na vila vai agradecer essa comida.`;
   }
   if (intentKind === 'food') {
+    if (role === 'refugee' && refugeeStay) {
+      const missing = refugeeMissingText(refugeeStay, loc);
+      if (loc === 'en') return refugeeStay.canStay
+        ? `Food is ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded} and production is active — enough for me to stay for good.`
+        : `Food is ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded}. For me to stay for good, still missing ${missing}.`;
+      if (loc === 'es') return refugeeStay.canStay
+        ? `La comida está en ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded} y la producción está activa: alcanza para que me quede a vivir.`
+        : `La comida está en ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded}. Para quedarme a vivir, todavía falta ${missing}.`;
+      return refugeeStay.canStay
+        ? `Comida em ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded} e produção ativa — dá pra eu ficar de vez.`
+        : `Comida em ${Math.floor(refugeeStay.foodStock)}/${refugeeStay.foodNeeded}. Pra eu ficar de vez, ainda falta ${missing}.`;
+    }
     if (loc === 'en') return `We have around ${Math.round(snap.food)} food stored—${snap.food < 8 ? 'we need more harvests or foraging soon.' : 'the pantry looks okay for now.'}`;
     if (loc === 'es') return `Tenemos unas ${Math.round(snap.food)} raciones—${snap.food < 8 ? 'hace falta cosechar o recolectar pronto.' : 'la despensa va bien por ahora.'}`;
     return `Temos cerca de ${Math.round(snap.food)} de comida—${snap.food < 8 ? 'precisamos colher ou cozinhar logo.' : 'a despensa tá tranquila por enquanto.'}`;
@@ -958,9 +1081,9 @@ function buildIntentReply({ npc, snap, intentKind, topic, locale, usedFacts, pla
     return `Acabei de encostar com a caravana${nameSuffix}, e esse oásis tá crescendo bonito! Quando quiser trocar itens, minha banca tá aberta.`;
   }
   if (role === 'refugee' && (intentKind === 'village' || intentKind === 'general')) {
-    if (loc === 'en') return `I just got here escaping the sandstorm${nameSuffix}—still catching my breath, mostly grateful for shelter by the fire.`;
-    if (loc === 'es') return `Recién llegué huyendo de la tormenta${nameSuffix}—todavía tomo aliento y agradezco el refugio junto al fuego.`;
-    return `Acabei de chegar fugindo da tempestade${nameSuffix}—ainda tô retomando o fôlego, só grato pelo abrigo perto do fogo.`;
+    if (loc === 'en') return refugeeStay?.canStay ? `I came escaping the sandstorm${nameSuffix}, and now the valley can support me staying for good if invited.` : `I came escaping the sandstorm${nameSuffix}—grateful for temporary shelter; staying for good still depends on food stock and active production.`;
+    if (loc === 'es') return refugeeStay?.canStay ? `Llegué huyendo de la tormenta${nameSuffix}, y ahora la aldea puede sostenerme a vivir aquí si me invitan.` : `Llegué huyendo de la tormenta${nameSuffix}: agradezco el refugio temporal; quedarme a vivir depende de la comida y la producción activa.`;
+    return refugeeStay?.canStay ? `Cheguei fugindo da tempestade${nameSuffix}, e agora o vale aguenta eu ficar de vez se me convidarem.` : `Cheguei fugindo da tempestade${nameSuffix}—grato pelo abrigo temporário; ficar de vez ainda depende de estoque bom e produção ativa.`;
   }
   if (role === 'visitor' && (intentKind === 'village' || intentKind === 'general')) {
     if (loc === 'en') return `I'm just passing through on my journey${nameSuffix}, admiring how green and welcoming this oasis feels.`;
@@ -1000,6 +1123,7 @@ export function generateInstantReply({ npc, world, playerText = '', locale, play
   const greeting = isGreetingText(rawText);
   const proactive = pickProactiveTopic(safeNpc, world);
   const snap = readWorldSnapshot(world);
+  const refugeeStay = role === 'refugee' ? assessRefugeeStay(world) : null;
   const intent = detectPlayerIntent(rawText, greeting, role);
 
   let topic = proactive.topic;
@@ -1032,7 +1156,7 @@ export function generateInstantReply({ npc, world, playerText = '', locale, play
     replyText = `${intro}${body} Tem mais alguma pergunta sobre o jogo?`;
     adjustNpcAffinity(safeNpc, 1);
   } else if (intent.kind === 'greeting') {
-    replyText = buildGreetingReply({ npc: safeNpc, snap, topic, locale: loc, flavor });
+    replyText = buildGreetingReply({ npc: safeNpc, snap, topic, locale: loc, flavor, refugeeStay });
     adjustNpcAffinity(safeNpc, 1);
   } else {
     replyText = buildIntentReply({
@@ -1043,9 +1167,10 @@ export function generateInstantReply({ npc, world, playerText = '', locale, play
       locale: loc,
       usedFacts,
       playerProfile,
-      role
+      role,
+      refugeeStay
     });
-    const isRelevantBoost = ['give_firewood', 'give_food', 'wood', 'food', 'water', 'work', 'open_trade', 'accept_visitor'].includes(intent.kind);
+    const isRelevantBoost = ['give_firewood', 'give_food', 'wood', 'food', 'water', 'work', 'open_trade', 'accept_visitor', 'shelter_refugee', 'refugee_conditions'].includes(intent.kind);
     adjustNpcAffinity(safeNpc, isRelevantBoost ? 2 : 1);
   }
 
@@ -1114,7 +1239,11 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
     role === 'merchant' && greeting
       ? ' Invite the player warmly to inspect your barter rug.'
       : role === 'refugee' && greeting
-        ? ' Mention the sandstorm outside and ask to warm up by the fire.'
+        ? (safeNpc?.sheltered
+          ? (assessRefugeeStay(world).canStay
+            ? ' Thank them for shelter and ask to stay permanently, mentioning food stock and active production.'
+            : ' Thank them for temporary shelter and say permanent stay still needs good food stock and active production.')
+          : ' Mention the sandstorm outside and ask only for temporary shelter by the fire.')
         : role === 'visitor' && greeting
           ? (proactive.topic === 'visitor_ask_house'
               ? ' Mention you saw an empty cabin and would love to move in.'
@@ -1125,7 +1254,7 @@ export function buildLlmMessages({ npc, world, playerText = '', locale, history 
               ? ' Mention briefly that food is running low.'
               : (greeting && proactive.topic === 'drought' ? ' Mention that the oasis needs water.' : ''));
 
-  const cleanFact = facts[0] ? ` Context: ${facts[0]}` : '';
+  const cleanFact = facts.length ? ` Context: ${facts.slice(0, 3).join(' ')}` : '';
 
   const systemContent =
     `You are ${name}, a ${species} ${roleDesc}.${traitPart}${playerPart}` +

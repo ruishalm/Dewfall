@@ -37,6 +37,7 @@ import {
 } from '../i18n/locale.js';
 import { GAME_VERSION } from '../version.js';
 import { runWithLoading } from './loading-screen.js';
+import { registerBackHandler, syncBackNavigation } from './back-navigation.js';
 
 const SCENE_W = 320;
 const SCENE_H = 180;
@@ -541,16 +542,6 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <button class="title-menu-btn" id="btnOpenForumModal" type="button">💬 COMUNIDADE &amp; FÓRUM</button>
           <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">⚙️ OPÇÕES (Idioma &amp; IA Local)</button>
         </nav>
-
-        <footer class="title-footer-controls">
-          <span>WASD Andar</span>
-          <span aria-hidden="true">·</span>
-          <span>F Interagir/Comércio</span>
-          <span aria-hidden="true">·</span>
-          <span>R Rotacionar</span>
-          <span aria-hidden="true">·</span>
-          <span>Enter Chat</span>
-        </footer>
       </main>
     </div>
 
@@ -621,6 +612,10 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
             <button type="button" class="ai-toggle-btn" id="btnToggleLocalAi" aria-pressed="true"></button>
             <span class="landing-hint landing-ai-hint" id="landingAiHint"></span>
           </div>
+          <div class="title-option-block">
+            <span class="landing-prefs-label" id="landingControlsLabel"></span>
+            <ul class="landing-controls-list" id="landingControlsList"></ul>
+          </div>
         </div>
       </div>
     </div>
@@ -644,6 +639,8 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   const langGroupEl = root.querySelector('#landingLangGroup');
   const btnToggleLocalAiEl = root.querySelector('#btnToggleLocalAi');
   const aiHintEl = root.querySelector('#landingAiHint');
+  const controlsLabelEl = root.querySelector('#landingControlsLabel');
+  const controlsListEl = root.querySelector('#landingControlsList');
   const slotsEl = root.querySelector('#landingSlots');
   const syncHintEl = root.querySelector('#savesSyncHint');
   const forumCatsEl = root.querySelector('#forumCats');
@@ -655,12 +652,22 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     for (const m of allModals) {
       m?.classList.add('hidden');
     }
+    syncBackNavigation();
   }
 
   function openModal(modalEl) {
     closeAllModals();
     modalEl?.classList.remove('hidden');
+    syncBackNavigation();
   }
+
+  // Voltar do Android fecha o modal da tela inicial em vez de sair.
+  registerBackHandler('landing-modal', {
+    priority: 100,
+    isOpen: () => !root.classList.contains('hidden')
+      && allModals.some((m) => m && !m.classList.contains('hidden')),
+    close: closeAllModals
+  });
 
   function setSavesNotice(msg, isErr = true) {
     if (!savesNoticeEl) return;
@@ -705,6 +712,18 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
 
     if (aiHintEl) {
       aiHintEl.textContent = t(isMobileDevice() ? 'landing.aiHintMobile' : 'landing.aiHint');
+    }
+
+    if (controlsLabelEl) {
+      controlsLabelEl.textContent = t('landing.controlsLabel');
+    }
+    if (controlsListEl) {
+      controlsListEl.innerHTML = [
+        'landing.controlsMove',
+        'landing.controlsInteract',
+        'landing.controlsRotate',
+        'landing.controlsChat'
+      ].map((key) => `<li>${esc(t(key))}</li>`).join('');
     }
   }
 

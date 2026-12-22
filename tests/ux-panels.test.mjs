@@ -77,12 +77,42 @@ const adapter = readFileSync(new URL('../src/render/engine3d-adapter.js', import
 const bridge = readFileSync(new URL('../public/engine/99-dewkeeper-bridge.js', import.meta.url), 'utf8');
 const movement = readFileSync(new URL('../public/engine/07-physics-movement.js', import.meta.url), 'utf8');
 
-test('plantio: vermelho só inválido; válido fora do alcance é âmbar anda-até-lá', () => {
+test('plantio: anel verde em lugar válido mesmo longe; vermelho só inválido', () => {
   assert.match(main, /setTouchAimState\?\.\(!valid \? 'invalid' : inReach \? 'valid' : 'reach'\)/);
   assert.match(main, /anda até lá/);
-  assert.match(adapter, /reach: '#fbbf24'/);
+  assert.match(adapter, /valid: '#4ade80', reach: '#4ade80', invalid: '#f87171'/);
+  assert.match(adapter, /stroke-dasharray', touchAim\.state === 'reach'/);
   assert.match(bridge, /plantState = !valid \? 'invalid' : hoverPreview\.inReach === false \? 'reach' : 'valid'/);
+  assert.match(bridge, /ringStroke = plantState === 'invalid' \? '#F87171' : '#4ADE80'/);
+  assert.doesNotMatch(bridge, /ringStroke = plantState === 'valid' \? '#4ADE80' : plantState === 'reach' \? '#FBBF24'/);
   assert.doesNotMatch(bridge, /canPlantHere = valid && hoverPreview\.inReach !== false/);
+});
+
+test('tela inicial sem faixa WASD; controles dentro de Opções', () => {
+  const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
+  const locale = readFileSync(new URL('../src/i18n/locale.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(landing, /title-footer-controls/);
+  assert.doesNotMatch(css, /title-footer-controls/);
+  assert.match(landing, /id="landingControlsList"/);
+  assert.match(landing, /landing\.controlsMove/);
+  assert.match(locale, /'landing\.controlsMove': 'WASD — Andar'/);
+  assert.match(locale, /'landing\.controlsInteract': 'F — Interact\/Trade'/);
+});
+
+test('voltar do Android registrado nos menus principais', () => {
+  const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
+  const charEditor = readFileSync(new URL('../src/ui/char-editor.js', import.meta.url), 'utf8');
+  const caravan = readFileSync(new URL('../src/ui/caravan-modal.js', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/ui/npc-chat.js', import.meta.url), 'utf8');
+  const interior = readFileSync(new URL('../src/render/interior-view.js', import.meta.url), 'utf8');
+  for (const id of ['landing-modal', 'hud-guardiao', 'hud-panel', 'hud-drawer', 'hud-mobile-top']) {
+    assert.match(`${landing}\n${hud}`, new RegExp(`registerBackHandler\\('${id}'`));
+  }
+  assert.match(charEditor, /registerBackHandler\('char-editor'/);
+  assert.match(caravan, /registerBackHandler\('caravan-modal'/);
+  assert.match(chat, /registerBackHandler\('npc-chat'/);
+  assert.match(interior, /registerBackHandler\('interior'/);
+  assert.match(main, /registerBackHandler\('placement'/);
 });
 
 test('rotação mobile cancela toque preso e recalcula viewport assentado', () => {

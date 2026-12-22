@@ -834,9 +834,9 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         absorbed: absorbedPour,
         runoffTiles: runoffTileSet.size,
         excessLost: Math.max(0, remainingPour),
-        message: runoffTileSet.size > 0
-          ? `Solo saturado; o excesso escorreu para ${runoffTileSet.size} tile(s) ao lado.`
-          : 'Solo regado e cinzas compostadas.'
+        // Sem popup explicativo ao regar: o solo molhado/escorrido já
+        // se vê no mapa, e o toast repetia a cada balde.
+        message: ''
       };
     }
 

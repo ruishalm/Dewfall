@@ -96,6 +96,7 @@ import { placeSculptureAt, collectibleById } from './sim/collectibles.js';
 import { createCaravanModal } from './ui/caravan-modal.js';
 import { runWithLoading } from './ui/loading-screen.js';
 import { TIME_MODE_SPEED, shouldCancelTool, timeModeForSpeedMultiplier, togglePauseMode } from './ui/time-controls.js';
+import { registerBackHandler, syncBackNavigation } from './ui/back-navigation.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -578,6 +579,7 @@ function syncHud() {
   });
   if (canvas) canvas.dataset.tool = uiState.panMode ? 'cursor' : (uiState.activeTool || 'cursor');
   tutorialCard?.render(world, { playerMoving: uiState.playerMoving });
+  syncBackNavigation();
 }
 
 function isWithinReach(gx, gy) {
@@ -800,6 +802,15 @@ function cancelActiveTool(message = null) {
   }
   return false;
 }
+
+// Voltar do Android cancela posicionamento em andamento (construção,
+// escultura ou âncora de caminho) em vez de sair. Ferramenta comum
+// selecionada não prende o voltar: sem menu, ele sai normalmente.
+registerBackHandler('placement', {
+  priority: 15,
+  isOpen: () => Boolean(uiState.placingBuild || uiState.placingSculptureId || uiState.waypointAnchor),
+  close: () => { cancelActiveTool('Posicionamento cancelado.'); }
+});
 
 function confirmBuildPlacement({ repeat = false } = {}) {
   if (!uiState.placingBuild || !uiState.placementCell) return false;
@@ -2005,6 +2016,36 @@ function freezeNpcForChat(npc, pCell, seconds = 12) {
   }
 }
 
+function shelterRefugeeOnly(npc, pCell) {
+  if (!npc || !npc.isVisitor) return false;
+  const shRes = shelterRefugee(world, npc.id);
+  if (!shRes.ok) {
+    hud?.showToast('Ele já está abrigado por aqui.');
+    return false;
+  }
+  audio.playSfx('dew');
+  renderer?.syncStep?.(world, 0);
+  syncHud();
+  hud?.showToast(world.lastVisitorToast || `🔥 ${npc.name} foi abrigado da tempestade!`);
+  world.lastVisitorToast = null;
+  pushNpcSpeechBubble(
+    npc.id,
+    npc.x,
+    npc.y,
+    shRes.assessment?.canStay
+      ? 'Obrigado pelo abrigo! Se quiser, já dá pra eu ficar de vez.'
+      : 'Obrigado pelo abrigo até a tempestade passar!',
+    { durationMs: 4500 }
+  );
+  // Chips mudam com o estado: abrigado sem condições não oferece
+  // "ficar de vez"; abrigado com comida+produção passa a oferecer.
+  npcChat?.setChips?.(npc.id, buildInitialChipsForNpc(npc, getLocale(), world));
+  chatChipsSeeded.add(npc.id);
+  if (pCell) updateNearbyNpcChat(pCell);
+  scheduleSaveCheckpoint(world);
+  return true;
+}
+
 function welcomeVisitorOrRefugee(npc, pCell) {
   if (!npc || !npc.isVisitor) return false;
   if (npc.neverSettles) {
@@ -2016,27 +2057,18 @@ function welcomeVisitorOrRefugee(npc, pCell) {
     audio.playSfx('dew');
     renderer?.syncStep?.(world, 0);
     syncHud();
-    hud?.showToast(resAcc.selfBuilt ? `🏠 ${npc.name} ergueu a própria cabana e ficou no vale!` : `🏠 ${npc.name} se mudou para a cabana de acolhida!`);
+    hud?.showToast(resAcc.selfBuilt ? `🏠 ${npc.name} ergueu a própria cabana num lote da expansão e ficou no vale!` : `🏠 ${npc.name} se mudou para a cabana de acolhida!`);
     pushNpcSpeechBubble(resAcc.villager.id, resAcc.villager.x, resAcc.villager.y, 'Obrigado! Vou adorar morar aqui!', { durationMs: 4500 });
     if (pCell) updateNearbyNpcChat(pCell);
     scheduleSaveCheckpoint(world);
     return true;
   }
-  if (resAcc.reason === 'no_empty_hut' && npc.archetype === 'refugee' && !npc.sheltered) {
-    const shRes = shelterRefugee(world, npc.id);
-    if (shRes.ok) {
-      audio.playSfx('dew');
-      renderer?.syncStep?.(world, 0);
-      syncHud();
-      hud?.showToast(world.lastVisitorToast || `🔥 ${npc.name} foi acolhido junto à fogueira!`);
-      world.lastVisitorToast = null;
-      pushNpcSpeechBubble(npc.id, npc.x, npc.y, 'Obrigado pelo abrigo junto ao fogo!', { durationMs: 4500 });
-      if (pCell) updateNearbyNpcChat(pCell);
-      scheduleSaveCheckpoint(world);
-      return true;
-    }
+  if (resAcc.reason === 'refugee_conditions') {
+    // Convidar pra ficar não pula a regra: abriga da tempestade e o
+    // próprio toast/chat dizem o que falta pra virar morador.
+    return shelterRefugeeOnly(npc, pCell);
   }
-  hud?.showToast('Não achei um lote livre para a cabana dele agora — libere um cantinho perto da água e tente de novo.');
+  hud?.showToast('Não achei um lote organizado livre longe da praça do oásis agora — libere espaço na expansão e tente de novo.');
   return false;
 }
 
@@ -2102,6 +2134,8 @@ async function handleChatSend({ npcId, text }) {
     caravanModal.open(world);
   } else if (res.action === 'accept_visitor' && npc.isVisitor) {
     welcomeVisitorOrRefugee(npc, pCell);
+  } else if (res.action === 'shelter_refugee' && npc.isVisitor) {
+    shelterRefugeeOnly(npc, pCell);
   }
 
   if (pCell) updateNearbyNpcChat(pCell);
@@ -2122,6 +2156,10 @@ async function handleChipAction({ npcId, chip }) {
   }
   if (chip.action === 'accept_visitor' && npc.isVisitor) {
     welcomeVisitorOrRefugee(npc, pCell);
+    return;
+  }
+  if (chip.action === 'shelter_refugee' && npc.isVisitor) {
+    shelterRefugeeOnly(npc, pCell);
     return;
   }
   if (chip.action === 'decline_visitor' && npc.isVisitor) {
@@ -2232,12 +2270,12 @@ function updateNearbyNpcChat(pCell) {
   near.sort((a, b) => a.dist - b.dist);
   const nearNpcs = near.map(({ v }) => {
     if (!chatGreetedNpcs.has(v.id) && !chatChipsSeeded.has(v.id)) {
-      npcChat.setChips(v.id, buildInitialChipsForNpc(v, getLocale()));
+      npcChat.setChips(v.id, buildInitialChipsForNpc(v, getLocale(), world));
       chatChipsSeeded.add(v.id);
     }
     const roleJob = v.isMerchant
       ? (v.title || 'Mercador')
-      : (v.isVisitor ? getVisitorBadgeInfo(v).shortJob : (v.job || ''));
+      : (v.isVisitor ? getVisitorBadgeInfo(v, world).shortJob : (v.job || ''));
     return {
       id: v.id,
       name: v.name || v.job || `NPC #${v.id}`,
