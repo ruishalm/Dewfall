@@ -5828,14 +5828,25 @@
 
   function drawOverlayBadge(text, anchorX, anchorY, bgColor, borderColor, textColor) {
     ctx.save();
-    ctx.font = '600 12px "Standard Type Squat", system-ui, -apple-system, sans-serif';
-    ctx.textBaseline = 'middle';
-    const padX = 9;
-    const bh = 24;
-    const tw = ctx.measureText(text).width;
-    const bw = Math.round(tw + padX * 2);
     const maxW = typeof viewW === 'number' && viewW > 0 ? viewW : 800;
     const maxH = typeof viewH === 'number' && viewH > 0 ? viewH : 600;
+    const padX = 9;
+    const bh = 24;
+    // Rótulo longo (espécie · bioma · anda até lá · rede) não pode vazar da
+    // tela no celular: encolhe a fonte e, se ainda não couber, trunca.
+    let fontPx = 12;
+    let label = String(text);
+    ctx.font = `600 ${fontPx}px "Standard Type Squat", system-ui, -apple-system, sans-serif`;
+    while (fontPx > 9 && ctx.measureText(label).width + padX * 2 > maxW - 16) {
+      fontPx -= 0.5;
+      ctx.font = `600 ${fontPx}px "Standard Type Squat", system-ui, -apple-system, sans-serif`;
+    }
+    while (label.length > 4 && ctx.measureText(label).width + padX * 2 > maxW - 16) {
+      label = label.slice(0, -2).trimEnd() + '…';
+    }
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(label).width;
+    const bw = Math.round(tw + padX * 2);
     const bx = Math.max(8, Math.min(maxW - bw - 8, Math.round(anchorX - bw * 0.5)));
     const by = Math.max(8, Math.min(maxH - bh - 8, Math.round(anchorY - bh)));
 
@@ -5853,7 +5864,7 @@
     ctx.stroke();
 
     ctx.fillStyle = textColor;
-    ctx.fillText(text, bx + padX, by + bh * 0.5 + 0.5);
+    ctx.fillText(label, bx + padX, by + bh * 0.5 + 0.5);
     ctx.restore();
   }
 
@@ -5933,25 +5944,25 @@
         const netRadius = network?.radius ?? (tool === 'tree' ? 6 : 3.5);
         const noSpreadRadius = network?.noSpreadRadius ?? (tool === 'tree' ? 4 : 2.5);
         const stable = Boolean(network?.stable);
-        // Pode/não pode plantar manda na cor do círculo inteiro:
-        // verde = pode, vermelho = não pode (nada de amarelo ambíguo).
-        const canPlantHere = valid && hoverPreview.inReach !== false;
-        drawRadiusHalo(
-          gx,
-          gy,
-          netRadius,
-          canPlantHere
-            ? (stable ? 'rgba(74, 222, 128, 0.18)' : 'rgba(74, 222, 128, 0.10)')
-            : 'rgba(248, 113, 113, 0.16)',
-          canPlantHere ? '#4ADE80' : '#F87171',
-          { lineWidth: 3 }
-        );
+        // A cor do círculo é o contrato com o toque:
+        // verde = planta agora; âmbar = lugar válido fora do alcance
+        // (tocar anda até lá e planta na chegada); vermelho = inválido e
+        // bloqueia de verdade. Antes fora-do-alcance também era vermelho,
+        // então a pessoa via vermelho e mesmo assim plantava.
+        const plantState = !valid ? 'invalid' : hoverPreview.inReach === false ? 'reach' : 'valid';
+        const ringFill = plantState === 'valid'
+          ? (stable ? 'rgba(74, 222, 128, 0.18)' : 'rgba(74, 222, 128, 0.10)')
+          : plantState === 'reach' ? 'rgba(251, 191, 36, 0.14)' : 'rgba(248, 113, 113, 0.16)';
+        const ringStroke = plantState === 'valid' ? '#4ADE80' : plantState === 'reach' ? '#FBBF24' : '#F87171';
+        drawRadiusHalo(gx, gy, netRadius, ringFill, ringStroke,
+          { lineWidth: 3, lineDash: plantState === 'reach' ? [7, 5] : [] });
         drawRadiusHalo(
           gx,
           gy,
           noSpreadRadius,
           null,
-          canPlantHere ? 'rgba(187, 247, 208, 0.85)' : 'rgba(254, 202, 202, 0.85)',
+          plantState === 'valid' ? 'rgba(187, 247, 208, 0.85)'
+            : plantState === 'reach' ? 'rgba(253, 230, 138, 0.85)' : 'rgba(254, 202, 202, 0.85)',
           { lineWidth: 2, lineDash: [4, 4] }
         );
       } else if (tool === 'hut') {
@@ -6087,8 +6098,8 @@
         ctx.save();
         ctx.setLineDash([5, 4]);
         ctx.lineCap = 'round';
-        ctx.strokeStyle = (valid && hoverPreview.inReach !== false)
-          ? 'rgba(74, 222, 128, 0.92)' : 'rgba(248, 113, 113, 0.88)';
+        ctx.strokeStyle = !valid ? 'rgba(248, 113, 113, 0.88)'
+          : hoverPreview.inReach === false ? 'rgba(251, 191, 36, 0.92)' : 'rgba(74, 222, 128, 0.92)';
         ctx.lineWidth = 2;
         for (let k = 0; k < network.links.length; k++) {
           const nb = network.links[k];
@@ -6100,7 +6111,7 @@
           ctx.lineTo(nx, ny);
           ctx.stroke();
 
-          ctx.fillStyle = (valid && hoverPreview.inReach !== false) ? '#86EFAC' : '#FCA5A5';
+          ctx.fillStyle = !valid ? '#FCA5A5' : hoverPreview.inReach === false ? '#FDE68A' : '#86EFAC';
           ctx.beginPath();
           ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
           ctx.fill();

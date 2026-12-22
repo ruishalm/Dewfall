@@ -367,7 +367,7 @@ export function createHud(rootEl, handlers = {}) {
         <button class="placement-btn" id="btnPlacementCancel" type="button">✕ Cancelar</button>
       </div>
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="water" title="Água: rega 1 tile. Encher o balde são 2 toques: 1) esta ferramenta, 2) o poço ou uma poça natural">
+        <button class="tool-btn" data-tool="water" title="Água: satura o tile e o excesso escorre para os vizinhos. Encher o balde são 2 toques: 1) esta ferramenta, 2) o poço ou uma poça natural">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>
@@ -1482,6 +1482,9 @@ export function createHud(rootEl, handlers = {}) {
       joystickEl.addEventListener('pointercancel', handleJoyEnd);
       joystickEl.addEventListener('lostpointercapture', handleJoyEnd);
       window.addEventListener('blur', resetJoystick);
+      // Girar a tela muda a origem do joystick; sem reset, a tecla de
+      // movimento ficava presa na direção da orientação anterior.
+      window.addEventListener('orientationchange', resetJoystick);
     }
 
     const btnTouchJump = touchPadEl.querySelector('#btnTouchJump');

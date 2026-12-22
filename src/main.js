@@ -522,7 +522,7 @@ function refreshHoverPreview() {
     const valid = canApplyToolPreview(world, tool, gx, gy);
     if (uiState.placingBuild) uiState.placementValid = valid;
     const inReach = tool === 'plant' ? isWithinReach(gx, gy) : true;
-    renderer?.setTouchAimValid?.(valid && inReach);
+    renderer?.setTouchAimState?.(!valid ? 'invalid' : inReach ? 'valid' : 'reach');
     const network = (tool === 'tree' || tool === 'seed')
       ? previewPlantNetwork(world, gx, gy, tool)
       : (tool === 'plant' ? previewPlantNetwork(world, gx, gy, uiState.plantSpecies) : null);
@@ -550,7 +550,7 @@ function refreshHoverPreview() {
       wellNoTree: tool === 'tree' || (tool === 'plant' && sp?.form === FLORA.TREE),
       wellClearing: tool === 'tree' || tool === 'seed' || tool === 'plant',
       // espécie e bioma de destino do tile (🌿 = a espécie nasce sozinha ali)
-      label: [speciesLabel, groundName].filter(Boolean).join(' · '),
+      label: [speciesLabel, groundName, tool === 'plant' && valid && !inReach ? 'anda até lá' : ''].filter(Boolean).join(' · '),
       reach: tool === 'plant' ? PLANT_REACH : 0,
       inReach
     });
@@ -1426,6 +1426,14 @@ function tryEnterStructure(idx) {
 }
 
 renderer = createEngine3dAdapter(canvas, () => world, {
+  onViewportChange() {
+    // Girar o celular não muda a célula posicionada no mundo; só redesenha
+    // preview/HUD já com o tamanho novo (o toque em andamento foi cancelado
+    // no adapter para não aplicar nas coordenadas da orientação antiga).
+    interiorView.resize();
+    refreshHoverPreview();
+    syncHud();
+  },
   onCancelTool() {
     cancelActiveTool('Ferramenta cancelada.');
   },
@@ -1922,6 +1930,10 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('resize', () => {
   interiorView.resize();
+  if (world && hud) {
+    refreshHoverPreview();
+    syncHud();
+  }
 });
 
 document.addEventListener('visibilitychange', () => {

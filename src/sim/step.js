@@ -600,7 +600,7 @@ export function plantBlockReason(world, x, y, sp) {
   const spObj = typeof sp === 'string'
     ? (TOOL_SPECIES[sp] || speciesByKey(sp))
     : (sp === FLORA.TREE ? TOOL_SPECIES.tree : sp === FLORA.BUSH ? TOOL_SPECIES.seed : sp);
-  if (struct[idx] === STRUCT.WELL || struct[idx] === STRUCT.HUT || (world.paved && world.paved[idx] === 1)) {
+  if (struct[idx] !== STRUCT.NONE || (world.paved && world.paved[idx] === 1)) {
     return { ok: false, action: 'blocked', message: 'Não é possível plantar sobre estruturas.' };
   }
   if (
@@ -744,14 +744,23 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       world.bucketWater -= 1;
 
       const { plantHp } = world;
-      const applyPourToCell = (ti, amount, hpBoost) => {
+      // Regar é previsível: o tile alvo absorve só até saturar (umidade 1) e
+      // o excesso de verdade escorre para os vizinhos. Antes o alvo recebia
+      // sempre +1 (desperdiçando o que já estava molhado) e os vizinhos
+      // recebiam uma fração fixa por retenção, então regar de novo quase não
+      // mudava o desenho da água. Agora a ordem é sempre a mesma: centro,
+      // vizinhos retos, diagonais e só então o anel seguinte; dentro de cada
+      // anel a água se divide igualmente, respeitando quanto falta em cada
+      // tile, e o que um tile saturado não aceita continua escorrendo.
+      const applyPourToCell = (ti, offered, hpBoost) => {
+        const absorbed = Math.max(0, Math.min(offered, 1 - moisture[ti]));
         fire[ti] = 0;
         if (ash[ti] > 0.08) {
-          const comp = Math.min(1, amount);
+          const comp = Math.min(1, offered);
           fertility[ti] = Math.min(1, fertility[ti] + (ash[ti] * 0.9 + 0.35) * comp);
           ash[ti] = comp >= 1.0 ? 0 : Math.max(0, ash[ti] * (1 - comp));
         }
-        moisture[ti] = Math.min(1, moisture[ti] + amount);
+        moisture[ti] = Math.min(1, moisture[ti] + absorbed);
         if (plantHp && flora) {
           const tFl = flora[ti];
           if (tFl === FLORA.BUSH || tFl === FLORA.TREE) {
@@ -760,58 +769,75 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           }
         }
         updateCellMaterial(mat, water, fertility, ash, moisture, ti);
+        return absorbed;
       };
+      const canAbsorbPour = (ti) => !(mat[ti] === MAT.ROCK && hmap[ti] > 2.2);
 
-      if (!(mat[idx] === MAT.ROCK && hmap[idx] > 2.2)) {
-        applyPourToCell(idx, 1.0, 42);
+      let remainingPour = ECOLOGY_CONFIG.WATER_POUR_AMOUNT *
+        (world.playerProfession === 'water_keeper' ? 1.35 : 1.0);
+      let absorbedPour = 0;
+      const runoffTileSet = new Set();
+
+      if (canAbsorbPour(idx)) {
+        // A primeira unidade é a rega direta (planta/fogo/cinza do alvo);
+        // se o solo já estava perto de saturar, o resto dela também escorre.
+        const direct = Math.min(1, remainingPour);
+        const absorbed = applyPourToCell(idx, direct, 42);
+        absorbedPour += absorbed;
+        remainingPour -= absorbed;
       }
 
-      const waterPourTotal = ECOLOGY_CONFIG.WATER_POUR_AMOUNT * (world.playerProfession === 'water_keeper' ? 1.35 : 1.0);
-      const remainingPour = Math.max(0, waterPourTotal - 1.0);
-      const neighbors = [];
-      let totalWeight = 0;
-
-      for (let d = 0; d < 8; d++) {
-        const ox = DIRS_8[d][0];
-        const oy = DIRS_8[d][1];
-        const tx = x + ox;
-        const ty = y + oy;
-        if (tx < 0 || tx >= size || ty < 0 || ty >= size) continue;
-        const ti = ty * size + tx;
-        if (mat[ti] === MAT.ROCK && hmap[ti] > 2.2) continue;
-
-        const spatial = (Math.abs(ox) + Math.abs(oy) <= 1) ? 1.0 : 0.5;
-        const ret = getSoilRetention(world, ti);
-        const soilWeight = Math.max(0, ret + 2);
-        const weight = spatial * soilWeight;
-        if (weight > 0) {
-          totalWeight += weight;
-          neighbors.push({ ti, tx, ty, ox, oy, ret, weight });
-        }
-      }
-
-      if (totalWeight > 0 && remainingPour > 0) {
-        for (let k = 0; k < neighbors.length; k++) {
-          const nb = neighbors[k];
-          const share = (remainingPour * nb.weight) / totalWeight;
-          applyPourToCell(nb.ti, share, 18 * share);
-
-          if (nb.ret >= 1) {
-            const tx2 = nb.tx + nb.ox;
-            const ty2 = nb.ty + nb.oy;
-            if (tx2 >= 0 && tx2 < size && ty2 >= 0 && ty2 < size) {
-              const t2i = ty2 * size + tx2;
-              if (!(mat[t2i] === MAT.ROCK && hmap[t2i] > 2.2)) {
-                const trickle = 0.35 * share;
-                applyPourToCell(t2i, trickle, 18 * trickle);
-              }
-            }
+      const runoffRings = [
+        [[1, 0], [-1, 0], [0, 1], [0, -1]],
+        [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+      ];
+      for (let radius = 2; radius <= 3; radius++) {
+        const ring = [];
+        for (let oy = -radius; oy <= radius; oy++) {
+          for (let ox = -radius; ox <= radius; ox++) {
+            if (Math.max(Math.abs(ox), Math.abs(oy)) === radius) ring.push([ox, oy]);
           }
+        }
+        runoffRings.push(ring);
+      }
+
+      for (const ring of runoffRings) {
+        if (remainingPour <= 1e-9) break;
+        let open = ring
+          .map(([ox, oy]) => ({ tx: x + ox, ty: y + oy }))
+          .filter(({ tx, ty }) => tx >= 0 && tx < size && ty >= 0 && ty < size)
+          .map(({ tx, ty }) => ty * size + tx)
+          .filter((ti) => canAbsorbPour(ti) && moisture[ti] < 1 - 1e-9);
+        // Water-filling: divide igualmente; quem satura sai da divisão e a
+        // sobra dele é repartida entre os que ainda têm espaço no anel.
+        while (remainingPour > 1e-9 && open.length > 0) {
+          const share = remainingPour / open.length;
+          const stillOpen = [];
+          let usedThisPass = 0;
+          for (const ti of open) {
+            const absorbed = applyPourToCell(ti, share, 18 * Math.min(share, 1 - moisture[ti]));
+            if (absorbed > 1e-9) runoffTileSet.add(ti);
+            absorbedPour += absorbed;
+            usedThisPass += absorbed;
+            if (moisture[ti] < 1 - 1e-9) stillOpen.push(ti);
+          }
+          remainingPour -= usedThisPass;
+          if (usedThisPass <= 1e-9) break;
+          open = stillOpen;
         }
       }
 
       recomputeStats(world);
-      return { ok: true, action: 'water', message: 'Solo regado e cinzas compostadas.' };
+      return {
+        ok: true,
+        action: 'water',
+        absorbed: absorbedPour,
+        runoffTiles: runoffTileSet.size,
+        excessLost: Math.max(0, remainingPour),
+        message: runoffTileSet.size > 0
+          ? `Solo saturado; o excesso escorreu para ${runoffTileSet.size} tile(s) ao lado.`
+          : 'Solo regado e cinzas compostadas.'
+      };
     }
 
     case 'seed': {
