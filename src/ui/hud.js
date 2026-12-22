@@ -599,6 +599,7 @@ export function createHud(rootEl, handlers = {}) {
   refs.toolBar.addEventListener('click', (e) => {
     const toolBtn = e.target.closest('.tool-btn[data-tool]');
     if (toolBtn) {
+      closeGuardiao(); closeUxPanels();
       const tool = toolBtn.getAttribute('data-tool');
       // Plantar, Machado e Construir abrem a gaveta deles; tocar de novo fecha
       if (DRAWER_TOOLS.includes(tool)) {
@@ -793,6 +794,7 @@ export function createHud(rootEl, handlers = {}) {
   refs.btnMobExpand?.addEventListener('click', () => {
     try { localStorage.setItem('dewkeeper_hud_drawer_hint_seen', '1'); } catch {}
     refs.btnMobExpand.classList.remove('hint-pulse');
+    closeGuardiao(); closeUxPanels(); setOpenDrawer(null);
     setMobileTopExpanded(!isMobileTopExpanded);
   });
   for (const btn of refs.timeBtns || []) {
@@ -949,6 +951,7 @@ export function createHud(rootEl, handlers = {}) {
     if (panel === 'diario' && tab) diarioTab = tab;
     if (panel === 'vila' && tab) vilaTab = tab;
     openPanel = panel;
+    closeGuardiao(); setOpenDrawer(null);
     setMobileTopExpanded(false);
     syncPanelChrome();
     if (lastWorldForProf) {
@@ -1018,6 +1021,9 @@ export function createHud(rootEl, handlers = {}) {
     if (!force && sig === lastDiarioSig) return;
     lastDiarioSig = sig;
 
+    if (diarioTab === 'colecao' && colSet.size === 0) {
+      refs.diarioList.innerHTML = '<div class="ux-empty">Nada ainda. Vem da caravana.</div>'; return;
+    }
     if (diarioTab === 'colecao') {
       const placingId = lastUiStateForProf?.placingSculptureId || null;
       const placingSpec = placingId ? collectibleById(placingId) : null;
@@ -1072,6 +1078,9 @@ export function createHud(rootEl, handlers = {}) {
       return;
     }
 
+    if (diarioTab === 'fauna' && faunaSet.size === 0) {
+      refs.diarioList.innerHTML = '<div class="ux-empty">Nada ainda. Verde traz bicho.</div>'; return;
+    }
     if (diarioTab === 'fauna') {
       let detail = '';
       const sel = selectedDetail?.kind === 'fauna' ? FAUNA_CATALOG.find((f) => f.id === selectedDetail.id) : null;
@@ -1102,6 +1111,9 @@ export function createHud(rootEl, handlers = {}) {
     }
 
     // Moradores
+    if (accountSet.size === 0) {
+      refs.diarioList.innerHTML = '<div class="ux-empty">Ninguém ainda. Verde e cabana atraem.</div>'; return;
+    }
     const rarityChips = ['all', 'common', 'uncommon', 'rare', 'legendary'].map((r) => {
       const label = r === 'all' ? 'Todos' : `${RARITY_META[r].icon} ${RARITY_META[r].label}`;
       return `<button class="ux-chip${albumRarityFilter === r ? ' active' : ''}" type="button" data-rarity-filter="${r}">${label}</button>`;
@@ -1234,8 +1246,7 @@ export function createHud(rootEl, handlers = {}) {
     const specialists = villagers.filter((v) => v && getTechsForJob(v.job).length > 0);
     const pillarChips = `<div class="ux-filters">${PILLARS.map((p) => `<span class="ux-chip static">${esc(p)}</span>`).join('')}</div>`;
     if (specialists.length === 0) {
-      refs.vilaList.innerHTML = pillarChips + `
-        <div class="ux-empty">Especialistas chegam do 4º morador.</div>`;
+      refs.vilaList.innerHTML = '<div class="ux-empty">Especialistas chegam do 4º morador.</div>';
       return;
     }
     refs.vilaList.innerHTML = pillarChips + specialists.map((v) => {
@@ -1298,6 +1309,7 @@ export function createHud(rootEl, handlers = {}) {
         ? ''
         : 'Era 2, tenda Nv. 1+ ou Dia 2.';
     }
+    if (!unlocked) { refs.playerProfGrid.innerHTML = '<div class="ux-empty">Profissão abre no Dia 2.</div>'; return; }
     refs.playerProfGrid.innerHTML = PLAYER_PROFESSION_LIST.map((p) => {
       const isActive = activeProf === p.id;
       return `
@@ -1319,7 +1331,8 @@ export function createHud(rootEl, handlers = {}) {
 
   function openGuardiao() {
     if (!refs.playerProfModal) return;
-    closeUxPanels();
+    if (!refs.playerProfModal.classList.contains('hidden')) { closeGuardiao(); return; }
+    closeUxPanels(); setOpenDrawer(null);
     setMobileTopExpanded(false);
     renderPlayerProfModal(lastWorldForProf);
     refs.playerProfModal.classList.remove('hidden');

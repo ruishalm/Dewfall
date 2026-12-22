@@ -570,6 +570,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         </div>
         <div class="title-modal-body title-forum-body">
           <div class="forum-cats" id="forumCats"></div>
+          <div class="forum-posts" id="forumPosts"></div>
           <form class="forum-composer" id="forumComposer">
             <div class="forum-composer-row">
               <input id="forumTitle" type="text" maxlength="90" placeholder="Título" required />
@@ -583,7 +584,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
               <button class="lbtn lbtn-primary" type="submit">Publicar</button>
             </div>
           </form>
-          <div class="forum-posts" id="forumPosts"></div>
+
         </div>
       </div>
     </div>
@@ -696,6 +697,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       }).join('');
     }
 
+    btnToggleLocalAiEl?.closest('.title-option-block')?.classList.toggle('hidden', isMobileDevice());
     if (btnToggleLocalAiEl) {
       btnToggleLocalAiEl.classList.toggle('active', aiEnabled);
       btnToggleLocalAiEl.classList.toggle('is-on', aiEnabled);
@@ -711,12 +713,10 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       controlsLabelEl.textContent = t('landing.controlsLabel');
     }
     if (controlsListEl) {
-      controlsListEl.innerHTML = [
-        'landing.controlsMove',
-        'landing.controlsInteract',
-        'landing.controlsRotate',
-        'landing.controlsChat'
-      ].map((key) => `<li>${esc(t(key))}</li>`).join('');
+      const keys = isMobileDevice()
+        ? ['landing.touchMove', 'landing.touchAim', 'landing.touchRotate', 'landing.touchChat']
+        : ['landing.controlsMove', 'landing.controlsInteract', 'landing.controlsRotate', 'landing.controlsChat'];
+      controlsListEl.innerHTML = keys.map((key) => `<li>${esc(t(key))}</li>`).join('');
     }
   }
 
@@ -735,6 +735,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       `;
 
       forumAuthNoteEl.textContent = 'Entre para postar.';
+      composerEl?.querySelectorAll('input,select,textarea,button').forEach((el) => { el.disabled = true; });
     } else {
       const name = profile?.displayName || currentUser.displayName || (currentUser.isAnonymous ? 'Viajante' : 'Guardião');
       authBarEl.innerHTML = `
@@ -748,6 +749,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       `;
 
       forumAuthNoteEl.textContent = `Postando como ${name}`;
+      composerEl?.querySelectorAll('input,select,textarea,button').forEach((el) => { el.disabled = false; });
     }
   }
 
@@ -812,7 +814,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       return `
         <article class="fpost" data-post-id="${esc(p.id)}">
           <div class="fpost-head">
-            <span class="fpost-cat">${esc(p.category || 'geral')}</span>
+            <span class="fpost-cat">${esc(FORUM_CATEGORIES.find((c) => c.id === p.category)?.label || 'Geral')}</span>
             <strong class="fpost-title">${esc(p.title)}</strong>
             ${isOwner ? `<button class="lbtn lbtn-mini lbtn-danger" data-post-action="delete" data-id="${esc(p.id)}" type="button">✕</button>` : ''}
           </div>

@@ -4147,3 +4147,28 @@ body.opening-active #app .minimap-card {
 @media (prefers-reduced-motion: reduce) {
   .opening-caption-in { animation: none; opacity: 1; }
 }
+
+/* Mobile audit 22/dez: alvos de toque e painéis */
+@media (max-width: 900px) {
+  .time-btn, .hi-close, .title-modal-close, .ce-close-btn { min-width: 44px; min-height: 44px; }
+  .hi-close { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .mob-btn, .hud-all-btn { min-width: 44px; min-height: 44px; }
+  .hud-all-btn .hud-all-label { display: inline; }
+  .mob-nav-btn, .ux-entry { min-height: 44px; }
+  .ux-tab { min-height: 48px; }
+  .ux-chip, .fcat-btn, .build-tab, .lang-pill { min-height: 44px; padding-inline: 12px; }
+  .ux-filters { flex-wrap: wrap; overflow-x: visible; }
+  .npc-chat-collapsed-btn { min-width: 48px; min-height: 48px; }
+  .ce-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow-x: visible; }
+  .ce-tab-btn { min-height: 44px; padding: 6px 2px; font-size: 11px; white-space: normal; }
+  .ce-swatch { width: 44px; height: 44px; }
+  .ce-name-input, .forum-composer input, .forum-composer select, .slot-name-input { min-height: 44px; font-size: 16px; }
+  .ce-species-card, .ce-hair-btn, .ce-opt-btn, .lbtn { min-height: 44px; }
+  .forum-composer:disabled, .forum-composer :disabled { opacity: .55; }
+}
+@media (max-width: 900px), (max-height: 500px) {
+  .btn-icon, .link-pill, .build-dismantle-btn, .build-rotate, .placement-btn { min-width: 44px; min-height: 44px; }
+  .time-btn { min-width: 44px; min-height: 44px; }
+  .mob-nav-btn, .hud-all-btn { min-height: 44px; }
+  .build-tab { min-height: 44px; }
+}
