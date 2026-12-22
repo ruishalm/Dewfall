@@ -537,7 +537,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         </div>
 
         <nav class="title-menu" aria-label="Menu principal">
-          <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button">▶ CONTINUAR (0/3)</button>
+          <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button">▶ CONTINUAR 0/3</button>
           <button class="title-menu-btn" id="btnTitleNewGame" type="button">🌱 NOVO JOGO</button>
           <button class="title-menu-btn" id="btnOpenForumModal" type="button">💬 COMUNIDADE &amp; FÓRUM</button>
           <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">⚙️ OPÇÕES</button>
@@ -578,7 +578,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <div class="forum-cats" id="forumCats"></div>
           <form class="forum-composer" id="forumComposer">
             <div class="forum-composer-row">
-              <input id="forumTitle" type="text" maxlength="90" placeholder="Título do tópico (ex.: Ideia para o Ferramenteiro)" required />
+              <input id="forumTitle" type="text" maxlength="90" placeholder="Título do tópico · ex.: Ideia para o Ferramenteiro" required />
               <select id="forumCategory">
                 ${FORUM_CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}
               </select>
@@ -679,7 +679,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   function renderMenuActions() {
     const usedCount = (slots || []).filter((s) => s && !s.empty).length;
     if (btnContinueEl) {
-      btnContinueEl.textContent = `▶ CONTINUAR (${usedCount}/3)`;
+      btnContinueEl.textContent = `▶ CONTINUAR ${usedCount}/3`;
       btnContinueEl.disabled = usedCount === 0;
       btnContinueEl.classList.toggle('is-primary', usedCount > 0);
     }
@@ -768,7 +768,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
               <span class="slot-tag">Livre</span>
             </div>
             <div class="slot-new-row">
-              <input class="slot-name-input" type="text" maxlength="40" placeholder="Nome do vale (ex.: Oásis Sul)" value="Vale #${idx + 1}" />
+              <input class="slot-name-input" type="text" maxlength="40" placeholder="Nome do vale · ex.: Oásis Sul" value="Vale #${idx + 1}" />
               <button class="lbtn lbtn-primary" data-action="new" data-slot="${s.slot}" type="button">Novo Vale</button>
             </div>
           </div>

@@ -858,7 +858,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         recomputeStats(world);
         return { ok: true, action: 'harvest', message: 'Colheita realizada! +2 sementes, +1 madeira.' };
       }
-      return plantSpecies(world, x, y, idx, TOOL_SPECIES.seed, 'seed', 'Arbusto plantado! (Quebra-vento baixo)');
+      return plantSpecies(world, x, y, idx, TOOL_SPECIES.seed, 'seed', 'Arbusto plantado! · Quebra-vento baixo');
     }
 
     case 'tree': {
@@ -866,7 +866,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if ((fl === FLORA.BUSH || fl === FLORA.TREE) && world.plantFlags && (world.plantFlags[idx] & 4) !== 0) {
         return harvestFruit(world, idx, fl);
       }
-      return plantSpecies(world, x, y, idx, TOOL_SPECIES.tree, 'tree', 'Muda de árvore plantada! (Quebra-vento vivo)');
+      return plantSpecies(world, x, y, idx, TOOL_SPECIES.tree, 'tree', 'Muda de árvore plantada! · Quebra-vento vivo');
     }
 
     // Plantar: plants the species chosen in the seed drawer (opts.species = species key)
@@ -882,7 +882,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
       if (fl !== FLORA.NONE && fl !== FLORA.GRASS) {
         return { ok: false, action: 'occupied', message: 'Já tem uma planta aqui.' };
       }
-      return plantSpecies(world, x, y, idx, sp, 'plant', `${sp.name} plantada! (${sp.role})`);
+      return plantSpecies(world, x, y, idx, sp, 'plant', `${sp.name} plantada! · ${sp.role}`);
     }
 
     case 'harvest': {
@@ -961,7 +961,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
           world.wood += sp.harvest.wood;
           // os galhos viram lenha
           world.firewood = (world.firewood || 0) + FIREWOOD_CONFIG.FELL_BRANCHES;
-          // derrubar dá de 1 a 3 sementes da espécie (+1 do fruto pendurado, se havia)
+          // derrubar dá de 1 a 3 sementes da espécie · +1 do fruto pendurado, se havia
           const seedsGot = cutTreeSeeds(world, idx, hadFruit) + (world.playerProfession === 'botanist' ? 1 : 0);
           addSeeds(world, sp, seedsGot);
           recomputeCoverFields(world);
@@ -978,7 +978,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         clearDormantSeed(world, idx);
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Árvore jovem removida (só dá madeira adulta).' };
+        return { ok: true, action: 'harvest', message: 'Árvore jovem removida · só dá madeira adulta.' };
       }
       if (fl === FLORA.STUMP) {
         flora[idx] = FLORA.NONE;
@@ -1004,7 +1004,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
         clearDormantSeed(world, idx);
         recomputeCoverFields(world);
         recomputeStats(world);
-        return { ok: true, action: 'harvest', message: 'Arbusto removido (frutificação dá mudas).' };
+        return { ok: true, action: 'harvest', message: 'Arbusto removido · frutificação dá mudas.' };
       }
       if (fl === FLORA.GRASS && veg[idx] >= 0.35) {
         veg[idx] = 0.12;
@@ -1072,7 +1072,7 @@ export function applyTool(world, tool, gx, gy, opts = {}) {
 
     case 'windbreak': {
       if (world.wood < 1) {
-        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1).' };
+        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente · precisa 1.' };
       }
       if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK || water[idx] >= 0.2) {
         return { ok: false, action: 'blocked', message: 'Terreno impróprio ou ocupado para quebra-vento.' };
@@ -1388,7 +1388,7 @@ function collectDecorAt(world, idx) {
 
     case 'bridge_plank': {
       if ((world.wood || 0) < 1) {
-        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente (precisa 1 🪵).' };
+        return { ok: false, action: 'no_wood', message: 'Madeira insuficiente · precisa 1 🪵.' };
       }
       if (struct[idx] !== STRUCT.NONE || mat[idx] === MAT.ROCK) {
         return { ok: false, action: 'blocked', message: 'Aqui não dá para lançar pinguela.' };
@@ -1445,7 +1445,7 @@ function collectDecorAt(world, idx) {
         return {
           ok: true,
           action: 'suggest_path',
-          message: `Caminho sugerido conectado (${cells.length} tiles)! Moradores vão seguir e pisotear.`
+          message: `Caminho sugerido conectado · ${cells.length} tiles! Moradores vão seguir e pisotear.`
         };
       }
 
@@ -1738,7 +1738,7 @@ export function harvestNaturalProp(world, { kind, gx = 0, gy = 0 } = {}) {
     clearDormantSeed(world, idx);
     recomputeCoverFields(world);
     recomputeStats(world);
-    return { ok: true, action: 'harvest', message: 'Arbusto removido (frutificação dá mudas).' };
+    return { ok: true, action: 'harvest', message: 'Arbusto removido · frutificação dá mudas.' };
   }
   if (kind === 'ruin') {
     struct[idx] = STRUCT.NONE;
@@ -2534,7 +2534,7 @@ function stepEvapAndGrowth(world, dt, isDawnDew, batchRest, realDt = dt, dewMul 
           }
         } else {
           // árvore adulta e saudável puxa água do lençol para o chão das raízes (GDD §7.16)
-          // arbusto sozinho não puxa água, mas em rede estável gera uma cruz (+) de umidade
+          // arbusto sozinho não puxa água, mas em rede estável gera uma cruz · + de umidade
           const inStableNet = netScore >= ECOLOGY_CONFIG.GROVE_STABILITY_TARGET;
           let liftFloor = 0;
           let liftR = 0;

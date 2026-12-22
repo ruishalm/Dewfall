@@ -355,7 +355,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
     const heading = document.createElement('div');
     heading.className = 'ce-section-title';
-    heading.textContent = 'Personalidade (16 Tipos MBTI)';
+    heading.textContent = 'Personalidade · 16 Tipos MBTI';
     section.appendChild(heading);
 
     const grid = document.createElement('div');

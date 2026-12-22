@@ -116,7 +116,7 @@ test('chat do refugiado separa abrigo temporário de ficar de vez', () => {
   });
   assert.equal(earlyInvite.action, 'accept_visitor');
   assert.match(earlyInvite.replyText, /ainda não dá pra ficar de vez/);
-  assert.match(earlyInvite.replyText, /estoque de comida bom \(0\/12\) e produção/);
+  assert.match(earlyInvite.replyText, /estoque de comida bom · 0\/12 e produção/);
 
   shelterRefugee(w, ref.id);
   const conditions = generateInstantReply({

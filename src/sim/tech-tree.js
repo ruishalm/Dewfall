@@ -267,7 +267,7 @@ export function attemptVillagerResearch(world, villager, techId, rollOverride = 
     discovered: false,
     progress: nextProgress,
     tech,
-    message: `Experimento falhou, mas rendeu +30% (${Math.round(nextProgress * 100)}%) em ${tech.name}!`
+    message: `Experimento falhou, mas rendeu +30%, ${Math.round(nextProgress * 100)}% em ${tech.name}!`
   };
 }
 

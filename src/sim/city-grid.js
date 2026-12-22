@@ -849,7 +849,7 @@ export function placeSocialLotAt(world, gx, gy, moduleCount = 1) {
     const bIdx = cy * world.size + (cx - 2);
     if (world.struct[bIdx] === STRUCT.NONE) world.benches[bIdx] = 1;
   }
-  return { ok: true, action: 'social', lot, message: `Lote Social (${count} módulo${count > 1 ? 's' : ''}) criado!` };
+  return { ok: true, action: 'social', lot, message: `Lote Social de ${count} módulo${count > 1 ? 's' : ''} criado!` };
 }
 
 /**
@@ -862,7 +862,7 @@ export function placeWarehouseAt(world, gx, gy) {
   const shape = LOT_SHAPES.warehouse;
   for (let k = 0; k < shape.length; k++) {
     if (!canPlaceModuleAt(world, originX + shape[k][0] * MOD_SIZE, originY + shape[k][1] * MOD_SIZE)) {
-      return { ok: false, action: 'blocked', message: 'Espaço 2×2 (10×10) ocupado para o Armazém.' };
+      return { ok: false, action: 'blocked', message: 'Espaço 2×2 · 10×10 ocupado para o Armazém.' };
     }
   }
   if ((world.wood || 0) < 6 || (world.stone || 0) < 6) {
@@ -886,7 +886,7 @@ export function placeWarehouseAt(world, gx, gy) {
   if (world.veg) world.veg[wIdx] = 0;
   const lot = { id: world.lots.length + 1, job: 'warehouse', originX, originY, hutIdx: wIdx, modules };
   world.lots.push(lot);
-  return { ok: true, action: 'warehouse', idx: wIdx, lot, message: 'Armazém Geral (2×2) construído!' };
+  return { ok: true, action: 'warehouse', idx: wIdx, lot, message: 'Armazém Geral · 2×2 construído!' };
 }
 
 /**

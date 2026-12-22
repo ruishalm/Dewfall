@@ -616,7 +616,7 @@ export function summonCaravanNow(world, preferredMerchantId = null, opts = {}) {
     grumpy: rel.malice >= 75,
     offers,
     offer: offers[0] || null,
-    label: offers[0]?.label || `${merchant.name} (${merchant.title})`,
+    label: offers[0]?.label || `${merchant.name} · ${merchant.title}`,
     appearance: { ...merchant.appearance },
     mbti: merchant.mbti,
     personality: merchant.mbti,
@@ -630,7 +630,7 @@ export function summonCaravanNow(world, preferredMerchantId = null, opts = {}) {
   };
 
   world.lastEvent = immediate
-    ? `${merchant.icon} Caravana de ${merchant.name} (${merchant.title}) acampou perto da vila!`
+    ? `${merchant.icon} Caravana de ${merchant.name} · ${merchant.title} acampou perto da vila!`
     : `${merchant.icon} Caravana de ${merchant.name} foi avistada no horizonte chegando pelo deserto!`;
   recordDirectorArrival(world, 'caravan', merchant.name);
   return world.caravan;
@@ -852,7 +852,7 @@ export function executeCaravanDeal(world, offerIndex = 0, mode = 'fair') {
         mode: 'haggle',
         closed: false,
         malice: rel.malice,
-        message: `${c.name || 'O mercador'} recusou a pechincha e ficou irritado (+15 má vontade).`
+        message: `${c.name || 'O mercador'} recusou a pechincha e ficou irritado · +15 má vontade.`
       };
     }
 
@@ -861,7 +861,7 @@ export function executeCaravanDeal(world, offerIndex = 0, mode = 'fair') {
   } else if (mode === 'gift') {
     rel.goodwill = clamp100(rel.goodwill + 14);
     rel.malice = clamp100(rel.malice - 5);
-    recordNpcMemory({ memories: rel.memories }, `Recebeu gorjeta generosa na troca (${offer.label}).`, {
+    recordNpcMemory({ memories: rel.memories }, `Recebeu gorjeta generosa na troca · ${offer.label}.`, {
       kind: 'gift',
       day: world.day || 1,
       weight: 2
@@ -943,12 +943,12 @@ export function canRecruitMerchant(world, merchantId) {
     return { ok: false, reason: 'É necessário ter pelo menos 1 cabana na vila.' };
   }
   if ((rel.goodwill || 0) < 60) {
-    return { ok: false, reason: `Boa vontade insuficiente com ${merchant.name} (${rel.goodwill || 0}/60).` };
+    return { ok: false, reason: `Boa vontade insuficiente com ${merchant.name} · ${rel.goodwill || 0}/60.` };
   }
   if ((rel.visits || 0) < 2 && (rel.tradesCount || 0) < 3) {
     return {
       ok: false,
-      reason: `Necessita 2+ visitas (${rel.visits || 0}/2) ou 3+ trocas (${rel.tradesCount || 0}/3) com ${merchant.name}.`
+      reason: `Necessita 2+ visitas · ${rel.visits || 0}/2 ou 3+ trocas · ${rel.tradesCount || 0}/3 com ${merchant.name}.`
     };
   }
   return { ok: true, merchant, relation: rel };
@@ -1024,7 +1024,7 @@ export function recruitMerchant(world, merchantId) {
     world.caravan.active = false;
   }
 
-  world.lastEvent = `${merchant.icon} ${merchant.name} (${merchant.title}) se estabeleceu na vila!`;
+  world.lastEvent = `${merchant.icon} ${merchant.name} · ${merchant.title} se estabeleceu na vila!`;
   return {
     ok: true,
     villager,

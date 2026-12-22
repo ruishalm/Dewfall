@@ -53,9 +53,9 @@ function toolGroup(tool) {
 
 const AXE_OPTIONS = [
   { key: 'prune', icon: '🌿', name: 'Podar', role: 'lenha sem matar',
-    blurb: 'Poda árvore adulta (o próximo fruto demora mais) ou junta gravetos debaixo dela. Plantas secas e tocos viram lenha.' },
+    blurb: 'Poda árvore adulta · o próximo fruto demora mais ou junta gravetos debaixo dela. Plantas secas e tocos viram lenha.' },
   { key: 'harvest', icon: '🪓', name: 'Derrubar', role: 'tora + sementes',
-    blurb: 'Derruba árvore adulta: tora, galhos (lenha) e 1 a 3 sementes. Também tira pedra da rocha.' }
+    blurb: 'Derruba árvore adulta: tora, galhos · lenha e 1 a 3 sementes. Também tira pedra da rocha.' }
 ];
 
 // Construir (GDD §7.15): 5 categorias em ordem
@@ -64,9 +64,9 @@ const BUILD_CATEGORIES = [
     { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
       blurb: 'Firma o solo e protege do vento, com fogueirinha na porta. Só uma vaga espera morador; R gira.' },
     { key: 'social', icon: '🪑', name: 'Lote Social', cost: '2 🪵 1 🪨',
-      blurb: 'Praça pública com banquinhos e cisterna (sem pisoteio). R muda tamanho 1–4.' },
+      blurb: 'Praça pública com banquinhos e cisterna · sem pisoteio. R muda tamanho 1–4.' },
     { key: 'warehouse', icon: '🏚️', name: 'Armazém Geral', cost: '6 🪵 6 🪨',
-      blurb: 'Estoque físico externo (2×2) da vila. Atrai o Zelador.' }
+      blurb: 'Estoque físico externo · 2×2 da vila. Atrai o Zelador.' }
   ] },
   { id: 'campfire', name: 'Fogo', items: [
     { key: 'campfire', icon: '🔥', name: 'Fogueira', cost: '2 lenha',
@@ -86,7 +86,7 @@ const BUILD_CATEGORIES = [
     { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
       blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
     { key: 'crop', icon: '🌾', name: 'Canteiro', cost: '1 🪵',
-      blurb: 'Roça separada da flora ambiental: colha comida (+3 🫐) ou palha/cobertura morta com Coleta.' }
+      blurb: 'Roça separada da flora ambiental: colha comida · +3 🫐 ou palha/cobertura morta com Coleta.' }
   ] }
 ];
 
@@ -109,9 +109,9 @@ export function createHud(rootEl, handlers = {}) {
         <div class="hud-mob-stats">
           <span class="mob-stat mob-clock" id="mobClock">☀️ 06:00</span>
           <span class="time-controls" role="group" aria-label="Controle do tempo">
-            <button class="time-btn" type="button" data-time-mode="pause" title="Pausar (Espaço)" aria-label="Pausar">❚❚</button>
-            <button class="time-btn active" type="button" data-time-mode="play" title="Tempo normal (Alt+2)" aria-label="Tempo normal">▶</button>
-            <button class="time-btn" type="button" data-time-mode="fast" title="Acelerar até 2× (Alt+3)" aria-label="Acelerar duas vezes">▶▶</button>
+            <button class="time-btn" type="button" data-time-mode="pause" title="Pausar · Espaço" aria-label="Pausar">❚❚</button>
+            <button class="time-btn active" type="button" data-time-mode="play" title="Tempo normal · Alt+2" aria-label="Tempo normal">▶</button>
+            <button class="time-btn" type="button" data-time-mode="fast" title="Acelerar até 2× · Alt+3" aria-label="Acelerar duas vezes">▶▶</button>
           </span>
           <span class="mob-stat mob-water" id="mobWater">💧 0%</span>
           <span class="mob-stat">🪵<span id="mobWood">0</span></span>
@@ -131,9 +131,9 @@ export function createHud(rootEl, handlers = {}) {
           <span class="pill pill-era" id="pillEra">Era 1 · Dia 1</span>
           <span class="pill pill-clock" id="pillClock">☀️ 06:00</span>
           <span class="time-controls" role="group" aria-label="Controle do tempo">
-            <button class="time-btn" type="button" data-time-mode="pause" title="Pausar (Espaço ou Alt+1)" aria-label="Pausar">❚❚</button>
-            <button class="time-btn active" type="button" data-time-mode="play" title="Tempo normal (Alt+2)" aria-label="Tempo normal">▶</button>
-            <button class="time-btn" type="button" data-time-mode="fast" title="Acelerar até 2× (Alt+3)" aria-label="Acelerar duas vezes">▶▶</button>
+            <button class="time-btn" type="button" data-time-mode="pause" title="Pausar · Espaço ou Alt+1" aria-label="Pausar">❚❚</button>
+            <button class="time-btn active" type="button" data-time-mode="play" title="Tempo normal · Alt+2" aria-label="Tempo normal">▶</button>
+            <button class="time-btn" type="button" data-time-mode="fast" title="Acelerar até 2× · Alt+3" aria-label="Acelerar duas vezes">▶▶</button>
           </span>
           <span class="pill pill-weather" id="pillWeather">☀️ Seca</span>
           <span class="pill pill-wind" id="pillWind" title="Direção e intensidade do vento">
@@ -159,7 +159,7 @@ export function createHud(rootEl, handlers = {}) {
               <span class="bucket-cap" id="resWater">0/100</span>
             </div>
           </div>
-          <span class="res-chip" title="Tora: madeira de construir (derrubar árvore adulta)"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
+          <span class="res-chip" title="Tora: madeira de construir · derrubar árvore adulta"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
           <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
           <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
           <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
@@ -174,7 +174,7 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
-          <button class="link-pill dev-only" id="btnPace" title="Ritmo da natureza: Jogo (1 dia de natureza por dia) ou Lab (40× mais rápido). O dia dura o mesmo (10 min)." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
+          <button class="link-pill dev-only" id="btnPace" title="Ritmo da natureza: Jogo · 1 dia de natureza por dia ou Lab · 40× mais rápido. O dia dura o mesmo · 10 min." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
           <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
           <button class="btn-icon dev-only" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <a class="btn-icon btn-icon-link dev-only" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
@@ -243,9 +243,9 @@ export function createHud(rootEl, handlers = {}) {
         <button class="debug-btn" id="btnSpawnVillager">🧑 +Aldeão</button>
         <button class="debug-btn" id="btnDebugCaravan">🐪 +Caravana</button>
         <button class="debug-btn" id="btnDebugUpgradeAll" title="Sobe todas as casas em +1 nível instantaneamente">⬆️ Upar Casas +1</button>
-        <button class="debug-btn" id="btnDebugInfiniteRes" title="Ativa/desativa recursos infinitos (9999) para testar construções e móveis">♾️ Recursos: OFF</button>
+        <button class="debug-btn" id="btnDebugInfiniteRes" title="Ativa/desativa recursos infinitos · 9999 para testar construções e móveis">♾️ Recursos: OFF</button>
       </div>
-      <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">+Construção por Profissão (Teste):</div>
+      <div style="font-size: 11px; color: rgba(245,239,230,0.7); margin-top: 4px; margin-bottom: 4px;">+Construção por Profissão · Teste:</div>
       <div class="debug-row" id="debugSpawnJobs">
         <button class="debug-btn" data-spawn-job="smith">⚒️ Ferreiro</button>
         <button class="debug-btn" data-spawn-job="oven">🍞 Cozinheiro</button>
@@ -357,7 +357,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="seed-drawer-title">Construir</span>
           <div class="build-header-actions">
             <button class="build-dismantle-btn" id="btnBuildDismantle" title="Desfazer / Destruir estrutura ou calçada">🔨 Desfazer</button>
-            <button class="build-rotate" id="btnBuildRotate" title="Girar a cabana ou quebra-vento 90° (tecla R)">↻ Girar <span id="buildRotLabel">0°</span></button>
+            <button class="build-rotate" id="btnBuildRotate" title="Girar a cabana ou quebra-vento 90° · tecla R">↻ Girar <span id="buildRotLabel">0°</span></button>
           </div>
         </div>
         <div class="build-tabs" id="buildTabs" role="tablist"></div>
@@ -366,7 +366,7 @@ export function createHud(rootEl, handlers = {}) {
       </div>
       <div class="placement-bar hidden" id="placementBar" role="group" aria-label="Posicionar construção">
         <span class="placement-status" id="placementStatus">Toque ou arraste para posicionar</span>
-        <button class="placement-btn" id="btnPlacementRotate" type="button" title="Girar construção 90° (tecla R)">↻ Girar</button>
+        <button class="placement-btn" id="btnPlacementRotate" type="button" title="Girar construção 90° · tecla R">↻ Girar</button>
         <button class="placement-btn placement-confirm" id="btnPlacementConfirm" type="button">✓ Confirmar</button>
         <button class="placement-btn" id="btnPlacementCancel" type="button">✕ Cancelar</button>
       </div>
@@ -380,19 +380,19 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-label">Plantar</span>
           <span class="tool-badge" id="plantBadge">0</span>
         </button>
-        <button class="tool-btn" data-tool="axe" title="Machado: Podar (lenha sem matar) ou Derrubar (tora e sementes). Toque de novo para trocar.">
+        <button class="tool-btn" data-tool="axe" title="Machado: Podar · lenha sem matar ou Derrubar · tora e sementes. Toque de novo para trocar.">
           <span class="tool-icon">🪓</span>
           <span class="tool-label" id="axeLabel">Podar</span>
         </button>
-        <button class="tool-btn" data-tool="gather" title="Coleta / Quebra (tecla 5): quebra afloramentos de pedra, recolhe plantas secas, tocos, ruínas, frutos e gravetos sem derrubar árvores vivas.">
+        <button class="tool-btn" data-tool="gather" title="Coleta / Quebra · tecla 5: quebra afloramentos de pedra, recolhe plantas secas, tocos, ruínas, frutos e gravetos sem derrubar árvores vivas.">
           <span class="tool-icon">⛏️</span>
           <span class="tool-label">Coleta</span>
         </button>
-        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e (com os moradores) produção" aria-label="Construir: moradia, fogo, proteção e produção">
+        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e produção com os moradores" aria-label="Construir: moradia, fogo, proteção e produção">
           <span class="tool-icon" id="buildIcon">🛖</span>
           <span class="tool-label">Construir</span>
         </button>
-        <button class="tool-btn" id="btnPan" title="Cursor: olhar sem ferramenta (mouse arrastando ou ⟲ ⟳ giram a câmera)" aria-label="Cursor para olhar sem ferramenta; botões giram a câmera">
+        <button class="tool-btn" id="btnPan" title="Cursor: olhar sem ferramenta · mouse arrastando ou ⟲ ⟳ giram a câmera" aria-label="Cursor para olhar sem ferramenta; botões giram a câmera">
           <span class="tool-icon"><img class="px-icon" src="/icons/cursor.svg" alt="" aria-hidden="true"></span>
           <span class="tool-label">Cursor</span>
         </button>
@@ -746,7 +746,7 @@ export function createHud(rootEl, handlers = {}) {
     if (sel) refs.buildIcon.textContent = sel.icon;
     refs.buildRotLabel.textContent = ROT_ARROWS[buildRot] || '0°';
     refs.btnBuildRotate.disabled = !['hut', 'windbreak', 'social'].includes(buildKind);
-    refs.btnBuildRotate.title = buildKind === 'social' ? 'Mudar tamanho do lote social (tecla R)' : 'Girar a cabana ou quebra-vento 90° (tecla R)';
+    refs.btnBuildRotate.title = buildKind === 'social' ? 'Mudar tamanho do lote social · tecla R' : 'Girar a cabana ou quebra-vento 90° · tecla R';
     refs.btnBuildDismantle.classList.toggle('active', activeTool === 'dismantle');
   }
 
@@ -770,7 +770,7 @@ export function createHud(rootEl, handlers = {}) {
     refs.seedList.innerHTML = filtered.map((s) => `
       <button class="seed-card${s.key === selectedSpecies ? ' active' : ''}${s.count > 0 ? '' : ' empty'}"
         data-species="${s.key}" role="option" aria-selected="${s.key === selectedSpecies}"
-        title="${s.name} (${s.role}): ${s.blurb}">
+        title="${s.name} · ${s.role}: ${s.blurb}">
         <span class="seed-swatch" style="background:${s.color}"></span>
         <span class="seed-name">${s.name}</span>
         <span class="seed-role">${s.role}</span>
@@ -1039,7 +1039,7 @@ export function createHud(rootEl, handlers = {}) {
         } else if (sel.category === 'sculpture') {
           const invCount = world.collectibleInventory?.[sel.id] || 0;
           action = hasCollectible(world, sel.id) && invCount > 0
-            ? `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${sel.id}">🗿 Colocar na Praça (${invCount})</button>`
+            ? `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${sel.id}">🗿 Colocar na Praça · ${invCount}</button>`
             : '<span class="album-tag current">✓ Exposta na praça</span>';
         } else if (sel.category === 'hat') {
           action = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${esc(sel.hatStyle || '')}" data-equip-hat-name="${esc(sel.name)}">👒 Usar no Guardião</button>`;
@@ -1194,7 +1194,7 @@ export function createHud(rootEl, handlers = {}) {
 
     if (vilaTab === 'estoque') {
       const items = [
-        { icon: '🪵', name: 'Tora', count: res.wood ?? 0, use: 'Madeira de construir (derrubar árvore adulta)' },
+        { icon: '🪵', name: 'Tora', count: res.wood ?? 0, use: 'Madeira de construir · derrubar árvore adulta' },
         { icon: '🪨', name: 'Pedra', count: res.stone ?? 0, use: 'Poços, calçamento e obras' },
         { icon: '🫐', name: 'Comida', count: Math.floor(res.food ?? 0), use: 'Bagas, cocos e colheitas dos moradores' },
         { icon: '🔥', name: 'Lenha', count: Math.floor(res.firewood ?? 0), use: 'Fogueiras, forno e forja — sem lenha, o fogo apaga' },
@@ -1250,7 +1250,7 @@ export function createHud(rootEl, handlers = {}) {
       const known = Array.isArray(v.knownTechs) ? v.knownTechs : [];
       const stars = known.length > 0 ? `<span class="prof-stars">${'★'.repeat(known.length)}</span>` : '';
       const jobTitle = JOB_LABELS[v.job] || v.job;
-      const displayName = v.name ? `${v.name} (${jobTitle})` : `${jobTitle} #${v.id}`;
+      const displayName = v.name ? `${v.name} · ${jobTitle}` : `${jobTitle} #${v.id}`;
       const trait = v.trait ? TRAIT_META[v.trait] : null;
       const apprentice = villagers.find((o) =>
         o && o.id !== v.id && o.job === v.job &&
@@ -1303,8 +1303,8 @@ export function createHud(rootEl, handlers = {}) {
     const activeProf = world?.playerProfession || null;
     if (refs.playerProfSubtitle) {
       refs.playerProfSubtitle.textContent = unlocked
-        ? 'Escolha sua especialidade ativa (trocável a qualquer momento):'
-        : 'Evolua o vale para a Era 2, melhore sua tenda (Nv. 1+) ou chegue ao Dia 2 para desbloquear.';
+        ? 'Escolha sua especialidade ativa · trocável a qualquer momento:'
+        : 'Evolua o vale para a Era 2, melhore sua tenda · Nv. 1+ ou chegue ao Dia 2 para desbloquear.';
     }
     refs.playerProfGrid.innerHTML = PLAYER_PROFESSION_LIST.map((p) => {
       const isActive = activeProf === p.id;
@@ -1566,7 +1566,7 @@ export function createHud(rootEl, handlers = {}) {
     forager: 'Coletor',
     caretaker: 'Zelador',
     resident: 'Morador',
-    homemaker: 'Dono(a) de Casa'
+    homemaker: 'Dono de Casa'
   };
 
   function renderHouseInspector(world) {
@@ -1592,13 +1592,13 @@ export function createHud(rootEl, handlers = {}) {
     if (refs.btnHiEnter) {
       refs.btnHiEnter.disabled = !curStage.enterable;
       refs.btnHiEnter.title = curStage.enterable
-        ? 'Entrar no interior da casa (ou aperte E perto da porta)'
-        : 'Tenda de Palha (Nv. 0) não possui interior';
+        ? 'Entrar no interior da casa · ou aperte E perto da porta'
+        : 'Tenda de Palha · Nv. 0 não possui interior';
     }
     const hutOwner = findVillagerForHut(world, inspectedHutIdx);
     const stars = Array.isArray(hutOwner?.knownTechs) ? hutOwner.knownTechs.length : 0;
     if (refs.hiMeta && hutOwner?.name) {
-      refs.hiMeta.textContent = `${hutOwner.name}, ${hutOwner.title} (${jobLabel}) · ${hutOwner.personality}`;
+      refs.hiMeta.textContent = `${hutOwner.name}, ${hutOwner.title} · ${jobLabel} · ${hutOwner.personality}`;
     }
     if (refs.hiMeta && stars > 0) {
       refs.hiMeta.textContent += ` · ${'★'.repeat(stars)}`;
@@ -1614,7 +1614,7 @@ export function createHud(rootEl, handlers = {}) {
       const isNight = tod >= 18 || tod < 6;
       refs.btnHiSleep.classList.toggle('hidden', !canTentSleep);
       refs.btnHiSleep.disabled = !isNight;
-      refs.btnHiSleep.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Dormir (só à noite)';
+      refs.btnHiSleep.textContent = isNight ? '🛏️ Dormir · 2× noite' : '🌙 Dormir · só à noite';
       if (refs.btnHiEnter) {
         refs.btnHiEnter.classList.toggle('hidden', canTentSleep);
       }
@@ -1632,8 +1632,8 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.hiProgressText) {
         const needsBuilder = targetStage.requiresBuilder && !hasVillageBuilder(world);
         refs.hiProgressText.textContent = needsBuilder
-          ? `Aguardando Construtor (${pct}%)`
-          : `Em construção: ${targetStage.name} (${pct}%)`;
+          ? `Aguardando Construtor · ${pct}%`
+          : `Em construção: ${targetStage.name} · ${pct}%`;
       }
       refs.hiUpgradeBox?.classList.add('hidden');
       return;
@@ -2006,7 +2006,7 @@ export function createHud(rootEl, handlers = {}) {
       if (refs.bucketPct) refs.bucketPct.textContent = `${waterPct}%`;
       if (refs.bucketWidget) {
         refs.bucketWidget.classList.toggle('low', waterPct <= 20);
-        refs.bucketWidget.title = `Balde d'Água: ${Math.round(bucketWater)}/${Math.round(bucketMax)} (${waterPct}%)`;
+        refs.bucketWidget.title = `Balde d'Água: ${Math.round(bucketWater)}/${Math.round(bucketMax)} · ${waterPct}%`;
       }
       if (refs.resWood) refs.resWood.textContent = `${wood}`;
       if (refs.resStone) refs.resStone.textContent = `${stone}`;
@@ -2130,7 +2130,7 @@ export function createHud(rootEl, handlers = {}) {
         const meta = getPlayerProfessionMeta(world.playerProfession);
         refs.guardiaoBtnLabel.textContent = meta
           ? `Guardião · ${meta.name}`
-          : (world.professionUnlocked ? 'Guardião · Profissão' : 'Guardião (Era 2)');
+          : (world.professionUnlocked ? 'Guardião · Profissão' : 'Guardião · Era 2');
         refs.btnGuardiao?.classList.toggle('active', Boolean(meta));
       }
       computeNovelty(world);

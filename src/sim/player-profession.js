@@ -16,7 +16,7 @@ export const PLAYER_PROFESSIONS = {
     id: 'architect',
     name: 'Arquiteto',
     icon: '🏗️',
-    perk: '-1 🪵/🪨 (mín. 1) em obras, pontes e melhorias de casa'
+    perk: '-1 🪵/🪨 · mín. 1 em obras, pontes e melhorias de casa'
   },
   artisan: {
     id: 'artisan',
@@ -28,7 +28,7 @@ export const PLAYER_PROFESSIONS = {
     id: 'water_keeper',
     name: 'Aguadeiro',
     icon: '💧',
-    perk: 'Balde 2× maior (12 usos) e +35% raio/umidade ao regar'
+    perk: 'Balde 2× maior · 12 usos e +35% raio/umidade ao regar'
   }
 };
 
