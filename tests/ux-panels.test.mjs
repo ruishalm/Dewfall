@@ -170,3 +170,16 @@ test('UI enxuta: menu seco e sem texto mastigado', () => {
   assert.doesNotMatch(hud, /Próximo passo|Toque num cartão|planta até 2 tiles|podar não mata|Prestígio é o placar/);
   assert.doesNotMatch(main, /Posicione o fantasma|Encher o balde são 2 toques|Tutorial pulado\. O vale/);
 });
+
+test('auditoria mobile: painel único, toque 44, opções touch, comunidade travada', () => {
+  const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
+  const editor = readFileSync(new URL('../src/ui/char-editor.js', import.meta.url), 'utf8');
+  assert.match(hud, /if \(!refs\.playerProfModal\.classList\.contains\('hidden'\)\) \{ closeGuardiao\(\); return; \}/);
+  assert.match(hud, /closeGuardiao\(\); closeUxPanels\(\); setOpenDrawer\(null\);/);
+  assert.match(css, /\.time-btn, \.hi-close[\s\S]*?min-width: 44px; min-height: 44px/);
+  assert.match(css, /\.ce-tabs \{ display: grid; grid-template-columns: repeat\(5/);
+  assert.match(landing, /landing\.touchMove/);
+  assert.match(landing, /el\.disabled = true/);
+  assert.doesNotMatch(editor, /Arraste 360|16 Tipos MBTI|mbtiEntry\.code/);
+  assert.match(hud, /Profissão abre no Dia 2/);
+});

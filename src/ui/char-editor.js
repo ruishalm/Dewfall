@@ -39,11 +39,11 @@ const HAT_STYLE_LABELS = {
 };
 
 const TABS = [
-  { id: 'species', label: '🐾 Espécie' },
-  { id: 'hair', label: '💇 Cabelo' },
-  { id: 'hat', label: '👒 Chapéu' },
-  { id: 'clothes', label: '👕 Roupas' },
-  { id: 'personality', label: '✨ Perfil' }
+  { id: 'species', label: 'Espécie' },
+  { id: 'hair', label: 'Cabelo' },
+  { id: 'hat', label: 'Chapéu' },
+  { id: 'clothes', label: 'Roupas' },
+  { id: 'personality', label: 'Perfil' }
 ];
 
 function pickRandom(arr) {
@@ -87,7 +87,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
         <div class="char-editor-stage">
           <div class="ce-canvas-wrap">
             <canvas id="cePreviewCanvas" class="char-preview-canvas" width="180" height="204"></canvas>
-            <div class="ce-stage-hint">Arraste 360°</div>
+            
           </div>
           <div class="ce-stage-meta">
             <div class="ce-stage-actions">
@@ -355,7 +355,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
     const heading = document.createElement('div');
     heading.className = 'ce-section-title';
-    heading.textContent = 'Personalidade · 16 Tipos MBTI';
+    heading.textContent = 'Personalidade';
     section.appendChild(heading);
 
     const grid = document.createElement('div');
@@ -415,7 +415,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
       MBTI_TYPES.find((m) => m.code === DEFAULT_PLAYER_APPEARANCE.mbti) ||
       MBTI_TYPES[0];
     if (mbtiPreview && mbtiEntry) {
-      mbtiPreview.textContent = `✨ ${mbtiEntry.code} · ${mbtiEntry.label}`;
+      mbtiPreview.textContent = mbtiEntry.label;
     }
 
     const hasHair = Boolean(SPECIES_HAS_HAIR[draft.species]);

@@ -21,7 +21,7 @@ export const FORUM_CATEGORIES = [
   { id: 'feedback', label: 'Feedback' },
   { id: 'ideia', label: 'Ideia' },
   { id: 'bug', label: 'Bug' },
-  { id: 'seed', label: 'Seed' }
+  { id: 'seed', label: 'Vale' }
 ];
 
 export async function listForumPosts(category = 'all', maxPosts = 20) {
