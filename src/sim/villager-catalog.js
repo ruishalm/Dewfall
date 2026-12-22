@@ -42,9 +42,9 @@ export const RARITY_META = {
 };
 
 export const TRAIT_META = {
-  research_bonus: { id: 'research_bonus', label: 'Curioso (+10% pesquisa)', icon: '🔬' },
-  green_thumb: { id: 'green_thumb', label: 'Mão Verde (rega extra)', icon: '🌱' },
-  fast_builder: { id: 'fast_builder', label: 'Mãos Firmes (+20% obra)', icon: '🏗️' },
+  research_bonus: { id: 'research_bonus', label: 'Curioso · +10% pesquisa', icon: '🔬' },
+  green_thumb: { id: 'green_thumb', label: 'Mão Verde · rega extra', icon: '🌱' },
+  fast_builder: { id: 'fast_builder', label: 'Mãos Firmes · +20% obra', icon: '🏗️' },
   swift_walker: { id: 'swift_walker', label: 'Passo Ligeiro', icon: '💨' }
 };
 
@@ -152,22 +152,22 @@ export const REQUIREMENT_PRESETS = {
   none: { hint: 'Chega naturalmente com comida e madeira', check: () => true },
   trees8: { hint: 'Requer 8+ árvores vivas no vale', check: (w, s) => s.trees >= 8 },
   trees20: { hint: 'Requer 20+ árvores vivas no vale', check: (w, s) => s.trees >= 20 },
-  trees40: { hint: 'Requer 40+ árvores vivas (bosque maduro)', check: (w, s) => s.trees >= 40 },
+  trees40: { hint: 'Requer 40+ árvores vivas · bosque maduro', check: (w, s) => s.trees >= 40 },
   bushes10: { hint: 'Requer 10+ arbustos no vale', check: (w, s) => s.bushes >= 10 },
   water35: { hint: 'Requer lençol freático ≥ 35%', check: (w) => (w?.aquiferRatio ?? 0) >= 0.35 },
   water65: { hint: 'Requer lençol freático ≥ 65%', check: (w) => (w?.aquiferRatio ?? 0) >= 0.65 },
   oasis2: { hint: 'Requer Oásis na Fase 2+', check: (w) => (w?.oasisPhase || 1) >= 2 },
-  oasis3: { hint: 'Requer Oásis na Fase 3+ (Fonte de Pedra)', check: (w) => (w?.oasisPhase || 1) >= 3 },
-  oasis4: { hint: 'Requer Oásis na Fase 4 (Transbordante)', check: (w) => (w?.oasisPhase || 1) >= 4 },
+  oasis3: { hint: 'Requer Oásis na Fase 3+ · Fonte de Pedra', check: (w) => (w?.oasisPhase || 1) >= 3 },
+  oasis4: { hint: 'Requer Oásis na Fase 4 · Transbordante', check: (w) => (w?.oasisPhase || 1) >= 4 },
   bridges1: { hint: 'Requer pelo menos 1 ponte construída', check: (w, s) => s.bridges >= 1 },
   bridges3: { hint: 'Requer 3+ trechos de ponte de pedra', check: (w, s) => s.bridges >= 3 },
   paved15: { hint: 'Requer 15+ tiles de rua calçada', check: (w, s) => s.paved >= 15 },
   paved50: { hint: 'Requer 50+ tiles de calçada na cidade', check: (w, s) => s.paved >= 50 },
   social1: { hint: 'Requer 1+ Lote Social construído', check: (w, s) => s.social >= 1 },
   social3: { hint: 'Requer 3+ Lotes Sociais na cidade', check: (w, s) => s.social >= 3 },
-  house2: { hint: 'Requer casa Nv. 2+ (Madeira ou superior)', check: (w, s) => s.h2 >= 1 },
-  house3: { hint: 'Requer casa Nv. 3+ (Adobe ou Pedra)', check: (w, s) => s.h3 >= 1 },
-  house4: { hint: 'Requer 2+ casas Nv. 4 (Pedra)', check: (w, s) => s.h4 >= 2 }
+  house2: { hint: 'Requer casa Nv. 2+ · Madeira ou superior', check: (w, s) => s.h2 >= 1 },
+  house3: { hint: 'Requer casa Nv. 3+ · Adobe ou Pedra', check: (w, s) => s.h3 >= 1 },
+  house4: { hint: 'Requer 2+ casas Nv. 4 · Pedra', check: (w, s) => s.h4 >= 2 }
 };
 
 export function checkSpawnRequirement(world, entry, cachedStats = null) {

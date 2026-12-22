@@ -1147,7 +1147,7 @@ export function shelterRefugee(world, visitorId) {
     world.lastVisitorToast = `🔥 ${v.name} foi abrigado da tempestade — e o vale já aguenta ele ficar de vez!`;
   } else {
     const missing = [];
-    if (!assessment.foodGood) missing.push(`estoque de comida (${Math.floor(assessment.foodStock)}/${assessment.foodNeeded})`);
+    if (!assessment.foodGood) missing.push(`estoque de comida ${Math.floor(assessment.foodStock)}/${assessment.foodNeeded}`);
     if (!assessment.productionActive) missing.push('produção de comida ativa');
     world.lastVisitorToast = `🔥 ${v.name} foi abrigado da tempestade. Pra ficar de vez, falta ${missing.join(' e ')}.`;
   }

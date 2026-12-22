@@ -164,7 +164,7 @@ export function canEnterStructure(world, idx) {
   if (st === STRUCT.HUT) {
     const lv = getHutLevel(world, idx);
     if (lv < 1) {
-      return { ok: false, reason: 'A Tenda de Palha (Nv. 0) não tem interior. Melhore para Cabana de Palha!' };
+      return { ok: false, reason: 'A Tenda de Palha · Nv. 0 não tem interior. Melhore para Cabana de Palha!' };
     }
     return { ok: true, kind: 'house', idx, level: lv };
   }
@@ -286,7 +286,7 @@ export function buildInteriorLayout(world, idx) {
       const spec = ALL_FURNITURE_CATALOG[it.kind];
       return {
         kind: it.kind,
-        label: spec ? `${spec.icon} ${spec.name} (+${spec.comfort})` : it.kind,
+        label: spec ? `${spec.icon} ${spec.name} · +${spec.comfort}` : it.kind,
         x: it.x,
         y: it.y,
         w: spec?.w || 1,
@@ -308,7 +308,7 @@ export function buildInteriorLayout(world, idx) {
       isPlayerHouse: lot?.job === 'player_hut',
       comfortStats,
       title: `${stage.icon} ${stage.name}`,
-      subtitle: `${lot?.job === 'player_hut' ? 'Casa do Jogador' : `Moradia · Nv. ${lv}`} · 🛋️ Conforto ${comfortStats.comfort} (${comfortStats.count}/${comfortStats.maxItems})`,
+      subtitle: `${lot?.job === 'player_hut' ? 'Casa do Jogador' : `Moradia · Nv. ${lv}`} · 🛋️ Conforto ${comfortStats.comfort} · ${comfortStats.count}/${comfortStats.maxItems}`,
       width,
       height,
       door,
@@ -355,7 +355,7 @@ export function buildInteriorLayout(world, idx) {
         stockKey: cat.key,
         qty,
         tier,
-        label: `${cat.icon} Palete #${slot + 1} (${cat.label})`,
+        label: `${cat.icon} Palete #${slot + 1} · ${cat.label}`,
         x: slot === 0 ? 4 : 10,
         y: 6,
         w: 3,
@@ -433,7 +433,7 @@ export function buildInteriorLayout(world, idx) {
     idx,
     structType: check.structType,
     title: `${meta.icon} ${meta.title}`,
-    subtitle: 'Oficina & Lojinha Entrável (Nv. 4)',
+    subtitle: 'Oficina & Lojinha Entrável · Nv. 4',
     width,
     height,
     door,

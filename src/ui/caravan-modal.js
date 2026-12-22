@@ -74,7 +74,7 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
       </div>
       <div class="cm-greeting-row">
         <p class="cm-quote" id="cmQuote"></p>
-        <span class="cm-grumpy-badge hidden" id="cmGrumpyBadge">⚠️ Mercador desconfiado (+preço)</span>
+        <span class="cm-grumpy-badge hidden" id="cmGrumpyBadge">⚠️ Mercador desconfiado · +preço</span>
       </div>
       <div class="cm-rel-bars" id="cmRelBars">
         <div class="cm-bar-row">
@@ -217,14 +217,14 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
               <div class="cm-sold-badge">✓ Esgotado / Na Coleção</div>
             ` : `
               <div class="cm-offer-actions">
-                <button class="cm-deal-btn fair" type="button" data-offer-idx="${idx}" data-deal-mode="fair" title="Troca justa (${offer.giveQty} ${escapeHtml(giveMeta.label)}, +Boa Vontade)">
-                  🤝 Justa (${offer.giveQty})
+                <button class="cm-deal-btn fair" type="button" data-offer-idx="${idx}" data-deal-mode="fair" title="Troca justa · ${offer.giveQty} ${escapeHtml(giveMeta.label)} · +Boa Vontade">
+                  🤝 Justa · ${offer.giveQty}
                 </button>
-                <button class="cm-deal-btn gift" type="button" data-offer-idx="${idx}" data-deal-mode="gift" title="Dar agrado extra (${giftQty} ${escapeHtml(giveMeta.label)}, ++Boa Vontade)">
-                  🎁 Agrado (+1)
+                <button class="cm-deal-btn gift" type="button" data-offer-idx="${idx}" data-deal-mode="gift" title="Dar agrado extra · ${giftQty} ${escapeHtml(giveMeta.label)} · ++Boa Vontade">
+                  🎁 Agrado · +1
                 </button>
-                <button class="cm-deal-btn haggle" type="button" data-offer-idx="${idx}" data-deal-mode="haggle" title="Pechinchar desconto (${haggleQty} ${escapeHtml(giveMeta.label)}, risco de Malícia)">
-                  😏 Pechinchar (${haggleQty})
+                <button class="cm-deal-btn haggle" type="button" data-offer-idx="${idx}" data-deal-mode="haggle" title="Pechinchar desconto · ${haggleQty} ${escapeHtml(giveMeta.label)} · risco de Malícia">
+                  😏 Pechinchar · ${haggleQty}
                 </button>
               </div>
             `}

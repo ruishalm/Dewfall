@@ -149,3 +149,11 @@ test('mobile: arrastar só posiciona; câmera gira nos botões ⟲ ⟳', () => {
   assert.match(movement, /dragRotatesCam = e\.pointerType !== 'touch' \|\| ENGINE_TUNING\.touchDragRotatesCamera !== false/);
   assert.match(movement, /if \(dragRotatesCam\) dragCameraTurn\(dx\)/);
 });
+
+test('UI sem explicação entre parênteses', () => {
+  const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
+  assert.match(landing, /CONTINUAR \$\{usedCount\}\/3/);
+  assert.doesNotMatch(landing, /CONTINUAR \(|Meus Vales \(|Nuvem \(|\(ex\.:/);
+  assert.doesNotMatch(hud, /title="[^"]*\([^"]*\)"|Dormir \(|Guardião \(Era/);
+  assert.doesNotMatch(main, /showToast\(`[^`]*\(\$\{/);
+});

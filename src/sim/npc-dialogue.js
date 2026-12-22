@@ -859,7 +859,7 @@ function refugeeMissingText(assessment, locale) {
   const parts = [];
   if (!assessment.foodGood) {
     const food = `${Math.floor(assessment.foodStock)}/${assessment.foodNeeded}`;
-    parts.push(loc === 'en' ? `a good food stock (${food})` : loc === 'es' ? `una buena reserva de comida (${food})` : `estoque de comida bom (${food})`);
+    parts.push(loc === 'en' ? `a good food stock · ${food}` : loc === 'es' ? `una buena reserva de comida · ${food}` : `estoque de comida bom · ${food}`);
   }
   if (!assessment.productionActive) {
     parts.push(loc === 'en' ? 'active food production' : loc === 'es' ? 'producción de comida activa' : 'produção de comida ativa');
@@ -912,12 +912,12 @@ function buildGreetingReply({ npc, snap, topic, locale, flavor, refugeeStay = nu
   }
 
   if (topic === 'low_firewood') {
-    if (loc === 'en') return `Hey! Heads up, we're running out of firewood for the hearth (${Math.round(snap.wood)} left).${tail}`;
+    if (loc === 'en') return `Hey! Heads up, we're running out of firewood for the hearth, ${Math.round(snap.wood)} left.${tail}`;
     if (loc === 'es') return `¡Hola! Oye, casi no nos queda leña para el fuego aquí en la aldea (quedan ${Math.round(snap.wood)}).${tail}`;
     return `Oi! Olha, a gente tá quase sem lenha pro fogo aqui na vila (só ${Math.round(snap.wood)}).${tail}`;
   }
   if (topic === 'low_food') {
-    if (loc === 'en') return `Hey! Our food stock is getting low (${Math.round(snap.food)} left) and folks are feeling it.${tail}`;
+    if (loc === 'en') return `Hey! Our food stock is getting low, ${Math.round(snap.food)} left and folks are feeling it.${tail}`;
     if (loc === 'es') return `¡Hola! Oye, la despensa está muy baja (solo ${Math.round(snap.food)} de comida).${tail}`;
     return `Oi! A comida aqui na vila tá acabando rápido (só ${Math.round(snap.food)} no estoque).${tail}`;
   }

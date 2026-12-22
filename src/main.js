@@ -648,16 +648,16 @@ function reportToolResult(res, gx, gy, tool, pickedLogs = 0) {
     refreshHoverPreview();
     syncHud();
     if (res.message) {
-      hud.showToast(pickedLogs > 0 ? `${res.message} (+${pickedLogs} 🪵 coletado!)` : res.message);
+      hud.showToast(pickedLogs > 0 ? `${res.message} · +${pickedLogs} 🪵 coletado!` : res.message);
     } else if (pickedLogs > 0) {
-      hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
+      hud.showToast(`+${pickedLogs} 🪵 Troncos coletados!`);
     }
   } else if (pickedLogs > 0) {
     renderer?.triggerToolFx(gx, gy, 'harvest');
     audio.playSfx('build');
     refreshHoverPreview();
     syncHud();
-    hud.showToast(`+${pickedLogs} 🪵 Tronco(s) coletado(s)!`);
+    hud.showToast(`+${pickedLogs} 🪵 Troncos coletados!`);
   } else if (res.message) {
     hud.showToast(res.message);
   }
@@ -820,7 +820,7 @@ function setTimeMode(mode, { toast = true } = {}) {
   if (mode === 'pause') simAccum = 0;
   syncHud();
   if (toast) {
-    hud?.showToast(mode === 'pause' ? '❚❚ Tempo pausado' : mode === 'fast' ? '▶▶ Tempo acelerado (2×)' : '▶ Tempo normal');
+    hud?.showToast(mode === 'pause' ? '❚❚ Tempo pausado' : mode === 'fast' ? '▶▶ Tempo acelerado · 2×' : '▶ Tempo normal');
   }
 }
 
@@ -881,7 +881,7 @@ function confirmBuildPlacement({ repeat = false } = {}) {
       // Shift segurado: continua construindo o mesmo tipo, um clique por vez.
       refreshHoverPreview();
       syncHud();
-      hud?.showToast('Construído! Shift segurado: clique no próximo lugar (Esc ou botão direito cancela).');
+      hud?.showToast('Construído! Shift segurado: clique no próximo lugar · Esc ou botão direito cancela.');
     } else {
       exitBuildPlacementToCursor();
     }
@@ -967,7 +967,7 @@ const handlers = {
 
   onRestDawn() {
     if (!isNightForSleep(world)) {
-      hud?.showToast('☀️ Só é possível dormir durante a noite (após 15h)!');
+      hud?.showToast('☀️ Só é possível dormir durante a noite · após 15h!');
       return;
     }
     restUntilDawn(world);
@@ -976,7 +976,7 @@ const handlers = {
     audio.playSfx('dew');
     renderer?.syncDirty?.(world);
     syncHud();
-    hud.showToast('🛏️ Você descansou até o amanhecer (crescimento 2× na noite!).');
+    hud.showToast('🛏️ Você descansou até o amanhecer · crescimento 2× na noite!');
     store.saveCheckpoint(world);
   },
 
@@ -1063,7 +1063,7 @@ const handlers = {
 
   onSpawnVillager() {
     const v = spawnVillagerForTest(world);
-    hud.showToast(`Aldeão chegou (${v.job})!`);
+    hud.showToast(`Aldeão chegou · ${v.job}!`);
     renderer?.syncStep(world, 0);
     syncHud();
     store.saveCheckpoint(world);
@@ -1109,14 +1109,14 @@ const handlers = {
     renderer?.syncStep(world, 0);
     syncHud();
     store.saveCheckpoint(world);
-    hud.showToast(`${c.icon || '🐪'} Caravana de ${c.merchantName} (${c.title}) chegou ao vale!`);
+    hud.showToast(`${c.icon || '🐪'} Caravana de ${c.merchantName} · ${c.title} chegou ao vale!`);
   },
 
   onSelectSculpturePlacement(id) {
     uiState.placingSculptureId = id || null;
     syncHud();
     if (id) {
-      hud.showToast('Clique em um Lote Social ou na Praça do Oásis para instalar a escultura (ESC cancela).');
+      hud.showToast('Clique em um Lote Social ou na Praça do Oásis para instalar a escultura · ESC cancela.');
     }
   },
 
@@ -1255,7 +1255,7 @@ const handlers = {
     renderer?.syncStep?.(world, 0);
     syncHud();
     scheduleSaveCheckpoint(world);
-    hud.showToast(upgraded > 0 ? `⬆️ ${upgraded} casa(s) evoluída(s) em +1 nível!` : 'Todas as casas já estão no Nv. 4.');
+    hud.showToast(upgraded > 0 ? `⬆️ ${upgraded} casas evoluídas em +1 nível!` : 'Todas as casas já estão no Nv. 4.');
   },
   onDebugToggleInfiniteResources() {
     if (!world) return false;
@@ -1265,7 +1265,7 @@ const handlers = {
     }
     syncHud();
     scheduleSaveCheckpoint(world);
-    hud.showToast(world.debugInfiniteResources ? '♾️ Recursos infinitos ATIVADOS (9999)!' : '♾️ Recursos infinitos desativados.');
+    hud.showToast(world.debugInfiniteResources ? '♾️ Recursos infinitos ATIVADOS · 9999!' : '♾️ Recursos infinitos desativados.');
     return world.debugInfiniteResources;
   },
   onDebugSpawnJob(job) {
@@ -1273,7 +1273,7 @@ const handlers = {
     renderer?.syncStep?.(world, 0);
     syncHud();
     scheduleSaveCheckpoint(world);
-    hud.showToast(`🏠 ${v.name || job} (${job}) adicionado ao vale!`);
+    hud.showToast(`🏠 ${v.name || job} · ${job} adicionado ao vale!`);
   },
   onAttemptResearch(villagerId, techId) {
     const v = Array.isArray(world.villagers) ? world.villagers.find((x) => x && x.id === villagerId) : null;
@@ -1306,7 +1306,7 @@ const handlers = {
   onSelectPlayerProfession(profId) {
     if (!world) return;
     if (!isProfessionUnlocked(world)) {
-      hud?.showToast('Evolua para a Era 2, melhore a Tenda (Nv. 1+) ou chegue ao Dia 2 para escolher uma profissão!');
+      hud?.showToast('Evolua para a Era 2, melhore a Tenda · Nv. 1+ ou chegue ao Dia 2 para escolher uma profissão!');
       return;
     }
     const res = setPlayerProfession(world, profId);
@@ -1339,7 +1339,7 @@ const charEditorModal = createCharEditorModal({
         store.saveCheckpoint(world);
       }
       syncHud();
-      hud?.showToast(`🎨 Visual atualizado (${saved.name || 'Guardião'})!`);
+      hud?.showToast(`🎨 Visual atualizado · ${saved.name || 'Guardião'}!`);
     }
   }
 });
@@ -1445,7 +1445,7 @@ const interiorView = createInteriorView(document.body, {
   },
   onSleep: () => {
     if (!isNightForSleep(world)) {
-      hud?.showToast('☀️ Só é possível dormir durante a noite (após 15h)!');
+      hud?.showToast('☀️ Só é possível dormir durante a noite · após 15h!');
       return;
     }
     handlers.onRestDawn?.();
@@ -1461,7 +1461,7 @@ function tryEnterStructure(idx) {
     const lot = findLotForHut(world, idx);
     if (lot?.job === 'player_hut') {
       if (!isNightForSleep(world)) {
-        hud.showToast('☀️ Só é possível dormir na tenda durante a noite (após 15h)!');
+        hud.showToast('☀️ Só é possível dormir na tenda durante a noite · após 15h!');
         return false;
       }
       sleepPromptDismissedNearHut = false;
@@ -1556,7 +1556,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       renderer?.syncStep(world, 0);
       syncHud();
       scheduleSaveCheckpoint(world);
-      hud.showToast(`🥚 Coletou ${pickedEggs.count} ovo(s) da galinha (+${pickedEggs.count} comida)!`);
+      hud.showToast(`🥚 Coletou ${pickedEggs.count} ovos da galinha · +${pickedEggs.count} comida!`);
     }
     const pickupR = uiState.activeTool === 'harvest' ? 28 : 18;
     const picked = renderer?.collectLogsNearCell?.(gx, gy, pickupR);
@@ -1574,7 +1574,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       const snap = snapToWaypoint(world, gx, gy);
       if (!uiState.waypointAnchor) {
         uiState.waypointAnchor = { x: snap.gx, y: snap.gy };
-        hud.showToast('Bandeira fixada — clique no destino (ou em outra bandeira) para sugerir a rota!');
+        hud.showToast('Bandeira fixada — clique no destino · ou em outra bandeira para sugerir a rota!');
         refreshHoverPreview();
         return;
       }
@@ -1824,7 +1824,7 @@ function frame(now) {
           audio.playSfx('dew');
           syncHud();
           scheduleSaveCheckpoint(world);
-          hud.showToast(`🥚 Coletou ${steppedEggs.count} ovo(s) da galinha (+${steppedEggs.count} comida)!`);
+          hud.showToast(`🥚 Coletou ${steppedEggs.count} ovos da galinha · +${steppedEggs.count} comida!`);
         }
         if (Array.isArray(world.fauna)) {
           for (let fi = 0; fi < world.fauna.length; fi++) {
@@ -1955,7 +1955,7 @@ window.addEventListener('keydown', (e) => {
         renderer?.syncStep?.(world, 0);
         syncHud();
         scheduleSaveCheckpoint(world);
-        hud.showToast(`🥚 Coletou ${pickedEggs.count} ovo(s) da galinha (+${pickedEggs.count} comida)!`);
+        hud.showToast(`🥚 Coletou ${pickedEggs.count} ovos da galinha · +${pickedEggs.count} comida!`);
         return;
       }
       const nearIdx = findEnterableNearCell(world, pCell.gx, pCell.gy, 2);
@@ -2156,7 +2156,7 @@ async function handleChatSend({ npcId, text }) {
   if (npc.isVisitor && !npc.neverSettles) {
     const prog = applyVisitorChatProgress(npc, world, { playerText: cleanText, intentKind: res.intentKind || res.topic });
     if (prog?.advanced) {
-      hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! (${prog.stage}/${npc.targetStages})`);
+      hud?.showToast(`💬 ${npc.name} se aproximou mais da vila! ${prog.stage}/${npc.targetStages}`);
     }
   }
   if (npc.isMerchant) {

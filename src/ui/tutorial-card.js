@@ -28,7 +28,7 @@ export function createTutorialCard({ onSkip, onSummonRui, onSkipEpilogue } = {})
     }
 
     const { doneCount, total } = tutorialProgress(state);
-    const water = mission?.id === 'water' ? ` (${Math.min(3, state.waterCount)}/3)` : '';
+    const water = mission?.id === 'water' ? ` ${Math.min(3, state.waterCount)}/3` : '';
     const key = `${mission?.id || ''}|${doneCount}|${water}|${epilogue}|${summoned}|${playerMoving}`;
     if (key === lastKey) return;
     lastKey = key;

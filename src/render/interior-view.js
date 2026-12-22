@@ -112,8 +112,8 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     const isNight = (worldRef?.timeOfDay ?? 12) >= 18 || (worldRef?.timeOfDay ?? 12) < 6;
     sleepBtn.classList.toggle('hidden', !(layout.kind === 'house' && layout.isPlayerHouse));
     sleepBtn.disabled = !isNight;
-    sleepBtn.textContent = isNight ? '🛏️ Dormir (2× noite)' : '🌙 Só à noite';
-    sleepBtn.title = isNight ? 'Dormir até o amanhecer (crescimento 2× na noite)' : 'Só é possível dormir durante a noite (após 15h)';
+    sleepBtn.textContent = isNight ? '🛏️ Dormir · 2× noite' : '🌙 Só à noite';
+    sleepBtn.title = isNight ? 'Dormir até o amanhecer · crescimento 2× na noite' : 'Só é possível dormir durante a noite · após 15h';
     const catalog = getCatalogForInterior(layout.kind, layout.profKey, worldRef);
     if (selectedFurnKind !== '__remove' && !catalog.some((c) => c.id === selectedFurnKind)) {
       selectedFurnKind = catalog[0]?.id || '__remove';
@@ -158,7 +158,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     if (layout?.kind === 'house' && layout?.isPlayerHouse) {
       const tod = worldRef?.timeOfDay ?? 12;
       if (tod >= 18 || tod < 6) onSleep?.();
-      else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 15h).';
+      else hintEl.textContent = '☀️ Só é possível dormir durante a noite · após 15h.';
     }
   });
 
@@ -463,7 +463,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         if (nearBed) {
           const tod = worldRef?.timeOfDay ?? 12;
           if (tod >= 18 || tod < 6) onSleep?.();
-          else hintEl.textContent = '☀️ Só é possível dormir durante a noite (após 15h).';
+          else hintEl.textContent = '☀️ Só é possível dormir durante a noite · após 15h.';
           return true;
         }
       }
@@ -606,13 +606,13 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       worldToLow(x1, y1, z1, m), worldToLow(x0, y1, z1, m),
       colTop
     );
-    // Face frontal (+y)
+    // Face frontal · +y
     drawLowQuad(
       worldToLow(x0, y1, z1, m), worldToLow(x1, y1, z1, m),
       worldToLow(x1, y1, z0, m), worldToLow(x0, y1, z0, m),
       colFront
     );
-    // Face lateral (+x)
+    // Face lateral · +x
     drawLowQuad(
       worldToLow(x1, y0, z1, m), worldToLow(x1, y1, z1, m),
       worldToLow(x1, y1, z0, m), worldToLow(x1, y0, z0, m),
@@ -1024,17 +1024,17 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
       for (const p of layout.props || []) {
         const pcx = p.x + p.w * 0.5, pcy = p.y + p.h * 0.5;
         if (Math.hypot(player.x - pcx, player.y - pcy) <= 1.45) {
-          nearLabel = p.label + (p.isBed && layout.isPlayerHouse ? ' (aperte E para dormir)' : '');
+          nearLabel = p.label + (p.isBed && layout.isPlayerHouse ? ' · aperte E para dormir' : '');
           break;
         }
       }
     }
-    if (!nearLabel && distDoor <= 1.3) nearLabel = '🚪 Saída para o Vale (aperte E ou pise no tapete)';
+    if (!nearLabel && distDoor <= 1.3) nearLabel = '🚪 Saída para o Vale · aperte E ou pise no tapete';
     if (furnishMode && hoverTile) {
       const chk = checkPlacementAt(hoverTile.x, hoverTile.y);
       hintEl.textContent = chk.isRemove
-        ? `🗑️ Clique em (${hoverTile.x}, ${hoverTile.y}) para remover item`
-        : (chk.ok ? `✅ Clique em (${hoverTile.x}, ${hoverTile.y}) para colocar` : `⛔ ${chk.reason}`);
+        ? `🗑️ Clique em ${hoverTile.x}, ${hoverTile.y} para remover item`
+        : (chk.ok ? `✅ Clique em ${hoverTile.x}, ${hoverTile.y} para colocar` : `⛔ ${chk.reason}`);
     } else if (!furnishMode) {
       hintEl.textContent = nearLabel || 'WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair';
     }

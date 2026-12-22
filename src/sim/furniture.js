@@ -134,13 +134,13 @@ export function canPlaceFurniture(world, hutIdx, kind, gx, gy, roomW, roomH) {
   if (lv < 1) return { ok: false, reason: 'Tenda não possui interior.' };
   const stats = computeHouseComfort(world, hutIdx);
   if (stats.count >= stats.maxItems) {
-    return { ok: false, reason: `Limite de móveis (${stats.maxItems}) atingido para Nv. ${lv}.` };
+    return { ok: false, reason: `Limite de móveis · ${stats.maxItems} atingido para Nv. ${lv}.` };
   }
   const c = spec.cost || {};
   if ((world.wood || 0) < (c.wood || 0) || (world.stone || 0) < (c.stone || 0) ||
       (world.straw || 0) < (c.straw || 0) || (world.firewood || 0) < (c.firewood || 0) ||
       (world.seeds || 0) < (c.seeds || 0)) {
-    return { ok: false, reason: `Faltam recursos (${formatFurnitureCost(c)}).` };
+    return { ok: false, reason: `Faltam recursos · ${formatFurnitureCost(c)}.` };
   }
   const x = Math.floor(gx), y = Math.floor(gy);
   if (x < 0 || y < 1 || x + spec.w > roomW || y + spec.h > roomH) {
@@ -183,7 +183,7 @@ export function placeHouseFurniture(world, hutIdx, kind, gx, gy, roomW, roomH) {
     ok: true,
     spec,
     comfort: computeHouseComfort(world, hutIdx),
-    message: `${spec.icon} ${spec.name} colocado! (+${spec.comfort} Conforto)`
+    message: `${spec.icon} ${spec.name} colocado! · +${spec.comfort} Conforto`
   };
 }
 
@@ -260,7 +260,7 @@ export function canPlaceShopFurniture(world, shopIdx, profKey, kind, gx, gy, roo
   }
   const list = ensureShopFurniture(world, shopIdx, profKey);
   if (list.length >= 16) {
-    return { ok: false, reason: 'Limite de móveis da loja (16) atingido.' };
+    return { ok: false, reason: 'Limite de móveis da loja · 16 atingido.' };
   }
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
@@ -282,7 +282,7 @@ export function placeShopFurniture(world, shopIdx, profKey, kind, gx, gy, roomW,
   if ((world.wood || 0) < (c.wood || 0) || (world.stone || 0) < (c.stone || 0) ||
       (world.straw || 0) < (c.straw || 0) || (world.firewood || 0) < (c.firewood || 0) ||
       (world.seeds || 0) < (c.seeds || 0)) {
-    return { ok: false, reason: `Faltam recursos (${formatFurnitureCost(c)}).` };
+    return { ok: false, reason: `Faltam recursos · ${formatFurnitureCost(c)}.` };
   }
   if (c.wood) world.wood -= c.wood;
   if (c.stone) world.stone -= c.stone;
@@ -307,7 +307,7 @@ export function removeShopFurniture(world, shopIdx, profKey, gx, gy) {
     if (!sp) return false;
     return x >= it.x && x < it.x + sp.w && y >= it.y && y < it.y + sp.h;
   });
-  if (idx < 0) return { ok: false, reason: 'Nenhum item removível aqui (bancadas fixas não saem).' };
+  if (idx < 0) return { ok: false, reason: 'Nenhum item removível aqui · bancadas fixas não saem.' };
   const [removed] = list.splice(idx, 1);
   const spec = ALL_FURNITURE_CATALOG[removed.kind];
   if (spec?.cost) {

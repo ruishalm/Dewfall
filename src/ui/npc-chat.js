@@ -331,7 +331,7 @@ export function createNpcChat({
       aiPillEl.classList.add('is-ready');
       aiPillEl.dataset.status = 'ready';
       aiPillEl.textContent = `⚡ ${t('chat.aiReady')}`;
-      aiPillEl.title = aiState.device ? `${t('chat.aiReady')} (${aiState.device})` : t('chat.aiReady');
+      aiPillEl.title = aiState.device ? `${t('chat.aiReady')} · ${aiState.device}` : t('chat.aiReady');
       return;
     }
 
@@ -343,7 +343,7 @@ export function createNpcChat({
 
   function renderTargets() {
     targetsEl.replaceChildren();
-    countEl.textContent = nearbyNpcs.length > 0 ? `(${nearbyNpcs.length} perto)` : '';
+    countEl.textContent = nearbyNpcs.length > 0 ? `${nearbyNpcs.length} perto` : '';
 
     if (nearbyNpcs.length === 0) {
       const emptyEl = document.createElement('span');
