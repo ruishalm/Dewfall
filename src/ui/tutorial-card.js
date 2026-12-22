@@ -55,7 +55,7 @@ export function createTutorialCard({ onSkip, onSummonRui, onSkipEpilogue } = {})
       el.innerHTML = `
         <img class="tutorial-icon" src="/icons/raca-lagarto.svg" alt="" aria-hidden="true">
         <div class="tutorial-body">
-          <p class="tutorial-text"><strong>Alguém vem aí.</strong> Um jacarezinho de roupa preta quer te conhecer — só de passagem.</p>
+          <p class="tutorial-text"><strong>Alguém vem aí.</strong></p>
           <div class="tutorial-drops" aria-label="${doneCount} de ${total} missões">${drops}</div>
         </div>
         <div class="tutorial-actions">
@@ -71,7 +71,7 @@ export function createTutorialCard({ onSkip, onSummonRui, onSkipEpilogue } = {})
     el.innerHTML = `
       <img class="tutorial-icon" src="/icons/raca-lagarto.svg" alt="" aria-hidden="true">
       <div class="tutorial-body">
-        <p class="tutorial-text"><strong>Rui, de passagem.</strong> Chegue perto e pergunte o que quiser sobre o jogo.</p>
+        <p class="tutorial-text"><strong>Rui, de passagem.</strong> Pergunte a ele.</p>
       </div>
       <button class="tutorial-skip" type="button">Fechar</button>`;
     el.querySelector('.tutorial-skip')?.addEventListener('click', () => onSkipEpilogue?.());

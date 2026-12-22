@@ -74,7 +74,7 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
       </div>
       <div class="cm-greeting-row">
         <p class="cm-quote" id="cmQuote"></p>
-        <span class="cm-grumpy-badge hidden" id="cmGrumpyBadge">⚠️ Mercador desconfiado · +preço</span>
+        <span class="cm-grumpy-badge hidden" id="cmGrumpyBadge">Desconfiado · +preço</span>
       </div>
       <div class="cm-rel-bars" id="cmRelBars">
         <div class="cm-bar-row">
@@ -99,8 +99,8 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
       <div class="cm-offer-list" id="cmOfferList"></div>
       <div class="cm-footer">
         <div class="cm-footer-actions">
-          <button class="btn-secondary cm-footer-btn" id="cmBtnChat" type="button">💬 Conversar</button>
-          <button class="btn-primary cm-footer-btn" id="cmBtnRecruit" type="button">🏠 Convidar para a Vila</button>
+          <button class="btn-secondary cm-footer-btn" id="cmBtnChat" type="button">Conversar</button>
+          <button class="btn-primary cm-footer-btn" id="cmBtnRecruit" type="button">Convidar</button>
         </div>
         <div class="cm-recruit-hint" id="cmRecruitHint"></div>
       </div>
@@ -151,7 +151,7 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
     refs.pills.innerHTML = `
       <span class="cm-style-pill">${escapeHtml(styleLabel)}</span>
       ${archLabel ? `<span class="cm-arch-pill">${escapeHtml(archLabel)}</span>` : ''}
-      <span class="cm-visit-pill">Visitas: ${rel.visits || 1} · Trocas: ${rel.tradesCount || 0}</span>
+      <span class="cm-visit-pill">${rel.visits || 1} visitas · ${rel.tradesCount || 0} trocas</span>
     `;
 
     refs.quote.textContent = `"${m.greeting || 'Veja minhas ofertas de hoje!'}"`;
@@ -169,7 +169,7 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
       : (caravan.offer ? [caravan.offer] : []);
 
     if (offers.length === 0) {
-      refs.offerList.innerHTML = '<div class="prof-empty">Nenhuma oferta disponível nesta visita.</div>';
+      refs.offerList.innerHTML = '<div class="prof-empty">Sem ofertas.</div>';
     } else {
       refs.offerList.innerHTML = offers.map((offer, idx) => {
         const giveMeta = RESOURCE_META[offer.give] || { icon: '📦', label: offer.give };
@@ -210,20 +210,20 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
                 <span class="cm-price-pill${ownedGive < offer.giveQty && !isSold ? ' low' : ''}">
                   ${offer.giveQty} ${escapeHtml(giveMeta.icon)} ${escapeHtml(giveMeta.label)}
                 </span>
-                <small class="cm-have-qty">Você tem: ${ownedGive}${stockText ? ` · ${stockText}` : ''}</small>
+                <small class="cm-have-qty">Você: ${ownedGive}${stockText ? ` · ${stockText}` : ''}</small>
               </div>
             </div>
             ${isSold ? `
-              <div class="cm-sold-badge">✓ Esgotado / Na Coleção</div>
+              <div class="cm-sold-badge">Esgotado</div>
             ` : `
               <div class="cm-offer-actions">
-                <button class="cm-deal-btn fair" type="button" data-offer-idx="${idx}" data-deal-mode="fair" title="Troca justa · ${offer.giveQty} ${escapeHtml(giveMeta.label)} · +Boa Vontade">
+                <button class="cm-deal-btn fair" type="button" data-offer-idx="${idx}" data-deal-mode="fair" title="+Boa Vontade">
                   🤝 Justa · ${offer.giveQty}
                 </button>
-                <button class="cm-deal-btn gift" type="button" data-offer-idx="${idx}" data-deal-mode="gift" title="Dar agrado extra · ${giftQty} ${escapeHtml(giveMeta.label)} · ++Boa Vontade">
+                <button class="cm-deal-btn gift" type="button" data-offer-idx="${idx}" data-deal-mode="gift" title="++Boa Vontade">
                   🎁 Agrado · +1
                 </button>
-                <button class="cm-deal-btn haggle" type="button" data-offer-idx="${idx}" data-deal-mode="haggle" title="Pechinchar desconto · ${haggleQty} ${escapeHtml(giveMeta.label)} · risco de Malícia">
+                <button class="cm-deal-btn haggle" type="button" data-offer-idx="${idx}" data-deal-mode="haggle" title="Risco de Malícia">
                   😏 Pechinchar · ${haggleQty}
                 </button>
               </div>
@@ -236,12 +236,12 @@ export function createCaravanModal({ onTrade, onChat, onRecruit } = {}) {
     const recruitCheck = canRecruitMerchant(world, m.id);
     if (recruitCheck.ok) {
       refs.btnRecruit.disabled = false;
-      refs.btnRecruit.textContent = '🏠 Convidar para a Vila';
-      refs.recruitHint.textContent = `✨ ${m.name} aceita morar na vila e fará expedições periódicas!`;
+      refs.btnRecruit.textContent = 'Convidar';
+      refs.recruitHint.textContent = `${m.name} aceita ficar.`;
       refs.recruitHint.classList.add('ready');
     } else {
       refs.btnRecruit.disabled = true;
-      refs.btnRecruit.textContent = rel.recruited ? '✓ Já mora na vila' : '🔒 Convidar para a Vila';
+      refs.btnRecruit.textContent = rel.recruited ? 'Já mora aqui' : 'Convidar';
       refs.recruitHint.textContent = recruitCheck.reason || '';
       refs.recruitHint.classList.remove('ready');
     }

@@ -6,16 +6,16 @@ const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/ui/styles.css', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
-test('sistemas separados: Diário do Vale, Vila e Guardião (sem Ofícios & Álbum)', () => {
-  assert.match(hud, /Diário do Vale/);
+test('sistemas separados: Diário, Vila e Guardião', () => {
+  assert.match(hud, />Diário<\/span>/);
   assert.match(hud, /data-diario-tab="moradores"/);
   assert.match(hud, /data-diario-tab="fauna"/);
   assert.match(hud, /data-diario-tab="colecao"/);
   assert.match(hud, /data-vila-tab="especialistas"/);
   assert.match(hud, /data-vila-tab="estoque"/);
   assert.match(hud, /data-vila-tab="prestigio"/);
-  assert.match(hud, /Profissão do Guardião/);
-  assert.match(hud, /Mudar visual do Guardião/);
+  assert.match(hud, />Profissão<\/div>/);
+  assert.match(hud, />Mudar visual<\/button>/);
   assert.doesNotMatch(hud, /Ofícios & Álbum|Ofícios & Coleção/);
 });
 
@@ -39,23 +39,23 @@ test('dot de novidade persistente apaga ao abrir a aba certa', () => {
 test('toast de descoberta é clicável e abre a aba certa', () => {
   assert.match(main, /panel: 'diario', tab: 'colecao'/);
   assert.match(main, /panel: 'diario', tab: 'fauna'/);
-  assert.match(hud, /Toque para ver/);
+  assert.doesNotMatch(hud, /Toque para ver/);
 });
 
 test('mini-árvore por pilar com pré-requisito, custo e bloqueio escritos', () => {
   assert.match(hud, /Água & Terra/);
   assert.match(hud, /Vila & Obra/);
   assert.match(hud, /Forja & Despensa/);
-  assert.match(hud, /Requer antes:/);
-  assert.match(hud, /Bloqueada:/);
+  assert.match(hud, /Antes:/);
+  assert.doesNotMatch(hud, /Bloqueada:/);
   assert.match(hud, /tech-chain/);
 });
 
-test('estoque com nomes visíveis e prestígio explicado', () => {
+test('estoque com nomes visíveis e prestígio seco', () => {
   for (const name of ['Lenha', 'Pão', 'Palha', 'Minério', 'Carvão', 'Ferramentas']) {
     assert.match(hud, new RegExp(`name: '${name}'`));
   }
-  assert.match(hud, /Prestígio é o placar de prosperidade/);
+  assert.match(hud, /Coleção \+1 · obra na praça \+4 a \+10/);
 });
 
 test('grade compacta, filtro de raridade com rótulo e bloqueado sem sino', () => {
@@ -96,13 +96,13 @@ test('tela inicial sem faixa WASD; controles dentro de Opções', () => {
   assert.match(landing, /id="landingControlsList"/);
   assert.match(landing, /landing\.controlsMove/);
   assert.match(locale, /'landing\.controlsMove': 'WASD — Andar'/);
-  assert.match(locale, /'landing\.controlsInteract': 'F — Interact\/Trade'/);
+  assert.match(locale, /'landing\.controlsInteract': 'F — Interact'/);
 });
 
 test('menu sem explicação entre parênteses nos botões', () => {
   const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
   const locale = readFileSync(new URL('../src/i18n/locale.js', import.meta.url), 'utf8');
-  assert.match(landing, /id="btnOpenOptionsModal"[^>]*>⚙️ OPÇÕES<\/button>/);
+  assert.match(landing, /id="btnOpenOptionsModal"[^>]*>OPÇÕES<\/button>/);
   assert.doesNotMatch(landing, /OPÇÕES \(|Meus Vales \(|Offline \(|Nuvem \(/);
   assert.doesNotMatch(locale, /'landing\.aiLabel': '[^']*\(/);
 });
@@ -152,8 +152,21 @@ test('mobile: arrastar só posiciona; câmera gira nos botões ⟲ ⟳', () => {
 
 test('UI sem explicação entre parênteses', () => {
   const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
-  assert.match(landing, /CONTINUAR \$\{usedCount\}\/3/);
+  assert.match(landing, />▶ CONTINUAR<\/button>/);
+  assert.doesNotMatch(landing, /CONTINUAR \$\{usedCount\}|CONTINUAR \d\/3/);
   assert.doesNotMatch(landing, /CONTINUAR \(|Meus Vales \(|Nuvem \(|\(ex\.:/);
   assert.doesNotMatch(hud, /title="[^"]*\([^"]*\)"|Dormir \(|Guardião \(Era/);
   assert.doesNotMatch(main, /showToast\(`[^`]*\(\$\{/);
+});
+
+
+test('UI enxuta: menu seco e sem texto mastigado', () => {
+  const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
+  assert.match(landing, />▶ CONTINUAR<\/button>/);
+  assert.match(landing, />NOVO JOGO<\/button>/);
+  assert.match(landing, />COMUNIDADE<\/button>/);
+  assert.match(landing, />OPÇÕES<\/button>/);
+  assert.doesNotMatch(landing, /Um vale vivo|Seus 3 vales|Desperte o oásis|COMUNIDADE &|Playtest/);
+  assert.doesNotMatch(hud, /Próximo passo|Toque num cartão|planta até 2 tiles|podar não mata|Prestígio é o placar/);
+  assert.doesNotMatch(main, /Posicione o fantasma|Encher o balde são 2 toques|Tutorial pulado\. O vale/);
 });

@@ -42,7 +42,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     <div class="interior-furnish-bar hidden" id="intFurnishBar"></div>
     <canvas class="interior-canvas" id="interiorCanvas"></canvas>
     <div class="int-wh-card hidden" id="intWarehouseCard"></div>
-    <div class="interior-hint" id="intHint">WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte F para sair</div>
+    <div class="interior-hint" id="intHint">F: sair</div>
   `;
   containerEl.appendChild(wrap);
 
@@ -158,7 +158,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     if (layout?.kind === 'house' && layout?.isPlayerHouse) {
       const tod = worldRef?.timeOfDay ?? 12;
       if (tod >= 18 || tod < 6) onSleep?.();
-      else hintEl.textContent = '☀️ Só é possível dormir durante a noite · após 15h.';
+      else hintEl.textContent = 'Só à noite.';
     }
   });
 
@@ -304,7 +304,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
     lastWhCardSig = sig;
     warehouseCard.innerHTML = `
       <div class="int-wh-head">
-        <span class="int-wh-title">📖 Mesa do Zelador — Resumo do Estoque</span>
+        <span class="int-wh-title">Estoque</span>
         <button class="int-wh-close" type="button" data-wh-close aria-label="Fechar">✕</button>
       </div>
       <div class="int-wh-ledger">
@@ -463,7 +463,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         if (nearBed) {
           const tod = worldRef?.timeOfDay ?? 12;
           if (tod >= 18 || tod < 6) onSleep?.();
-          else hintEl.textContent = '☀️ Só é possível dormir durante a noite · após 15h.';
+          else hintEl.textContent = 'Só à noite.';
           return true;
         }
       }
@@ -1036,7 +1036,7 @@ export function createInteriorView(containerEl, { onExit, onSleep, onMutate } = 
         ? `🗑️ Clique em ${hoverTile.x}, ${hoverTile.y} para remover item`
         : (chk.ok ? `✅ Clique em ${hoverTile.x}, ${hoverTile.y} para colocar` : `⛔ ${chk.reason}`);
     } else if (!furnishMode) {
-      hintEl.textContent = nearLabel || 'WASD / Setas ou clique no chão para andar · Caminhe até a porta ou aperte E para sair';
+      hintEl.textContent = nearLabel || 'E: sair';
     }
 
     // Resize low-res buffer se necessário

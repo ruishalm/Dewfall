@@ -67,8 +67,8 @@ export function createCharEditorModal({ onConfirm } = {}) {
   let activePointerId = null;
   let pendingOnComplete = null;
 
-  const DEFAULT_TITLE = '🎨 Personalizar Guardião';
-  const DEFAULT_CONFIRM_LABEL = '✓ Confirmar Guardião';
+  const DEFAULT_TITLE = 'Guardião';
+  const DEFAULT_CONFIRM_LABEL = 'Confirmar';
 
   const modal = document.createElement('div');
   modal.id = 'charEditorModal';
@@ -80,7 +80,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
   modal.innerHTML = `
     <div class="char-editor-card">
       <div class="char-editor-head">
-        <h2 id="ceModalTitle" class="char-editor-title">🎨 Personalizar Guardião</h2>
+        <h2 id="ceModalTitle" class="char-editor-title">Guardião</h2>
         <button type="button" id="ceBtnClose" class="lbtn lbtn-mini ce-close-btn" aria-label="Fechar">✕</button>
       </div>
       <div class="char-editor-body">
@@ -95,7 +95,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
             </div>
             <label class="ce-name-field">
               <span class="ce-name-label">Nome</span>
-              <input id="ceNameInput" class="ce-name-input" type="text" maxlength="24" placeholder="Nome do Guardião" />
+              <input id="ceNameInput" class="ce-name-input" type="text" maxlength="24" placeholder="Nome" />
             </label>
             <div class="ce-mbti-preview" id="ceMbtiPreview"></div>
           </div>
@@ -112,7 +112,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
       </div>
       <div class="char-editor-footer">
         <button type="button" id="ceBtnCancel" class="lbtn ce-btn-cancel">Cancelar</button>
-        <button type="button" id="ceBtnConfirm" class="lbtn lbtn-primary ce-btn-confirm">✓ Confirmar Guardião</button>
+        <button type="button" id="ceBtnConfirm" class="lbtn lbtn-primary ce-btn-confirm">Confirmar</button>
       </div>
     </div>
   `;
@@ -201,7 +201,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
 
     const heading = document.createElement('div');
     heading.className = 'ce-section-title';
-    heading.textContent = 'Escolha sua Espécie';
+    heading.textContent = 'Espécie';
     section.appendChild(heading);
 
     const grid = document.createElement('div');
@@ -246,7 +246,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
     const speciesSkins = SKIN_BY_SPECIES[draft.species] || SKIN_BY_SPECIES.human;
     const speciesAccents = ACCENT_BY_SPECIES[draft.species] || ACCENT_BY_SPECIES.human;
     tabContent.appendChild(
-      renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
+      renderSwatches('Cor', speciesSkins, draft.skin, (hex) => {
         draft.skin = hex;
         draft.skinCustom = false;
       }, {
@@ -382,7 +382,7 @@ export function createCharEditorModal({ onConfirm } = {}) {
     const speciesSkins = SKIN_BY_SPECIES[draft.species] || SKIN_BY_SPECIES.human;
     const speciesAccents = ACCENT_BY_SPECIES[draft.species] || ACCENT_BY_SPECIES.human;
     tabContent.appendChild(
-      renderSwatches('Pele / Pelagem / Escamas', speciesSkins, draft.skin, (hex) => {
+      renderSwatches('Cor', speciesSkins, draft.skin, (hex) => {
         draft.skin = hex;
         draft.skinCustom = false;
       }, {
