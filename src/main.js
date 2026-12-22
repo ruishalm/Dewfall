@@ -97,6 +97,7 @@ import { createCaravanModal } from './ui/caravan-modal.js';
 import { runWithLoading } from './ui/loading-screen.js';
 import { TIME_MODE_SPEED, shouldCancelTool, timeModeForSpeedMultiplier, togglePauseMode } from './ui/time-controls.js';
 import { registerBackHandler, syncBackNavigation } from './ui/back-navigation.js';
+import { playOpeningCinematic, shouldPlayOpening } from './ui/opening-cinematic.js';
 
 // tiles da simulação: a grade da engine (index.html) dividida por 4 (1080 → 270)
 const WORLD_SIZE = Math.round((window.__WORLD_CFG__?.gridW || 256) / 4);
@@ -206,6 +207,54 @@ const uiState = {
 
 const canvas = document.getElementById('viewport');
 const hudRoot = document.getElementById('hudRoot');
+
+// Abertura contínua (vale novo): enquanto a cena roda, a simulação
+// espera — o tutorial nasce no fim dela, não durante.
+let openingActive = false;
+let openingHandle = null;
+
+function maybePlayOpening({ isNew = false } = {}) {
+  if (!shouldPlayOpening(world, { isNew }) || openingActive) return false;
+  openingActive = true;
+  document.body.classList.add('opening-active');
+  renderer?.setOpeningCamera?.(0.38, 0);
+  // Dois frames para a engine desenhar o minimapa do vale novo antes
+  // de fotografá-lo para o plano do mapa inteiro.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!openingActive) return;
+    let mapImageUrl = renderer?.getOpeningMapImageUrl?.(world) || '';
+    if (!mapImageUrl) {
+      try {
+        mapImageUrl = document.getElementById('minimapCanvas')?.toDataURL('image/png') || '';
+      } catch { mapImageUrl = ''; }
+    }
+    const size = world?.size || WORLD_SIZE;
+    const oasisX = (world?.wellX ?? world?.springX ?? size * 0.48) / size;
+    const oasisY = (world?.wellY ?? world?.springY ?? size * 0.48) / size;
+    openingHandle = playOpeningCinematic({
+      mapImageUrl,
+      oasis: { x: oasisX, y: oasisY },
+      onCamera: (zoom, turn) => renderer?.setOpeningCamera?.(zoom, turn),
+      onWake: () => {
+        renderer?.wakeGuardian?.('Onde...? O vale chamou.');
+        audio.playSfx('dew');
+      },
+      onRevealHud: () => {
+        document.body.classList.remove('opening-active');
+        syncHud();
+      },
+      onDone: () => {
+        openingActive = false;
+        openingHandle = null;
+        document.body.classList.remove('opening-active');
+        if (world?.tutorial) world.tutorial.openingSeen = true;
+        syncHud();
+        scheduleSaveCheckpoint(world);
+      }
+    });
+  }));
+  return true;
+}
 
 const audio = createDewKeeperAudio();
 
@@ -1119,7 +1168,9 @@ const handlers = {
     syncHud();
         } },
         { label: 'Plantando o oásis e acordando os moradores...', run: () => {} },
-        { label: 'Entrando no vale...', run: () => hud.showToast('Novo vale gerado com Oásis central!') }
+        { label: 'Entrando no vale...', run: () => {
+          if (!maybePlayOpening({ isNew: true })) hud.showToast('Novo vale gerado com Oásis central!');
+        } }
       ]
     });
   },
@@ -1657,7 +1708,7 @@ function frame(now) {
   lastTime = now;
 
   if (!document.hidden) {
-    const simDt = realDt * uiState.speed;
+    const simDt = openingActive ? 0 : realDt * uiState.speed;
     // o clima que o jogador vê é o da região onde ele está (GDD §7.13)
     const focusCell = renderer?.getPlayerSimCell?.();
     if (focusCell) {
@@ -2359,7 +2410,7 @@ landingHub = createLandingHub({
     tutorial: true,
     playerAppearance: appearance || loadGuardianAppearancePreset()
   }),
-  onEnterWorld: (loadedWorld, slotId, slotName) => {
+  onEnterWorld: (loadedWorld, slotId, slotName, { isNew = false } = {}) => {
     world = loadedWorld;
     activeSlotId = slotId || 'slot1';
     activeSlotName = slotName || 'Vale #1';
@@ -2377,7 +2428,10 @@ landingHub = createLandingHub({
     if (getLocalAiEnabled()) {
       dialogueProvider.preload();
     }
-    hud?.showToast(`Entrou em ${activeSlotName}!`);
+    // Vale novo entra pela abertura contínua; save antigo, direto.
+    if (!maybePlayOpening({ isNew })) {
+      hud?.showToast(`Entrou em ${activeSlotName}!`);
+    }
   }
 });
 
@@ -2447,7 +2501,9 @@ window.__DEWKEEPER__ = {
 window.__DEWKEEPER_APP__ = {
   getWorld: () => world,
   renderer,
-  handlers
+  handlers,
+  isOpeningActive: () => openingActive,
+  skipOpening: () => openingHandle?.skip?.()
 };
 
 function refillInfiniteResources(w) {

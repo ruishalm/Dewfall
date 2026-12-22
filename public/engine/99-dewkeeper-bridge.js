@@ -5549,6 +5549,58 @@
     }
   }
 
+  // Abertura contínua: a cena (src/ui/opening-cinematic.js) dirige zoom
+  // e giro quadro a quadro, do vale afastado até o Guardião. Fica na
+  // bridge local para o engine:sync não apagar.
+  let lastOpeningZoom = null;
+  function setOpeningCamera(zoom, turnRad) {
+    if (Number.isFinite(turnRad)) {
+      turn = turnRad;
+      targetTurn = turnRad;
+    }
+    // setCamZoom chama handleResize (limpa o canvas): só muda em degraus,
+    // nunca quadro a quadro, senão a cena pisca/apaga entre renders.
+    if (Number.isFinite(zoom) && (lastOpeningZoom === null || Math.abs(zoom - lastOpeningZoom) >= 0.03 || zoom === 1)) {
+      lastOpeningZoom = zoom;
+      setCamZoom(zoom);
+    }
+  }
+
+  function wakeGuardian(text) {
+    if (typeof playerSay === 'function') {
+      playerSay(text || 'Onde...? O vale chamou.', 260);
+    }
+  }
+
+  // Plano do mapa inteiro da abertura: desenha a base do minimapa num
+  // canvas próprio, porque no mobile o minimapa nasce colapsado e o
+  // canvas visível fica em branco (drawMinimap nem roda escondido).
+  function getOpeningMapImageUrl(simWorld) {
+    try {
+      if (typeof mmBase === 'undefined' || !mmBase) return '';
+      const out = document.createElement('canvas');
+      out.width = 432;
+      out.height = 432;
+      const c = out.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.drawImage(mmBase, 0, 0, out.width, out.height);
+      if (simWorld && simWorld.size) {
+        const ox = ((simWorld.wellX ?? simWorld.springX ?? simWorld.size * 0.48) / simWorld.size) * out.width;
+        const oy = ((simWorld.wellY ?? simWorld.springY ?? simWorld.size * 0.48) / simWorld.size) * out.height;
+        c.fillStyle = '#5CE1E6';
+        c.beginPath();
+        c.arc(ox, oy, 7, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = '#FFF4D2';
+        c.lineWidth = 2.5;
+        c.stroke();
+      }
+      return out.toDataURL('image/png');
+    } catch {
+      return '';
+    }
+  }
+
   function resetCamera(simWorld) {
     setCamZoom(1.0);
     if (typeof player !== 'undefined') {
@@ -7166,6 +7218,9 @@
     stepDewKeeperFx,
     pickSimCellAtScreen,
     rotateCamera,
+    setOpeningCamera,
+    wakeGuardian,
+    getOpeningMapImageUrl,
     resetCamera,
     swingToolAt,
     setTouchKey,

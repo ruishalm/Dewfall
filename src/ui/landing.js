@@ -917,7 +917,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
             if (!freshWorld) return;
             await refreshSaves();
             hide();
-            onEnterWorld?.(freshWorld, slotId, slotName);
+            onEnterWorld?.(freshWorld, slotId, slotName, { isNew: true });
           } }
         ]
       });
@@ -1044,7 +1044,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           } },
           { label: 'Entrando no vale...', run: () => {
             hide();
-            onEnterWorld?.(loaded, slotId, playName);
+            onEnterWorld?.(loaded, slotId, playName, { isNew: false });
           } }
         ]
       }).catch((err) => setStatus(err?.message || 'Save vazio ou corrompido.', true));

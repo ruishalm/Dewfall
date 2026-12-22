@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/sim-water.test.mjs tests/sim-flora.test.mjs tests/sim-climate.test.mjs tests/sim-village.test.mjs tests/cloud-save-rules.test.mjs tests/player-speed.test.mjs tests/arrival-pacing.test.mjs tests/tutorial.test.mjs tests/ux-panels.test.mjs tests/back-navigation.test.mjs tests/refugee-expansion.test.mjs",
+    "test": "node --test tests/sim-water.test.mjs tests/sim-flora.test.mjs tests/sim-climate.test.mjs tests/sim-village.test.mjs tests/cloud-save-rules.test.mjs tests/player-speed.test.mjs tests/arrival-pacing.test.mjs tests/tutorial.test.mjs tests/ux-panels.test.mjs tests/back-navigation.test.mjs tests/refugee-expansion.test.mjs tests/opening-cinematic.test.mjs",
     "engine:check": "node scripts/sync-engine.mjs",
     "engine:sync": "node scripts/sync-engine.mjs --write",
     "assets:bake": "node scripts/bake-studio-assets.mjs"

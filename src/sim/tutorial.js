@@ -43,7 +43,8 @@ export function createTutorialState() {
     epilogue: 'pending', // pending | summoned | done | skipped
     ruiId: null,
     completed: false,
-    skipped: false
+    skipped: false,
+    openingSeen: false
   };
 }
 
@@ -58,7 +59,8 @@ export function legacyTutorialState() {
     epilogue: 'skipped',
     ruiId: null,
     completed: true,
-    skipped: true
+    skipped: true,
+    openingSeen: true
   };
 }
 
@@ -76,7 +78,8 @@ export function normalizeTutorialState(raw) {
     epilogue: ['pending', 'summoned', 'done', 'skipped'].includes(raw.epilogue) ? raw.epilogue : 'pending',
     ruiId: raw.ruiId ?? null,
     completed: Boolean(raw.completed),
-    skipped: Boolean(raw.skipped)
+    skipped: Boolean(raw.skipped),
+    openingSeen: Boolean(raw.openingSeen)
   };
   return state;
 }
