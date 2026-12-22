@@ -53,40 +53,40 @@ function toolGroup(tool) {
 
 const AXE_OPTIONS = [
   { key: 'prune', icon: '🌿', name: 'Podar', role: 'lenha sem matar',
-    blurb: 'Poda árvore adulta · o próximo fruto demora mais ou junta gravetos debaixo dela. Plantas secas e tocos viram lenha.' },
+    blurb: 'Lenha sem matar.' },
   { key: 'harvest', icon: '🪓', name: 'Derrubar', role: 'tora + sementes',
-    blurb: 'Derruba árvore adulta: tora, galhos · lenha e 1 a 3 sementes. Também tira pedra da rocha.' }
+    blurb: 'Tora, lenha e sementes.' }
 ];
 
 // Construir (GDD §7.15): 5 categorias em ordem
 const BUILD_CATEGORIES = [
   { id: 'hut', name: 'Moradia', items: [
     { key: 'hut', icon: '🛖', name: 'Cabana', cost: '3 🪵',
-      blurb: 'Firma o solo e protege do vento, com fogueirinha na porta. Só uma vaga espera morador; R gira.' },
+      blurb: 'Uma vaga. R gira.' },
     { key: 'social', icon: '🪑', name: 'Lote Social', cost: '2 🪵 1 🪨',
-      blurb: 'Praça pública com banquinhos e cisterna · sem pisoteio. R muda tamanho 1–4.' },
+      blurb: 'Sem pisoteio. R: tamanho.' },
     { key: 'warehouse', icon: '🏚️', name: 'Armazém Geral', cost: '6 🪵 6 🪨',
-      blurb: 'Estoque físico externo · 2×2 da vila. Atrai o Zelador.' }
+      blurb: 'Estoque 2×2.' }
   ] },
   { id: 'campfire', name: 'Fogo', items: [
     { key: 'campfire', icon: '🔥', name: 'Fogueira', cost: '2 lenha',
-      blurb: 'Aquece brotos à noite e solta cinza fértil. Queima 1 lenha por dia; sem lenha, apaga.' }
+      blurb: '1 lenha/dia.' }
   ] },
   { id: 'windbreak', name: 'Proteção', items: [
     { key: 'windbreak', icon: '🪵', name: 'Quebra-vento', cost: '1 🪵',
-      blurb: 'Cerca de madeira que corta o vento e a areia.' }
+      blurb: 'Corta o vento.' }
   ] },
   { id: 'pave', name: 'Estrada', items: [
     { key: 'suggest_path', icon: '🧭', name: 'Sugerir Caminho', cost: 'Grátis',
-      blurb: 'Marca uma rota no chão; moradores priorizam e pisoteiam até virar estrada e ponte.' },
+      blurb: 'Rota vira estrada.' },
     { key: 'bridge_plank', icon: '🌉', name: 'Pinguela', cost: '1 🪵',
-      blurb: 'Lança pinguela sobre o leito do rio; o uso evolui até Ponte Reforçada.' }
+      blurb: 'Travessia do rio.' }
   ] },
   { id: 'production', name: 'Água & Roça', items: [
     { key: 'well', icon: '🪨', name: 'Poço', cost: '4 🪨 2 🪵',
-      blurb: 'Puxa água do lençol longe do oásis, ou erga no próprio Oásis para aumentar o rendimento.' },
+      blurb: 'Água longe do oásis.' },
     { key: 'crop', icon: '🌾', name: 'Canteiro', cost: '1 🪵',
-      blurb: 'Roça separada da flora ambiental: colha comida · +3 🫐 ou palha/cobertura morta com Coleta.' }
+      blurb: 'Comida ou palha.' }
   ] }
 ];
 
@@ -119,11 +119,11 @@ export function createHud(rootEl, handlers = {}) {
           <span class="mob-stat">🫐<span id="mobFood">0</span></span>
           <span class="mob-stat">👥<span id="mobPop">0</span></span>
         </div>
-        <button class="btn-icon mob-btn hud-all-btn" id="btnMobExpand" type="button" title="Tudo: Hub e configurações" aria-expanded="false" aria-label="Abrir gaveta com tudo">☰<span class="hud-all-label">Tudo</span><span class="ux-dot hidden" data-dot="tudo" aria-hidden="true"></span></button>
+        <button class="btn-icon mob-btn hud-all-btn" id="btnMobExpand" type="button" title="Tudo" aria-expanded="false" aria-label="Tudo">☰<span class="hud-all-label">Tudo</span><span class="ux-dot hidden" data-dot="tudo" aria-hidden="true"></span></button>
         <nav class="hud-mob-nav" aria-label="Sistemas do vale">
-          <button class="mob-nav-btn" id="btnMobDiario" type="button" aria-label="Abrir Diário do Vale: Moradores, Fauna e Coleção">📖<span>Diário</span><span class="ux-dot hidden" data-dot="diario" aria-hidden="true"></span></button>
-          <button class="mob-nav-btn" id="btnMobVila" type="button" aria-label="Abrir Vila: Especialistas, Estoque e Prestígio">🏠<span>Vila</span><span class="ux-dot hidden" data-dot="vila" aria-hidden="true"></span></button>
-          <button class="mob-nav-btn" id="btnMobGuardiao" type="button" aria-label="Abrir Guardião: Profissão e Visual">🎭<span>Guardião</span><span class="ux-dot hidden" data-dot="guardiao" aria-hidden="true"></span></button>
+          <button class="mob-nav-btn" id="btnMobDiario" type="button" aria-label="Diário">📖<span>Diário</span><span class="ux-dot hidden" data-dot="diario" aria-hidden="true"></span></button>
+          <button class="mob-nav-btn" id="btnMobVila" type="button" aria-label="Vila">🏠<span>Vila</span><span class="ux-dot hidden" data-dot="vila" aria-hidden="true"></span></button>
+          <button class="mob-nav-btn" id="btnMobGuardiao" type="button" aria-label="Guardião">🎭<span>Guardião</span><span class="ux-dot hidden" data-dot="guardiao" aria-hidden="true"></span></button>
         </nav>
       </div>
       <div class="hud-island hud-island-left">
@@ -141,7 +141,7 @@ export function createHud(rootEl, handlers = {}) {
             <span id="windLabel">Brisa</span>
           </span>
           <span class="pill pill-green" id="pillGreen">🌿 0%</span>
-          <span class="pill pill-aquifer" id="pillAquifer" title="HP do Lençol Freático">💧 Poço 30%</span>
+          <span class="pill pill-aquifer" id="pillAquifer" title="Lençol freático">💧 Poço 30%</span>
         </div>
         <div class="hud-resources" id="hudResources">
           <div class="bucket-widget" id="bucketWidget" title="Balde d'Água">
@@ -159,13 +159,13 @@ export function createHud(rootEl, handlers = {}) {
               <span class="bucket-cap" id="resWater">0/100</span>
             </div>
           </div>
-          <span class="res-chip" title="Tora: madeira de construir · derrubar árvore adulta"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
+          <span class="res-chip" title="Madeira"><span class="res-icon">🪵</span><span id="resWood">0</span></span>
           <span class="res-chip"><span class="res-icon">🪨</span><span id="resStone">0</span></span>
-          <span class="res-chip" title="Comida: bagas, cocos e colheitas"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
-          <span class="res-chip" title="Moradores da vila"><span class="res-icon">👥</span><span id="resPop">0</span></span>
-          <button class="link-pill ux-entry" id="btnDiario" title="Diário do Vale: Moradores, Fauna e Coleção">📖<span>Diário do Vale</span><span class="ux-dot hidden" data-dot="diario" aria-hidden="true"></span></button>
-          <button class="link-pill ux-entry" id="btnVila" title="Vila: Especialistas e técnicas, Estoque e Prestígio">🏠<span>Vila</span><span class="ux-dot hidden" data-dot="vila" aria-hidden="true"></span></button>
-          <button class="link-pill ux-entry" id="btnGuardiao" title="Guardião: Profissão e Visual">🎭<span id="guardiaoBtnLabel">Guardião</span><span class="ux-dot hidden" data-dot="guardiao" aria-hidden="true"></span></button>
+          <span class="res-chip" title="Comida"><span class="res-icon">🫐</span><span id="resFood">0</span></span>
+          <span class="res-chip" title="Moradores"><span class="res-icon">👥</span><span id="resPop">0</span></span>
+          <button class="link-pill ux-entry" id="btnDiario" title="Diário">📖<span>Diário</span><span class="ux-dot hidden" data-dot="diario" aria-hidden="true"></span></button>
+          <button class="link-pill ux-entry" id="btnVila" title="Vila">🏠<span>Vila</span><span class="ux-dot hidden" data-dot="vila" aria-hidden="true"></span></button>
+          <button class="link-pill ux-entry" id="btnGuardiao" title="Guardião">🎭<span id="guardiaoBtnLabel">Guardião</span><span class="ux-dot hidden" data-dot="guardiao" aria-hidden="true"></span></button>
         </div>
       </div>
       <div class="hud-island hud-island-right">
@@ -174,17 +174,17 @@ export function createHud(rootEl, handlers = {}) {
           <button class="btn-icon" id="btnRotR" title="Girar Câmera 45° Direita" aria-label="Girar Câmera Direita">⟳</button>
           <button class="btn-icon" id="btnCenterCam" title="Centralizar Câmera" aria-label="Centralizar Câmera">🧭</button>
           <button class="btn-icon" id="btnAudio" title="Alternar Som" aria-label="Alternar Som">🔊</button>
-          <button class="link-pill dev-only" id="btnPace" title="Ritmo da natureza: Jogo · 1 dia de natureza por dia ou Lab · 40× mais rápido. O dia dura o mesmo · 10 min." aria-label="Alternar ritmo">⏱️ Lab 40×</button>
-          <button class="link-pill" id="btnHub" title="Abrir Hub: Perfil, 3 Saves e Fórum da Comunidade">🏠 Hub</button>
+          <button class="link-pill dev-only" id="btnPace" title="Ritmo" aria-label="Alternar ritmo">⏱️ Lab 40×</button>
+          <button class="link-pill" id="btnHub" title="Hub">🏠 Hub</button>
           <button class="btn-icon dev-only" id="btnDebug" title="Alternar Painel Debug" aria-label="Alternar Painel Debug">🛠️</button>
           <a class="btn-icon btn-icon-link dev-only" href="/music-lab.html" target="_blank" rel="noopener" title="Music Lab" aria-label="Music Lab">🎵</a>
         </div>
       </div>
       <div class="ux-backdrop hidden" id="uxBackdrop"></div>
-      <section class="ux-panel hidden" id="diarioPanel" role="dialog" aria-modal="false" aria-label="Diário do Vale">
+      <section class="ux-panel hidden" id="diarioPanel" role="dialog" aria-modal="false" aria-label="Diário">
         <div class="ux-panel-head">
-          <span class="ux-panel-title">📖 Diário do Vale</span>
-          <button class="hi-close" id="btnDiarioClose" type="button" aria-label="Fechar Diário do Vale">✕</button>
+          <span class="ux-panel-title">Diário</span>
+          <button class="hi-close" id="btnDiarioClose" type="button" aria-label="Fechar">✕</button>
         </div>
         <div class="ux-tabs" id="diarioTabs" role="tablist">
           <button class="ux-tab active" type="button" role="tab" data-diario-tab="moradores">👥<span>Moradores</span><small id="albumCountLabel">0/200</small><span class="ux-dot hidden" data-dot="moradores" aria-hidden="true"></span></button>
@@ -196,7 +196,7 @@ export function createHud(rootEl, handlers = {}) {
       </section>
       <section class="ux-panel hidden" id="vilaPanel" role="dialog" aria-modal="false" aria-label="Vila">
         <div class="ux-panel-head">
-          <span class="ux-panel-title">🏠 Vila</span>
+          <span class="ux-panel-title">Vila</span>
           <button class="hi-close" id="btnVilaClose" type="button" aria-label="Fechar Vila">✕</button>
         </div>
         <div class="ux-tabs" id="vilaTabs" role="tablist">
@@ -209,7 +209,7 @@ export function createHud(rootEl, handlers = {}) {
     </div>
 
     <!-- Discreet Caravan Edge Arrow -->
-    <button class="caravan-pointer hidden" id="caravanPointer" type="button" title="Ir / abrir caravana acampada">
+    <button class="caravan-pointer hidden" id="caravanPointer" type="button" title="Caravana">
       <span class="caravan-ptr-icon" id="caravanPtrIcon">🏕️</span>
       <span class="caravan-ptr-label" id="caravanPtrLabel">Caravana</span>
       <span class="caravan-ptr-arrow" id="caravanPtrArrow">▸</span>
@@ -288,10 +288,10 @@ export function createHud(rootEl, handlers = {}) {
 
     <!-- Night Sleep Confirmation Prompt -->
     <div class="sleep-prompt hidden" id="sleepPrompt" role="dialog" aria-label="Confirmação para dormir">
-      <span class="sleep-prompt-text">🛏️ Deseja dormir até o amanhecer? <small>(crescimento 2× na noite)</small></span>
+      <span class="sleep-prompt-text">Dormir até o amanhecer?</span>
       <div class="sleep-prompt-actions">
-        <button class="btn-primary" id="btnSleepConfirm" type="button">✓ Sim, dormir</button>
-        <button class="btn-secondary" id="btnSleepCancel" type="button">✕ Não</button>
+        <button class="btn-primary" id="btnSleepConfirm" type="button">Dormir</button>
+        <button class="btn-secondary" id="btnSleepCancel" type="button">Cancelar</button>
       </div>
     </div>
 
@@ -336,7 +336,6 @@ export function createHud(rootEl, handlers = {}) {
       <div class="seed-drawer hidden" id="seedDrawer">
         <div class="seed-drawer-head">
           <span class="seed-drawer-title">Plantar</span>
-          <span class="seed-drawer-hint">planta até 2 tiles de você</span>
         </div>
         <div class="build-tabs" id="seedTabs" role="tablist">
           <button class="build-tab active" data-seed-tab="trees" role="tab" aria-selected="true">🌳 Árvores</button>
@@ -348,7 +347,6 @@ export function createHud(rootEl, handlers = {}) {
       <div class="seed-drawer hidden" id="axeDrawer">
         <div class="seed-drawer-head">
           <span class="seed-drawer-title">Machado</span>
-          <span class="seed-drawer-hint">podar não mata a árvore</span>
         </div>
         <div class="seed-list" id="axeList" role="listbox" aria-label="Modo do machado"></div>
       </div>
@@ -356,8 +354,8 @@ export function createHud(rootEl, handlers = {}) {
         <div class="seed-drawer-head">
           <span class="seed-drawer-title">Construir</span>
           <div class="build-header-actions">
-            <button class="build-dismantle-btn" id="btnBuildDismantle" title="Desfazer / Destruir estrutura ou calçada">🔨 Desfazer</button>
-            <button class="build-rotate" id="btnBuildRotate" title="Girar a cabana ou quebra-vento 90° · tecla R">↻ Girar <span id="buildRotLabel">0°</span></button>
+            <button class="build-dismantle-btn" id="btnBuildDismantle" title="Desfazer">🔨 Desfazer</button>
+            <button class="build-rotate" id="btnBuildRotate" title="Girar · R">↻ Girar <span id="buildRotLabel">0°</span></button>
           </div>
         </div>
         <div class="build-tabs" id="buildTabs" role="tablist"></div>
@@ -365,34 +363,34 @@ export function createHud(rootEl, handlers = {}) {
         <div class="seed-blurb" id="buildBlurb"></div>
       </div>
       <div class="placement-bar hidden" id="placementBar" role="group" aria-label="Posicionar construção">
-        <span class="placement-status" id="placementStatus">Toque ou arraste para posicionar</span>
-        <button class="placement-btn" id="btnPlacementRotate" type="button" title="Girar construção 90° · tecla R">↻ Girar</button>
-        <button class="placement-btn placement-confirm" id="btnPlacementConfirm" type="button">✓ Confirmar</button>
-        <button class="placement-btn" id="btnPlacementCancel" type="button">✕ Cancelar</button>
+        <span class="placement-status" id="placementStatus">Posicione</span>
+        <button class="placement-btn" id="btnPlacementRotate" type="button" title="Girar · R">↻ Girar</button>
+        <button class="placement-btn placement-confirm" id="btnPlacementConfirm" type="button">Confirmar</button>
+        <button class="placement-btn" id="btnPlacementCancel" type="button">Cancelar</button>
       </div>
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="water" title="Água: satura o tile e o excesso escorre para os vizinhos. Encher o balde são 2 toques: 1) esta ferramenta, 2) o poço ou uma poça natural">
+        <button class="tool-btn" data-tool="water" title="Água">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>
-        <button class="tool-btn" data-tool="plant" title="Plantar: abre a gaveta de sementes. Planta até 2 tiles do personagem; mais longe, ele anda até lá. Também colhe frutos maduros.">
+        <button class="tool-btn" data-tool="plant" title="Plantar">
           <span class="tool-icon">🌱</span>
           <span class="tool-label">Plantar</span>
           <span class="tool-badge" id="plantBadge">0</span>
         </button>
-        <button class="tool-btn" data-tool="axe" title="Machado: Podar · lenha sem matar ou Derrubar · tora e sementes. Toque de novo para trocar.">
+        <button class="tool-btn" data-tool="axe" title="Machado">
           <span class="tool-icon">🪓</span>
           <span class="tool-label" id="axeLabel">Podar</span>
         </button>
-        <button class="tool-btn" data-tool="gather" title="Coleta / Quebra · tecla 5: quebra afloramentos de pedra, recolhe plantas secas, tocos, ruínas, frutos e gravetos sem derrubar árvores vivas.">
+        <button class="tool-btn" data-tool="gather" title="Coleta">
           <span class="tool-icon">⛏️</span>
           <span class="tool-label">Coleta</span>
         </button>
-        <button class="tool-btn" data-tool="build" title="Construir: moradia, fogo, proteção e produção com os moradores" aria-label="Construir: moradia, fogo, proteção e produção">
+        <button class="tool-btn" data-tool="build" title="Construir" aria-label="Construir">
           <span class="tool-icon" id="buildIcon">🛖</span>
           <span class="tool-label">Construir</span>
         </button>
-        <button class="tool-btn" id="btnPan" title="Cursor: olhar sem ferramenta · mouse arrastando ou ⟲ ⟳ giram a câmera" aria-label="Cursor para olhar sem ferramenta; botões giram a câmera">
+        <button class="tool-btn" id="btnPan" title="Cursor" aria-label="Cursor">
           <span class="tool-icon"><img class="px-icon" src="/icons/cursor.svg" alt="" aria-hidden="true"></span>
           <span class="tool-label">Cursor</span>
         </button>
@@ -406,14 +404,13 @@ export function createHud(rootEl, handlers = {}) {
     <!-- Poetic Collapse / Vestígios Modal -->
     <div class="collapse-overlay hidden" id="collapseOverlay">
       <div class="collapse-card">
-        <h2 class="collapse-title">A natureza venceu.</h2>
-        <p class="collapse-message">"O tempo reclama seus vestígios."</p>
+        <h2 class="collapse-title">O vale caiu.</h2>
         <div class="collapse-summary" id="collapseSummary">
           Era 1 · Sobreviveu 12 dias · Verde atingiu 3%
         </div>
         <div class="collapse-actions">
-          <button class="btn-primary" id="btnRestartRemains">Recomeçar neste mesmo vale</button>
-          <button class="btn-secondary" id="btnResetNew">Novo Vale (Do Zero)</button>
+          <button class="btn-primary" id="btnRestartRemains">Recomeçar</button>
+          <button class="btn-secondary" id="btnResetNew">Novo vale</button>
         </div>
       </div>
     </div>
@@ -422,15 +419,14 @@ export function createHud(rootEl, handlers = {}) {
     <div class="prof-modal-backdrop hidden" id="playerProfModal">
       <div class="prof-modal-card">
         <div class="prof-modal-head">
-          <span>🎭 Guardião</span>
+          <span>Guardião</span>
           <button class="hi-close" id="btnPlayerProfClose" aria-label="Fechar">✕</button>
         </div>
-        <div class="ux-section-title">Profissão do Guardião</div>
-        <div class="prof-sub" id="playerProfSubtitle">Escolha uma especialidade ativa (você pode trocar a qualquer momento).</div>
+        <div class="ux-section-title">Profissão</div>
+        <div class="prof-sub" id="playerProfSubtitle"></div>
         <div class="prof-modal-grid" id="playerProfGrid"></div>
         <div class="ux-section-title">Visual</div>
-        <div class="prof-sub">Aparência do Guardião: espécie, cabelo, roupa e chapéu.</div>
-        <button class="btn-secondary prof-btn" id="btnGuardiaoVisual" type="button">🪞 Mudar visual do Guardião</button>
+                <button class="btn-secondary prof-btn" id="btnGuardiaoVisual" type="button">Mudar visual</button>
       </div>
     </div>
   `;
@@ -716,7 +712,7 @@ export function createHud(rootEl, handlers = {}) {
     const it = buildItem(key);
     if (!it) { refs.buildBlurb.textContent = ''; return; }
     const housingNote = key === 'hut' && housingStatus && !housingStatus.ok ? ` ${housingStatus.message}` : '';
-    refs.buildBlurb.textContent = `${it.name}${it.cost ? ' · ' + it.cost : ''}: ${it.blurb}${housingNote}`;
+    refs.buildBlurb.textContent = `${it.blurb}${housingNote}`;
   }
 
   function renderBuildList() {
@@ -746,13 +742,13 @@ export function createHud(rootEl, handlers = {}) {
     if (sel) refs.buildIcon.textContent = sel.icon;
     refs.buildRotLabel.textContent = ROT_ARROWS[buildRot] || '0°';
     refs.btnBuildRotate.disabled = !['hut', 'windbreak', 'social'].includes(buildKind);
-    refs.btnBuildRotate.title = buildKind === 'social' ? 'Mudar tamanho do lote social · tecla R' : 'Girar a cabana ou quebra-vento 90° · tecla R';
+    refs.btnBuildRotate.title = buildKind === 'social' ? 'Tamanho · R' : 'Girar · R';
     refs.btnBuildDismantle.classList.toggle('active', activeTool === 'dismantle');
   }
 
   function showBlurb(key) {
     const entry = seedEntries.find((s) => s.key === key);
-    refs.seedBlurb.textContent = entry ? `${entry.name} · ${entry.role}: ${entry.blurb}` : '';
+    refs.seedBlurb.textContent = entry ? entry.blurb : '';
   }
 
   function renderSeedList(force = false) {
@@ -791,7 +787,7 @@ export function createHud(rootEl, handlers = {}) {
   try {
     if (refs.btnMobExpand && !localStorage.getItem('dewkeeper_hud_drawer_hint_seen')) {
       refs.btnMobExpand.classList.add('hint-pulse');
-      refs.btnMobExpand.title = 'Tudo fica aqui: Hub e configurações';
+      refs.btnMobExpand.title = 'Tudo';
     }
   } catch {}
   refs.btnMobExpand?.addEventListener('click', () => {
@@ -1035,33 +1031,33 @@ export function createHud(rootEl, handlers = {}) {
         const rar = RARITY_META[sel.rarity] || RARITY_META.uncommon;
         let action = '';
         if (!unlocked) {
-          action = '<div class="ux-detail-note">Ainda não descoberto. Colecionáveis aparecem com os mercadores da caravana — quando ela acampar, vale espiar a banca.</div>';
+          action = '<div class="ux-detail-note">Caravana.</div>';
         } else if (sel.category === 'sculpture') {
           const invCount = world.collectibleInventory?.[sel.id] || 0;
           action = hasCollectible(world, sel.id) && invCount > 0
-            ? `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${sel.id}">🗿 Colocar na Praça · ${invCount}</button>`
-            : '<span class="album-tag current">✓ Exposta na praça</span>';
+            ? `<button class="btn-primary prof-btn" type="button" data-place-sculpture="${sel.id}">Colocar · ${invCount}</button>`
+            : '<span class="album-tag current">Na praça</span>';
         } else if (sel.category === 'hat') {
-          action = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${esc(sel.hatStyle || '')}" data-equip-hat-name="${esc(sel.name)}">👒 Usar no Guardião</button>`;
+          action = `<button class="btn-secondary prof-btn" type="button" data-equip-hat="${esc(sel.hatStyle || '')}" data-equip-hat-name="${esc(sel.name)}">Usar</button>`;
         } else {
-          action = '<div class="ux-detail-note">🛋️ Para usar: entre numa casa e abra <strong>Mobiliar</strong> — ele aparece entre os móveis.</div>';
+          action = '<div class="ux-detail-note">Mobiliar, numa casa.</div>';
         }
         detail = `<div class="ux-detail">
           <div class="ux-detail-head"><span class="ux-detail-icon">${unlocked ? sel.icon : cat.icon}</span>
           <div><div class="ux-detail-name">${unlocked ? esc(sel.name) : '???'}</div>
-          <div class="ux-detail-sub">${cat.icon} ${esc(cat.label)} · ${rar.icon} ${esc(rar.label)}${sel.prestige ? ` · Prestígio +${sel.prestige} na praça` : ''}${sel.comfort ? ` · Conforto +${sel.comfort}` : ''}</div></div></div>
+          <div class="ux-detail-sub">${cat.icon} ${esc(cat.label)} · ${rar.icon} ${esc(rar.label)}${sel.prestige ? ` · +${sel.prestige}` : ''}${sel.comfort ? ` · Conforto +${sel.comfort}` : ''}</div></div></div>
           ${unlocked ? `<div class="ux-detail-desc">${esc(sel.desc || '')}</div>` : ''}
           ${action}</div>`;
       }
       refs.diarioList.innerHTML = `
-        ${placingSpec ? `<div class="ux-banner"><span>📍 Toque na Praça do Oásis ou num Lote Social para instalar <strong>${placingSpec.icon} ${esc(placingSpec.name)}</strong></span>
+        ${placingSpec ? `<div class="ux-banner"><span>Coloque <strong>${esc(placingSpec.name)}</strong> na praça.</span>
           <button class="debug-btn" type="button" data-cancel-sculpture="1">Cancelar</button></div>` : ''}
-        ${colSet.size === 0 ? '<div class="ux-empty">Nenhum colecionável ainda. <strong>Próximo passo:</strong> quando a caravana acampar no vale, compre com o mercador — esculturas vão para a praça, chapéus para o Guardião e o resto mobília as casas.</div>' : ''}
+        ${colSet.size === 0 ? '<div class="ux-empty">Nada ainda. Vem da caravana.</div>' : ''}
         <div class="ux-filters">
           <button class="ux-chip${collectionCatFilter === 'all' ? ' active' : ''}" type="button" data-collect-cat="all">Todos</button>
           ${COLLECTIBLE_CATEGORIES.map((cat) => `<button class="ux-chip${collectionCatFilter === cat.id ? ' active' : ''}" type="button" data-collect-cat="${cat.id}">${cat.icon} ${esc(cat.label)}</button>`).join('')}
         </div>
-        ${detail || '<div class="ux-hint">Toque num cartão para ver detalhes e ações.</div>'}
+        ${detail || ''}
         <div class="ux-grid">${filtered.map((item) => {
           const unlocked = colSet.has(item.id);
           const cat = catMap[item.category] || { label: item.category, icon: '📦' };
@@ -1086,12 +1082,12 @@ export function createHud(rootEl, handlers = {}) {
           <div class="ux-detail-head"><span class="ux-detail-icon">${unlocked ? sel.icon : '<span class="ux-silhouette">🐾</span>'}</span>
           <div><div class="ux-detail-name">${unlocked ? esc(sel.name) : '???'}</div>
           <div class="ux-detail-sub">${cat.icon} ${esc(cat.name)} · Era ${sel.minEra}+</div></div></div>
-          <div class="ux-detail-desc">${unlocked ? esc(sel.role) : 'Ainda não avistado neste vale.'}</div>
-          <div class="ux-detail-note">Onde vive: ${esc(sel.habitat)}</div></div>`;
+          <div class="ux-detail-desc">${unlocked ? esc(sel.role) : 'Não avistado.'}</div>
+          <div class="ux-detail-note">${esc(sel.habitat)}</div></div>`;
       }
       refs.diarioList.innerHTML = `
-        ${faunaSet.size === 0 ? '<div class="ux-empty">Nenhuma fauna registrada ainda. <strong>Próximo passo:</strong> regue e plante — conforme o verde volta, os bichos aparecem sozinhos e entram aqui.</div>' : ''}
-        ${detail || '<div class="ux-hint">Toque num cartão para ver detalhes. Silhueta com patinha = ainda não avistado.</div>'}
+        ${faunaSet.size === 0 ? '<div class="ux-empty">Nada ainda. Verde traz bicho.</div>' : ''}
+        ${detail || ''}
         <div class="ux-grid">${FAUNA_CATALOG.map((f) => {
           const unlocked = faunaSet.has(f.id);
           const cat = FAUNA_CATEGORIES[f.category] || { name: f.category, icon: '🐾' };
@@ -1125,15 +1121,15 @@ export function createHud(rootEl, handlers = {}) {
         <div class="ux-detail-sub">${sp.icon} ${esc(sp.name)} · ${rar.icon} ${esc(rar.label)}${unlocked ? ` · ${esc(sel.title)}` : ''}</div></div></div>
         ${unlocked ? `<div class="ux-detail-desc">“${esc(sel.quote)}”</div>
           <div class="ux-detail-note">${esc(sel.personality)}${trait ? ` · ${trait.icon} ${esc(trait.label)}` : ''}</div>
-          ${inCurrent ? '<span class="album-tag current">🟢 Mora neste vale</span>' : '<span class="album-tag other">🟡 Conhecido em outra sessão</span>'}`
-        : `<div class="ux-detail-note">Como atrair: ${esc(getRequirementHint(sel))}</div>`}
+          ${inCurrent ? '<span class="album-tag current">Neste vale</span>' : '<span class="album-tag other">Outro vale</span>'}`
+        : `<div class="ux-detail-note">${esc(getRequirementHint(sel))}</div>`}
       </div>`;
     }
     const filtered = VILLAGER_CATALOG.filter((c) => albumRarityFilter === 'all' || c.rarity === albumRarityFilter);
     refs.diarioList.innerHTML = `
-      ${accountSet.size === 0 ? '<div class="ux-empty">Nenhum morador conhecido ainda. <strong>Próximo passo:</strong> faça o vale verdejar e construa uma cabana — moradores chegam atraídos pela água e pelo verde.</div>' : ''}
+      ${accountSet.size === 0 ? '<div class="ux-empty">Ninguém ainda. Verde e cabana atraem.</div>' : ''}
       <div class="ux-filters">${rarityChips}</div>
-      ${detail || '<div class="ux-hint">Toque num cartão para ver detalhes. 🟢 neste vale · 🟡 outra sessão.</div>'}
+      ${detail || ''}
       <div class="ux-grid">${filtered.map((c) => {
         const inCurrent = currentSet.has(c.id);
         const unlocked = inCurrent || accountSet.has(c.id);
@@ -1160,10 +1156,10 @@ export function createHud(rootEl, handlers = {}) {
       const isNext = nextTech?.id === t.id;
       const check = isNext ? canAttemptResearch(world, v, t.id) : null;
       const prog = isNext && v.researchProgress?.[t.id]
-        ? ` · ${Math.round(v.researchProgress[t.id] * 100)}% de avanço` : '';
+        ? ` · ${Math.round(v.researchProgress[t.id] * 100)}%` : '';
       const state = known ? 'Dominada'
-        : isNext ? (check?.ok ? 'Próxima pesquisa — pode tentar agora' : `Bloqueada: ${check?.reason || 'indisponível'}`)
-        : `Requer antes: ${TECH_DEFINITIONS[t.requires]?.name || t.requires}`;
+        : isNext ? (check?.ok ? 'Disponível' : `${check?.reason || 'Bloqueada'}`)
+        : `Antes: ${TECH_DEFINITIONS[t.requires]?.name || t.requires}`;
       return `<li class="tech-node ${known ? 'done' : isNext ? 'next' : 'locked'}">
         <span class="tech-dot">${known ? '✓' : isNext ? '★' : '🔒'}</span>
         <div class="tech-body">
@@ -1171,11 +1167,11 @@ export function createHud(rootEl, handlers = {}) {
             <span class="tech-chance">chance ${Math.round((t.baseChance || 0) * 100)}%${prog}</span></div>
           <div class="prof-desc">${esc(t.desc)}</div>
           <div class="tech-state">${esc(state)}</div>
-          ${isNext ? `<button class="btn-primary prof-btn" type="button" data-research-vid="${v.id}" data-research-tid="${t.id}" ${check?.ok ? '' : 'disabled'}>🔬 Pesquisar ${esc(t.name)}</button>` : ''}
+          ${isNext ? `<button class="btn-primary prof-btn" type="button" data-research-vid="${v.id}" data-research-tid="${t.id}" ${check?.ok ? '' : 'disabled'}>Pesquisar</button>` : ''}
         </div>
       </li>`;
     }).join('');
-    return `<div class="tech-pillar">Pilar: ${esc(techs[0]?.pillar || '')}</div><ol class="tech-chain">${nodes}</ol>`;
+    return `<ol class="tech-chain">${nodes}</ol>`;
   }
 
   function renderVila(world, force = false) {
@@ -1194,25 +1190,25 @@ export function createHud(rootEl, handlers = {}) {
 
     if (vilaTab === 'estoque') {
       const items = [
-        { icon: '🪵', name: 'Tora', count: res.wood ?? 0, use: 'Madeira de construir · derrubar árvore adulta' },
-        { icon: '🪨', name: 'Pedra', count: res.stone ?? 0, use: 'Poços, calçamento e obras' },
-        { icon: '🫐', name: 'Comida', count: Math.floor(res.food ?? 0), use: 'Bagas, cocos e colheitas dos moradores' },
-        { icon: '🔥', name: 'Lenha', count: Math.floor(res.firewood ?? 0), use: 'Fogueiras, forno e forja — sem lenha, o fogo apaga' },
-        { icon: '🍞', name: 'Pão', count: Math.floor(res.cookedFood ?? 0), use: 'Cozido no Forno pelo Cozinheiro' },
-        { icon: '🌾', name: 'Palha', count: Math.floor(res.straw ?? 0), use: 'Cobertura morta, telhados e pesquisas' },
-        { icon: '⛏️', name: 'Minério', count: Math.floor(world.ore ?? 0), use: 'Extraído pelo Mineiro; vira ferramenta na forja' },
-        { icon: '⚫', name: 'Carvão', count: Math.floor(res.charcoal ?? 0), use: 'Feito na Carvoaria pelo Carvoeiro' },
-        { icon: '⚒️', name: 'Ferramentas', count: Math.floor(res.tools ?? 0), use: 'Forjadas pelo Ferramenteiro' }
+        { icon: '🪵', name: 'Tora', count: res.wood ?? 0, use: 'Construir' },
+        { icon: '🪨', name: 'Pedra', count: res.stone ?? 0, use: 'Obras' },
+        { icon: '🫐', name: 'Comida', count: Math.floor(res.food ?? 0), use: 'Comer' },
+        { icon: '🔥', name: 'Lenha', count: Math.floor(res.firewood ?? 0), use: 'Fogo' },
+        { icon: '🍞', name: 'Pão', count: Math.floor(res.cookedFood ?? 0), use: 'Forno' },
+        { icon: '🌾', name: 'Palha', count: Math.floor(res.straw ?? 0), use: 'Telhado' },
+        { icon: '⛏️', name: 'Minério', count: Math.floor(world.ore ?? 0), use: 'Forja' },
+        { icon: '⚫', name: 'Carvão', count: Math.floor(res.charcoal ?? 0), use: 'Carvoaria' },
+        { icon: '⚒️', name: 'Ferramentas', count: Math.floor(res.tools ?? 0), use: 'Trabalho' }
       ];
       const allZero = items.every((i) => !i.count);
       refs.vilaList.innerHTML = `
-        ${allZero ? '<div class="ux-empty">Estoque vazio. <strong>Próximo passo:</strong> derrube uma árvore adulta para toras e colha bagas para comida — o resto nasce com os especialistas.</div>' : ''}
+        ${allZero ? '<div class="ux-empty">Vazio.</div>' : ''}
         <div class="estoque-list">${items.map((i) => `
           <div class="estoque-row${i.count ? '' : ' zero'}">
             <span class="estoque-icon">${i.icon}</span>
             <span class="estoque-main"><span class="estoque-name">${i.name}</span>
             <span class="estoque-use">${i.use}</span></span>
-            <span class="estoque-count">${i.count}${i.count ? '' : ' <small>ainda nada</small>'}</span>
+            <span class="estoque-count">${i.count}</span>
           </div>`).join('')}</div>`;
       return;
     }
@@ -1223,13 +1219,12 @@ export function createHud(rootEl, handlers = {}) {
       refs.vilaList.innerHTML = `
         <div class="prestige-hero">
           <div class="prestige-number">🏛️ ${prestige}</div>
-          <div class="prestige-label">Prestígio da Vila</div>
+          <div class="prestige-label">Prestígio</div>
         </div>
         <div class="ux-detail">
-          <div class="ux-detail-desc">O Prestígio é o placar de prosperidade da vila: cada colecionável descoberto vale <strong>+1</strong> e cada escultura exposta na praça vale <strong>+4 a +10</strong>, conforme a raridade. Não se gasta — é a medida do quanto o vale floresceu.</div>
-          <div class="ux-detail-note">Colecionáveis descobertos: <strong>${colCount}</strong> · Obras na praça: <strong>${artCount}</strong></div>
-          <div class="ux-detail-note"><strong>Próximo passo:</strong> compre uma escultura com o mercador da caravana e coloque na praça pelo Diário do Vale &gt; Coleção.</div>
-          <button class="btn-secondary prof-btn" type="button" data-open-diario="colecao">🖼️ Ver a Coleção</button>
+          <div class="ux-detail-desc">Coleção +1 · obra na praça +4 a +10.</div>
+          <div class="ux-detail-note">Coleção <strong>${colCount}</strong> · Praça <strong>${artCount}</strong></div>
+          <button class="btn-secondary prof-btn" type="button" data-open-diario="colecao">Coleção</button>
         </div>`;
       return;
     }
@@ -1240,10 +1235,7 @@ export function createHud(rootEl, handlers = {}) {
     const pillarChips = `<div class="ux-filters">${PILLARS.map((p) => `<span class="ux-chip static">${esc(p)}</span>`).join('')}</div>`;
     if (specialists.length === 0) {
       refs.vilaList.innerHTML = pillarChips + `
-        <div class="ux-empty">
-          <strong>Nenhum especialista ainda.</strong> Os 3 primeiros moradores são generalistas — fazem de tudo um pouco, sem técnicas para pesquisar.
-          <br><strong>Próximo passo:</strong> continue regando, plantando e construindo cabanas. A partir do <strong>4º morador</strong> chegam especialistas (Coletor, Fazendeiro, Aguadeiro, Lenhador, Construtor…), cada um com sua mini-árvore de técnicas num dos três pilares acima.
-        </div>`;
+        <div class="ux-empty">Especialistas chegam do 4º morador.</div>`;
       return;
     }
     refs.vilaList.innerHTML = pillarChips + specialists.map((v) => {
@@ -1264,7 +1256,7 @@ export function createHud(rootEl, handlers = {}) {
           <div class="prof-card-head"><span>${esc(displayName)}</span>${stars}</div>
           ${v.personality ? `<div class="prof-sub">${esc(v.title || '')} · ${esc(v.personality)}${trait ? ` · ${trait.icon} ${esc(trait.label)}` : ''}</div>` : ''}
           ${techChainHtml(world, v)}
-          ${teachableId ? `<button class="btn-secondary prof-btn" type="button" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">🎓 Ensinar ${esc(TECH_DEFINITIONS[teachableId]?.name)} p/ ${esc(apprentice.name || ('#' + apprentice.id))}</button>` : ''}
+          ${teachableId ? `<button class="btn-secondary prof-btn" type="button" data-teach-mid="${v.id}" data-teach-aid="${apprentice.id}" data-teach-tid="${teachableId}">Ensinar ${esc(apprentice.name || ('#' + apprentice.id))}</button>` : ''}
         </div>`;
     }).join('');
   }
@@ -1303,8 +1295,8 @@ export function createHud(rootEl, handlers = {}) {
     const activeProf = world?.playerProfession || null;
     if (refs.playerProfSubtitle) {
       refs.playerProfSubtitle.textContent = unlocked
-        ? 'Escolha sua especialidade ativa · trocável a qualquer momento:'
-        : 'Evolua o vale para a Era 2, melhore sua tenda · Nv. 1+ ou chegue ao Dia 2 para desbloquear.';
+        ? ''
+        : 'Era 2, tenda Nv. 1+ ou Dia 2.';
     }
     refs.playerProfGrid.innerHTML = PLAYER_PROFESSION_LIST.map((p) => {
       const isActive = activeProf === p.id;
@@ -1854,7 +1846,7 @@ export function createHud(rootEl, handlers = {}) {
     if (action) {
       const hint = document.createElement('span');
       hint.className = 'toast-hint';
-      hint.textContent = ' Toque para ver ›';
+      hint.textContent = ' ›';
       refs.hudToast.append(hint);
     }
     refs.hudToast.classList.toggle('clickable', Boolean(action));
@@ -2135,7 +2127,7 @@ export function createHud(rootEl, handlers = {}) {
       }
       computeNovelty(world);
       if (prevProfessionUnlocked === false && world.professionUnlocked && !world.playerProfession) {
-        showToastInternal('🎭 Profissão do Guardião desbloqueada! Escolha sua especialidade.', { guardiao: true });
+        showToastInternal('Profissão liberada.', { guardiao: true });
       }
       prevProfessionUnlocked = Boolean(world.professionUnlocked);
       if (openPanel === 'diario') renderDiario(world);

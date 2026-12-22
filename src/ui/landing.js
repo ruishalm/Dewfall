@@ -484,15 +484,13 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   gate.className = 'login-gate';
   gate.innerHTML = `
     <div class="login-card title-plaque">
-      <div class="landing-badge">v${GAME_VERSION} · Playtest</div>
+      <div class="landing-badge">v${GAME_VERSION}</div>
       <div class="login-emblem" aria-hidden="true">🌴💧</div>
       <h1 class="login-title">DEWKEEPER</h1>
-      <p class="login-sub">Desperte o oásis. Cultive o vale. Veja sua vila ganhar vida.</p>
       <div class="login-status hidden" id="loginGateStatus"></div>
       <div class="login-actions">
         <button class="lbtn lbtn-primary lbtn-lg title-cta-btn" id="gateBtnGoogle" type="button">▶ Entrar com Google</button>
       </div>
-      <p class="login-note">Seus 3 vales, guardião e progresso ficam salvos na nuvem com segurança.</p>
     </div>
   `;
   document.body.appendChild(gate);
@@ -521,7 +519,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     <div class="title-screen-shell">
       <header class="title-topbar">
         <div class="title-topbar-left">
-          <span class="landing-badge">v${GAME_VERSION} · Playtest</span>
+          <span class="landing-badge">v${GAME_VERSION}</span>
           <div class="landing-status hidden" id="landingStatus" role="status"></div>
         </div>
         <div class="landing-auth" id="landingAuthBar"></div>
@@ -531,16 +529,13 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         <div class="title-crest-box">
           <div class="title-emblem" aria-hidden="true">🌴 💧 🐪</div>
           <h1 class="landing-title title-display">DEWKEEPER</h1>
-          <div class="title-subtitle-row">
-            <p class="landing-sub title-tagline">Um vale vivo em voxel 3D</p>
-          </div>
         </div>
 
         <nav class="title-menu" aria-label="Menu principal">
-          <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button">▶ CONTINUAR 0/3</button>
-          <button class="title-menu-btn" id="btnTitleNewGame" type="button">🌱 NOVO JOGO</button>
-          <button class="title-menu-btn" id="btnOpenForumModal" type="button">💬 COMUNIDADE &amp; FÓRUM</button>
-          <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">⚙️ OPÇÕES</button>
+          <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button">▶ CONTINUAR</button>
+          <button class="title-menu-btn" id="btnTitleNewGame" type="button">NOVO JOGO</button>
+          <button class="title-menu-btn" id="btnOpenForumModal" type="button">COMUNIDADE</button>
+          <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">OPÇÕES</button>
         </nav>
       </main>
     </div>
@@ -550,8 +545,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       <div class="title-modal-card title-modal-wide">
         <div class="title-modal-head">
           <div class="title-modal-title-wrap">
-            <h2 id="titleModalSavesHeading">🗺️ Meus Vales</h2>
-            <span class="landing-hint" id="savesSyncHint">Local + Nuvem</span>
+            <h2 id="titleModalSavesHeading">Meus Vales</h2>
           </div>
           <button class="title-modal-close" type="button" data-close-modal="titleModalSaves" aria-label="Fechar">✕</button>
         </div>
@@ -567,7 +561,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       <div class="title-modal-card title-modal-wide">
         <div class="title-modal-head">
           <div class="title-modal-title-wrap">
-            <h2 id="titleModalForumHeading">💬 Comunidade &amp; Fórum</h2>
+            <h2 id="titleModalForumHeading">Comunidade</h2>
           </div>
           <div class="title-modal-head-actions">
             <button class="lbtn lbtn-ghost" id="btnRefreshForum" type="button">↻ Atualizar</button>
@@ -578,12 +572,12 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <div class="forum-cats" id="forumCats"></div>
           <form class="forum-composer" id="forumComposer">
             <div class="forum-composer-row">
-              <input id="forumTitle" type="text" maxlength="90" placeholder="Título do tópico · ex.: Ideia para o Ferramenteiro" required />
+              <input id="forumTitle" type="text" maxlength="90" placeholder="Título" required />
               <select id="forumCategory">
                 ${FORUM_CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}
               </select>
             </div>
-            <textarea id="forumBody" rows="2" maxlength="1500" placeholder="Compartilhe feedback, bugs, seeds ou ideias..." required></textarea>
+            <textarea id="forumBody" rows="2" maxlength="1500" placeholder="Mensagem" required></textarea>
             <div class="forum-composer-actions">
               <span class="landing-hint" id="forumAuthNote"></span>
               <button class="lbtn lbtn-primary" type="submit">Publicar</button>
@@ -599,7 +593,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       <div class="title-modal-card title-modal-compact">
         <div class="title-modal-head">
           <div class="title-modal-title-wrap">
-            <h2 id="titleModalOptionsHeading">⚙️ Opções</h2>
+            <h2 id="titleModalOptionsHeading">Opções</h2>
           </div>
           <button class="title-modal-close" type="button" data-close-modal="titleModalOptions" aria-label="Fechar">✕</button>
         </div>
@@ -642,7 +636,6 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   const controlsLabelEl = root.querySelector('#landingControlsLabel');
   const controlsListEl = root.querySelector('#landingControlsList');
   const slotsEl = root.querySelector('#landingSlots');
-  const syncHintEl = root.querySelector('#savesSyncHint');
   const forumCatsEl = root.querySelector('#forumCats');
   const forumPostsEl = root.querySelector('#forumPosts');
   const forumAuthNoteEl = root.querySelector('#forumAuthNote');
@@ -679,7 +672,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   function renderMenuActions() {
     const usedCount = (slots || []).filter((s) => s && !s.empty).length;
     if (btnContinueEl) {
-      btnContinueEl.textContent = `▶ CONTINUAR ${usedCount}/3`;
+      btnContinueEl.textContent = '▶ CONTINUAR';
       btnContinueEl.disabled = usedCount === 0;
       btnContinueEl.classList.toggle('is-primary', usedCount > 0);
     }
@@ -740,8 +733,8 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         <button class="lbtn lbtn-primary" id="btnGoogleLogin" type="button">Entrar com Google</button>
         <button class="lbtn lbtn-ghost" id="btnGuestLogin" type="button">Convidado</button>
       `;
-      syncHintEl.textContent = 'Offline';
-      forumAuthNoteEl.textContent = 'Entre com Google ou Convidado para postar.';
+
+      forumAuthNoteEl.textContent = 'Entre para postar.';
     } else {
       const name = profile?.displayName || currentUser.displayName || (currentUser.isAnonymous ? 'Viajante' : 'Guardião');
       authBarEl.innerHTML = `
@@ -753,7 +746,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         ${currentUser.isAnonymous ? '<button class="lbtn lbtn-primary" id="btnLinkGoogle" type="button">Vincular Google</button>' : ''}
         <button class="lbtn lbtn-ghost" id="btnLogout" type="button">Sair</button>
       `;
-      syncHintEl.textContent = currentUser.isAnonymous ? 'Nuvem · Convidado' : 'Nuvem · Google';
+
       forumAuthNoteEl.textContent = `Postando como ${name}`;
     }
   }
@@ -764,12 +757,11 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         return `
           <div class="slot-card is-empty" data-slot="${s.slot}">
             <div class="slot-top">
-              <strong>Slot ${idx + 1} · Vazio</strong>
-              <span class="slot-tag">Livre</span>
+              <strong>Slot ${idx + 1}</strong>
             </div>
             <div class="slot-new-row">
-              <input class="slot-name-input" type="text" maxlength="40" placeholder="Nome do vale · ex.: Oásis Sul" value="Vale #${idx + 1}" />
-              <button class="lbtn lbtn-primary" data-action="new" data-slot="${s.slot}" type="button">Novo Vale</button>
+              <input class="slot-name-input" type="text" maxlength="40" placeholder="Nome do vale" value="Vale #${idx + 1}" />
+              <button class="lbtn lbtn-primary" data-action="new" data-slot="${s.slot}" type="button">Novo</button>
             </div>
           </div>
         `;
@@ -806,11 +798,11 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
 
   function renderForumPosts() {
     if (loadingForum) {
-      forumPostsEl.innerHTML = `<div class="forum-empty">Carregando comunidade...</div>`;
+      forumPostsEl.innerHTML = `<div class="forum-empty">Carregando...</div>`;
       return;
     }
     if (!posts.length) {
-      forumPostsEl.innerHTML = `<div class="forum-empty">Nenhum tópico ainda nessa categoria. Seja o primeiro a postar!</div>`;
+      forumPostsEl.innerHTML = `<div class="forum-empty">Nada aqui ainda.</div>`;
       return;
     }
     forumPostsEl.innerHTML = posts.map((p) => {
@@ -840,7 +832,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
                 </div>
               `).join('')}
               <form class="freply-form" data-reply-for="${esc(p.id)}">
-                <input type="text" maxlength="800" placeholder="Escrever resposta..." required />
+                <input type="text" maxlength="800" placeholder="Responder" required />
                 <button class="lbtn lbtn-mini lbtn-primary" type="submit">Responder</button>
               </form>
             </div>
@@ -862,7 +854,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       posts = await listForumPosts(activeCategory);
     } catch (err) {
       posts = [];
-      setStatus(`Fórum indisponível offline ou aguardando publicação das regras: ${err?.message || ''}`, false);
+      setStatus('Comunidade indisponível.', false);
     } finally {
       loadingForum = false;
       renderForumPosts();
@@ -904,13 +896,13 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       await runWithLoading({
         title: slotName || 'Novo vale',
         stages: [
-          { label: 'Gerando o terreno do vale...', run: () => { freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo', appearance); } },
-          { label: 'Plantando o oásis e acordando o Guardião...', run: () => {
+          { label: 'Gerando o vale...', run: () => { freshWorld = onCreateNewWorld?.(profile?.pace || 'jogo', appearance); } },
+          { label: 'Acordando o Guardião...', run: () => {
             if (appearance && typeof appearance === 'object') {
               profile = { ...(profile || {}), playerAppearance: appearance };
             }
           } },
-          { label: currentUser ? 'Guardando o vale na nuvem...' : 'Guardando o vale neste aparelho...', run: async () => {
+          { label: 'Salvando...', run: async () => {
             if (freshWorld) await saveProfileSlot(currentUser, store, slotId, freshWorld, slotName);
           } },
           { label: 'Entrando no vale...', run: async () => {
@@ -958,7 +950,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     } else {
       renderSlots();
       openModal(savesModalEl);
-      setSavesNotice('Todos os 3 slots estão ocupados. Exclua um vale ou clique em "Novo" para liberar espaço.', true);
+      setSavesNotice('Slots cheios.', true);
     }
   });
 
@@ -1011,7 +1003,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         if (nextName) {
           profile = { ...(profile || {}), ...(await saveGuardianProfile(currentUser, { displayName: nextName })) };
           renderAuthBar();
-          setStatus('Apelido salvo no perfil!');
+          setStatus('Salvo.');
         }
       }
     } catch (err) {
@@ -1036,10 +1028,10 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       await runWithLoading({
         title: playName,
         stages: [
-          { label: currentUser ? 'Buscando o save na nuvem...' : 'Lendo o save deste aparelho...', run: async () => {
+          { label: 'Carregando...', run: async () => {
             loaded = await loadProfileSlot(currentUser, store, slotId);
           } },
-          { label: 'Acordando os moradores...', run: () => {
+          { label: 'Acordando o vale...', run: () => {
             if (!loaded) throw new Error('Save vazio ou corrompido.');
           } },
           { label: 'Entrando no vale...', run: () => {
@@ -1053,14 +1045,14 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     } else if (action === 'overwrite') {
       const existingName = slots.find((s) => s.slot === slotId)?.name || slotName;
       if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        const ok = window.confirm(`Substituir "${existingName}" por um novo vale? O progresso atual desse slot será perdido.`);
+        const ok = window.confirm(`Substituir "${existingName}"?`);
         if (!ok) return;
       }
       startNewGameFlow(slotId, slotName);
     } else if (action === 'delete') {
       const existingName = slots.find((s) => s.slot === slotId)?.name || slotName;
       if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        const ok = window.confirm(`Tem certeza que deseja excluir permanentemente "${existingName}"? Essa ação não pode ser desfeita.`);
+        const ok = window.confirm(`Excluir "${existingName}"?`);
         if (!ok) return;
       }
       await deleteProfileSlot(currentUser, store, slotId);
@@ -1108,7 +1100,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
   composerEl.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (!currentUser) {
-      setStatus('Entre com Google ou Convidado acima para publicar no fórum.', true);
+      setStatus('Entre para publicar.', true);
       return;
     }
     const title = root.querySelector('#forumTitle').value.trim();
@@ -1157,7 +1149,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
     if (!form) return;
     ev.preventDefault();
     if (!currentUser) {
-      setStatus('Entre com Google ou Convidado para responder.', true);
+      setStatus('Entre para responder.', true);
       return;
     }
     const postId = form.dataset.replyFor;

@@ -144,15 +144,15 @@ function completeMission(world, state, missionId, events) {
     type: 'mission_done',
     missionId,
     message: rewardParts.length
-      ? `${mission?.title || ''} O vale te entrega: ${rewardParts.join(', ')}.`
-      : `${mission?.title || ''} Feito.`
+      ? `${rewardParts.join(', ')}.`
+      : 'Feito.'
   });
   if (TUTORIAL_MISSIONS.every((m) => state.done[m.id])) {
     state.completed = true;
     state.active = false;
     events.push({
       type: 'tutorial_complete',
-      message: 'Guardião do Vale. O tutorial fecha aqui — mas alguém vem aí, se você quiser receber.'
+      message: 'Guardião do Vale.'
     });
   }
 }

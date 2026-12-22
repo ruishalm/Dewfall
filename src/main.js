@@ -331,8 +331,8 @@ function buildHudSnapshot(w) {
         group: sp.form === FLORA.BUSH ? 'bushes' : 'trees',
         role: sp.role || (sp.form === FLORA.BUSH ? 'Arbusto' : 'Comum'),
         blurb: sp.blurb || (sp.form === FLORA.BUSH
-          ? 'Quebra-vento baixo; fecha rede com as árvores.'
-          : 'A árvore de sempre: bosque, sombra e madeira. Usa as sementes comuns.'),
+          ? 'Quebra-vento baixo.'
+          : 'Sombra e madeira.'),
         color: SPECIES_SWATCH[sp.key] || '#4ADE80',
         count: seedCount(w, sp)
       }))
@@ -677,7 +677,7 @@ function plantAt(gx, gy) {
   if (!fruiting) {
     if (!sp) {
       hud.openSeedDrawer();
-      hud.showToast('Escolha uma semente na gaveta.');
+      hud.showToast('Escolha a semente.');
       return;
     }
     const blocked = fl !== FLORA.NONE && fl !== FLORA.GRASS
@@ -700,7 +700,7 @@ function plantAt(gx, gy) {
     // the engine calls back from inside its physics step: plant after that step ends
     onArrive: () => queueMicrotask(plantNow),
     onCancel: (reason) => {
-      if (reason === 'blocked') hud.showToast('Não consigo chegar até lá.');
+      if (reason === 'blocked') hud.showToast('Sem caminho.');
     }
   };
   const walkId = (path && path.length > 0 && renderer?.walkAlongCells)
@@ -810,7 +810,7 @@ function enterBuildPlacement(kind) {
   lastHoverCell = uiState.placementCell;
   refreshHoverPreview();
   syncHud();
-  hud?.showToast('Posicione o fantasma: toque/arraste, gire se precisar e confirme.');
+  hud?.showToast('Posicione e confirme.');
 }
 
 function setTimeMode(mode, { toast = true } = {}) {
@@ -881,7 +881,7 @@ function confirmBuildPlacement({ repeat = false } = {}) {
       // Shift segurado: continua construindo o mesmo tipo, um clique por vez.
       refreshHoverPreview();
       syncHud();
-      hud?.showToast('Construído! Shift segurado: clique no próximo lugar · Esc ou botão direito cancela.');
+      hud?.showToast('Construído.');
     } else {
       exitBuildPlacementToCursor();
     }
@@ -921,7 +921,7 @@ const handlers = {
       try { seen = Boolean(localStorage.getItem('dewkeeper_bucket_hint_seen')); } catch {}
       if (!seen) {
         try { localStorage.setItem('dewkeeper_bucket_hint_seen', '1'); } catch {}
-        hud?.showToast('Encher o balde são 2 toques: 1) ferramenta Água, 2) toque no poço ou numa poça.');
+        hud?.showToast('Água, depois o poço.');
       }
     }
   },
@@ -967,7 +967,7 @@ const handlers = {
 
   onRestDawn() {
     if (!isNightForSleep(world)) {
-      hud?.showToast('☀️ Só é possível dormir durante a noite · após 15h!');
+      hud?.showToast('Só à noite.');
       return;
     }
     restUntilDawn(world);
@@ -976,7 +976,7 @@ const handlers = {
     audio.playSfx('dew');
     renderer?.syncDirty?.(world);
     syncHud();
-    hud.showToast('🛏️ Você descansou até o amanhecer · crescimento 2× na noite!');
+    hud.showToast('Amanheceu.');
     store.saveCheckpoint(world);
   },
 
@@ -1071,7 +1071,7 @@ const handlers = {
 
   onSaveNow() {
     const saved = store.saveCheckpoint(world);
-    hud.showToast(saved ? 'Progresso salvo localmente!' : 'Não foi possível salvar.');
+    hud.showToast(saved ? 'Salvo.' : 'Não salvou.');
   },
 
   onTradeCaravan() {
@@ -1116,7 +1116,7 @@ const handlers = {
     uiState.placingSculptureId = id || null;
     syncHud();
     if (id) {
-      hud.showToast('Clique em um Lote Social ou na Praça do Oásis para instalar a escultura · ESC cancela.');
+      hud.showToast('Escolha a praça.');
     }
   },
 
@@ -1124,7 +1124,7 @@ const handlers = {
     if (!uiState.placingSculptureId) return;
     uiState.placingSculptureId = null;
     syncHud();
-    hud.showToast('Instalação de escultura cancelada.');
+    hud.showToast('Cancelado.');
   },
 
   onEquipCollectibleHat(hatStyle, name) {
@@ -1198,7 +1198,7 @@ const handlers = {
     syncHud();
         } },
         { label: 'Acordando os moradores...', run: () => {} },
-        { label: 'Entrando no vale...', run: () => hud.showToast('Era ' + world.generation + ' iniciada sobre os vestígios!') }
+        { label: 'Entrando no vale...', run: () => hud.showToast('Era ' + world.generation) }
       ]
     });
   },
@@ -1213,7 +1213,7 @@ const handlers = {
 
   onResetView() {
     renderer?.resetCamera();
-    hud?.showToast('Câmera centralizada na nascente');
+    hud?.showToast('Nascente');
   },
 
   onTouchKey(code, pressed) {
@@ -1306,7 +1306,7 @@ const handlers = {
   onSelectPlayerProfession(profId) {
     if (!world) return;
     if (!isProfessionUnlocked(world)) {
-      hud?.showToast('Evolua para a Era 2, melhore a Tenda · Nv. 1+ ou chegue ao Dia 2 para escolher uma profissão!');
+      hud?.showToast('Era 2, tenda Nv. 1+ ou Dia 2.');
       return;
     }
     const res = setPlayerProfession(world, profId);
@@ -1348,7 +1348,7 @@ hud = createHud(hudRoot, handlers);
 tutorialCard = createTutorialCard({
   onSkip() {
     skipTutorial(world);
-    hud?.showToast('Tutorial pulado. O vale é seu, sem sussurros.');
+    hud?.showToast('Tutorial pulado.');
     syncHud();
     scheduleSaveCheckpoint(world);
   },
@@ -1445,7 +1445,7 @@ const interiorView = createInteriorView(document.body, {
   },
   onSleep: () => {
     if (!isNightForSleep(world)) {
-      hud?.showToast('☀️ Só é possível dormir durante a noite · após 15h!');
+      hud?.showToast('Só à noite.');
       return;
     }
     handlers.onRestDawn?.();
@@ -1556,7 +1556,7 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       renderer?.syncStep(world, 0);
       syncHud();
       scheduleSaveCheckpoint(world);
-      hud.showToast(`🥚 Coletou ${pickedEggs.count} ovos da galinha · +${pickedEggs.count} comida!`);
+      hud.showToast(`+${pickedEggs.count} 🥚`);
     }
     const pickupR = uiState.activeTool === 'harvest' ? 28 : 18;
     const picked = renderer?.collectLogsNearCell?.(gx, gy, pickupR);
@@ -1574,13 +1574,13 @@ renderer = createEngine3dAdapter(canvas, () => world, {
       const snap = snapToWaypoint(world, gx, gy);
       if (!uiState.waypointAnchor) {
         uiState.waypointAnchor = { x: snap.gx, y: snap.gy };
-        hud.showToast('Bandeira fixada — clique no destino · ou em outra bandeira para sugerir a rota!');
+        hud.showToast('Escolha o destino.');
         refreshHoverPreview();
         return;
       }
       if (uiState.waypointAnchor.x === snap.gx && uiState.waypointAnchor.y === snap.gy) {
         uiState.waypointAnchor = null;
-        hud.showToast('Seleção de bandeira encerrada.');
+        hud.showToast('Cancelado.');
         refreshHoverPreview();
         return;
       }
@@ -1798,7 +1798,7 @@ function frame(now) {
       if (uiState.timeMode === 'fast') setTimeMode('play', { toast: false });
       world.lastEvent = null;
       audio.playSfx('dew');
-      hud.showToast("🌊 A nascente despertou! O lençol freático encheu os poços e conectou o rio de ponta a ponta!");
+      hud.showToast("🌊 A nascente despertou.");
       scheduleSaveCheckpoint(world);
     }
 
@@ -1824,7 +1824,7 @@ function frame(now) {
           audio.playSfx('dew');
           syncHud();
           scheduleSaveCheckpoint(world);
-          hud.showToast(`🥚 Coletou ${steppedEggs.count} ovos da galinha · +${steppedEggs.count} comida!`);
+          hud.showToast(`+${steppedEggs.count} 🥚`);
         }
         if (Array.isArray(world.fauna)) {
           for (let fi = 0; fi < world.fauna.length; fi++) {
@@ -1955,7 +1955,7 @@ window.addEventListener('keydown', (e) => {
         renderer?.syncStep?.(world, 0);
         syncHud();
         scheduleSaveCheckpoint(world);
-        hud.showToast(`🥚 Coletou ${pickedEggs.count} ovos da galinha · +${pickedEggs.count} comida!`);
+        hud.showToast(`+${pickedEggs.count} 🥚`);
         return;
       }
       const nearIdx = findEnterableNearCell(world, pCell.gx, pCell.gy, 2);
@@ -2119,7 +2119,7 @@ function welcomeVisitorOrRefugee(npc, pCell) {
     // próprio toast/chat dizem o que falta pra virar morador.
     return shelterRefugeeOnly(npc, pCell);
   }
-  hud?.showToast('Não achei um lote organizado livre longe da praça do oásis agora — libere espaço na expansão e tente de novo.');
+  hud?.showToast('Sem lote livre.');
   return false;
 }
 
