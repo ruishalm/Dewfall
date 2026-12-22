@@ -37,18 +37,18 @@ test('linha do tempo: mapa inteiro -> oásis -> jogo vivo -> Guardião acorda', 
   assert.equal(start.caption, 0);
   assert.equal(start.revealHud, false);
 
-  const mapZoom = openingFrameAt(4000);
-  assert.equal(mapZoom.mapScale > 3, true);
+  const mapZoom = openingFrameAt(5000);
+  assert.equal(mapZoom.mapScale > 2 && mapZoom.mapScale < 3.1, true);
   assert.equal(mapZoom.mapOpacity, 1);
   assert.equal(mapZoom.caption, 1);
 
-  const dissolve = openingFrameAt(5800);
+  const dissolve = openingFrameAt(6800);
   assert.equal(dissolve.mapOpacity < 0.6, true);
-  assert.equal(dissolve.zoom > 0.38 && dissolve.zoom < 0.72, true);
-  assert.equal(dissolve.turn > 0 && dissolve.turn < Math.PI * 0.25, true);
+  assert.equal(dissolve.zoom > 0.58 && dissolve.zoom < 0.82, true);
+  assert.equal(dissolve.turn > Math.PI * 0.16 && dissolve.turn < Math.PI * 0.25, true);
   assert.equal(dissolve.wake, false);
 
-  const wake = openingFrameAt(6600);
+  const wake = openingFrameAt(8000);
   assert.equal(wake.wake, true);
   assert.equal(wake.caption, 2);
 
@@ -58,6 +58,20 @@ test('linha do tempo: mapa inteiro -> oásis -> jogo vivo -> Guardião acorda', 
   assert.equal(end.turn, Math.PI * 0.25);
   assert.equal(end.letterbox, 0);
   assert.equal(end.revealHud, true);
+});
+
+test('abertura suave: sem salto de zoom, giro ou escala do mapa', () => {
+  let prev = openingFrameAt(0);
+  for (let ms = 100; ms <= OPENING_DURATION_MS; ms += 100) {
+    const f = openingFrameAt(ms);
+    assert.ok(Math.abs(f.zoom - prev.zoom) < 0.02, `zoom saltou em ${ms}ms`);
+    assert.ok(Math.abs(f.turn - prev.turn) < 0.012, `giro saltou em ${ms}ms`);
+    assert.ok(f.mapScale / prev.mapScale < 1.04, `mapa saltou em ${ms}ms`);
+    prev = f;
+  }
+  // giro total pequeno: começa perto do ângulo final
+  assert.ok(openingFrameAt(0).turn > Math.PI * 0.15);
+  assert.ok(openingFrameAt(OPENING_DURATION_MS).mapScale <= 3.1);
 });
 
 test('movimento reduzido: cena curta, sem zoom de mapa', () => {

@@ -36,7 +36,7 @@ const LANGUAGE_NAMES = Object.freeze({
 const DICTIONARIES = {
   'pt-BR': {
     'landing.langLabel': 'Idioma',
-    'landing.aiLabel': 'IA Local (NPCs)',
+    'landing.aiLabel': 'IA Local',
     'landing.aiHint': 'Gera falas vivas localmente no navegador; se desligada, usa falas clássicas da vila.',
     'landing.aiHintMobile': 'No celular, a IA local começa desligada para evitar travamentos por falta de memória. O modo clássico responde na hora!',
     'landing.aiMobileConfirm': 'No celular, a IA local (~350MB) pode fechar o navegador por falta de memória. Deseja ativar mesmo assim?',
@@ -80,7 +80,7 @@ const DICTIONARIES = {
 
   en: {
     'landing.langLabel': 'Language',
-    'landing.aiLabel': 'Local AI (NPCs)',
+    'landing.aiLabel': 'Local AI',
     'landing.aiHint': 'Generates lively dialogue locally in your browser; when off, uses classic village lines.',
     'landing.aiHintMobile': 'On mobile, local AI starts off to avoid out-of-memory crashes. Classic mode replies instantly!',
     'landing.aiMobileConfirm': 'On mobile, local AI (~350MB) may crash the browser due to memory limits. Enable anyway?',
@@ -124,7 +124,7 @@ const DICTIONARIES = {
 
   es: {
     'landing.langLabel': 'Idioma',
-    'landing.aiLabel': 'IA Local (Aldeanos)',
+    'landing.aiLabel': 'IA Local',
     'landing.aiHint': 'Genera diálogos vivos localmente en tu navegador; si está desactivada, usa líneas clásicas de la aldea.',
     'landing.aiHintMobile': 'En móvil, la IA local inicia apagada para evitar cierres por memoria. ¡El modo clásico responde al instante!',
     'landing.aiMobileConfirm': 'En móvil, la IA local (~350MB) puede cerrar el navegador por falta de memoria. ¿Activar de todos modos?',

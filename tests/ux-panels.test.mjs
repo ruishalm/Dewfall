@@ -99,6 +99,14 @@ test('tela inicial sem faixa WASD; controles dentro de Opções', () => {
   assert.match(locale, /'landing\.controlsInteract': 'F — Interact\/Trade'/);
 });
 
+test('menu sem explicação entre parênteses nos botões', () => {
+  const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
+  const locale = readFileSync(new URL('../src/i18n/locale.js', import.meta.url), 'utf8');
+  assert.match(landing, /id="btnOpenOptionsModal"[^>]*>⚙️ OPÇÕES<\/button>/);
+  assert.doesNotMatch(landing, /OPÇÕES \(|Meus Vales \(|Offline \(|Nuvem \(/);
+  assert.doesNotMatch(locale, /'landing\.aiLabel': '[^']*\(/);
+});
+
 test('voltar do Android registrado nos menus principais', () => {
   const landing = readFileSync(new URL('../src/ui/landing.js', import.meta.url), 'utf8');
   const charEditor = readFileSync(new URL('../src/ui/char-editor.js', import.meta.url), 'utf8');

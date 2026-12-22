@@ -217,7 +217,7 @@ function maybePlayOpening({ isNew = false } = {}) {
   if (!shouldPlayOpening(world, { isNew }) || openingActive) return false;
   openingActive = true;
   document.body.classList.add('opening-active');
-  renderer?.setOpeningCamera?.(0.38, 0);
+  renderer?.setOpeningCamera?.(0.58, Math.PI * 0.16);
   // Dois frames para a engine desenhar o minimapa do vale novo antes
   // de fotografá-lo para o plano do mapa inteiro.
   requestAnimationFrame(() => requestAnimationFrame(() => {
