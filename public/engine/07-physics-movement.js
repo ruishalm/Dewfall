@@ -778,12 +778,17 @@
     }
 
     let isDraggingCam = false;
+    // Jogo com mira/posicionamento por toque pode desligar o giro por
+    // arrastar (ENGINE_TUNING.touchDragRotatesCamera = false): no mobile
+    // arrastar posiciona, e a câmera gira por botão/Q/E. Mouse não muda.
+    let dragRotatesCam = true;
     let dragStartX = 0;
     let pointerDownX = 0;
     let pointerDownY = 0;
     canvas.addEventListener('pointerdown', (e) => {
       if (window.__STUDIO_EDIT_MODE__) return;
       isDraggingCam = true;
+      dragRotatesCam = e.pointerType !== 'touch' || ENGINE_TUNING.touchDragRotatesCamera !== false;
       dragStartX = e.clientX;
       dragCameraTurn(null);
       pointerDownX = e.clientX;
@@ -795,7 +800,7 @@
       if (!isDraggingCam) return;
       const dx = e.clientX - dragStartX;
       dragStartX = e.clientX;
-      dragCameraTurn(dx);
+      if (dragRotatesCam) dragCameraTurn(dx);
     });
     canvas.addEventListener('pointerup', (e) => {
       if (window.__STUDIO_EDIT_MODE__) return;
@@ -809,6 +814,10 @@
       isDraggingCam = false;
       dragCameraTurn(null);
       try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+    canvas.addEventListener('pointercancel', () => {
+      isDraggingCam = false;
+      dragCameraTurn(null);
     });
 
     // =========================================================================

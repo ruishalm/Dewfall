@@ -39,6 +39,9 @@
   // desliga a ação embutida da engine (cortar/quebrar/arremessar).
   if (typeof ENGINE_TUNING !== 'undefined') {
     ENGINE_TUNING.builtinActions = false;
+    // Mobile: arrastar é só posicionar/mirar. Girar a câmera é nos
+    // botões ⟲ ⟳ do touch-pad (senão posicionar rodava a câmera junto).
+    ENGINE_TUNING.touchDragRotatesCamera = false;
     // Ritmo contemplativo do DewKeeper: metade dos padrões da engine
     // (andar 124 -> 62; correr 205 -> 102,5; cadência 12/17 -> 6/8,5).
     // Fica na bridge local, fora da cópia sincronizada, para o engine:sync preservar.

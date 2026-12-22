@@ -69,7 +69,8 @@ button, input, select, textarea {
   transform: translateY(18px) scale(.92);
 }
 #hudRoot.drawer-open .touch-joystick,
-#hudRoot.drawer-open .touch-jump { pointer-events: none; }
+#hudRoot.drawer-open .touch-jump,
+#hudRoot.drawer-open .touch-camera-btn { pointer-events: none; }
 .build-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .build-tab {
   min-width: 0;
@@ -337,6 +338,36 @@ body:not(.dev-mode) .dev-only {
 }
 
 .touch-jump:active {
+  background: rgba(232, 192, 125, 0.35);
+  border-color: #E8C07D;
+}
+
+.touch-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.touch-camera-btn {
+  pointer-events: auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(28, 22, 17, 0.78);
+  border: 1px solid rgba(232, 192, 125, 0.45);
+  color: #E8C07D;
+  font-size: 24px;
+  line-height: 1;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-camera-btn:active {
   background: rgba(232, 192, 125, 0.35);
   border-color: #E8C07D;
 }
@@ -3566,7 +3597,8 @@ body.dev-mode .tool-bar { --tool-count: 7; }
   transform: translateY(18px) scale(.92);
 }
 #hudRoot.drawer-open .touch-joystick,
-#hudRoot.drawer-open .touch-jump { pointer-events: none; }
+#hudRoot.drawer-open .touch-jump,
+#hudRoot.drawer-open .touch-camera-btn { pointer-events: none; }
 .build-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .build-tab {
   min-width: 0;
