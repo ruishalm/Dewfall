@@ -294,7 +294,7 @@ export function createHud(rootEl, handlers = {}) {
       </div>
     </div>
 
-    <!-- Mobile Virtual Joystick + Jump Overlay -->
+    <!-- Mobile Virtual Joystick + Camera Overlay (sem PULAR: saltar não tem uso no jogo) -->
     <div class="touch-pad" id="touchPad">
       <div class="touch-joystick" id="touchJoystick" role="application" aria-label="Joystick de movimento">
         <div class="touch-joy-ring"></div>
@@ -303,7 +303,6 @@ export function createHud(rootEl, handlers = {}) {
       <div class="touch-actions">
         <button class="touch-camera-btn" id="btnTouchRotL" type="button" title="Girar câmera 45° para a esquerda" aria-label="Girar câmera para a esquerda">⟲</button>
         <button class="touch-camera-btn" id="btnTouchRotR" type="button" title="Girar câmera 45° para a direita" aria-label="Girar câmera para a direita">⟳</button>
-        <button class="touch-jump" id="btnTouchJump" aria-label="Pular">PULAR</button>
       </div>
     </div>
 
@@ -1489,14 +1488,6 @@ export function createHud(rootEl, handlers = {}) {
       // Girar a tela muda a origem do joystick; sem reset, a tecla de
       // movimento ficava presa na direção da orientação anterior.
       window.addEventListener('orientationchange', resetJoystick);
-    }
-
-    const btnTouchJump = touchPadEl.querySelector('#btnTouchJump');
-    if (btnTouchJump) {
-      btnTouchJump.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        if (handlers.onTouchJump) handlers.onTouchJump();
-      });
     }
 
     // No mobile arrastar é só posicionar/mirar; girar a câmera é botão,

@@ -69,7 +69,6 @@ button, input, select, textarea {
   transform: translateY(18px) scale(.92);
 }
 #hudRoot.drawer-open .touch-joystick,
-#hudRoot.drawer-open .touch-jump,
 #hudRoot.drawer-open .touch-camera-btn { pointer-events: none; }
 .build-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .build-tab {
@@ -319,29 +318,6 @@ body:not(.dev-mode) .dev-only {
   box-shadow: 0 0 14px rgba(251, 191, 36, 0.55), 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
-.touch-jump {
-  pointer-events: auto;
-  min-width: 64px;
-  min-height: 48px;
-  border-radius: 14px;
-  background: rgba(28, 22, 17, 0.78);
-  border: 1px solid rgba(232, 192, 125, 0.45);
-  color: #E8C07D;
-  font-size: 12px;
-  font-weight: 700;
-  touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.touch-jump:active {
-  background: rgba(232, 192, 125, 0.35);
-  border-color: #E8C07D;
-}
-
 .touch-actions {
   display: flex;
   align-items: flex-end;
@@ -353,9 +329,10 @@ body:not(.dev-mode) .dev-only {
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  background: rgba(28, 22, 17, 0.78);
-  border: 1px solid rgba(232, 192, 125, 0.45);
-  color: #E8C07D;
+  background: rgba(28, 22, 17, 0.28);
+  border: 1px solid rgba(232, 192, 125, 0.22);
+  color: rgba(232, 192, 125, 0.72);
+  text-shadow: 0 1px 3px rgba(28, 22, 17, 0.65);
   font-size: 24px;
   line-height: 1;
   touch-action: none;
@@ -368,8 +345,9 @@ body:not(.dev-mode) .dev-only {
 }
 
 .touch-camera-btn:active {
-  background: rgba(232, 192, 125, 0.35);
-  border-color: #E8C07D;
+  background: rgba(232, 192, 125, 0.45);
+  border-color: rgba(232, 192, 125, 0.85);
+  color: #E8C07D;
 }
 
 @media (max-width: 900px), (pointer: coarse) {
@@ -3597,7 +3575,6 @@ body.dev-mode .tool-bar { --tool-count: 7; }
   transform: translateY(18px) scale(.92);
 }
 #hudRoot.drawer-open .touch-joystick,
-#hudRoot.drawer-open .touch-jump,
 #hudRoot.drawer-open .touch-camera-btn { pointer-events: none; }
 .build-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .build-tab {

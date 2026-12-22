@@ -102,6 +102,11 @@ test('mobile: arrastar só posiciona; câmera gira nos botões ⟲ ⟳', () => {
   assert.match(hud, /wireTouchRotate\('#btnTouchRotL', \(\) => handlers\.onRotateLeft\?\.\(\)\)/);
   assert.match(hud, /wireTouchRotate\('#btnTouchRotR', \(\) => handlers\.onRotateRight\?\.\(\)\)/);
   assert.match(css, /\.touch-camera-btn \{[\s\S]*?width: 48px;[\s\S]*?height: 48px;/);
+  // PULAR oculto no mobile; ⟲ ⟳ discretos/transparentes, reforçam ao tocar.
+  assert.doesNotMatch(hud, /btnTouchJump|>PULAR<\/button>/);
+  assert.doesNotMatch(css, /\.touch-jump/);
+  assert.match(css, /\.touch-camera-btn \{[\s\S]*?background: rgba\(28, 22, 17, 0\.28\);[\s\S]*?border: 1px solid rgba\(232, 192, 125, 0\.22\);/);
+  assert.match(css, /\.touch-camera-btn:active \{[\s\S]*?background: rgba\(232, 192, 125, 0\.45\);/);
   assert.match(bridge, /ENGINE_TUNING\.touchDragRotatesCamera = false/);
   assert.match(movement, /dragRotatesCam = e\.pointerType !== 'touch' \|\| ENGINE_TUNING\.touchDragRotatesCamera !== false/);
   assert.match(movement, /if \(dragRotatesCam\) dragCameraTurn\(dx\)/);

@@ -1839,7 +1839,7 @@ HOTKEY_TOOLS.forEach((tool, k) => {
   KEY_TOOL_MAP[`Numpad${k + 1}`] = tool;
 });
 
-// Espaço pausa/retoma (captura antes do pulo da engine; no mobile o PULAR continua).
+// Espaço pausa/retoma (captura antes do pulo da engine; botão PULAR mobile oculto).
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target?.tagName || '';
