@@ -9,15 +9,16 @@
  * ou tecla) e curta para quem prefere movimento reduzido.
  */
 
-export const OPENING_DURATION_MS = 8200;
+export const OPENING_DURATION_MS = 9800;
 export const OPENING_REDUCED_MS = 1400;
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-// easeInOut suave: a câmera acelera devagar e assenta sem tranco.
+// Smootherstep (quintic): aceleração e assentamento bem mais macios
+// que o smoothstep cúbico, sem tranco no começo nem no fim.
 const ease = (t) => {
   const x = clamp01(t);
-  return x * x * (3 - 2 * x);
+  return x * x * x * (x * (x * 6 - 15) + 10);
 };
 const seg = (ms, from, to) => ease((ms - from) / (to - from));
 
@@ -52,25 +53,28 @@ export function openingFrameAt(ms, { reducedMotion = false } = {}) {
     };
   }
   const t = Math.max(0, ms);
-  // 0–0,9s: preto abre sobre o mapa inteiro.
-  // 0,7–5,2s: mapa aproxima do oásis (duas marchas, sem corte).
-  // 4,8–6,5s: mapa dissolve pro jogo vivo afastado; câmera gira.
-  // 6,2s: Guardião acorda (fala). 6,5–8,2s: zoom final, barras somem,
-  // HUD/tutorial entram no fim.
-  const mapZoom = seg(t, 700, 5200);
-  const liveIn = seg(t, 4800, 6500);
-  const settle = seg(t, 6500, OPENING_DURATION_MS);
+  // Cena longa e macia, sem zoom/giro brusco:
+  // 0–1,4s: preto abre sobre o mapa inteiro.
+  // 0,6–6,2s: mapa aproxima devagar do oásis (escala logarítmica,
+  // velocidade percebida constante; teto menor que antes).
+  // 5,2–7,6s: dissolve longo pro jogo vivo, já perto do enquadramento
+  // final; câmera gira só ~16° no total, bem devagar.
+  // 7,6s: Guardião acorda. 7,2–9,8s: assentamento final, barras
+  // somem e HUD/tutorial entram no fim.
+  const mapZoom = seg(t, 600, 6200);
+  const liveIn = seg(t, 5200, 7600);
+  const settle = seg(t, 7200, OPENING_DURATION_MS);
   return {
     done: t >= OPENING_DURATION_MS,
-    mapScale: lerp(1.02, 4.8, mapZoom),
+    mapScale: Math.exp(lerp(Math.log(1.02), Math.log(3.1), mapZoom)),
     mapOpacity: 1 - liveIn,
-    blackOpacity: 1 - seg(t, 0, 900),
-    caption: t < 3000 ? 0 : t < 6000 ? 1 : t < 7800 ? 2 : -1,
-    zoom: t < 4800 ? 0.38 : lerp(lerp(0.38, 0.72, liveIn), 1, settle),
-    turn: lerp(0, Math.PI * 0.25, seg(t, 4800, 7600)),
-    letterbox: seg(t, 0, 700) * (1 - seg(t, 7000, 8200)),
-    wake: t >= 6200,
-    revealHud: t >= 7600
+    blackOpacity: 1 - seg(t, 0, 1400),
+    caption: t < 3600 ? 0 : t < 7000 ? 1 : t < 9200 ? 2 : -1,
+    zoom: lerp(lerp(0.58, 0.82, liveIn), 1, settle),
+    turn: lerp(Math.PI * 0.16, Math.PI * 0.25, seg(t, 4800, 9400)),
+    letterbox: seg(t, 0, 1000) * (1 - seg(t, 8200, OPENING_DURATION_MS)),
+    wake: t >= 7600,
+    revealHud: t >= 9000
   };
 }
 

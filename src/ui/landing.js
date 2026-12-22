@@ -540,17 +540,17 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
           <button class="title-menu-btn is-primary" id="btnTitleContinue" type="button">▶ CONTINUAR (0/3)</button>
           <button class="title-menu-btn" id="btnTitleNewGame" type="button">🌱 NOVO JOGO</button>
           <button class="title-menu-btn" id="btnOpenForumModal" type="button">💬 COMUNIDADE &amp; FÓRUM</button>
-          <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">⚙️ OPÇÕES (Idioma &amp; IA Local)</button>
+          <button class="title-menu-btn" id="btnOpenOptionsModal" type="button">⚙️ OPÇÕES</button>
         </nav>
       </main>
     </div>
 
-    <!-- Modal: Meus Vales (3 Save Slots) -->
+    <!-- Modal: Meus Vales -->
     <div class="title-modal-backdrop hidden" id="titleModalSaves" role="dialog" aria-modal="true" aria-labelledby="titleModalSavesHeading">
       <div class="title-modal-card title-modal-wide">
         <div class="title-modal-head">
           <div class="title-modal-title-wrap">
-            <h2 id="titleModalSavesHeading">🗺️ Meus Vales (3 Saves)</h2>
+            <h2 id="titleModalSavesHeading">🗺️ Meus Vales</h2>
             <span class="landing-hint" id="savesSyncHint">Local + Nuvem</span>
           </div>
           <button class="title-modal-close" type="button" data-close-modal="titleModalSaves" aria-label="Fechar">✕</button>
@@ -594,7 +594,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
       </div>
     </div>
 
-    <!-- Modal: Opções (Idioma & IA Local) -->
+    <!-- Modal: Opções -->
     <div class="title-modal-backdrop hidden" id="titleModalOptions" role="dialog" aria-modal="true" aria-labelledby="titleModalOptionsHeading">
       <div class="title-modal-card title-modal-compact">
         <div class="title-modal-head">
@@ -740,7 +740,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         <button class="lbtn lbtn-primary" id="btnGoogleLogin" type="button">Entrar com Google</button>
         <button class="lbtn lbtn-ghost" id="btnGuestLogin" type="button">Convidado</button>
       `;
-      syncHintEl.textContent = 'Offline (LocalStorage)';
+      syncHintEl.textContent = 'Offline';
       forumAuthNoteEl.textContent = 'Entre com Google ou Convidado para postar.';
     } else {
       const name = profile?.displayName || currentUser.displayName || (currentUser.isAnonymous ? 'Viajante' : 'Guardião');
@@ -753,7 +753,7 @@ export function createLandingHub({ store, onEnterWorld, onCreateNewWorld, onOpen
         ${currentUser.isAnonymous ? '<button class="lbtn lbtn-primary" id="btnLinkGoogle" type="button">Vincular Google</button>' : ''}
         <button class="lbtn lbtn-ghost" id="btnLogout" type="button">Sair</button>
       `;
-      syncHintEl.textContent = currentUser.isAnonymous ? 'Nuvem (Convidado)' : 'Nuvem (Google)';
+      syncHintEl.textContent = currentUser.isAnonymous ? 'Nuvem · Convidado' : 'Nuvem · Google';
       forumAuthNoteEl.textContent = `Postando como ${name}`;
     }
   }
