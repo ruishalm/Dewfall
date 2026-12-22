@@ -300,7 +300,11 @@ export function createHud(rootEl, handlers = {}) {
         <div class="touch-joy-ring"></div>
         <div class="touch-joy-knob" id="touchJoyKnob"></div>
       </div>
-      <button class="touch-jump" id="btnTouchJump" aria-label="Pular">PULAR</button>
+      <div class="touch-actions">
+        <button class="touch-camera-btn" id="btnTouchRotL" type="button" title="Girar câmera 45° para a esquerda" aria-label="Girar câmera para a esquerda">⟲</button>
+        <button class="touch-camera-btn" id="btnTouchRotR" type="button" title="Girar câmera 45° para a direita" aria-label="Girar câmera para a direita">⟳</button>
+        <button class="touch-jump" id="btnTouchJump" aria-label="Pular">PULAR</button>
+      </div>
     </div>
 
     <!-- Bottom Thumb Toolbar -->
@@ -367,7 +371,7 @@ export function createHud(rootEl, handlers = {}) {
         <button class="placement-btn" id="btnPlacementCancel" type="button">✕ Cancelar</button>
       </div>
       <div class="tool-bar" id="toolBar">
-        <button class="tool-btn" data-tool="water" title="Água: rega 1 tile. Encher o balde são 2 toques: 1) esta ferramenta, 2) o poço ou uma poça natural">
+        <button class="tool-btn" data-tool="water" title="Água: satura o tile e o excesso escorre para os vizinhos. Encher o balde são 2 toques: 1) esta ferramenta, 2) o poço ou uma poça natural">
           <span class="tool-icon">💧</span>
           <span class="tool-label">Água</span>
         </button>
@@ -388,7 +392,7 @@ export function createHud(rootEl, handlers = {}) {
           <span class="tool-icon" id="buildIcon">🛖</span>
           <span class="tool-label">Construir</span>
         </button>
-        <button class="tool-btn" id="btnPan" title="Cursor: girar / olhar a câmera" aria-label="Cursor para girar e olhar a câmera">
+        <button class="tool-btn" id="btnPan" title="Cursor: olhar sem ferramenta (mouse arrastando ou ⟲ ⟳ giram a câmera)" aria-label="Cursor para olhar sem ferramenta; botões giram a câmera">
           <span class="tool-icon"><img class="px-icon" src="/icons/cursor.svg" alt="" aria-hidden="true"></span>
           <span class="tool-label">Cursor</span>
         </button>
@@ -1482,6 +1486,9 @@ export function createHud(rootEl, handlers = {}) {
       joystickEl.addEventListener('pointercancel', handleJoyEnd);
       joystickEl.addEventListener('lostpointercapture', handleJoyEnd);
       window.addEventListener('blur', resetJoystick);
+      // Girar a tela muda a origem do joystick; sem reset, a tecla de
+      // movimento ficava presa na direção da orientação anterior.
+      window.addEventListener('orientationchange', resetJoystick);
     }
 
     const btnTouchJump = touchPadEl.querySelector('#btnTouchJump');
@@ -1491,6 +1498,20 @@ export function createHud(rootEl, handlers = {}) {
         if (handlers.onTouchJump) handlers.onTouchJump();
       });
     }
+
+    // No mobile arrastar é só posicionar/mirar; girar a câmera é botão,
+    // senão tentar posicionar algo rodava a câmera junto.
+    const wireTouchRotate = (selector, handler) => {
+      const btn = touchPadEl.querySelector(selector);
+      if (!btn) return;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handler?.();
+      });
+    };
+    wireTouchRotate('#btnTouchRotL', () => handlers.onRotateLeft?.());
+    wireTouchRotate('#btnTouchRotR', () => handlers.onRotateRight?.());
   }
 
   function closeDebugDrawer() {

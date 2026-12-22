@@ -72,3 +72,37 @@ test('painel mobile é bottom-sheet, fecha tocando fora e títulos legíveis', (
   assert.match(css, /--font-readable/);
   assert.match(css, /\.ux-panel, \.mob-nav-btn/);
 });
+
+const adapter = readFileSync(new URL('../src/render/engine3d-adapter.js', import.meta.url), 'utf8');
+const bridge = readFileSync(new URL('../public/engine/99-dewkeeper-bridge.js', import.meta.url), 'utf8');
+const movement = readFileSync(new URL('../public/engine/07-physics-movement.js', import.meta.url), 'utf8');
+
+test('plantio: vermelho só inválido; válido fora do alcance é âmbar anda-até-lá', () => {
+  assert.match(main, /setTouchAimState\?\.\(!valid \? 'invalid' : inReach \? 'valid' : 'reach'\)/);
+  assert.match(main, /anda até lá/);
+  assert.match(adapter, /reach: '#fbbf24'/);
+  assert.match(bridge, /plantState = !valid \? 'invalid' : hoverPreview\.inReach === false \? 'reach' : 'valid'/);
+  assert.doesNotMatch(bridge, /canPlantHere = valid && hoverPreview\.inReach !== false/);
+});
+
+test('rotação mobile cancela toque preso e recalcula viewport assentado', () => {
+  assert.match(adapter, /orientationchange/);
+  assert.match(adapter, /visualViewport/);
+  assert.match(adapter, /ResizeObserver/);
+  assert.match(adapter, /cancelActivePointers\(\)/);
+  assert.match(adapter, /dispatchEvent\(new Event\('resize'\)\)/);
+  assert.match(main, /onViewportChange\(\)[\s\S]*?refreshHoverPreview\(\)/);
+  assert.match(hud, /orientationchange', resetJoystick/);
+  assert.match(css, /max-height: 500px\) and \(orientation: landscape\)[\s\S]*?\.tutorial-card \{ top:/);
+});
+
+test('mobile: arrastar só posiciona; câmera gira nos botões ⟲ ⟳', () => {
+  assert.match(hud, /id="btnTouchRotL"[^>]*>⟲<\/button>/);
+  assert.match(hud, /id="btnTouchRotR"[^>]*>⟳<\/button>/);
+  assert.match(hud, /wireTouchRotate\('#btnTouchRotL', \(\) => handlers\.onRotateLeft\?\.\(\)\)/);
+  assert.match(hud, /wireTouchRotate\('#btnTouchRotR', \(\) => handlers\.onRotateRight\?\.\(\)\)/);
+  assert.match(css, /\.touch-camera-btn \{[\s\S]*?width: 48px;[\s\S]*?height: 48px;/);
+  assert.match(bridge, /ENGINE_TUNING\.touchDragRotatesCamera = false/);
+  assert.match(movement, /dragRotatesCam = e\.pointerType !== 'touch' \|\| ENGINE_TUNING\.touchDragRotatesCamera !== false/);
+  assert.match(movement, /if \(dragRotatesCam\) dragCameraTurn\(dx\)/);
+});

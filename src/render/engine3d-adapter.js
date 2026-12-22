@@ -10,11 +10,66 @@ import { BIOMES } from '../sim/biomes.js';
  * @param {() => object|null} getWorld
  * @param {{ onCellTap?: (gx: number, gy: number, meta?: object) => void, onCellHover?: (gx: number, gy: number, meta?: object) => void, onHarvestProp?: (info: object) => void, onPickupLog?: (info: object) => void, onCancelTool?: () => void }} [options]
  */
-export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp, onCancelTool, onPickupLog: initialOnPickupLog } = {}) {
+export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover, onHarvestProp, onCancelTool, onPickupLog: initialOnPickupLog, onViewportChange } = {}) {
   let panMode = false;
   let fullSynced = false;
   let pickupLogCb = typeof initialOnPickupLog === 'function' ? initialOnPickupLog : null;
   const pointers = new Map();
+
+  // Rotação do celular: o evento de resize pode chegar antes de o layout
+  // (100dvh, barra do navegador, safe-area) assentar, e um toque em
+  // andamento guarda coordenadas da orientação antiga. Sem tratar isso,
+  // posicionar algo e girar a tela aplicava o toque no tile errado e o
+  // canvas ficava com o tamanho anterior. Aqui: girar cancela o toque/mira
+  // em andamento (a célula já posicionada no mundo é preservada pelo main)
+  // e o resize é recalculado em alguns instantes até o layout assentar.
+  let viewportTimers = [];
+  let viewportRaf = 0;
+  let lastViewportLandscape = typeof window !== 'undefined' ? window.innerWidth >= window.innerHeight : false;
+  let hostResizeObserver = null;
+
+  function cancelActivePointers() {
+    pointers.clear();
+    hideTouchAim();
+  }
+
+  function scheduleViewportSettle(reason) {
+    for (const t of viewportTimers) clearTimeout(t);
+    viewportTimers = [];
+    if (viewportRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(viewportRaf);
+    const settle = () => {
+      // A engine escuta window.resize para recalcular canvas/pixelScale.
+      window.dispatchEvent(new Event('resize'));
+      onViewportChange?.(reason);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      viewportRaf = requestAnimationFrame(() => requestAnimationFrame(settle));
+    }
+    for (const delay of [60, 180, 420]) viewportTimers.push(setTimeout(settle, delay));
+  }
+
+  function handleViewportChange(reason) {
+    const landscape = window.innerWidth >= window.innerHeight;
+    const flipped = landscape !== lastViewportLandscape;
+    lastViewportLandscape = landscape;
+    if (flipped || reason === 'orientationchange') cancelActivePointers();
+    onViewportChange?.(reason);
+    scheduleViewportSettle(reason);
+  }
+  const onOrientationChange = () => handleViewportChange('orientationchange');
+  const onVisualViewportResize = () => handleViewportChange('visualViewport');
+  if (typeof window !== 'undefined') {
+    window.addEventListener('orientationchange', onOrientationChange);
+    window.visualViewport?.addEventListener?.('resize', onVisualViewportResize);
+    if (typeof ResizeObserver === 'function' && canvas?.parentElement) {
+      let first = true;
+      hostResizeObserver = new ResizeObserver(() => {
+        if (first) { first = false; return; }
+        handleViewportChange('hostResize');
+      });
+      hostResizeObserver.observe(canvas.parentElement);
+    }
+  }
 
   function getBridge() {
     if (typeof window === 'undefined') return null;
@@ -41,10 +96,10 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   // Mira do toque (bolinha + seta): o alvo já fica 52px acima do dedo;
   // este indicador só desenha a ligação para a pessoa ver onde está mirando.
   // Não muda mecânica nenhuma de alvo — é desenho por cima do canvas.
-  let touchAim = null; // { pointerId, x, y, valid }
+  let touchAim = null; // { pointerId, x, y, state: 'valid'|'reach'|'invalid' }
   let aimSvg = null;
   let aimEls = null;
-  const AIM_COLORS = { valid: '#4ade80', invalid: '#f87171' };
+  const AIM_COLORS = { valid: '#4ade80', reach: '#fbbf24', invalid: '#f87171' };
 
   function ensureAimOverlay() {
     if (aimSvg || typeof document === 'undefined' || !canvas?.parentNode) return aimSvg;
@@ -77,7 +132,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   function drawTouchAim() {
     if (!touchAim) { if (aimSvg) aimSvg.style.display = 'none'; return; }
     if (!ensureAimOverlay()) return;
-    const color = touchAim.valid ? AIM_COLORS.valid : AIM_COLORS.invalid;
+    const color = AIM_COLORS[touchAim.state] || AIM_COLORS.invalid;
     const { x, y } = touchAim;
     const ty = y - TOUCH_TARGET_OFFSET_Y; // ponta da seta = ponto do alvo
     aimSvg.style.display = 'block';
@@ -91,7 +146,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     // caixinha do tile alvo
     aimEls.box.setAttribute('x', x - 12); aimEls.box.setAttribute('y', ty - 12);
     aimEls.box.setAttribute('stroke', color);
-    aimEls.box.setAttribute('fill', touchAim.valid ? 'rgba(74,222,128,0.18)' : 'rgba(248,113,113,0.18)');
+    aimEls.box.setAttribute('fill', touchAim.state === 'valid' ? 'rgba(74,222,128,0.18)' : touchAim.state === 'reach' ? 'rgba(251,191,36,0.20)' : 'rgba(248,113,113,0.18)');
     // bolinha sob o dedão
     aimEls.finger.setAttribute('cx', x); aimEls.finger.setAttribute('cy', y);
     aimEls.finger.setAttribute('stroke', color);
@@ -100,7 +155,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
   }
 
   function showTouchAim(e) {
-    touchAim = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, valid: touchAim?.valid ?? true };
+    touchAim = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, state: touchAim?.state ?? 'valid' };
     drawTouchAim();
   }
 
@@ -111,9 +166,17 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     }
   }
 
-  // O jogo (main) diz se o alvo atual é válido/alcançável; a mira só pinta.
+  // O jogo (main) diz o estado do alvo; a mira só pinta. Vermelho é só
+  // lugar inválido (bloqueia). Válido fora do alcance é âmbar: tocar anda
+  // até lá e planta na chegada, então não pode parecer proibido.
+  function setTouchAimState(state) {
+    if (touchAim) {
+      touchAim.state = ['valid', 'reach', 'invalid'].includes(state) ? state : 'invalid';
+      drawTouchAim();
+    }
+  }
   function setTouchAimValid(valid) {
-    if (touchAim) { touchAim.valid = Boolean(valid); drawTouchAim(); }
+    setTouchAimState(valid ? 'valid' : 'invalid');
   }
 
   function onContextMenu(e) {
@@ -340,6 +403,13 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
       canvas.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('contextmenu', onContextMenu);
     }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.visualViewport?.removeEventListener?.('resize', onVisualViewportResize);
+    }
+    hostResizeObserver?.disconnect?.();
+    for (const t of viewportTimers) clearTimeout(t);
+    if (viewportRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(viewportRaf);
     getBridge()?.clearHoverPreview?.();
     getBridge()?.setOnHarvestProp?.(null);
     getBridge()?.setOnPickupLog?.(null);
@@ -363,6 +433,7 @@ export function createEngine3dAdapter(canvas, getWorld, { onCellTap, onCellHover
     setHoverPreview,
     clearHoverPreview,
     setTouchAimValid,
+    setTouchAimState,
     setOnPickupLog,
     collectLogsNearCell,
     harvestPropNearCell,

@@ -293,48 +293,65 @@ test('5. Spring awakening (manual & natural >= 75), canal drain (bare vs tree-sh
   assert.equal(wBare.bucketWater, wBare.bucketMax);
 });
 
-test('10. 1-tile water pour (3.0): isolated on -2 desert sand vs lateral dispersion & trickle on +1/+2 grass', () => {
+test('10. Regar satura o tile e o excesso escorre em anéis previsíveis', () => {
   const world = createWorld({ size: 32, seed: 42 });
   clearAllSponge(world);
   world.bucketWater = 6;
+  const at = (x, y) => y * world.size + x;
+  const clearPatch = (cx, cy, radius = 3) => {
+    for (let oy = -radius; oy <= radius; oy++) {
+      for (let ox = -radius; ox <= radius; ox++) {
+        const ni = at(cx + ox, cy + oy);
+        world.mat[ni] = MAT.SAND;
+        world.struct[ni] = STRUCT.NONE;
+        world.flora[ni] = FLORA.NONE;
+        world.water[ni] = 0;
+        world.moisture[ni] = 0;
+        world.veg[ni] = 0;
+      }
+    }
+  };
 
-  // Case A: Bare desert (-2) around (8, 22)
-  const cx = 8;
-  const cy = 22;
-  const cIdx = cy * world.size + cx;
-  const resSand = applyTool(world, 'water', cx, cy);
+  // Centro seco: absorve 1 até saturar; os outros 2 dividem igualmente
+  // entre os 4 vizinhos retos (0,5 cada), sem chegar às diagonais.
+  clearPatch(8, 22);
+  const resSand = applyTool(world, 'water', 8, 22);
   assert.equal(resSand.ok, true);
-  assert.equal(world.moisture[cIdx], 1.0, 'Target cell should be soaked to 1.0');
-  for (let oy = -1; oy <= 1; oy++) {
-    for (let ox = -1; ox <= 1; ox++) {
-      if (ox === 0 && oy === 0) continue;
-      const ni = (cy + oy) * world.size + (cx + ox);
-      assert.equal(world.moisture[ni], 0, 'Bare -2 desert neighbors must stay dry on 1-tile pour');
-    }
+  assert.equal(world.moisture[at(8, 22)], 1);
+  for (const [x, y] of [[9, 22], [7, 22], [8, 23], [8, 21]]) {
+    assert.ok(Math.abs(world.moisture[at(x, y)] - 0.5) < 1e-6, `vizinho reto ${x},${y} recebe metade do excesso`);
   }
-
-  // Case B: Grass (+1/+2) around (20, 20) disperses laterally and trickles 1 step further
-  const gx = 20;
-  const gy = 20;
-  const gIdx = gy * world.size + gx;
-  for (let oy = -2; oy <= 2; oy++) {
-    for (let ox = -2; ox <= 2; ox++) {
-      const ni = (gy + oy) * world.size + (gx + ox);
-      world.flora[ni] = FLORA.GRASS;
-      world.veg[ni] = 0.78;
-      world.moisture[ni] = 0;
-    }
+  for (const [x, y] of [[9, 23], [7, 23], [9, 21], [7, 21]]) {
+    assert.equal(world.moisture[at(x, y)], 0, 'diagonal só recebe depois dos retos saturarem');
   }
-  world.flora[gIdx] = FLORA.BUSH;
-  world.plantStage[gIdx] = 1;
-  world.plantHp[gIdx] = 40;
+  assert.equal(resSand.runoffTiles, 4);
+  assert.ok(Math.abs(resSand.absorbed - 3) < 1e-6);
+  assert.ok(resSand.excessLost < 1e-6);
 
-  const resGrass = applyTool(world, 'water', gx, gy);
-  assert.equal(resGrass.ok, true);
-  assert.equal(world.moisture[gIdx], 1.0);
-  assert.equal(world.plantHp[gIdx], 82, 'Watering living bush should boost plantHp by +42');
-  assert.ok(world.moisture[gIdx + 1] > 0.2, 'Grass neighbor (+2) should absorb lateral pour water');
-  assert.ok(world.moisture[gIdx + 2] > 0.05, 'Good grass (+2 >= 1) should trickle gently 1 step further');
+  // Centro já molhado: só falta 0,2 para saturar, então 2,8 escorrem —
+  // regar de novo muda o desenho em vez de desperdiçar a água no centro.
+  clearPatch(20, 20);
+  world.moisture[at(20, 20)] = 0.8;
+  world.flora[at(20, 20)] = FLORA.BUSH;
+  world.plantStage[at(20, 20)] = 1;
+  world.plantHp[at(20, 20)] = 40;
+  const resWet = applyTool(world, 'water', 20, 20);
+  assert.equal(world.moisture[at(20, 20)], 1);
+  assert.equal(world.plantHp[at(20, 20)], 82, 'rega direta continua fortalecendo a planta do alvo');
+  for (const [x, y] of [[21, 20], [19, 20], [20, 21], [20, 19]]) {
+    assert.ok(Math.abs(world.moisture[at(x, y)] - 0.7) < 1e-6, 'excesso maior chega maior aos vizinhos');
+  }
+  assert.ok(Math.abs(resWet.absorbed - 3) < 1e-6);
+
+  // Centro e retos saturados: o excesso passa para as diagonais.
+  clearPatch(14, 10);
+  world.moisture[at(14, 10)] = 1;
+  for (const [x, y] of [[15, 10], [13, 10], [14, 11], [14, 9]]) world.moisture[at(x, y)] = 1;
+  const resDiag = applyTool(world, 'water', 14, 10);
+  for (const [x, y] of [[15, 11], [13, 11], [15, 9], [13, 9]]) {
+    assert.ok(Math.abs(world.moisture[at(x, y)] - 0.75) < 1e-6, 'diagonal recebe quando o anel reto está saturado');
+  }
+  assert.equal(resDiag.runoffTiles, 4);
 });
 
 test('29. Aura (GDD §7.16): a healthy adult tree lifts water from the aquifer to its roots; dew is a film with a cap', () => {

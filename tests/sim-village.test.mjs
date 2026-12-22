@@ -414,6 +414,16 @@ test('30. Well no-tree zone (v0.7.6), paved roads, windbreak rotation, and disma
   assert.equal(applyTool(w, 'plant', w.wellX + 5, w.wellY, { species: 'arbusto' }).ok, true);
   assert.equal(w.flora[w.wellY * S + (w.wellX + 5)], FLORA.BUSH);
 
+  // Vermelho bloqueia de verdade: estrutura ocupando o tile não aceita muda
+  // nem gasta semente (antes só poço/cabana bloqueavam).
+  const structIdx = w.wellY * S + (w.wellX + 6);
+  w.struct[structIdx] = STRUCT.CROP;
+  const seedsBeforeStruct = w.seeds;
+  assert.equal(plantBlockReason(w, w.wellX + 6, w.wellY, speciesByKey('arbusto')).action, 'blocked');
+  assert.equal(applyTool(w, 'plant', w.wellX + 6, w.wellY, { species: 'arbusto' }).ok, false);
+  assert.equal(w.seeds, seedsBeforeStruct);
+  w.struct[structIdx] = STRUCT.NONE;
+
   // Natural sprouting & dormant germination: distance 9 (> WELL_KEEP_OUT_RADIUS, <= wellNoTreeRadius)
   assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.TREE), false);
   assert.equal(canNaturallySproutAt(w, w.wellX + 9, w.wellY, FLORA.BUSH), true);
